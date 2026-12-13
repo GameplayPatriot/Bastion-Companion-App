@@ -1,0 +1,510 @@
+//! Game.log tailer and parser (kill feed + handle detection).
+
+use crate::events::{SourceState, Status};
+use once_cell::sync::Lazy;
+use regex::Regex;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::PathBuf;
+use std::time::Duration;
+use tokio::sync::mpsc::UnboundedSender;
+use tokio_util::sync::CancellationToken;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum LogEvent {
+    Status(Status),
+    /// A new game session started (Game.log was recreated).
+    NewSession,
+    /// Started (true) / finished (false) reading the existing log backlog.
+    CatchUp(bool),
+    Login { handle: String },
+    Death(DeathLine),
+    /// `<RequestLocationInventory> Player[X] requested inventory for Location[CODE]`
+    Location { at: String, player: String, code: String },
+    Jurisdiction { at: String, name: String },
+    Armistice { at: String, inside: bool },
+    Shop(ShopLine),
+    /// `<AttachmentReceived> Player[X] Attachment[instance, class, id] … Port[port]`
+    Attach { at: String, player: String, class: String, port: String },
+    /// `<AttachmentRemoved/Detached>` (if the game logs it)
+    Detach { player: String, port: String },
+    /// A worn item with storage being opened: `Inventory Token Flow … Inventory[class_id, id]`
+    WornContainer { at: String, player: String, class: String, id: String },
+    /// `<Add Inventory Management Move> New Request[N] … Type[Store|Move|Interaction] …`
+    InvRequest(InvRequest),
+    /// `<Inventory Mgmt Request Queued> Queued Request[N] … Source[class] amount[K]`
+    InvAmount { req: u64, amount: i64 },
+    /// `<StoreItem> Request[N] … ItemsCount[K]`
+    InvStoreCount { req: u64, count: i64 },
+    /// `<Inventory Request Completed> Request[N] Player[P] Result[succeed|…]`
+    InvDone { at: String, req: u64, player: String, ok: bool },
+    /// `<Query Inventory> Request[N] Inventory[PID:Location:LID]`
+    InvQuery { at: String, inventory: String },
+    /// Game version from the log header.
+    GameVersion { version: String, branch: String, build: String },
+    /// `Added notification "Received Blueprint: Spectre: "`
+    BlueprintReceived { at: String, name: String },
+}
+
+/// The blueprint name from a "Received Blueprint: …" notification text.
+pub fn blueprint_from_notification(text: &str) -> Option<String> {
+    let rest = text.trim().strip_prefix("Received Blueprint:")?;
+    let name = rest.trim().trim_end_matches(':').trim();
+    (!name.is_empty()).then(|| name.to_string())
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct InvRequest {
+    pub at: String,
+    pub req: u64,
+    pub player: String,
+    /// "Store", "Move", "Interaction", …
+    pub kind: String,
+    pub source: String,
+    pub target: String,
+    pub class: String,
+    /// The item was taken off your body (e.g. storing a worn helmet).
+    pub detached: bool,
+    pub caller: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShopLine {
+    pub at: String,
+    /// "buy" or "sell"
+    pub kind: String,
+    pub item: String,
+    pub quantity: String,
+    pub price: Option<f64>,
+    pub shop: String,
+    /// Star Citizen item GUID, used to look up a proper name on UEX.
+    pub guid: Option<String>,
+    /// The game's internal item name, e.g. "Food_burrito_01_beef_a".
+    pub class: String,
+    /// Commodity (cargo) trade rather than a personal item.
+    pub commodity: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeathLine {
+    pub at: String,
+    pub victim: String,
+    pub zone: String,
+    pub killer: String,
+    pub weapon: String,
+    pub damage_type: String,
+}
+
+static TS: Lazy<Regex> = Lazy::new(|| Regex::new(r"^<(\d{4}-\d\d-\d\dT[^>]+)>").unwrap());
+static DEATH: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(
+        r"<Actor Death> CActor::Kill: '(?P<victim>[^']+)' \[\d+\] in zone '(?P<zone>[^']*)' killed by '(?P<killer>[^']+)' \[\d+\] using '(?P<weapon>[^']*)'(?: \[Class [^\]]*\])? with damage type '(?P<dtype>[^']*)'",
+    )
+    .unwrap()
+});
+static HANDLE: Lazy<Regex> = Lazy::new(|| Regex::new(r"Login Success.*?Handle\[(?P<h>[^\]]+)\]").unwrap());
+static LOCATION: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"<RequestLocationInventory> Player\[(?P<p>[^\]]+)\] requested inventory for Location\[(?P<l>[^\]]+)\]").unwrap()
+});
+static NOTIFY: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r#"<SHUDEvent_OnNotification> Added notification "(?P<t>[^"]*)""#).unwrap());
+static JURIS: Lazy<Regex> = Lazy::new(|| Regex::new(r"^Entered (?P<j>.+?) Jurisdiction").unwrap());
+static SHOP: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"<[^>]*::Send\w*?(?P<k>Buy|Sell)Request>").unwrap());
+static FIELD: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?P<k>[A-Za-z_]+)\[(?P<v>[^\]]*)\]").unwrap());
+static ATTACH: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"<Attachment(?P<kind>Received|Removed|Detached)> Player\[(?P<p>[^\]]+)\] Attachment\[[^,\]]*, (?P<c>[^,\]]+), \d+\](?: Status\[(?P<st>[^\]]*)\])?.*?Port\[(?P<port>[^\]]*)\]").unwrap()
+});
+static TOKEN: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"<Inventory Token Flow> Requesting access token for User\[(?P<p>[^,\]]+), \d+\] on Inventory\[(?P<i>[^,\]]+), (?P<id>\d+)\]").unwrap()
+});
+static INV_ADD: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"<Add Inventory Management Move> New Request\[(?P<r>\d+)\] Player\[(?P<p>[^\]]+)\] Type\[(?P<t>[^\]]+)\] SourceInventory\[(?P<s>[^\]]*)\] TargetInventory\[(?P<g>[^\]]*)\] ItemClass\[(?P<c>[^\]]*)\].*?LocallyDetached\[(?P<d>\w+)\](?:.*?Caller\[(?P<caller>[^\]]*)\])?").unwrap()
+});
+static INV_QUEUED: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"<Inventory Mgmt Request Queued> Queued Request\[(?P<r>\d+)\].*?\. Source\[(?P<c>[^\]]*)\] amount\[(?P<a>-?\d+)\]").unwrap());
+static INV_STORE: Lazy<Regex> = Lazy::new(|| Regex::new(r"<StoreItem> Request\[(?P<r>\d+)\].*?ItemsCount\[(?P<n>\d+)\]").unwrap());
+static INV_DONE: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"<Inventory Request Completed> Request\[(?P<r>\d+)\] Player\[(?P<p>[^\]]+)\] Result\[(?P<res>\w+)\]").unwrap()
+});
+static INV_QUERY: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"<Query Inventory> Request\[\d+\] Inventory\[(?P<i>[^\]]*:Location:[^\]]*)\]").unwrap());
+static FILE_VERSION: Lazy<Regex> = Lazy::new(|| Regex::new(r"^<[^>]+> FileVersion: (?P<v>[\d.]+)").unwrap());
+static BRANCH: Lazy<Regex> = Lazy::new(|| Regex::new(r"^<[^>]+> Branch: (?P<b>\S+)").unwrap());
+static BUILD: Lazy<Regex> = Lazy::new(|| Regex::new(r"Build\((?P<n>\d+)\)").unwrap());
+static NUM_SUFFIX: Lazy<Regex> = Lazy::new(|| Regex::new(r"_\d{6,}$").unwrap());
+
+pub fn parse_line(line: &str) -> Option<LogEvent> {
+    if let Some(c) = DEATH.captures(line) {
+        let at = TS
+            .captures(line)
+            .map(|t| t[1].to_string())
+            .unwrap_or_else(|| chrono::Utc::now().to_rfc3339());
+        return Some(LogEvent::Death(DeathLine {
+            at,
+            victim: c["victim"].to_string(),
+            zone: clean_id(&c["zone"]),
+            killer: c["killer"].to_string(),
+            weapon: clean_id(&c["weapon"]),
+            damage_type: c["dtype"].to_string(),
+        }));
+    }
+    let at = || {
+        TS.captures(line)
+            .map(|t| t[1].to_string())
+            .unwrap_or_else(|| chrono::Utc::now().to_rfc3339())
+    };
+    if let Some(c) = INV_ADD.captures(line) {
+        return Some(LogEvent::InvRequest(InvRequest {
+            at: at(),
+            req: c["r"].parse().unwrap_or(0),
+            player: c["p"].to_string(),
+            kind: c["t"].to_string(),
+            source: c["s"].to_string(),
+            target: c["g"].to_string(),
+            class: c["c"].to_string(),
+            detached: c["d"].eq_ignore_ascii_case("yes"),
+            caller: c.name("caller").map(|m| m.as_str().to_string()).unwrap_or_default(),
+        }));
+    }
+    if let Some(c) = INV_QUEUED.captures(line) {
+        if &c["c"] == "NULL" {
+            return None;
+        }
+        return Some(LogEvent::InvAmount { req: c["r"].parse().unwrap_or(0), amount: c["a"].parse().unwrap_or(1) });
+    }
+    if let Some(c) = INV_STORE.captures(line) {
+        return Some(LogEvent::InvStoreCount { req: c["r"].parse().unwrap_or(0), count: c["n"].parse().unwrap_or(0) });
+    }
+    if let Some(c) = INV_DONE.captures(line) {
+        return Some(LogEvent::InvDone {
+            at: at(),
+            req: c["r"].parse().unwrap_or(0),
+            player: c["p"].to_string(),
+            ok: c["res"].eq_ignore_ascii_case("succeed") || c["res"].eq_ignore_ascii_case("success"),
+        });
+    }
+    if let Some(c) = INV_QUERY.captures(line) {
+        return Some(LogEvent::InvQuery { at: at(), inventory: c["i"].to_string() });
+    }
+    if let Some(c) = FILE_VERSION.captures(line) {
+        return Some(LogEvent::GameVersion { version: c["v"].to_string(), branch: String::new(), build: String::new() });
+    }
+    if let Some(c) = BRANCH.captures(line) {
+        return Some(LogEvent::GameVersion { version: String::new(), branch: c["b"].to_string(), build: String::new() });
+    }
+    if line.contains("BackupNameAttachment") {
+        if let Some(c) = BUILD.captures(line) {
+            return Some(LogEvent::GameVersion { version: String::new(), branch: String::new(), build: c["n"].to_string() });
+        }
+    }
+    if let Some(c) = ATTACH.captures(line) {
+        let (player, port) = (c["p"].to_string(), c["port"].to_string());
+        // "local" attachments are placeholders shown while a move is in progress.
+        if c.name("st").map(|m| m.as_str() == "local").unwrap_or(false) {
+            return None;
+        }
+        return Some(if &c["kind"] == "Received" {
+            LogEvent::Attach { at: at(), player, class: c["c"].to_string(), port }
+        } else {
+            LogEvent::Detach { player, port }
+        });
+    }
+    if let Some(c) = TOKEN.captures(line) {
+        // "rrs_specialist_heavy_core_05_01_01_976728617719" -> drop the trailing instance id
+        let class = c["i"].strip_suffix(&format!("_{}", &c["id"])).unwrap_or(&c["i"]).to_string();
+        return Some(LogEvent::WornContainer { at: at(), player: c["p"].to_string(), class, id: c["id"].to_string() });
+    }
+    if let Some(c) = LOCATION.captures(line) {
+        return Some(LogEvent::Location { at: at(), player: c["p"].to_string(), code: c["l"].to_string() });
+    }
+    if let Some(c) = NOTIFY.captures(line) {
+        let t = c["t"].trim();
+        if t.starts_with("Entering Armistice Zone") {
+            return Some(LogEvent::Armistice { at: at(), inside: true });
+        }
+        if t.starts_with("Leaving Armistice Zone") || t.starts_with("Exiting Armistice Zone") {
+            return Some(LogEvent::Armistice { at: at(), inside: false });
+        }
+        if let Some(j) = JURIS.captures(t) {
+            return Some(LogEvent::Jurisdiction { at: at(), name: j["j"].trim().to_string() });
+        }
+        if let Some(name) = blueprint_from_notification(t) {
+            return Some(LogEvent::BlueprintReceived { at: at(), name });
+        }
+        return None;
+    }
+    if let Some(k) = SHOP.captures(line) {
+        let mut f = std::collections::HashMap::new();
+        for c in FIELD.captures_iter(line) {
+            f.insert(c["k"].to_ascii_lowercase(), c["v"].to_string());
+        }
+        let pick = |keys: &[&str]| keys.iter().find_map(|k| f.get(*k).filter(|v| !v.is_empty()).cloned());
+        let raw = pick(&["itemname", "commodityname", "resourcename", "itemclassname", "commodity", "item"]).unwrap_or_default();
+        let item = if raw.is_empty() { "item".to_string() } else { crate::places::item_name(&raw) };
+        return Some(LogEvent::Shop(ShopLine {
+            at: at(),
+            kind: if &k["k"] == "Buy" { "buy".into() } else { "sell".into() },
+            item,
+            quantity: pick(&["quantity", "amount", "count"]).unwrap_or_default(),
+            price: pick(&["client_price", "price", "totalprice", "total_price"]).and_then(|p| p.parse().ok()),
+            shop: pick(&["shopname", "kioskname", "shop"]).map(|s| crate::places::shop_name(&s)).unwrap_or_default(),
+            guid: pick(&["itemclassguid", "resourceguid", "commodityguid", "itemguid"]),
+            class: raw,
+            commodity: line.contains("Commodity"),
+        }));
+    }
+    if let Some(c) = HANDLE.captures(line) {
+        return Some(LogEvent::Login { handle: c["h"].to_string() });
+    }
+    None
+}
+
+/// "ANVL_Arrow_1234567890" -> "ANVL Arrow"
+pub fn clean_id(s: &str) -> String {
+    NUM_SUFFIX.replace(s, "").replace('_', " ").trim().to_string()
+}
+
+/// Rough check for NPC actor names (players can't have these patterns).
+pub fn is_npc(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    n.starts_with("pu_")
+        || n.starts_with("npc_")
+        || n.contains("_npc")
+        || n.starts_with("kopion")
+        || n.starts_with("quasigrazer")
+        || n.starts_with("vlk_")
+        || NUM_SUFFIX.is_match(name)
+}
+
+fn status(state: SourceState, detail: impl Into<String>) -> LogEvent {
+    LogEvent::Status(Status { source: "gamelog".into(), state, detail: detail.into() })
+}
+
+/// Follow Game.log. Reads the whole current session first, then new lines.
+/// Polling (rather than file-watch APIs) is the most reliable way to follow a
+/// file another process holds open on Windows.
+///
+/// Reading is done in chunks with linear line splitting, so a log of hundreds
+/// of megabytes (a long session) is caught up on in seconds.
+pub async fn run(path: PathBuf, tx: UnboundedSender<LogEvent>, cancel: CancellationToken) {
+    const CHUNK: u64 = 8 * 1024 * 1024;
+    let mut pos: u64 = 0;
+    let mut carry: Vec<u8> = Vec::new();
+    let mut found = None;
+    let mut caught_up = false;
+    loop {
+        match std::fs::metadata(&path) {
+            Ok(meta) => {
+                let len = meta.len();
+                if found != Some(true) {
+                    let _ = tx.send(status(SourceState::Connected, format!("Reading {}", path.display())));
+                    found = Some(true);
+                }
+                if len < pos {
+                    // The game recreated the log: a new session.
+                    pos = 0;
+                    carry.clear();
+                    let _ = tx.send(LogEvent::NewSession);
+                }
+                let backlog = !caught_up && len > pos;
+                if backlog {
+                    let _ = tx.send(LogEvent::CatchUp(true));
+                }
+                while len > pos {
+                    if cancel.is_cancelled() {
+                        return;
+                    }
+                    let to = (pos + CHUNK).min(len);
+                    let Ok(chunk) = read_range(&path, pos, to) else { break };
+                    pos = to;
+                    carry.extend_from_slice(&chunk);
+                    let mut start = 0;
+                    for nl in memchr::memchr_iter(b'\n', &carry) {
+                        let line = String::from_utf8_lossy(&carry[start..nl]);
+                        if let Some(ev) = parse_line(line.trim_end()) {
+                            if tx.send(ev).is_err() {
+                                return;
+                            }
+                        }
+                        start = nl + 1;
+                    }
+                    carry.drain(..start); // once per chunk, not once per line
+                    tokio::task::yield_now().await;
+                }
+                if !caught_up {
+                    caught_up = true;
+                    if backlog {
+                        let _ = tx.send(LogEvent::CatchUp(false));
+                    }
+                }
+            }
+            Err(_) => {
+                if found != Some(false) {
+                    let _ = tx.send(status(
+                        SourceState::Waiting,
+                        format!("Game.log not found at {} — start the game or fix the path in Settings", path.display()),
+                    ));
+                    found = Some(false);
+                }
+                pos = 0;
+                carry.clear();
+            }
+        }
+        tokio::select! {
+            _ = cancel.cancelled() => return,
+            _ = tokio::time::sleep(Duration::from_millis(500)) => {}
+        }
+    }
+}
+
+fn read_range(path: &PathBuf, from: u64, to: u64) -> std::io::Result<Vec<u8>> {
+    let mut f = std::fs::File::open(path)?;
+    f.seek(SeekFrom::Start(from))?;
+    let mut buf = Vec::with_capacity((to - from) as usize);
+    f.take(to - from).read_to_end(&mut buf)?;
+    Ok(buf)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn blueprint_received() {
+        let l = r#"<2026-12-09T19:03:25.566Z> [Notice] <SHUDEvent_OnNotification> Added notification "Received Blueprint: Spectre: " [69] to queue. New queue size: 2, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#;
+        assert_eq!(parse_line(l), Some(LogEvent::BlueprintReceived { at: "2026-12-09T19:03:25.566Z".into(), name: "Spectre".into() }));
+        // The same notification's later updates aren't new rewards.
+        let u = r#"<2026-12-09T19:03:31.099Z> [Notice] <UpdateNotificationItem> Notification "Received Blueprint: Spectre: " [69], Action: Next [Team_CoreGameplayFeatures][Missions][Comms]"#;
+        assert_eq!(parse_line(u), None);
+        assert_eq!(blueprint_from_notification("Received Blueprint: P4-AR Rifle"), Some("P4-AR Rifle".into()));
+        assert_eq!(blueprint_from_notification("Received Blueprint: : "), None);
+    }
+
+    use super::*;
+
+    #[test]
+    fn parses_death() {
+        let line = "<2026-12-10T21:14:03.123Z> [Notice] <Actor Death> CActor::Kill: 'PU_Human_Enemy_GroundCombat_NPC_Pilot_123456789012' [200146296317] in zone 'ANVL_Arrow_2001462963' killed by 'PatriotPilot' [201990715813] using 'KLWE_LaserRepeater_S3_2001462964' [Class unknown] with damage type 'VehicleDestruction' from direction x: 0, y: 0, z: 0 [Team_ActorTech][Actor]";
+        match parse_line(line) {
+            Some(LogEvent::Death(d)) => {
+                assert_eq!(d.killer, "PatriotPilot");
+                assert_eq!(d.zone, "ANVL Arrow");
+                assert_eq!(d.weapon, "KLWE LaserRepeater S3");
+                assert_eq!(d.damage_type, "VehicleDestruction");
+                assert_eq!(d.at, "2026-12-10T21:14:03.123Z");
+                assert!(is_npc(&d.victim));
+                assert!(!is_npc(&d.killer));
+            }
+            other => panic!("got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn parses_login() {
+        let line = "<2026-12-10T20:00:00.000Z> [Notice] <Legacy login response> [CIG-net] User Login Success - Handle[PatriotPilot] - Time[123]";
+        assert_eq!(parse_line(line), Some(LogEvent::Login { handle: "PatriotPilot".into() }));
+    }
+
+    #[test]
+    fn parses_location_lines() {
+        let l = "<2026-12-11T10:23:33.723Z> [Notice] <RequestLocationInventory> Player[GameplayPatriot] requested inventory for Location[RR_MIC_LEO] [Team_CoreGameplayFeatures][Inventory]";
+        assert_eq!(parse_line(l), Some(LogEvent::Location { at: "2026-12-11T10:23:33.723Z".into(), player: "GameplayPatriot".into(), code: "RR_MIC_LEO".into() }));
+        let j = r#"<2026-12-11T10:23:33.161Z> [Notice] <SHUDEvent_OnNotification> Added notification "Entered microTech Jurisdiction: " [2] to queue. New queue size: 3, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#;
+        assert_eq!(parse_line(j), Some(LogEvent::Jurisdiction { at: "2026-12-11T10:23:33.161Z".into(), name: "microTech".into() }));
+        let a = r#"<2026-12-11T10:23:31.772Z> [Notice] <SHUDEvent_OnNotification> Added notification "Entering Armistice Zone - Combat Prohibited: " [1] to queue."#;
+        assert!(matches!(parse_line(a), Some(LogEvent::Armistice { inside: true, .. })));
+        // The repeated queue listing and fade lines must not count again.
+        assert_eq!(parse_line(r#"<2026-12-11T10:23:33.161Z>    "Entered microTech Jurisdiction: " [2]"#), None);
+        assert_eq!(parse_line(r#"<2026-12-11T10:23:43.028Z> [Notice] <UpdateNotificationItem> Notification "Entering Armistice Zone - Combat Prohibited: " [1], Action: Remove"#), None);
+        let shop = "<2026-12-11T10:30:00.000Z> [Notice] <CEntityComponentShopUIProvider::SendShopBuyRequest> Sending SShopBuyRequest - playerId[1] shopId[2] shopName[SCShop_GarrityDefense_PortTressler] kioskId[3] client_price[4675.000000] itemClassGUID[x] itemName[behr_rifle_ballistic_01] quantity[1]";
+        match parse_line(shop) {
+            Some(LogEvent::Shop(s)) => {
+                assert_eq!(s.kind, "buy");
+                assert_eq!(s.item, "Behr Rifle Ballistic");
+                assert_eq!(s.price, Some(4675.0));
+                assert_eq!(s.quantity, "1");
+            }
+            other => panic!("{other:?}"),
+        }
+        // Real 4.10.3 line.
+        let real = "<2026-12-11T10:38:14.622Z> [Notice] <CEntityComponentShoppingProvider::SendStandardItemBuyRequest> Sending SShopBuyRequest - playerId[204727352568] shopId[955851328101] shopName[SCShop_BurritoBar_Food_RestStop] kioskId[0] client_price[18.000000] itemClassGUID[1dfebe81-c6b7-4102-9b5e-0ebe2faa44d3] itemName[Food_burrito_01_beef_a] quantity[1] currencyType[UEC] [Team_CoreGameplayFeatures][Shops][UI]";
+        match parse_line(real) {
+            Some(LogEvent::Shop(s)) => {
+                assert_eq!(s.kind, "buy");
+                assert_eq!(s.item, "Burrito Beef");
+                assert_eq!(s.shop, "Burrito Bar Food Rest Stop");
+                assert_eq!(s.price, Some(18.0));
+                assert_eq!(s.guid.as_deref(), Some("1dfebe81-c6b7-4102-9b5e-0ebe2faa44d3"));
+            }
+            other => panic!("{other:?}"),
+        }
+        // Inventory lines nearby must not be mistaken for purchases.
+        assert_eq!(parse_line("<2026-12-11T10:23:33.723Z> [Notice] <Inventory Mgmt Request Process> Processing Request[4] Type[QueryInventory]"), None);
+    }
+
+    #[test]
+    fn parses_gear_lines() {
+        let a = "<2026-12-11T11:02:02.135Z> [Notice] <AttachmentReceived> Player[GameplayPatriot] Attachment[qrt_mask_01_01_04_978102957868, qrt_mask_01_01_04, 978102957868] Status[persistent] Port[Hat_ItemPort] Elapsed[0.000212] [Team_CoreGameplayFeatures][Inventory]";
+        assert_eq!(parse_line(a), Some(LogEvent::Attach { at: "2026-12-11T11:02:02.135Z".into(), player: "GameplayPatriot".into(), class: "qrt_mask_01_01_04".into(), port: "Hat_ItemPort".into() }));
+        let t = "<2026-12-11T11:02:02.508Z> [Notice] <Inventory Token Flow> Requesting access token for User[GameplayPatriot, 204727352568] on Inventory[rrs_specialist_heavy_core_05_01_01_976728617719, 976728617719] [Team_CoreGameplayFeatures][Inventory]";
+        assert_eq!(parse_line(t), Some(LogEvent::WornContainer { at: "2026-12-11T11:02:02.508Z".into(), player: "GameplayPatriot".into(), class: "rrs_specialist_heavy_core_05_01_01".into(), id: "976728617719".into() }));
+    }
+
+    #[test]
+    fn parses_inventory_and_version_lines() {
+        let mv = "<2026-12-11T11:47:52.673Z> [Notice] <Add Inventory Management Move> New Request[37] Player[GameplayPatriot] Type[Move] SourceInventory[204727352568:Location:2147648880] TargetInventory[976728617725:Container:0] ItemClass[rrs_specialist_heavy_helmet_05_01_01] StoredEntity[NULL] LocallyDetached[No] LocalAttached[NULL, ] PendingMoves[1, ] Caller[CSCLocalPlayerPersonalThoughtComponent::OnInventoryMoveItemOntoUnoccupiedPosition] [Team_CoreGameplayFeatures][Inventory]";
+        match parse_line(mv) {
+            Some(LogEvent::InvRequest(r)) => {
+                assert_eq!((r.req, r.kind.as_str()), (37, "Move"));
+                assert_eq!(r.source, "204727352568:Location:2147648880");
+                assert_eq!(r.target, "976728617725:Container:0");
+                assert_eq!(r.class, "rrs_specialist_heavy_helmet_05_01_01");
+                assert!(!r.detached);
+            }
+            other => panic!("{other:?}"),
+        }
+        let q = "<2026-12-11T11:47:52.675Z> [Notice] <Inventory Mgmt Request Queued> Queued Request[37] Type[Move] for 'GameplayPatriot' [204727352568] Source Inventory[204727352568:Location:2147648880] Target Inventory[976728617725:Container:0]. Source[rrs_specialist_heavy_helmet_05_01_01] amount[1] rank[amszdsyaplbsu]. Target[NULL] amount[0] rank[amszdhyqsppmu]. Item[NONE] action[None]. RequestInProgress[0] CurrentProcess[] [Team_CoreGameplayFeatures][Inventory]";
+        assert_eq!(parse_line(q), Some(LogEvent::InvAmount { req: 37, amount: 1 }));
+        let d = "<2026-12-11T11:47:53.224Z> [Notice] <Inventory Request Completed> Request[37] Player[GameplayPatriot] Result[succeed] Elapsed[0.551445] PendingMoves[1] [Team_CoreGameplayFeatures][Inventory]";
+        assert_eq!(parse_line(d), Some(LogEvent::InvDone { at: "2026-12-11T11:47:53.224Z".into(), req: 37, player: "GameplayPatriot".into(), ok: true }));
+        let st = "<2026-12-11T11:48:04.989Z> [Notice] <StoreItem> Request[39] store 'rrs_specialist_heavy_helmet_05_01_01_976728617746' [976728617746] by 'GameplayPatriot' [204727352568] To Inventory[INVALID] Class[rrs_specialist_heavy_helmet_05_01_01] Rank[amszdsyaplbsu] ItemsCount[17] [Team_CoreGameplayFeatures][Inventory]";
+        assert_eq!(parse_line(st), Some(LogEvent::InvStoreCount { req: 39, count: 17 }));
+        let local = "<2026-12-11T11:47:54.710Z> [Notice] <AttachmentReceived> Player[GameplayPatriot] Attachment[FP_Visor_23556, FP_Visor, 23556] Status[local] Port[helmet_visor] Elapsed[2.037081] [Team_CoreGameplayFeatures][Inventory]";
+        assert_eq!(parse_line(local), None);
+        assert_eq!(parse_line("<2026-12-11T10:21:53.648Z> FileVersion: 4.10.201.48085"),
+            Some(LogEvent::GameVersion { version: "4.10.201.48085".into(), branch: String::new(), build: String::new() }));
+        assert_eq!(parse_line("<2026-12-11T10:21:53.939Z> Branch: sc-alpha-4.10.0"),
+            Some(LogEvent::GameVersion { version: String::new(), branch: "sc-alpha-4.10.0".into(), build: String::new() }));
+        assert!(matches!(parse_line(r#"<2026-12-11T10:21:53.648Z> BackupNameAttachment=" Build(13220821) 11 Dec 26 (04 21 47)"  -- used by backup system"#),
+            Some(LogEvent::GameVersion { ref build, .. }) if build == "13220821"));
+        let qi = "<2026-12-11T10:23:33.723Z> [Notice] <Query Inventory> Request[3] Inventory[204727352568:Location:2147648880] [Team_CoreGameplayFeatures][Inventory]";
+        assert_eq!(parse_line(qi), Some(LogEvent::InvQuery { at: "2026-12-11T10:23:33.723Z".into(), inventory: "204727352568:Location:2147648880".into() }));
+    }
+
+    #[tokio::test]
+    async fn tails_file_and_detects_new_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Game.log");
+        std::fs::write(&path, "<2026-12-10T20:00:00.000Z> Login Success - Handle[A]\n").unwrap();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let cancel = CancellationToken::new();
+        let task = tokio::spawn(run(path.clone(), tx, cancel.clone()));
+        let mut got = Vec::new();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        let mut wrote = false;
+        while tokio::time::Instant::now() < deadline {
+            if let Ok(Some(ev)) = tokio::time::timeout(Duration::from_millis(700), rx.recv()).await {
+                got.push(ev);
+            }
+            if !wrote && got.iter().any(|e| matches!(e, LogEvent::Login { .. })) {
+                std::fs::write(&path, "x\n").unwrap(); // shorter file = new session
+                wrote = true;
+            }
+            if got.contains(&LogEvent::NewSession) {
+                break;
+            }
+        }
+        cancel.cancel();
+        let _ = task.await;
+        assert!(got.contains(&LogEvent::Login { handle: "A".into() }));
+        assert!(got.contains(&LogEvent::NewSession));
+    }
+}

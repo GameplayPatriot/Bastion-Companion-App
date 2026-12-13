@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bastion</title>
+  <script>try { document.documentElement.dataset.theme = localStorage.getItem("bastion.theme") || "default"; document.documentElement.dataset.edition = localStorage.getItem("bastion.edition") || "admin"; } catch (e) { document.documentElement.dataset.theme = "default"; }</script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar" data-tauri-drag-region>
+    <div class="brand" data-tauri-drag-region>
+      <svg viewBox="0 0 100 100" class="brand-mark" aria-hidden="true">
+        <path d="M50 6 88 22v28c0 24-17 38-38 44C29 88 12 74 12 50V22Z" fill="none" stroke="#d23545" stroke-width="8" stroke-linejoin="round"/>
+      </svg>
+      <div data-tauri-drag-region>
+        <div class="brand-word" data-tauri-drag-region>BASTION</div>
+        <div class="brand-sub" data-tauri-drag-region><span id="org-name">Patriot Industries</span> <button class="tag tag-admin" id="admin-tag" hidden onclick="setAdminMode(isPublic())">Admin</button></div>
+      </div>
+    </div>
+    <nav id="sections" class="sections" aria-label="Sections">
+      <button type="button" data-section="pilot">Pilot</button>
+      <button type="button" data-section="lookup">Lookup</button>
+      <button type="button" data-section="org">Social Tools <span class="tag tag-preview">Preview</span><span class="tag tag-soon">Coming soon</span></button>
+    </nav>
+    <div class="grow drag-space" data-tauri-drag-region></div>
+    <button type="button" class="search-btn" id="search-btn" title="Search pages, commodities, ships and items">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>
+      <span class="grow">Search everything</span><kbd>Ctrl K</kbd>
+    </button>
+    <button type="button" class="icon-btn" id="popout-btn" title="Pop-out: small always-on-top window with quick info" aria-label="Pop-out window">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="7" width="14" height="14" rx="2"/><path d="M10 3h11v11M21 3l-9 9"/></svg>
+    </button>
+    <a class="icon-btn" data-page="settings" title="Settings" aria-label="Settings">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+    </a>
+    <div class="winctl" id="winctl">
+      <button type="button" class="wc" id="wc-min" title="Minimise" aria-label="Minimise">
+        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5h10" stroke="currentColor" stroke-width="1"/></svg>
+      </button>
+      <button type="button" class="wc" id="wc-max" title="Maximise" aria-label="Maximise">
+        <svg class="ic-max" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x=".5" y=".5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1"/></svg>
+        <svg class="ic-restore" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x=".5" y="2.5" width="7" height="7" rx="1.2" fill="none" stroke="currentColor" stroke-width="1"/><path d="M2.5 2.5V1.8C2.5 1.1 3 .5 3.8 .5H8.2C9 .5 9.5 1.1 9.5 1.8v4.4c0 .8-.6 1.3-1.3 1.3H7.5" fill="none" stroke="currentColor" stroke-width="1"/></svg>
+      </button>
+      <button type="button" class="wc close" id="wc-close" title="Close" aria-label="Close">
+        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M0 0l10 10M10 0 0 10" stroke="currentColor" stroke-width="1"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <nav id="nav" class="pagenav" aria-label="Pages">
+    <a data-page="dashboard" data-section="pilot" class="active">Dashboard</a>
+    <a data-page="transactions" data-section="pilot">Transactions</a>
+    <a data-page="kills" data-section="pilot">Kill Feed</a>
+    <a data-page="inventory" data-section="pilot">Inventory</a>
+    <a data-page="hangar" data-section="pilot">Hangar</a>
+    <a data-page="market" data-section="lookup">Commodities</a>
+    <a data-page="database" data-section="lookup">Database</a>
+    <a data-page="refinery" data-section="lookup">Refinery</a>
+    <a data-page="blueprints" data-section="lookup">Blueprints</a>
+    <a data-page="cargo" data-section="lookup">Cargo Grids</a>
+    <a data-page="crew" data-section="org">Crew</a>
+    <a data-page="trade" data-section="org">Trade Board</a>
+    <a data-page="ops" data-section="org">Ops</a>
+    <a data-page="socialsettings" data-section="org">Settings</a>
+  </nav>
+
+  <main id="main"></main>
+
+  <footer class="statusbar" id="statusbar">
+    <span class="status-line" id="st-telemetry"><span class="dot"></span><span>Telemetry</span></span>
+    <span class="status-line" id="st-gamelog"><span class="dot"></span><span>Game.log</span></span>
+    <span id="sb-game"></span>
+    <span id="sb-ship"></span>
+    <span id="sb-zone"></span>
+    <span id="sb-refinery"></span>
+    <span class="grow"></span>
+    <span id="sb-pilot"></span>
+  </footer>
+
+  <div id="toast"></div>
+
+  <div class="pal-back" id="palette" hidden>
+    <div class="pal" role="dialog" aria-modal="true" aria-label="Search Bastion">
+      <label class="pal-input">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>
+        <input id="pal-q" autocomplete="off" spellcheck="false" placeholder="Search pages, commodities, ships, items…" aria-label="Search" />
+        <kbd>Esc</kbd>
+      </label>
+      <div class="pal-results" id="pal-results" role="listbox"></div>
+      <div class="pal-foot">↑ ↓ to move · Enter to open · Esc to close</div>
+    </div>
+  </div>
+
+  <script src="mock.js"></script>
+  <script src="splash-styles.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

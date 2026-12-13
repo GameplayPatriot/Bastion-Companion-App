@@ -1,0 +1,31 @@
+//! Bastion – core engine.
+//!
+//! Everything that does not need a window lives here so it can be tested on
+//! its own: the Star Citizen gRPC telemetry client, schema extraction from the
+//! game executable, the Game.log tailer and kill parser, the aUEC ledger,
+//! the UEX Corp API client and local storage.
+
+pub mod applog;
+pub mod blueprints;
+pub mod cargo;
+pub mod channels;
+pub mod diagnostics;
+pub mod engine;
+pub mod events;
+pub mod gamelog;
+pub mod images;
+pub mod json;
+pub mod ledger;
+pub mod names;
+pub mod places;
+pub mod schema;
+pub mod settings;
+pub mod ships;
+pub mod stash;
+pub mod store;
+pub mod telemetry;
+pub mod uex;
+pub mod updater;
+
+pub use engine::Engine;
+pub use events::CoreEvent;

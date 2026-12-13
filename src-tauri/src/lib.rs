@@ -1,0 +1,701 @@
+use pi_core::settings::Settings;
+use pi_core::ships::OwnedShip;
+use pi_core::Engine;
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use tauri::{Emitter, Manager, State};
+
+mod windows;
+
+type Eng<'a> = State<'a, Arc<Engine>>;
+type Res<T> = Result<T, String>;
+
+fn err(e: impl std::fmt::Display) -> String {
+    format!("{e:#}")
+}
+
+#[tauri::command]
+fn app_version(app: tauri::AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
+#[tauri::command]
+async fn check_update(app: tauri::AppHandle, engine: Eng<'_>) -> Res<pi_core::updater::UpdateCheck> {
+    if !engine.admin_allowed() {
+        return Err("Updates come from the Bastion download page.".into());
+    }
+    let engine = engine.inner().clone();
+    let v = app.package_info().version.to_string();
+    tauri::async_runtime::spawn_blocking(move || engine.check_update(&v)).await.map_err(err)
+}
+
+/// Start the update in the background (the app stays open while it builds).
+#[tauri::command]
+fn run_update(engine: Eng, zip: String) -> Res<()> {
+    engine.launch_update(&zip).map_err(err)
+}
+
+#[tauri::command]
+fn update_status(engine: Eng) -> Value {
+    engine.update_status()
+}
+
+/// The updater is ready to install: close so the installer can replace the app.
+#[tauri::command]
+fn quit_for_update(app: tauri::AppHandle, engine: Eng) {
+    engine.stop_services();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        app.exit(0);
+    });
+}
+
+#[tauri::command]
+fn finished_update(app: tauri::AppHandle, engine: Eng) -> Value {
+    engine.finished_update(&app.package_info().version.to_string())
+}
+
+#[tauri::command]
+fn get_autostart() -> bool {
+    windows::autostart_on()
+}
+
+#[tauri::command]
+fn set_autostart(on: bool) -> Res<bool> {
+    windows::set_autostart(on).map_err(err)?;
+    Ok(windows::autostart_on())
+}
+
+#[tauri::command]
+fn rename_item(engine: Eng, class: String, name: Option<String>) {
+    engine.rename_item(&class, name.as_deref())
+}
+
+#[tauri::command]
+fn export_renames(engine: Eng) -> String {
+    engine.export_renames()
+}
+
+#[tauri::command]
+fn import_renames(engine: Eng, json: String) -> Res<usize> {
+    engine.import_renames(&json).map_err(err)
+}
+
+/// Open a folder (or highlight a file) in File Explorer.
+fn reveal(path: &std::path::Path, select: bool) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut cmd = std::process::Command::new("explorer");
+        if select {
+            cmd.raw_arg(format!("/select,\"{}\"", path.display()));
+        } else {
+            cmd.arg(path);
+        }
+        cmd.spawn().map(|_| ()).map_err(err)
+    }
+    #[cfg(not(windows))]
+    {
+        let target = if select { path.parent().unwrap_or(path) } else { path };
+        std::process::Command::new("xdg-open").arg(target).spawn().map(|_| ()).map_err(err)
+    }
+}
+
+/// A wiki picture for the window, as a data: address (downloaded once, then from disk).
+#[tauri::command]
+async fn picture(url: String, engine: Eng<'_>) -> Res<Option<String>> {
+    Ok(engine.picture(&url).await)
+}
+
+#[tauri::command]
+async fn picture_file(url: String, engine: Eng<'_>) -> Res<Option<String>> {
+    Ok(engine.picture_file(&url).await)
+}
+
+#[tauri::command]
+async fn catalog_status(engine: Eng<'_>) -> Res<Value> {
+    Ok(engine.catalog_status())
+}
+
+#[tauri::command]
+async fn ship_image(name: String, engine: Eng<'_>) -> Res<String> {
+    Ok(engine.ship_image(&name).await)
+}
+
+#[tauri::command]
+async fn item_image(uuid: String, engine: Eng<'_>) -> Res<String> {
+    Ok(engine.item_image_by_uuid(&uuid).await)
+}
+
+#[tauri::command]
+fn blueprints(engine: Eng) -> Value {
+    engine.blueprints()
+}
+
+#[tauri::command]
+async fn blueprint_detail(uuid: String, engine: Eng<'_>) -> Res<Value> {
+    engine.blueprint_detail(&uuid).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn blueprint_item(uuid: String, engine: Eng<'_>) -> Res<Value> {
+    engine.blueprint_item(&uuid).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_blueprint_owned(uuid: String, owned: bool, engine: Eng) -> Res<()> {
+    engine.set_blueprint_owned(&uuid, owned).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn scan_blueprint_logs(engine: Eng<'_>) -> Res<Value> {
+    let e = engine.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || e.scan_blueprint_logs()).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn cargo_layouts(engine: Eng) -> Value {
+    engine.cargo_layouts()
+}
+
+#[tauri::command]
+async fn cargo_ship(name: String, engine: Eng<'_>) -> Res<Value> {
+    engine.cargo_ship(&name).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn cargo_save_layout(ship: String, layout: Value, engine: Eng) -> Res<Value> {
+    engine.cargo_save_layout(&ship, &layout).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn cargo_delete_layout(ship: String, engine: Eng) -> Res<()> {
+    engine.cargo_delete_layout(&ship).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn cargo_export(engine: Eng) -> Res<String> {
+    engine.cargo_export().map(|p| p.display().to_string()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn refresh_blueprints(engine: Eng) {
+    engine.start_blueprints(true);
+}
+
+#[tauri::command]
+fn search_items(query: String, limit: Option<usize>, engine: Eng) -> Value {
+    engine.search_items(&query, limit.unwrap_or(8))
+}
+
+#[tauri::command]
+async fn item_info(uuid: String, engine: Eng<'_>) -> Res<Value> {
+    Ok(engine.item_info(&uuid).await)
+}
+
+#[tauri::command]
+fn refinery_quotes(engine: Eng) -> Value {
+    engine.refinery_quotes()
+}
+
+#[tauri::command]
+fn add_refinery_quote(engine: Eng, quote: Value) -> Res<Value> {
+    engine.add_refinery_quote(quote).map_err(err)
+}
+
+#[tauri::command]
+fn remove_refinery_quote(engine: Eng, id: String) -> Res<()> {
+    engine.remove_refinery_quote(&id).map_err(err)
+}
+
+#[tauri::command]
+fn refinery_jobs(engine: Eng) -> Value {
+    engine.refinery_jobs()
+}
+
+#[tauri::command]
+fn add_refinery_job(engine: Eng, job: Value) -> Res<Value> {
+    engine.add_refinery_job(job).map_err(err)
+}
+
+#[tauri::command]
+fn remove_refinery_job(engine: Eng, id: String) -> Res<()> {
+    engine.remove_refinery_job(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn wikelo_ships(engine: Eng<'_>) -> Res<Value> {
+    Ok(engine.wikelo_ships())
+}
+
+#[tauri::command]
+async fn pictures_size(engine: Eng<'_>) -> Res<u64> {
+    Ok(engine.pictures_size())
+}
+
+#[tauri::command]
+async fn clear_pictures(engine: Eng<'_>) -> Res<usize> {
+    Ok(engine.clear_pictures())
+}
+
+#[tauri::command]
+async fn export_diagnostics(app: tauri::AppHandle, engine: Eng<'_>) -> Res<String> {
+    let engine = engine.inner().clone();
+    let v = app.package_info().version.to_string();
+    let path = tauri::async_runtime::spawn_blocking(move || engine.export_diagnostics(&v))
+        .await
+        .map_err(err)?
+        .map_err(err)?;
+    let _ = reveal(&path, true);
+    Ok(path.display().to_string())
+}
+
+#[tauri::command]
+async fn open_logs_folder(engine: Eng<'_>) -> Res<()> {
+    let dir = engine.logs_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    reveal(&dir, false)
+}
+
+#[tauri::command]
+async fn get_inventory(engine: Eng<'_>) -> Res<Value> {
+    Ok(engine.inventory())
+}
+
+#[tauri::command]
+fn inventory_manual(engine: Eng, key: String, name: String, delta: i64) -> Res<()> {
+    engine.inventory_manual(&key, &name, delta).map_err(err)
+}
+
+#[tauri::command]
+fn inventory_remove(engine: Eng, key: String, class: String) -> Res<()> {
+    engine.inventory_remove(&key, &class).map_err(err)
+}
+
+#[tauri::command]
+fn dismiss_lost(engine: Eng, key: String) -> Res<()> {
+    engine.dismiss_lost(&key).map_err(err)
+}
+
+#[tauri::command]
+fn set_home(engine: Eng, key: Option<String>) -> Res<()> {
+    engine.set_home(key).map_err(err)
+}
+
+#[tauri::command]
+fn resolve_patch(engine: Eng, clear: bool) -> Res<()> {
+    engine.resolve_patch(clear).map_err(err)
+}
+
+#[tauri::command]
+fn set_kill_kind(engine: Eng, id: String, kind: String) -> Res<pi_core::events::KillRecord> {
+    engine.set_kill_kind(&id, &kind).map_err(err)
+}
+
+#[tauri::command]
+async fn get_state(engine: Eng<'_>) -> Res<Value> {
+    Ok(engine.state())
+}
+
+#[tauri::command]
+fn get_raw_telemetry(engine: Eng) -> Value {
+    engine.raw_telemetry()
+}
+
+#[tauri::command]
+fn app_ready(app: tauri::AppHandle) {
+    windows::app_ready(&app);
+}
+
+#[tauri::command]
+fn set_splash(engine: Eng, splash: String) -> Res<String> {
+    engine.set_splash(&splash).map_err(err)
+}
+
+#[tauri::command]
+fn preview_splash(app: tauri::AppHandle, style: String) -> Res<()> {
+    if style == "off" {
+        return Ok(());
+    }
+    windows::open_splash(&app, &style, true).map_err(err)
+}
+
+#[tauri::command]
+fn close_splash(app: tauri::AppHandle) {
+    windows::close_splash(&app);
+}
+
+#[tauri::command]
+fn finish_welcome(engine: Eng) -> Res<()> {
+    engine.finish_welcome().map_err(err)
+}
+
+#[tauri::command]
+fn set_theme(engine: Eng, theme: String) -> Res<String> {
+    engine.set_theme(&theme).map_err(err)
+}
+
+/// Admin mode on/off: only offered when the game says the org admin is logged in.
+#[tauri::command]
+fn set_admin_mode(engine: Eng, on: bool) -> Res<()> {
+    engine.set_admin_mode(on).map_err(err)
+}
+
+/// Ask "Admin or Public view?" at start-up (Settings), or always use the last one.
+#[tauri::command]
+fn set_admin_ask(engine: Eng, on: bool) -> Res<()> {
+    engine.set_admin_ask(on).map_err(err)
+}
+
+/// Is the start-up screen waiting for "Admin or Public view?"
+#[tauri::command]
+fn startup_question() -> bool {
+    windows::asking()
+}
+
+/// The answer from the start-up screen: set the mode, then open the main window.
+#[tauri::command]
+fn choose_mode(app: tauri::AppHandle, engine: Eng, admin: bool, remember: bool) -> Res<()> {
+    let r = engine.set_admin_mode(admin).and_then(|_| if remember { engine.set_admin_ask(false) } else { Ok(()) });
+    windows::answered(&app);
+    r.map_err(err)
+}
+
+#[tauri::command]
+fn get_settings(engine: Eng) -> Settings {
+    engine.settings()
+}
+
+#[tauri::command]
+async fn save_settings(app: tauri::AppHandle, engine: Eng<'_>, settings: Settings) -> Res<()> {
+    engine.save_settings(settings).map_err(err)?;
+    windows::apply_settings(&app)
+}
+
+// Window commands are async: creating or changing windows from a synchronous
+// command can deadlock on Windows.
+#[tauri::command]
+async fn toggle_mini(app: tauri::AppHandle) -> Res<()> {
+    windows::toggle_mini(&app)
+}
+
+#[tauri::command]
+async fn mini_ready(app: tauri::AppHandle) {
+    windows::mini_ready(&app)
+}
+
+#[tauri::command]
+async fn mini_interactive(app: tauri::AppHandle, on: bool) {
+    windows::set_mini_interactive(&app, on)
+}
+
+#[tauri::command]
+async fn show_main(app: tauri::AppHandle) {
+    windows::show_main(&app)
+}
+
+#[tauri::command]
+async fn setup_schema(engine: Eng<'_>) -> Res<pi_core::schema::ExtractReport> {
+    engine.setup_schema().await.map_err(err)
+}
+
+#[tauri::command]
+fn enable_game_telemetry(engine: Eng) -> Vec<String> {
+    engine.enable_game_telemetry()
+}
+
+#[tauri::command]
+async fn get_kills(engine: Eng<'_>, channel: Option<String>) -> Res<Vec<pi_core::events::KillRecord>> {
+    Ok(engine.kills_of(channel.as_deref()))
+}
+
+#[tauri::command]
+fn clear_kills(engine: Eng) -> Res<()> {
+    engine.clear_kills().map_err(err)
+}
+
+#[tauri::command]
+async fn get_transactions(engine: Eng<'_>, channel: Option<String>) -> Res<Vec<pi_core::events::Transaction>> {
+    Ok(engine.transactions_of(channel.as_deref()))
+}
+
+/// Which install to follow: "auto" (the one being played) or "LIVE", "PTU", …
+#[tauri::command]
+async fn set_channel_mode(engine: Eng<'_>, mode: String) -> Res<String> {
+    let engine = engine.inner().clone();
+    tauri::async_runtime::spawn(async move { engine.set_channel_mode(&mode) }).await.map_err(err)?.map_err(err)
+}
+
+#[tauri::command]
+fn annotate_transaction(engine: Eng, id: String, note: String) -> Res<()> {
+    engine.annotate_transaction(&id, &note).map_err(err)
+}
+
+#[tauri::command]
+fn clear_transactions(engine: Eng) {
+    engine.clear_transactions()
+}
+
+#[tauri::command]
+async fn get_fleet(engine: Eng<'_>) -> Res<Value> {
+    Ok(engine.fleet())
+}
+
+#[tauri::command]
+fn add_ship(engine: Eng, ship: OwnedShip) -> Res<OwnedShip> {
+    engine.add_ship(ship).map_err(err)
+}
+
+#[tauri::command]
+fn remove_ship(engine: Eng, id: String) -> Res<()> {
+    engine.remove_ship(&id).map_err(err)
+}
+
+#[tauri::command]
+async fn uex(engine: Eng<'_>, resource: String, params: Option<BTreeMap<String, String>>) -> Res<Value> {
+    let params = params.unwrap_or_default().into_iter().collect();
+    engine.uex(&resource, params).await.map_err(err)
+}
+
+/// Write panics to crash.log in the app data folder so problems can be reported.
+fn install_crash_log(path: std::path::PathBuf) {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let _ = std::fs::create_dir_all(path.parent().unwrap_or(std::path::Path::new(".")));
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+            use std::io::Write;
+            let _ = writeln!(
+                f,
+                "[{}] v{} {}\n{}\n",
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0),
+                env!("CARGO_PKG_VERSION"),
+                info,
+                std::backtrace::Backtrace::force_capture()
+            );
+        }
+        pi_core::applog::error(&format!("CRASH: {info}"));
+        default(info);
+    }));
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// The app ID Windows groups taskbar buttons and pins by. The installer gives
+/// Bastion's shortcuts the bundle identifier as their ID, so the app claims the
+/// same one: then a relaunch after an update (started straight from the .exe)
+/// joins your pinned button instead of showing up as a second app.
+/// Keep in step with "identifier" in tauri.conf.json.
+pub const APP_USER_MODEL_ID: &str = "com.patriotindustries.bastion";
+pub const APP_NAME: &str = "Bastion";
+
+#[cfg(windows)]
+fn claim_app_id() {
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn SetCurrentProcessExplicitAppUserModelID(app_id: *const u16) -> i32;
+    }
+    let id: Vec<u16> = APP_USER_MODEL_ID.encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: `id` is a NUL-terminated UTF-16 string that lives for the call.
+    unsafe {
+        SetCurrentProcessExplicitAppUserModelID(id.as_ptr());
+    }
+}
+
+pub fn run() {
+    #[cfg(windows)]
+    claim_app_id();
+    tauri::Builder::default()
+        .plugin(windows::global_shortcut_plugin())
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::SIZE
+                        | tauri_plugin_window_state::StateFlags::POSITION
+                        | tauri_plugin_window_state::StateFlags::MAXIMIZED,
+                )
+                .build(),
+        )
+        .on_window_event(windows::on_window_event)
+        // Saved wiki pictures, served straight from disk: piimg://localhost/<file>
+        .register_asynchronous_uri_scheme_protocol("piimg", |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            let name = request.uri().path().trim_start_matches('/').to_string();
+            std::thread::spawn(move || {
+                let found = app.try_state::<Arc<Engine>>().and_then(|e| e.saved_picture(&name));
+                let resp = match found {
+                    Some((bytes, mime)) => tauri::http::Response::builder()
+                        .header("Content-Type", mime)
+                        .header("Cache-Control", "max-age=31536000, immutable")
+                        .header("Access-Control-Allow-Origin", "*")
+                        .body(bytes),
+                    None => tauri::http::Response::builder().status(404).body(Vec::new()),
+                };
+                responder.respond(resp.unwrap_or_else(|_| tauri::http::Response::new(Vec::new())));
+            });
+        })
+        .setup(|app| {
+            let dir = app.path().app_data_dir()?;
+            // Bastion Admin and Bastion are one app now: bring Bastion Admin's
+            // data over (once, before anything opens files here), then remove it.
+            if windows::merge_admin_data(&dir) {
+                pi_core::applog::info("Brought Bastion Admin's data over");
+            }
+            windows::remove_admin_install();
+            install_crash_log(dir.join("crash.log"));
+            let handle = app.handle().clone();
+            let engine = Engine::new(dir, move |ev| {
+                let _ = handle.emit("core", &ev);
+            })?;
+            app.manage(engine.clone());
+            let engine_for_splash = engine.clone();
+            // Leftovers from the removed screen-scan feature.
+            if let Ok(dir) = app.path().app_data_dir() {
+                let _ = std::fs::remove_file(dir.join("scan-helper.ps1"));
+                let _ = std::fs::remove_dir_all(dir.join("scan"));
+            }
+            tauri::async_runtime::spawn(async move {
+                engine.start_services();
+                engine.start_channel_watch();
+                engine.start_catalog();
+                engine.start_blueprints(false);
+            });
+            if let Err(e) = windows::register_hotkey(app.handle()) {
+                eprintln!("{e}");
+            }
+            if std::env::var_os("PI_OPEN_MINI").is_some() {
+                let h = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = windows::toggle_mini(&h);
+                });
+            }
+            if let Err(e) = windows::create_tray(app.handle()) {
+                eprintln!("Tray icon unavailable: {e}");
+            }
+            // The main window starts hidden: show the start-up screen (or the main
+            // window), unless started with Windows (then it stays in the tray).
+            windows::start_up(app.handle(), &engine_for_splash.settings().splash, engine_for_splash.ask_admin_mode());
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            app_version,
+            picture,
+            update_status,
+            quit_for_update,
+            finished_update,
+            get_autostart,
+            set_autostart,
+            picture_file,
+            catalog_status,
+            ship_image,
+            item_image,
+            refinery_jobs,
+            refinery_quotes,
+            add_refinery_quote,
+            remove_refinery_quote,
+            add_refinery_job,
+            remove_refinery_job,
+            item_info,
+            search_items,
+            blueprints,
+            blueprint_detail,
+            set_blueprint_owned,
+            blueprint_item,
+            refresh_blueprints,
+            scan_blueprint_logs,
+            cargo_layouts,
+            cargo_ship,
+            cargo_save_layout,
+            cargo_delete_layout,
+            cargo_export,
+            wikelo_ships,
+            pictures_size,
+            clear_pictures,
+            export_diagnostics,
+            open_logs_folder,
+            toggle_mini,
+            mini_interactive,
+            mini_ready,
+            show_main,
+            get_inventory,
+            inventory_manual,
+            inventory_remove,
+            set_home,
+            dismiss_lost,
+            resolve_patch,
+            set_kill_kind,
+            rename_item,
+            export_renames,
+            import_renames,
+            check_update,
+            run_update,
+            get_state,
+            get_raw_telemetry,
+            get_settings,
+            set_theme,
+            set_admin_mode,
+            set_admin_ask,
+            startup_question,
+            choose_mode,
+            set_channel_mode,
+            set_splash,
+            preview_splash,
+            close_splash,
+            finish_welcome,
+            app_ready,
+            save_settings,
+            setup_schema,
+            enable_game_telemetry,
+            get_kills,
+            clear_kills,
+            get_transactions,
+            annotate_transaction,
+            clear_transactions,
+            get_fleet,
+            add_ship,
+            remove_ship,
+            uex,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running the app");
+}
+
+#[cfg(test)]
+mod app_id_tests {
+    /// Taskbar grouping depends on these two matching: the installer gives
+    /// shortcuts the bundle identifier as their app ID, and the app claims
+    /// APP_USER_MODEL_ID when it starts.
+    #[test]
+    fn app_id_matches_bundle_identifier() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(conf["identifier"].as_str(), Some(super::APP_USER_MODEL_ID));
+        assert_eq!(conf["productName"].as_str(), Some(super::APP_NAME));
+    }
+
+    #[test]
+    fn brings_bastion_admin_data_over_once() {
+        let root = tempfile::tempdir().unwrap();
+        let admin = root.path().join("com.patriotindustries.companion");
+        let here = root.path().join("com.patriotindustries.bastion");
+        std::fs::create_dir_all(admin.join("channels/PTU")).unwrap();
+        std::fs::write(admin.join("settings.json"), "{\"handle\":\"me\"}").unwrap();
+        std::fs::write(admin.join("channels/PTU/ledger.json"), "[]").unwrap();
+        std::fs::create_dir_all(&here).unwrap();
+        std::fs::write(here.join("settings.json"), "{\"handle\":\"test\"}").unwrap();
+        assert!(crate::windows::merge_admin_data(&here));
+        assert_eq!(std::fs::read_to_string(here.join("settings.json")).unwrap(), "{\"handle\":\"me\"}");
+        assert!(here.join("channels/PTU/ledger.json").exists());
+        // The public test copy's data is kept aside; Bastion Admin's is left as it was.
+        assert!(root.path().join("com.patriotindustries.bastion-public-test/settings.json").exists());
+        assert!(admin.join("settings.json").exists());
+        // Only once.
+        std::fs::write(here.join("settings.json"), "{}").unwrap();
+        assert!(!crate::windows::merge_admin_data(&here));
+        assert_eq!(std::fs::read_to_string(here.join("settings.json")).unwrap(), "{}");
+        // Someone who never had Bastion Admin: nothing to do.
+        let other = tempfile::tempdir().unwrap();
+        assert!(!crate::windows::merge_admin_data(&other.path().join("com.patriotindustries.bastion")));
+    }
+}

@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Bastion</title>
+  <script>try { document.documentElement.dataset.theme = localStorage.getItem("bastion.theme") || "default"; document.documentElement.dataset.edition = localStorage.getItem("bastion.edition") || "admin"; } catch (e) { document.documentElement.dataset.theme = "default"; }</script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="splash-window" data-tauri-drag-region>
+  <div id="splash" data-tauri-drag-region></div>
+  <script src="mock.js"></script>
+  <script src="splash-styles.js"></script>
+  <script src="splash.js"></script>
+</body>
+</html>

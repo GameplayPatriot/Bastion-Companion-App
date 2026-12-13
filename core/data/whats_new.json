@@ -1,0 +1,199 @@
+{
+  "0.2.24": [
+    "The start-up screen now stays up for at least 2.5 seconds so you can actually see it"
+  ],
+  "0.2.23": [
+    "One Bastion for everyone: Bastion Admin is now just Bastion. Your settings, history, pictures and layouts came across, and the old Bastion Admin install was removed",
+    "When the game says GameplayPatriot is playing, Bastion asks at start-up whether to open in Admin mode or Public view. Switch any time with the tag by the logo or in Settings › Admin mode"
+  ],
+  "0.2.22": [
+    "LIVE and PTU: Bastion finds every Star Citizen install (LIVE, PTU, EPTU, Tech Preview) and follows the one you're playing. Click the version in the status bar to pick one instead",
+    "Each install keeps its own wallet, transactions, kills and inventory, so PTU never mixes into your LIVE history. Transactions and Kill Feed show LIVE, with a switch to look up PTU"
+  ],
+  "0.2.21": [
+    "Start-up screens: pick Shield, Boot log, Checklist, Pre-flight or none in Settings. Each shows Bastion's real progress as it starts, in your theme's colours",
+    "A welcome on first start lets you choose your theme and start-up screen (both can be changed later in Settings)"
+  ],
+  "0.2.20": [
+    "This edition is now Bastion Admin, with its own Start menu entry. The first time it starts it removes the old Bastion copy it replaces; your settings and history are kept",
+    "The public edition is plain Bastion, with its own name and data, so both can be installed on the same PC"
+  ],
+  "0.2.19": [
+    "Bastion now comes in two editions: the public one, with Social Tools marked coming soon, and the admin one (labelled Admin next to the org name)"
+  ],
+  "0.2.18": [
+    "Themes: pick a look in Settings › Theme. Bastion (the default navy and red), Terminal, Teal Terminal, Industrial (amber cockpit screens) and MFD (cyan cockpit screens)",
+    "The theme switches straight away, applies to the pop-out too, and is remembered next time"
+  ],
+  "0.2.17": [
+    "Org is now Social Tools, with a preview of Crew, Trade Board, Ops and Settings filled with test data to look around",
+    "Crew: see where members are on a map of Stanton and Pyro, and choose who sees your location",
+    "Trade Board: buy and sell listings with a price check against UEX. Ops: sign up for roles, or create your own op",
+    "Chat stays on Discord: Social Tools will post ops and listings to your org's Discord channels"
+  ],
+  "0.2.16": [
+    "New dashboard: a Now column (where you are, wallet with a balance graph for the session, ship, vitals) beside quick links to Commodities, Refinery, Cargo Grids and Blueprints",
+    "This session: time played, places visited and aUEC earned per hour",
+    "Combat shows a chart of kills and deaths across the last day, and transactions are easier to read"
+  ],
+  "0.2.15": [
+    "Lookup › Market is now called Commodities"
+  ],
+  "0.2.14": [
+    "Cargo Grids: boxes show their size on every side (all but 1 SCU), and the blue grid outline now only marks empty space"
+  ],
+  "0.2.13": [
+    "Cargo Grids: 90 ships now have hand-mapped grid layouts and largest box sizes built in, from the Aurora to the Hull C and Idris"
+  ],
+  "0.2.12": [
+    "Cargo Grids: ships the Star Citizen Wiki lists grids for show them again, side by side. Hand-mapped ships show their real layout, and the rest are being mapped by hand"
+  ],
+  "0.2.11": [
+    "Cargo Grids are now mapped by hand, one SCU at a time, so they match the ships in game. Ships show their grids once they've been mapped",
+    "Scroll in the 3D view to zoom"
+  ],
+  "0.2.10": [
+    "Cargo Grids: set the most boxes of any size to use (for example 4 × 32 SCU). Bastion packs those first, then fills the space left with smaller boxes, and says if your boxes won't all fit",
+    "Each box size has its own colour in the 3D view"
+  ],
+  "0.2.9": [
+    "New: Lookup › Cargo Grids. Every ship's cargo grids in 3D, from the Star Citizen Wiki. Drag to turn the view, show boxes of any size and see how many fit in each grid",
+    "Boxes keep their height and only turn flat on the floor, the way they do in the game",
+    "Ships marked with a diamond have a real layout that places the grids where they sit in the ship"
+  ],
+  "0.2.8": [
+    "After an update, Bastion now reopens as the same app as your pinned and Start menu shortcut instead of a separate taskbar button",
+    "The updater refreshes Windows' icon cache, so the new logo shows straight away"
+  ],
+  "0.2.7": [
+    "Blueprints: each stat now shows its actual value at your material quality (for example Integrity 605), between the bar and the percentage. Hover it for the base value and the full range"
+  ],
+  "0.2.6": [
+    "Blueprints: fixed stats always saying quality changes nothing. Bastion now reads each blueprint's slots (Frame, Emitter, Barrel and so on) the way the Wiki lists them",
+    "Each slot shows its material and which stat it changes. Move its slider to see that stat change, shown as a percentage"
+  ],
+  "0.2.5": [
+    "Blueprints: the filter icons are now just five groups: Armor, Weapons, Ammo, Ship components and Misc. Click the selected one again to show everything"
+  ],
+  "0.2.4": [
+    "Blueprints: the category filters are now icons (weapons, armor, ammo, power plants, shields and more). Hover one for its name and count",
+    "Each blueprint in the list shows its category icon too"
+  ],
+  "0.2.3": [
+    "Blueprints you receive are marked owned automatically: Bastion reads the game's \"Received Blueprint\" notifications in Game.log and pops up a message when you get one",
+    "On first start Bastion also scans your old logs (Game.log and logbackups) for blueprints you've already received. Blueprints › Scan old logs runs it again",
+    "Your own I own this blueprint switch still wins over the logs"
+  ],
+  "0.2.2": [
+    "New: Lookup › Blueprints, laid out like the in-game fabricator, with every crafting blueprint from the Star Citizen Wiki",
+    "Craft: search the library, filter by type or owned only, mark blueprints you own, and see each material's amount and minimum quality, where to get the blueprint and the craft time",
+    "Drag a quality slider for each material (or set them all) and watch how the stats change, using the Wiki's quality figures",
+    "Dismantle: see what your stored items give back and roughly what that's worth, or search by material to find every item that returns it"
+  ],
+  "0.1.45": [
+    "Type your game version in Settings › Game (for example 4.10.3 LIVE) and the status bar shows exactly that. Leave it empty to use the version from Game.log",
+    "The version in the status bar is now a small pill with a LIVE or PTU tag, and the live-version check from UEX is gone"
+  ],
+  "0.1.44": [
+    "The status bar shows your game version (from Game.log) and whether it's LIVE or PTU. Hover it for the build number and the current live and PTU versions from UEX",
+    "If a newer major patch is live than the one you have, the status bar says so"
+  ],
+  "0.1.43": [
+    "Refinery: a notice at the top makes clear that every figure is a rough estimate, and to check the refinery terminal before confirming. The methods table is marked as estimates too"
+  ],
+  "0.1.42": [
+    "Refinery: Levski's bonuses for Construction Salvage (+8%) and Construction Rubble (+9%) are built in, in case UEX doesn't list them. Construction Rubble can now be picked as a material",
+    "Salvage with no quotes of its own borrows the share your other salvage quotes kept, instead of the ore figure"
+  ],
+  "0.1.41": [
+    "Refinery: every commodity now keeps the same share for each method: 45% (High yield), 38.25% (Moderate) or 31.5% (Low)",
+    "The station's bonus now multiplies the yield (Corundum at HUR-L2: 45% × 1.01 = 45.45%, matching your terminal exactly)",
+    "Materials whose quotes keep a different share (construction materials so far) use a factor learned from your quotes, shown under the methods table"
+  ],
+  "0.1.40": [
+    "Refinery: your Corundum order is now marked as HUR-L2, so its +1% bonus is taken off (Corundum starts at 44.4% with a High-yield method) and its time and fee count for HUR-L2"
+  ],
+  "0.1.39": [
+    "Refinery: each material now has its own starting yield, learned from your quotes (your Corundum order kept 45% with Pyrometric; construction materials at Levski kept 20%)",
+    "Materials without quotes borrow from the same kind: ore from your ore quotes, salvage from your salvage quotes. Station bonuses from UEX still go on top",
+    "How time and fees grow with the load is now learned only from quotes at the same refinery, so one busy refinery doesn't skew the rest",
+    "Your Corundum order is included as a saved quote"
+  ],
+  "0.1.38": [
+    "Settings button is now a cog",
+    "Scrollbars and tooltips match Bastion's colours instead of the plain Windows ones"
+  ],
+  "0.1.37": [
+    "The Windows title bar is gone: Bastion's top bar is now the title bar. Drag the window by any empty part of it, and double-click to maximise",
+    "Minimise, maximise and close are at the top right. Close still follows your setting for the X button (quit, minimise or hide to tray)"
+  ],
+  "0.1.36": [
+    "New logo: a red outline shield with the BASTION wordmark, in the app, the pop-out window, the taskbar and tray icon, and the installer"
+  ],
+  "0.1.35": [
+    "New layout: Pilot, Lookup and Org are tabs across the top, with their pages underneath. Each tab remembers the page you were on",
+    "Search everything with Ctrl K: pages, commodities (where to buy and sell), refining, ships and items, all from one box",
+    "A status bar along the bottom shows game status, your ship, armistice and place, and refinery jobs (click it to open the Refinery)",
+    "Settings and the pop-out window are now the icons at the top right"
+  ],
+  "0.1.34": [
+    "Refinery: one base yield for every material. The method changes yield, time and fee; each station adds or takes away its own modifier",
+    "A saved quote now measures that station's modifier for that material, instead of giving the material its own yield",
+    "The page shows the base yield and any modifiers measured from your quotes"
+  ],
+  "0.1.33": [
+    "Refinery: your stream quote is now tied to Levski, so recreating that order gives back its exact yield, time and fee",
+    "Saved quotes with a refinery name but no bonus filled in now pick up the bonus from UEX's table"
+  ],
+  "0.1.32": [
+    "Refinery: every material now shares one base yield (what Levski kept, minus Levski's bonus), plus each refinery's own bonus for that material from UEX's bonus table",
+    "A material with its own saved quotes uses those instead",
+    "Old UEX work-order reports are no longer used"
+  ],
+  "0.1.31": [
+    "Refinery estimates rebuilt on how the terminal actually works: yield and fee follow each method's High/Moderate/Low tier, and each method has a fixed time multiplier",
+    "Methods show the terminal's own labels (UEX's ratings were out of date)",
+    "Your Levski nine-method sweep is included as saved quotes",
+    "Save a quote with the refinery's bonus and the quality, and materials UEX doesn't list (like Construction Pieces)"
+  ],
+  "0.1.30": [
+    "Refinery bonuses now offset attrition: they add percentage points to what's kept (Bastion checks this against your saved quotes)"
+  ],
+  "0.1.29": [
+    "Refinery: save real terminal quotes; estimates learn each material's yield (salvage keeps far less than ore) and each method's time and fee",
+    "Best refineries for your load, from UEX's bonus table",
+    "Each estimate says where it comes from"
+  ],
+  "0.1.28": [
+    "New Refinery page: compare every refining method's time, fee and SCU out, learned from real work orders reported to UEX",
+    "Track refinery jobs and get told when they're ready"
+  ],
+  "0.1.27": [
+    "The app is now called Bastion",
+    "Your settings and history carry over; the old copy is removed automatically"
+  ],
+  "0.1.26": [
+    "New updater window: the app stays open while the update builds, and shows each step",
+    "Branded installer",
+    "Start with Windows option in Settings"
+  ],
+  "0.1.25": [
+    "Database loads much faster: the weapon and armor list preloads in the background",
+    "Small pictures in lists, full pictures in item tabs",
+    "Saved pictures load straight from disk"
+  ],
+  "0.1.24": [
+    "Faster update builds",
+    "Bigger pictures in the Database"
+  ],
+  "0.1.23": [
+    "One tile per weapon or armor piece, with editions inside"
+  ],
+  "0.1.22": [
+    "Database: Ships, Items and Armor",
+    "Hangar moved under Pilot"
+  ],
+  "0.1.21": [
+    "New Database page with item stats from the Star Citizen Wiki"
+  ]
+}
