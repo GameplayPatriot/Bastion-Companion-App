@@ -3,3 +3,6 @@ src-tauri/gen/
 src-tauri/target/
 dist/
 *.zip
+
+# Kept out until the edited version comes back
+README.md
