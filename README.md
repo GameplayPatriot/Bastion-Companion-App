@@ -17,8 +17,6 @@ It only **reads**: the game's own telemetry stream, `Game.log` and your keybindi
 
 **Uninstalling:** Windows Settings › Apps › Installed apps › Bastion › Uninstall. Your data stays in `%APPDATA%\com.patriotindustries.bastion\` until you delete that folder.
 
-**Building the installer yourself:** install [Rust](https://rustup.rs) (accept the Visual Studio C++ build tools it offers), then double-click `build-installer.bat` in this folder. It builds Bastion-Setup.exe and opens the folder it's in.
-
 ## What it does
 
 **Pilot**
