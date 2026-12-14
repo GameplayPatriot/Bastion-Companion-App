@@ -897,8 +897,8 @@ mod app_id_tests {
         // The plugin reads this at start-up; if it didn't parse, Bastion wouldn't open.
         let up: Result<tauri_plugin_updater::Config, _> = serde_json::from_value(conf["plugins"]["updater"].clone());
         assert!(up.is_ok(), "{:?}", up.err());
-        assert_eq!(crate::releases::endpoint("stable"), "https://github.com/GameplayPatriot/Bastion/releases/latest/download/latest.json");
-        assert_eq!(crate::releases::endpoint("beta"), "https://github.com/GameplayPatriot/Bastion/releases/download/beta-channel/latest.json");
+        assert_eq!(crate::releases::endpoint("stable"), "https://github.com/GameplayPatriot/Bastion-Companion-App/releases/latest/download/latest.json");
+        assert_eq!(crate::releases::endpoint("beta"), "https://github.com/GameplayPatriot/Bastion-Companion-App/releases/download/beta-channel/latest.json");
         // Local builds don't make signed update files; only the release workflow does.
         assert!(conf["bundle"].get("createUpdaterArtifacts").is_none());
         let rel: serde_json::Value = serde_json::from_str(include_str!("../tauri.release.conf.json")).unwrap();

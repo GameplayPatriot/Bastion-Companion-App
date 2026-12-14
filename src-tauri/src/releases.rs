@@ -2,7 +2,7 @@
 //!
 //! A release workflow (.github/workflows/release.yml) builds Setup.exe on a
 //! version tag, signs it with the update key (a GitHub secret) and publishes
-//! it with a `latest.json` to the public releases repo. Here Bastion reads that
+//! it with a `latest.json` to this repo's Releases. Here Bastion reads that
 //! file, downloads the new Setup.exe in the background, checks its signature
 //! against the public key in `updater-pubkey.txt`, and installs it when asked
 //! (Restart to update) or when Bastion closes. With no public key in that
@@ -13,8 +13,8 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-/// The public repo the installers and latest.json are published to.
-pub const REPO: &str = "GameplayPatriot/Bastion";
+/// The repo the installers and latest.json are published to (its Releases).
+pub const REPO: &str = "GameplayPatriot/Bastion-Companion-App";
 /// The update key's public half (from `cargo tauri signer generate`).
 const PUBKEY: &str = include_str!("../updater-pubkey.txt");
 /// How often to look for a new version.

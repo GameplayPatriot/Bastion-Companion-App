@@ -25,7 +25,7 @@
     return { channel: channel || "LIVE", channels: ["LIVE", "PTU"], total_minutes: total + est, counted_minutes: total, estimate_minutes: est, playing_since: since0, sessions: ptu ? recent.length : 148, since: ptu ? recent[recent.length - 1].start : "2025-03-04T19:12:00Z",
       week_minutes: sum(7), month_minutes: sum(30), average_minutes: Math.round(total / (ptu ? recent.length : 148)), longest, recent, live_start: ptu ? null : recent[0].start };
   }
-  const mockRelease = { configured: true, status: new URLSearchParams(location.search).get("update") || "current", current: "0.3.0", version: "0.3.1", notes: "- Fixes", progress: null, error: null, checked_at: Date.now() / 1000 - 300, repo: "GameplayPatriot/Bastion" };
+  const mockRelease = { configured: true, status: new URLSearchParams(location.search).get("update") || "current", current: "0.3.0", version: "0.3.1", notes: "- Fixes", progress: null, error: null, checked_at: Date.now() / 1000 - 300, repo: "GameplayPatriot/Bastion-Companion-App" };
   if (mockRelease.status === "off") mockRelease.configured = false;
   const emitRelease = () => releaseListeners.forEach((cb) => cb({ payload: { ...mockRelease } }));
   const releaseListeners = [];
