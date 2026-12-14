@@ -45,6 +45,46 @@ It only **reads**: the game's own telemetry stream, `Game.log` and your keybindi
 - **First-run tour**: a short tour for new users; replay it from Settings › Help & diagnostics.
 - **Updates itself** from GitHub releases.
 
+## Screenshots
+
+*From the demo version, with made-up data.*
+
+**Dashboard**: where you are, your wallet through the session, your ship, this session and recent deaths.
+
+![Dashboard](docs/screenshots/dashboard.png)
+
+**Kill Feed**: deaths on foot and in ships, revives, and ships lost or destroyed.
+
+![Kill Feed](docs/screenshots/kill-feed.png)
+
+**Inventory**: your places on the left, every item and where it is on the right.
+
+![Inventory](docs/screenshots/inventory.png)
+
+**Commodities › Sale estimate**: what's in your hold, and the best place to sell it.
+
+![Sale estimate](docs/screenshots/sale-estimate.png)
+
+**Blueprints**: the library, with what you want, what you can craft now, and the contracts that give them.
+
+![Blueprints](docs/screenshots/blueprints.png)
+
+**Cargo Grids**: every ship's grids in 3D, with how many boxes fit and each grid's SCU.
+
+![Cargo Grids](docs/screenshots/cargo-grids.png)
+
+**Keybinds**: search what you want to do; see the key, your changes and where it is in the game's menu.
+
+![Keybinds](docs/screenshots/keybinds.png)
+
+**Keybinds › Map**: your keyboard, coloured by what each key does in each mode.
+
+![Keybinds map](docs/screenshots/keybinds-map.png)
+
+**Settings**: categories down the left, changes save as you make them. Five themes, and the app icon follows.
+
+![Settings](docs/screenshots/settings.png)
+
 ## Where the data comes from
 
 | Feature | Source |
