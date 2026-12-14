@@ -52,7 +52,7 @@
   "mainBinaryName": "bastion",
   "plugins": {
     "updater": {
-      "pubkey": "untrusted comment: minisign public key: 1C847AD87910CBDF\nRWTfyxB52HqEHN0j/PhcvR776Ag6G+YxG1pxPz4LtzYZKt60EZX3Lgia",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDFDODQ3QUQ4NzkxMENCREYKUldUZnl4QjUySHFFSE4wai9QaGN2Ujc3NkFnNkcrWXhHMXB4UHo0THR6WVpLdDYwRVpYM0xnaWEK",
       "endpoints": [
         "https://github.com/GameplayPatriot/Bastion-Companion-App/releases/latest/download/latest.json"
       ],
