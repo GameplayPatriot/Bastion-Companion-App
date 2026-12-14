@@ -1,0 +1,122 @@
+# Release: push a tag like v0.3.0 (or v0.3.1-beta.1 for a beta) and this
+#   1. runs the tests and checks the tag matches the version in tauri.conf.json
+#   2. builds Setup.exe on Windows and signs the update with your key
+#   3. writes latest.json (what Bastion's updater reads) and the release notes
+#      (from core/data/whats_new.json)
+#   4. publishes both to the PUBLIC releases repo, plus Bastion-Setup.exe, a
+#      fixed name the download page always links to
+#   5. refreshes the "beta-channel" release that Beta users read
+#   6. copies site/ to the public repo's gh-pages branch (the download page)
+#
+# Secrets (Settings > Secrets and variables > Actions):
+#   TAURI_SIGNING_PRIVATE_KEY           the private half of the update key
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password ("" if none)
+#   RELEASES_TOKEN                      a fine-grained token with Contents:
+#                                       read and write on the public repo only
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PUBLIC_REPO: GameplayPatriot/Bastion
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install the Tauri build tool
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Tests
+        run: cargo test --workspace
+
+      - name: Check the version matches the tag
+        shell: pwsh
+        run: |
+          $v = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $tag = "${{ github.ref_name }}".TrimStart("v")
+            if ($v -ne $tag) { throw "tauri.conf.json says $v but the tag is v$tag. Bump the version first." }
+          }
+          if ((Get-Content src-tauri/updater-pubkey.txt -Raw).Trim() -eq "") { throw "src-tauri/updater-pubkey.txt is empty: paste the update key's public half into it first." }
+          "VERSION=$v" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "BETA=$(if ($v -match '-') { 'true' } else { 'false' })" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Build and sign Setup.exe
+        working-directory: src-tauri
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: cargo tauri build --config tauri.release.conf.json
+
+      - name: Write latest.json and the release notes
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          $exe = Get-ChildItem target/release/bundle/nsis -Filter *-setup.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $exe) { throw "No installer was built." }
+          $sig = (Get-Content "$($exe.FullName).sig" -Raw).Trim()
+          Copy-Item $exe.FullName "out/$($exe.Name)"
+          Copy-Item $exe.FullName "out/Bastion-Setup.exe"
+          $wn = Get-Content core/data/whats_new.json -Raw | ConvertFrom-Json
+          $lines = @($wn.$env:VERSION)
+          $notes = if ($lines.Count -and $lines[0]) { ($lines | ForEach-Object { "- $_" }) -join "`n" } else { "Bastion $env:VERSION" }
+          [System.IO.File]::WriteAllText("out/notes.md", $notes)
+          $latest = [ordered]@{
+            version  = $env:VERSION
+            notes    = $notes
+            pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = [ordered]@{
+              "windows-x86_64" = [ordered]@{
+                signature = $sig
+                url = "https://github.com/$env:PUBLIC_REPO/releases/download/v$env:VERSION/$($exe.Name)"
+              }
+            }
+          }
+          [System.IO.File]::WriteAllText("out/latest.json", ($latest | ConvertTo-Json -Depth 5))
+          Get-Content out/latest.json
+
+      - name: Publish to the public repo
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          $files = @("out/latest.json", "out/Bastion-Setup.exe") + (Get-ChildItem out -Filter *_x64-setup.exe | ForEach-Object { $_.FullName })
+          $flags = if ($env:BETA -eq "true") { @("--prerelease") } else { @("--latest") }
+          gh release create "v$env:VERSION" @files --repo $env:PUBLIC_REPO --title "Bastion $env:VERSION" --notes-file out/notes.md @flags
+          # Beta users read latest.json from this fixed release; every release refreshes it.
+          gh release view beta-channel --repo $env:PUBLIC_REPO *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create beta-channel --repo $env:PUBLIC_REPO --prerelease --title "Beta channel" --notes "Bastion's Beta setting reads latest.json from here. Install Bastion from the latest release instead."
+          }
+          gh release upload beta-channel out/latest.json --repo $env:PUBLIC_REPO --clobber
+
+      - name: Publish the download page
+        if: env.BETA == 'false'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          git clone --depth 1 --branch gh-pages "https://x-access-token:$env:GH_TOKEN@github.com/$env:PUBLIC_REPO.git" pages 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            git init pages; git -C pages checkout -b gh-pages
+            git -C pages remote add origin "https://x-access-token:$env:GH_TOKEN@github.com/$env:PUBLIC_REPO.git"
+          }
+          Get-ChildItem pages -Exclude .git | Remove-Item -Recurse -Force
+          Copy-Item site/* pages -Recurse
+          (Get-Content pages/index.html -Raw).Replace("{{VERSION}}", $env:VERSION) | Set-Content pages/index.html -NoNewline
+          git -C pages config user.name "Bastion release"
+          git -C pages config user.email "actions@users.noreply.github.com"
+          git -C pages add -A
+          git -C pages commit -m "Download page for $env:VERSION"
+          if ($LASTEXITCODE -eq 0) { git -C pages push origin gh-pages }

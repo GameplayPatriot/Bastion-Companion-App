@@ -1,0 +1,268 @@
+# Bastion
+
+A desktop companion app for Star Citizen, built in Rust with [Tauri 2](https://tauri.app). Bastion keeps track of where you are, what you earn, how you died and what you can craft, while you play.
+
+It only **reads**: the game's own telemetry stream, `Game.log` and your keybindings file. It never touches game memory, injects anything or sends anything to the game. The one file it writes is `user.cfg`, to add the telemetry line, and only when you ask it to.
+
+## What it does
+
+**Pilot**
+- **Dashboard**: where you are (system › planet › city, jurisdiction, Armistice), your wallet with a graph for the session, your ship and vitals, this session's play time and aUEC per hour, recent transactions, deaths and your equipped gear.
+- **Transactions**: every change in your aUEC balance with where you were and what you were flying. Filter by this game session, 24 hours, 7 days or all; add notes; export to CSV.
+- **Kill Feed**: your deaths (on foot and in ships), revives, ships you lost and ships you destroyed or disabled. Since patch 4.4 the game doesn't log who killed whom, so player and NPC kills can't be counted.
+- **Inventory**: your places down the left (All items, what's on you, each station, Lost on death) and a table of items for whatever you pick. All items shows every place an item is in, with a total; a station shows what's there and where else you have the same thing. Filter by type, sort, search, add items by hand.
+- **Hangar**: your ships, plus ones you've flown recently that you can add with one click.
+
+**Database**
+- **Commodities**: where to buy and sell any commodity. **Sale estimate**: list what's in your hold (several commodities) and see what it sells for at the best place for each, and at the best single stop.
+- **Ships**: every ship with pictures, stats, where to buy or rent, and Wikelo rewards.
+- **Shop**: weapons, armor, clothing and gear, with stats and where to buy.
+- **Refinery**: compares every refining method for a load; tracks your jobs.
+- **Blueprints**: a library of every blueprint, what you own, what you can craft now, and which contracts give the ones you want.
+- **Cargo Grids**: every ship's cargo grids in 3D, how many boxes of each size fit, and each grid's SCU.
+- **Keybinds**: search any action for its key and where it is in the game's keybinding menu, with your own changes, your sticks, and a keyboard map.
+
+**Also**
+- **In-game overlay**: pop-ups over the game (blueprints, ships lost, aUEC, Armistice and more) and a session bar.
+- **Pop-out**: a small always-on-top window with your location and wallet (Alt+Shift+P).
+- **Themes**: Bastion, Terminal, Teal Terminal, Industrial and MFD. The app icon follows the theme.
+- **First-run tour**: a short tour for new users; replay it from Settings › Help & diagnostics.
+- **Updates itself** from GitHub releases.
+
+## Where the data comes from
+
+| Feature | Source |
+|---|---|
+| aUEC, current ship, vitals | The game's local gRPC telemetry (`127.0.0.1:2942`) |
+| Location, jurisdiction, Armistice, your handle | `Game.log` |
+| Deaths, revives, ships lost and destroyed | `Game.log` (see "Deaths and ships") |
+| Transactions | Telemetry balance changes, labelled with the item when Game.log has a matching shop line |
+| Inventory | `Game.log` inventory moves (store, move, equip) and shop buys/sells; items can be added by hand |
+| Equipped gear | `Game.log` (`AttachmentReceived` lines) |
+| Your keybindings | The game's `actionmaps.xml` and exported layouts (read-only) |
+| Default keybinds | [Star Citizen Wiki, Guide:Controls](https://starcitizen.tools/Guide:Controls) (CC BY-SA 4.0), bundled |
+| Item names, pictures, blueprints, cargo grid sizes | [Star Citizen Wiki API](https://api.star-citizen.wiki) |
+| Prices, shops, ships for sale | [UEX Corp API](https://uexcorp.space/api) |
+| Owned pledge ships | Entered by you (RSI has no hangar API) |
+
+CIG hasn't documented the telemetry API, and it may change with any patch. The **Telemetry inspector** in Settings shows the raw stream.
+
+## First run
+
+The first time Bastion opens, a short tour checks your setup (game folder, handle, telemetry), lets you pick a theme and start-up screen, and shows you around. To set up telemetry by hand:
+
+1. **Settings › Setup**: check the game folder (the `LIVE` folder by default).
+2. **Turn telemetry on**. This sets the `GRPC_CLIENT_SERVER_ENABLED=true` Windows user variable and adds `server.game.telemetry.enabled = 1` to `user.cfg`. If `user.cfg` is under Program Files and the app can't write to it, add that line yourself.
+3. **Set up**. This reads the telemetry format out of `StarCitizen.exe` and saves it as a `.protoset`, since the game doesn't publish its schema. Run it again after big patches.
+4. Fully quit the RSI Launcher, including its tray icon, then start it and the game. The two dots in the bottom-left of the app turn green.
+
+## Installing and updates
+
+Download **Bastion-Setup.exe** from the [latest release](https://github.com/GameplayPatriot/Bastion/releases/latest) and run it. If Windows SmartScreen says it protected your PC, choose **More info**, then **Run anyway** (Windows does this for new apps without a paid signing certificate).
+
+Bastion updates itself from GitHub releases (`tauri-plugin-updater`, `src-tauri/src/releases.rs`): it checks 25 seconds after start and then every 6 hours against `https://github.com/GameplayPatriot/Bastion/releases/latest/download/latest.json` (Beta: the `beta-channel` release's `latest.json`), downloads by itself if allowed, and installs on **Restart to update** or when Bastion closes, never mid-game. Updates are signed: the public key goes in `src-tauri/updater-pubkey.txt` (empty = updates off, for local builds). Settings › Updates shows the version, the channel (Stable or Beta) and what's new.
+
+How to publish a release is in [RELEASING.md](RELEASING.md). In short: `.github/workflows/release.yml` builds and signs Setup.exe on a `v*` tag, publishes it with `latest.json` to the public repo `GameplayPatriot/Bastion`, and publishes `site/` (the download page) to GitHub Pages for stable versions.
+
+**Start with Windows** (Settings › Window & pop-out) adds Bastion to your user's startup list (HKCU Run key, no admin rights needed) and starts it in the tray.
+
+## Running from source (Windows)
+
+Requirements: [Rust](https://rustup.rs) (with the Visual Studio C++ build tools it offers to install), and WebView2, which is already on Windows 10 and 11.
+
+Double-click these in the project folder:
+
+| Script | What it does |
+|---|---|
+| `run.bat` | Test run of the app (keep the black window open while using it) |
+| `build-installer.bat` | Builds the installer and shows it in Explorer. Double-click it to install |
+| `update.bat` | Takes the newest `bastion*.zip` from Downloads, copies the new code in, builds, installs silently and reopens the app |
+
+After a successful update, `update.bat` deletes `target\debug` (test builds from `run.bat`, often several GB) and older `bastion*.zip` files next to the zip it used. `target\release` is kept so the next update builds quickly.
+
+Commands, if you prefer a terminal:
+```powershell
+cargo run -p pi-companion            # run the app
+cargo test --workspace               # run the tests
+cd src-tauri; cargo tauri build      # build the installer (needs: cargo install tauri-cli --version "^2" --locked)
+```
+
+To work on the UI without the game, open `ui/index.html` in a browser. It runs on demo data (`ui/mock.js`).
+
+Logs: the app's activity log (last 7 days) is in `%APPDATA%\com.patriotindustries.bastion\logs\`. Settings › Help & diagnostics › **Export diagnostics** zips the logs with your settings (UEX token removed) and the end of Game.log, for bug reports.
+
+## Project layout
+
+```
+core/            Rust library: all the logic, no UI (testable on its own)
+  src/schema.rs     finds the telemetry schema embedded in StarCitizen.exe
+  src/telemetry.rs  gRPC client (dynamic messages via prost-reflect + tonic)
+  src/gamelog.rs    Game.log tailer and line parser
+  src/engine.rs     ties it together, stores data as JSON in the app data folder
+  src/ledger.rs     aUEC transactions
+  src/stash.rs      inventory (what's stored where)
+  src/blueprints.rs blueprint library, owned/wanted, imports
+  src/cargo.rs      cargo grid layouts
+  src/keybinds.rs   reads the game's keybindings files
+  src/playtime.rs   sessions and play time
+  src/channels.rs   LIVE, PTU and other installs
+  src/uex.rs        UEX Corp API client with caching
+  data/             built-in data (item names, cargo layouts, default keybinds, what's new)
+  tests/            end-to-end tests (fake game exe + fake gRPC server, real Game.log samples)
+src-tauri/       Tauri app: windows, tray, overlay, updater, app icon, commands the UI calls
+ui/              HTML/CSS/JS interface (no build step)
+site/            the download page (published to GitHub Pages)
+public-repo/     README for the public downloads repo
+```
+
+App data (settings, transactions, deaths, inventory, fleet, schema) is stored in `%APPDATA%\com.patriotindustries.bastion\`.
+
+## Layout and search
+
+Pilot and Database are tabs across the top; the pages of the open tab are listed under it, and each tab remembers its last page. Settings and the pop-out window are the icons at the top right. The bar along the bottom shows Telemetry and Game.log status, your ship, Armistice and place, refinery jobs and your handle.
+
+The window has no Windows title bar: the top bar takes its place. Drag the window by any empty part of it, double-click to maximise, and use the buttons at the top right to minimise, maximise or close. Edge snapping and Win + arrow keys still work.
+
+**Ctrl K** (or the search box) searches everything: pages, commodities, refinable materials, ships and items. Arrow keys move, Enter opens, Esc closes.
+
+## Settings
+
+Settings has its categories down the left (Setup, Appearance, In-game overlay, Window & pop-out, Updates, Names & data, Help & diagnostics, Advanced), each with how it's set at a glance, and one category at a time on the right. Changes save as you make them; there's no Save button. The search box at the top finds any setting by name. Setup lists what still needs you (game folder, handle, telemetry) with the fix next to it.
+
+## First-run tour
+
+New installs (`welcome_done` false) get a short tour (`startTour` in `ui/app.js`): a welcome, a setup check with a button to turn telemetry on, theme and start-up screen, then spotlights on the Dashboard, the page tabs, search, the Blueprint library and the pop-out, and a last step with shortcuts to try. Esc skips, the arrow keys move; spotlights whose part of the app isn't there are skipped. Replay it from Settings › Help & diagnostics › **Replay the tour**. In the browser demo, add `?welcome`.
+
+## Dashboard
+
+Pilot › Dashboard: a Now column with location (and badges), wallet with a balance graph for the session, ship (with its SCU from UEX) and vitals, then quick links (Commodities, Refinery, Cargo Grids opened on your ship, Blueprints with any received this session), combat over the last 24 hours, this session (time played, places visited, aUEC per hour), recent transactions, the kill feed and equipped gear. The session comes from Game.log (`state.session`: `started_at`, `places`, `blueprints`) and resets with each new game session.
+
+## Transactions
+
+Pilot › Transactions lists every aUEC change. **This session** means your game session (from when Star Citizen started, per Game.log), so restarting Bastion doesn't hide what you earned; with the game closed it shows your last session. When a range is empty but older transactions are saved, the page says so and offers **Show all**. Transactions and the Kill Feed have a LIVE/PTU switch.
+
+## Deaths and ships
+
+Since 4.4 Game.log has no kill lines, so Bastion works deaths out from other lines (`core/src/gamelog.rs`, `DeathTrack` in `core/src/engine.rs`):
+
+- **On foot**: the notice `Standby, Local Emergency Services Are En Route` means you're downed. If `[CSessionManager::OnClientSpawned] Spawned!` follows within 10 minutes, it was a death; otherwise you were revived. The notice that repeats right after a respawn or an eject is ignored. (Needs the game in English.)
+- **In a ship**: `<[ActorState] Dead> … ejected from zone … destroyed vehicle` is a death in that ship.
+- **Ships**: `<Vehicle Destroyed>` lines are ships you lost (you're the owner or driver) and ships you destroyed or disabled (you're the killer), with the reason.
+- Your player ID comes from the `<Player Inventory Request Complete>` line. Older builds' `ScheduleRespawn … OnPlayerDeath` lines are read too.
+- Telemetry also reports deaths; a death from the log within 30 s corrects a guessed telemetry one instead of adding a second. Guessed ones can be marked "Was a death" or "Was a backspace".
+- **Scan old logs** (Kill Feed) reads every saved log in `logbackups` for past deaths.
+
+## Inventory
+
+Pilot › Inventory: places down the left (All items with a total, what's on you including what you're wearing, each station with how many of its items Bastion has seen out of the number the game gives, and Lost on death) and one table on the right.
+
+- All items: every item once, with every place it's in (chips you can click to open that place) and a total.
+- A station: Here (count there) and Also at (where else), the seen/known bar, Set as home and Add by hand.
+- Filter by type (Weapons, Armor, Tools & medical, Ammo, Consumables, Other; `item_type` in `core/src/stash.rs`), sort by name, type, count or when it last moved, and search.
+- The game logs moves, not lists, so stashes fill in as you store, move, buy or equip things. When you die, what was in your backpack and armor moves to Lost on death until you click Got it back / Gone. A new patch asks whether your stashes were wiped.
+
+## Database
+
+Database › Commodities shows where to buy and sell each commodity. Its **Sale estimate** view (`cargoEstimate` in `ui/app.js`) takes what's in your hold (commodity + SCU, several lines) and shows the best place to sell each, and the best single stop for all of it (terminals ranked by how many of your commodities they buy, then total), optionally within one system. It warns when a load is bigger than the terminal's reported demand (`scu_sell`). Prices are UEX community reports and change through the day.
+
+Database › Ships (page id `dbships`) and Database › Shop (page id `shop`, with an Items / Armor switch) share one page; each keeps its own open tabs, and the old page id `database` opens Shop. Ships lists every ship with its Wiki picture, filters for Wikelo rewards and your hangar, and manufacturers; each ship opens in a tab with prices, rentals and Wikelo contracts. Shop lists items by category (UEX Corp categories; armor under Armor). Paint and colour editions are grouped under one tile per base item, and the item's tab has an Edition toggle. Click an item to open it in its own tab, with its picture, description, the key stats for its type (DPS, rate of fire, range and magazine for weapons; damage reduction, weight class, temperature range and slot for armor), fire modes and attachment slots, and where to buy or sell it. Your fleet is Pilot › Hangar; its Details button opens the ship in Database › Ships.
+
+- A few seconds after start, the app downloads the Wiki's weapon and armor list in the background, so the Database doesn't look items up one by one. It refreshes when the game version changes or after a week.
+- Lists use small copies of the Wiki pictures; the full picture loads only in an item's tab. Saved pictures are served straight from disk (`piimg://`).
+
+### Wikelo ships
+
+Ship lookup marks ships you can earn from Wikelo (badge and a "Wikelo" filter) and lists the contract and reward. The list is built in (`core/data/wikelo_ships.json`), taken from the Star Citizen Wiki's Wikelo page in December 2026. Wikelo's contracts change between patches, so update that file when they do.
+
+## Blueprints
+
+Database › Blueprints is laid out like the in-game Item Fabricator. Data comes from the Star Citizen Wiki API (credit: api.star-citizen.wiki):
+
+- `GET /api/blueprints` is downloaded in the background 20 seconds after start, then again after a week or a game update, and saved to `blueprints.json`. The page's Refresh button downloads it again.
+- `GET /api/blueprints/{uuid}` is fetched when a blueprint is opened and kept for a week: requirement groups with quality modifiers, and unlocking missions with their chances.
+- Owned blueprints: your own switch wins; then blueprints Game.log says you received (`Received Blueprint: <name>` notifications, in any language once the phrase is learnt); then default blueprints. Names that don't match a blueprint are listed under History › Couldn't match, where you can point them at the right one.
+- Old logs: on first start (and from Blueprints › Scan old logs) Bastion reads Game.log and every `.log` in `logbackups`.
+
+Library: category tabs (Armor, Clothing, Weapons, Tools, Ammo, Ship components, Food & medical, Cargo, Misc, Mining) with a progress bar each; cards with the crafted item's Wiki picture; Everything / Owned / Missing / Wanted / Can craft now filters; armor and clothing grouped into sets. **All** with **Everything** shows Wanted and Can craft now, then every blueprint; long lists show 120 at a time with **Show more**. Ammo is decided first, from the type or the name (`BP_AMMO`: magazine, ammo, battery, cartridge, rounds, "(40 Cap)"), so magazines aren't filed under Weapons. Selecting a card opens a side panel with materials against your stored inventory, the set, and the contracts that can give it; Full details opens the fabricator view with the quality sliders.
+
+- **Wanted**: star the ones you're after; the overview adds up the contracts across your wanted blueprints and lists the ones that give the most.
+- **Import**: paste names or open a .txt/.csv/.json export. Bastion shows what it'll add, what it's unsure of (with suggestions), what you already own and what it can't find; nothing changes until Add, and each import can be undone from History.
+- **Catching up**: when your saved logs start later than you started playing, a notice offers Import a list or Quick mark (click cards to mark them owned).
+- **Unlock alerts** say whether the blueprint was on your wanted list and whether it completes a set.
+
+Stats come from the blueprint's slots (the Wiki's `aspects`); each slot's material quality moves the stat modifiers, applied to the crafted item's base stat (`GET /api/items/{output_item_uuid}`). Dismantle: Items I own matches your stored items to blueprints; Material search lists what items give back; "Worth" uses UEX average sell prices.
+
+## Refinery
+
+**All Refinery figures are rough estimates.** The refinery terminal's own numbers are the ones that count.
+
+Database › Refinery: pick a refinery and enter each material and amount (as the terminal lists them). Bastion compares all nine methods: refining time, fee, yield and SCU out, tagging the most SCU, the fastest and the best per hour among high-yield methods.
+
+- Yield: every commodity keeps the same share for each method: 45% (High yield methods), 38.25% (Moderate) or 31.5% (Low). The station's bonus for the commodity (UEX `refineries_yields`) multiplies it. Materials whose saved quotes keep a different share get a factor learned from those quotes.
+- Each method has a fixed time multiplier (XCR 0.5, Cormack 1, Gaskin 2, Kazen 3, Electrostarolysis 4, Pyrometric 8, Thermonatic 12, Ferron 16, Dinyx 48), and the fee grows with the amount by cost tier.
+- **Save a real quote** (`refinery_quotes.json`) sets the time and fee scale; quotes at the chosen refinery are preferred, since workload changes time and fee. Each number says where it comes from.
+- "Best refineries for this load" ranks refineries by the extra SCU their bonuses give your materials.
+- "I started this job · track it" saves the job; the page shows time left, and Bastion pops up a notice when it's ready.
+
+## Cargo Grids
+
+Database › Cargo Grids shows each ship's cargo grids in 3D (CSS 3D, one cube per SCU; drag or use Turn/Tilt; scroll to zoom). Dragging never selects the numbers on the boxes. Each grid has a tag with its letter and SCU that always faces you; the **Grid SCU** button turns the tags off (remembered in `bastion.cgTags`). The list on the right shows each grid's size, its SCU and what fits in it.
+
+Ships come from UEX's vehicle list (those with SCU); grid sizes come from the Star Citizen Wiki (`cargo_grids` in metres, turned into 1.25 m cells, and `cargo_limits.max_scu_box`), kept a week in `cargo_ships.json`. Box fitting uses the container sizes 1, 2, 4, 8, 16, 24 and 32 SCU, up to the ship's largest box; boxes keep their height and only turn on the floor. "Max boxes" caps any size (`cgPack` in `ui/app.js`): sizes are packed biggest first, each up to its cap, and the space left goes to the next size down.
+
+A ship shows its built-in layout if it has one (`core/data/cargo_layouts.json`, 90 ships, mapped by hand, with each grid placed where it sits in the ship); otherwise its Wiki grids side by side (`cgFromWiki`), since the Wiki doesn't say where each grid sits.
+
+## Keybinds
+
+Database › Keybinds (page id `keybinds`) lists Star Citizen's keys with the ones you've changed.
+
+- **Your changes** come from the game's own files, read-only: `user/client/0/Profiles/default/actionmaps.xml` (what you changed in Options › Keybindings) and any layouts exported to `user/client/0/controls/mappings/`, for the install being followed (`core/src/keybinds.rs`). Inputs like `kb1_lalt+n`, `js2_button4`, `js1_rotz` or `js1_hat1_up` become "Left Alt + N", "Button 4", "Twist", "Hat 1 ↑"; devices come with their Windows names and, when the name says so, which hand. Common action ids get friendly names (`KNOWN` in keybinds.rs); a change whose name matches a default replaces that default and shows what the default was.
+- **Default keys** (keyboard and mouse only) are bundled in `core/data/keybind_defaults.json`, taken from the Star Citizen Wiki's [Guide:Controls](https://starcitizen.tools/Guide:Controls) (CC BY-SA 4.0, as edited 13 July 2026). The game keeps its real defaults in its packed files, which Bastion doesn't open, so a patch can change keys before this list is updated. There are no joystick or gamepad defaults: for those, Bastion lists what you've set.
+- **List**: search what you want to do (similar words match too: "land" finds landing gear and docking; whole words only), filter by mode and device, and pick a row for its key, tap/hold, default, where it came from, and anything else on the same key in that mode.
+- **Find it in the game**: each bind says where it is in Options › Keybindings › Advanced Controls Customization (the section, e.g. "Flight - Quantum Travel"), and gives its name (with a Copy button) and one key word for the game's keybindings search. Sections come from `menu_section` in keybinds.rs for your own binds and the `menu` field in keybind_defaults.json for defaults; `menu_sure` is true where patch notes or the Wiki name that section, and the app says "probably" otherwise, since CIG renames sections now and then.
+- **Map**: the keyboard (with nav keys, numpad and mouse) coloured by what each key does in the chosen mode, with a red dot on keys you changed; click a key for everything on it. For Joystick, a grid per stick of its buttons, hats and axes, free ones in grey.
+
+## In-game overlay
+
+Settings › In-game overlay (off by default). It's a second window (`ui/overlay.html`): transparent, always on top, no taskbar button, never focused, and it ignores the mouse, so clicks go to the game. It covers the main screen and only shows while StarCitizen.exe is the window in front. Ctrl+Shift+O (changeable) or the tray menu hides and shows it. It only works with the game in Borderless Windowed. It reads nothing from the game itself: pop-ups come from the same events as the app (blueprint unlocks, transactions, deaths and ships, Armistice and quantum arrivals, refinery jobs, play time).
+
+Each kind of pop-up uses the default style (card, compact pill or banner), its own style, or is off. Cards and pills stack in a corner (newest first, three at most); banners show at the top or bottom centre. The session bar (play time, aUEC, location, Armistice) can sit in any corner or centred at the top or bottom. Test a card / pill / banner sends a sample.
+
+## LIVE, PTU and other installs
+
+`core/src/channels.rs` finds the installs (LIVE, PTU, EPTU, TECH-PREVIEW, HOTFIX) next to the game folder setting and in the default RSI location. Settings `channel_mode` is `auto` (follow the one being played; it switches when another starts writing its log) or a channel to stick to. Pick it from the version pill in the status bar or Settings › Setup.
+
+Each install keeps its own history: LIVE's in the data folder, the others in `channels/<CHANNEL>/` (transactions, deaths, inventory, play time, and its own telemetry schema if set up there). Blueprints received only count on LIVE; "Turn telemetry on" writes user.cfg for every install. In the browser demo, add `?channel=PTU`.
+
+## Sessions and play time
+
+A session is one Game.log. It's live ("Playing now") only while `StarCitizen.exe` is running (checked every 20 s). When the game stops or a new Game.log starts, the session is saved to `playtime.json`. At start-up (and on "Read the game logs again") `core/src/playtime.rs` reads the start and end of Game.log and every `logbackups\*.log` for their first and last timestamps, giving the total, last 7/30 days, average, longest and the last 100 sessions. You can add a rough estimate of time before your oldest saved log; it's added to the total (shown with "~") but not to the other stats.
+
+## Start-up screen, themes and app icon
+
+The main window starts hidden; a small start-up screen (`ui/splash.html`) plays in the chosen style (`shield`, `boot`, `checklist`, `preflight` or `off`) until the app is ready. It isn't shown when Bastion starts with Windows.
+
+Settings › Appearance › Theme switches between Bastion (default), Terminal, Teal Terminal, Industrial and MFD (`set_theme`, which also switches the pop-out). In `ui/styles.css` the default palette is `:root`; each theme is an `html[data-theme="…"]` block that swaps the variables. New colours should use the variables, not hex, so they follow the theme.
+
+The **app icon** follows the theme (`src-tauri/src/icon.rs`, setting `icon_follows_theme`, on by default; Settings › Appearance › App icon). The themed icons in `src-tauri/icons/themes/` are the standard icon recoloured to each theme's background and accent. Windows, the pop-out, the overlay, the start-up screen and the tray change at once. On Windows, Bastion's desktop and Start menu shortcuts (any `.lnk` whose target is Bastion's exe) get their icon pointed at a copy of the theme's `.ico` in the app data folder, or back at the exe for the red default. Bastion.exe's own icon is built in and stays red.
+
+## Item names and pictures
+
+Gear names are picked from, in order: your own renames → the built-in list in `core/data/item_names.json` → the Star Citizen Wiki API (cached) → a tidied internal name. To ship better names to everyone: Settings › Names & data › **Export my renames**, then merge the entries into `core/data/item_names.json`.
+
+Item and ship pictures come from the Star Citizen Wiki API. Each is downloaded the first time it's shown and kept in the `images` folder in the app data folder; Settings shows how much space they take and has a Clear button. The pictures belong to Cloud Imperium Games, shown for free fan use with credit to the Star Citizen Wiki.
+
+## Taskbar and app ID
+
+The installer gives Bastion's shortcuts the app ID `com.patriotindustries.bastion` (the bundle identifier), and Bastion claims the same ID when it starts (`APP_USER_MODEL_ID` in `src-tauri/src/lib.rs`), so it groups with your pinned button however it was started. A test fails the build if that ID and the `identifier` in tauri.conf.json ever differ.
+
+## Logo and font
+
+The logo is a red outline shield with the BASTION wordmark, in Barlow Semi Condensed Bold, bundled in `ui/fonts/` under the SIL Open Font License (`ui/fonts/OFL-Barlow.txt`). App icons are in `src-tauri/icons/`; the installer images are `src-tauri/installer/sidebar.bmp` and `header.bmp`.
+
+## Notes
+
+- Release builds use `lto = "thin"` and `codegen-units = 16` (root `Cargo.toml`) so updates compile faster. For a fully optimized public build, set `lto = true` and `codegen-units = 1`.
+- Item data from the Star Citizen Wiki API needs credit in public projects, and commercial use isn't allowed. Default keybinds from the Star Citizen Wiki are CC BY-SA 4.0.
+- Market data is crowd-sourced by UEX Corp and can be out of date.
+- Bastion is a fan-made tool, not affiliated with or endorsed by Cloud Imperium Games or Roberts Space Industries. Star Citizen® is a trademark of Cloud Imperium Rights LLC.

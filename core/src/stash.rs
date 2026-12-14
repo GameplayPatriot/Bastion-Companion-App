@@ -84,6 +84,26 @@ pub struct Op {
     pub game_count: Option<i64>,
 }
 
+/// A rough type for an item class, for filtering the Inventory page:
+/// "weapons", "armor", "tools", "ammo", "consumables" or "other".
+pub fn item_type(class: &str) -> &'static str {
+    let c = class.to_ascii_lowercase();
+    let has = |xs: &[&str]| xs.iter().any(|x| c.contains(x));
+    if has(&["_mag_", "_magazine", "_mag", "ammo", "battery_"]) && !has(&["magnet"]) {
+        "ammo"
+    } else if has(&["medpen", "_consumable_", "food", "drink", "_bar_", "burrito", "water_bottle", "oxypen", "hemozal", "stims"]) {
+        "consumables"
+    } else if has(&["medgun", "paramed", "multitool", "multi_tool", "tractor", "salvage", "mining_attach", "grenade_launcher_tool", "_tool_", "flare", "glowstick", "cambio", "lumin"]) {
+        "tools"
+    } else if has(&["_helmet", "_core", "_arms", "_legs", "backpack", "undersuit", "_armor", "armour", "_suit", "_jacket", "_pants", "_shirt", "_boots", "_hat", "_gloves"]) {
+        "armor"
+    } else if has(&["rifle", "pistol", "smg", "shotgun", "sniper", "_lmg", "lmg_", "railgun", "launcher", "grenade", "knife", "_melee", "weapon", "_gun_"]) {
+        "weapons"
+    } else {
+        "other"
+    }
+}
+
 /// "204727352568:Location:2147648880" -> "loc:2147648880"
 /// "976728617725:Container:0" -> "box:976728617725"
 pub fn inventory_key(raw: &str) -> Option<String> {
@@ -378,6 +398,12 @@ mod tests {
         assert_eq!(inventory_key("0:ClientOnly:1"), None);
         assert_eq!(inventory_key("INVALID"), None);
         assert_eq!(major_minor("4.10.201.48085"), "4.10");
+        assert_eq!(item_type("behr_rifle_ballistic_01"), "weapons");
+        assert_eq!(item_type("behr_rifle_ballistic_01_mag"), "ammo");
+        assert_eq!(item_type("rrs_specialist_heavy_helmet_05_01_01"), "armor");
+        assert_eq!(item_type("crlf_consumable_healing_01"), "consumables");
+        assert_eq!(item_type("crlf_medgun_01"), "tools");
+        assert_eq!(item_type("grin_multitool_01"), "tools");
     }
 
     #[test]

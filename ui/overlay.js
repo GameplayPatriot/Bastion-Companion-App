@@ -1,0 +1,297 @@
+"use strict";
+// The in-game overlay. Bastion's own see-through window on top of the game:
+// it shows pop-ups for things Bastion already knows (from Game.log and the
+// game's telemetry) and a small session bar. It never touches the game.
+
+const T = window.__TAURI__;
+const api = T ? { invoke: T.core.invoke, listen: T.event.listen } : window.MockBackend;
+const call = (cmd, args) => api.invoke(cmd, args || {});
+const PREVIEW = !T;
+
+function el(tag, props, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k === "style") n.setAttribute("style", v);
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat(Infinity)) if (c !== null && c !== undefined && c !== false) n.append(c instanceof Node ? c : String(c));
+  return n;
+}
+// Fixed line drawings (no outside text goes into these).
+const ICONS = {
+  blueprint: '<path d="M4 4h12l4 4v12H4z"/><path d="M16 4v4h4M8 12h8M8 16h5"/>',
+  star: '<path d="M12 3.2l2.7 5.5 6 .9-4.4 4.2 1 6-5.3-2.8-5.3 2.8 1-6L3.3 9.6l6-.9z"/>',
+  armor: '<path d="M12 3c4 0 7 3 7 7v4h-4v-3H9v3H5v-4c0-4 3-7 7-7z"/><path d="M8 18h8"/><path d="M9 14v4M15 14v4"/>',
+  coin: '<circle cx="12" cy="12" r="8.5"/><path d="M14.5 9.2c-.6-.8-1.5-1.2-2.6-1.2-1.6 0-2.6.8-2.6 1.9 0 2.6 5.6 1.4 5.6 4.2 0 1.1-1.1 1.9-2.8 1.9-1.2 0-2.2-.5-2.8-1.3M12 6.5V8M12 16v1.5"/>',
+  flask: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 001.8 3h10.4a2 2 0 001.8-3l-5-9V3"/><path d="M7.5 15h9"/>',
+  target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
+  shield: '<path d="M12 3l7 3v5.5c0 4.4-3 7.6-7 9.5-4-1.9-7-5.1-7-9.5V6z"/><path d="M9 12l2 2 4-4"/>',
+  pin: '<path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0113 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+  quantum: '<circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="4"/><ellipse cx="12" cy="12" rx="4" ry="10"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+};
+function icon(key, size) {
+  const s = document.createElement("span");
+  s.style.display = "inline-flex";
+  s.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[key] || ICONS.blueprint}</svg>`;
+  return s;
+}
+const SHIELD_MARK = () => {
+  const s = document.createElement("span");
+  s.style.display = "inline-flex";
+  s.innerHTML = '<svg viewBox="0 0 100 100" width="11" height="11" aria-hidden="true"><path d="M50 6 88 22v28c0 24-17 38-38 44C29 88 12 74 12 50V22Z" fill="none" stroke="#d23545" stroke-width="10" stroke-linejoin="round"/></svg>';
+  return s;
+};
+const COLORS = { green: "var(--green)", red: "var(--red)", blue: "var(--blue)", amber: "var(--amber)" };
+const fmt = (n) => Math.round(n).toLocaleString("en-US");
+const short = (n) => (Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(1) + "M" : Math.abs(n) >= 1e4 ? (n / 1e3).toFixed(1) + "k" : fmt(n));
+const normName = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+let O = null; // overlay settings
+let state = null;
+
+// Where the session bar goes: your choice, or a bottom corner away from the pop-ups.
+function barPlace() {
+  const at = O.bar_at || "auto";
+  if (at !== "auto") return at;
+  return O.corner === "bottom-left" ? "bottom-right" : "bottom-left";
+}
+
+function applySettings() {
+  const s = { small: 0.85, medium: 1, large: 1.2 }[O.size] || 1;
+  document.documentElement.style.setProperty("--s", String(s));
+  document.body.style.opacity = String((O.opacity || 90) / 100);
+  // When the bar shares a spot with the pop-ups, the pop-ups move past it.
+  const bar = O.session_bar ? barPlace() : "";
+  document.getElementById("stack").className = "ov-stack " + O.corner + (bar === O.corner ? " past-bar" : "");
+  document.getElementById("banner").className = "ov-banner-slot " + O.banner_at + (bar === O.banner_at + "-center" ? " past-bar" : "");
+  drawBar();
+}
+
+// ---- Pop-ups ----
+// kind: which setting it follows (blueprint, wanted, set_done, money, …).
+// p: { icon, color, title, sub, tags, kicker, pic }
+function popup(kind, p, forceStyle) {
+  if (!O) return;
+  let style = forceStyle || (O.events || {})[kind] || "default";
+  if (style === "off") return;
+  if (style === "default") style = O.style || "card";
+  const c = COLORS[p.color] || COLORS.green;
+  const ms = (O.seconds || 6) * 1000;
+  const ico = (size) => {
+    const box = el("span", { class: "ov-ico" }, icon(p.icon, size));
+    if (p.pic) p.pic.then((src) => { if (src) { box.replaceChildren(el("img", { src, alt: "" })); } }).catch(() => {});
+    return box;
+  };
+  let node, slot;
+  if (style === "banner") {
+    slot = document.getElementById("banner");
+    node = el("div", { class: "ov-banner ov-in", role: "status", style: `--c:${c}` }, ico(28),
+      el("div", { class: "ov-body" }, el("div", { class: "ov-kicker" }, p.kicker || "Bastion"), el("div", { class: "ov-big" }, p.title), p.sub ? el("div", { class: "ov-sub" }, p.sub) : null),
+      SHIELD_MARK(), el("span", { class: "ov-timer", style: `animation-duration:${ms}ms` }));
+  } else if (style === "compact") {
+    slot = document.getElementById("stack");
+    node = el("div", { class: "ov-pill ov-in", role: "status", style: `--c:${c}` }, el("span", { class: "ov-pi" }, icon(p.icon, 16)), el("b", {}, p.pill || p.title), p.pillSub ? el("span", {}, "· " + p.pillSub) : null);
+  } else {
+    slot = document.getElementById("stack");
+    node = el("div", { class: "ov-card ov-in", role: "status", style: `--c:${c}` }, ico(20),
+      el("div", { class: "ov-body" },
+        el("div", { class: "ov-brand" }, SHIELD_MARK(), el("span", {}, "BASTION"), el("span", { class: "grow" }), el("span", {}, "now")),
+        el("div", { class: "ov-title" }, p.title), p.sub ? el("div", { class: "ov-sub" }, p.sub) : null,
+        (p.tags || []).length ? el("div", { class: "ov-tags" }, p.tags.map((t) => el("span", { class: "ov-tag" + (t.good ? " good" : "") }, t.star ? icon("star", 11) : null, t.text))) : null),
+      el("span", { class: "ov-timer", style: `animation-duration:${ms}ms` }));
+  }
+  slot.prepend(node);
+  // Up to three at once; older ones fade a little.
+  const kids = [...slot.children].filter((k) => !k.classList.contains("ov-out"));
+  kids.forEach((k, i) => k.classList.toggle("ov-old", i > 0));
+  kids.slice(3).forEach((k) => k.remove());
+  setTimeout(() => { node.classList.add("ov-out"); setTimeout(() => node.remove(), 380); }, ms);
+}
+
+// ---- Blueprint pictures (from the Wiki, the same ones the library shows) ----
+let bpList = null, bpListAt = 0;
+async function blueprintByName(name) {
+  if (!bpList || Date.now() - bpListAt > 10 * 60e3) {
+    const d = await call("blueprints").catch(() => null);
+    bpList = (d && d.items) || [];
+    bpListAt = Date.now();
+  }
+  const n = normName(name);
+  return bpList.find((b) => normName(b.name) === n) || bpList.find((b) => normName(b.name).startsWith(n)) || null;
+}
+async function pictureOf(b) {
+  if (!b || !b.output_uuid) return null;
+  const url = await call("item_image", { uuid: b.output_uuid }).catch(() => "");
+  if (!url) return null;
+  const small = url.includes("/thumb/") ? url.replace(/\/\d+px-([^/?]+)(\?|$)/, "/160px-$1$2") : url;
+  const f = (await call("picture_file", { url: small }).catch(() => null)) || (small !== url ? await call("picture_file", { url }).catch(() => null) : null);
+  if (!f) return null;
+  return f.startsWith("data:") || !T ? f : T.core.convertFileSrc(f, "piimg");
+}
+
+function onBlueprint(ev) {
+  const [setName, have, of] = ev.set || [];
+  const b = blueprintByName(ev.name);
+  const pic = b.then(pictureOf);
+  if (setName && have === of && O.events.set_done !== "off") {
+    return popup("set_done", { icon: "armor", color: "green", kicker: "Set complete", title: setName, sub: `${ev.name} received · all ${of} pieces owned`,
+      pill: `Set complete: ${setName}`, pillSub: `all ${of}`, tags: [{ text: "Set complete", good: true }], pic });
+  }
+  const sub = setName ? `${setName} set: ${have} of ${of}` : "";
+  b.then((x) => {
+    const line = [x && x.type, x && x.grade ? "Grade " + x.grade : "", sub].filter(Boolean).join(" · ");
+    if (ev.wanted) popup("wanted", { icon: "star", color: "amber", kicker: "On your wanted list", title: ev.name, sub: line, pill: `Blueprint: ${ev.name}`, pillSub: "was wanted",
+      tags: [{ text: "Was on your wanted list", star: true }], pic });
+    else popup("blueprint", { icon: "blueprint", color: "green", kicker: "Blueprint received", title: `Blueprint received: ${ev.name}`, sub: line, pill: `Blueprint: ${ev.name}`, pillSub: setName ? `${have}/${of}` : "", pic });
+  });
+}
+
+// ---- Things to watch ----
+const seenTx = new Set();
+let prevSnap = null;
+let jobsSeen = null;
+let hoursShown = null;
+
+function onCore(ev) {
+  switch (ev.kind) {
+    case "overlay_changed": loadSettings(); break;
+    case "overlay_test": test(ev.style); break;
+    case "blueprint_received": onBlueprint(ev); break;
+    case "transaction": {
+      if (seenTx.has(ev.id)) break;
+      seenTx.add(ev.id);
+      if (Math.abs(ev.delta) < (O.money_min || 0)) break;
+      const sign = ev.delta >= 0 ? "+" : "−";
+      popup("money", { icon: "coin", color: ev.delta >= 0 ? "green" : "red", kicker: ev.delta >= 0 ? "aUEC in" : "aUEC out", title: `${sign}${fmt(Math.abs(ev.delta))} aUEC`,
+        sub: [ev.note, ev.location].filter(Boolean).join(" · "), pill: `${sign}${fmt(Math.abs(ev.delta))} aUEC`, pillSub: ev.location || "" });
+      refreshState();
+      break;
+    }
+    case "kill": {
+      const nice = (k) => /SecurityNetwork/i.test(k) ? "Security network" : /^AIModule_Unmanned/i.test(k) ? "Automated defences" : k;
+      if (ev.kind === "ship_lost" || ev.kind === "ship_kill") {
+        const lost = ev.kind === "ship_lost", state = (ev.zone || "Destroyed").toLowerCase();
+        const by = ev.killer && ev.killer !== "Unknown" && ev.killer !== ev.victim ? nice(ev.killer_npc ? "an NPC" : ev.killer) : "";
+        popup("kills", lost
+          ? { icon: "target", color: "red", kicker: "Ship lost", title: `${ev.weapon || "Your ship"} ${state}`, sub: [by && "By " + by, ev.damage_type].filter(Boolean).join(" · "), pill: `${ev.weapon || "Ship"} ${state}`, pillSub: by || ev.damage_type }
+          : { icon: "target", color: "green", kicker: "Ship kill", title: `You ${state} a ${ev.victim}`, sub: ev.damage_type, pill: `${ev.victim} ${state}`, pillSub: ev.damage_type });
+        break;
+      }
+      if (ev.kind === "revived") {
+        popup("kills", { icon: "shield", color: "blue", kicker: "Revived", title: "Back on your feet", sub: "Downed, then revived", pill: "Revived", pillSub: "" });
+        break;
+      }
+      if (ev.kind !== "kill" && ev.kind !== "death") break;
+      const kill = ev.kind === "kill";
+      const who = kill ? (ev.victim_npc ? "an NPC" : ev.victim) : ev.killer_npc ? "an NPC" : nice(ev.killer);
+      popup("kills", { icon: "target", color: kill ? "green" : "red", kicker: kill ? "Kill" : "Death", title: kill ? `You killed ${who}` : "You were killed",
+        sub: [kill ? "" : who && who !== "Unknown" ? "By " + who : "", ev.weapon, ev.damage_type, ev.zone].filter((x) => x && x !== "On foot").join(" · "), pill: kill ? `Killed ${who}` : "You were killed", pillSub: kill ? ev.weapon : who });
+      break;
+    }
+    case "telemetry": {
+      const { kind, ...snap } = ev;
+      const where = (snap.location || []).slice(-1)[0] || "";
+      if (prevSnap) {
+        if (prevSnap.armistice != null && snap.armistice != null && prevSnap.armistice !== snap.armistice)
+          popup("armistice", { icon: "shield", color: snap.armistice ? "green" : "amber", kicker: "Armistice", title: snap.armistice ? "Entered Armistice" : "Left Armistice", sub: where, pill: snap.armistice ? "Armistice" : "Left Armistice", pillSub: where });
+        if (prevSnap.qt_destination && !snap.qt_destination)
+          popup("quantum", { icon: "quantum", color: "blue", kicker: "Quantum", title: "Quantum jump arrived", sub: prevSnap.qt_destination, pill: "Arrived", pillSub: prevSnap.qt_destination });
+      }
+      prevSnap = snap;
+      if (state) { state.snapshot = snap; drawBar(); }
+      break;
+    }
+    case "resync": refreshState(); break;
+  }
+}
+
+async function checkJobs() {
+  const jobs = (await call("refinery_jobs").catch(() => [])) || [];
+  const now = Date.now() / 1000;
+  const ready = (j) => (j.started_at || 0) + (j.minutes || 0) * 60 <= now;
+  if (!jobsSeen) { jobsSeen = new Set(jobs.filter(ready).map((j) => j.id)); return; }
+  for (const j of jobs) {
+    if (!ready(j) || jobsSeen.has(j.id)) continue;
+    jobsSeen.add(j.id);
+    const where = j.terminal || j.station || j.location || "";
+    popup("refinery", { icon: "flask", color: "blue", kicker: "Refinery", title: "Refinery job ready", sub: [j.material, where].filter(Boolean).join(" · "), pill: "Refinery ready", pillSub: where });
+  }
+}
+
+function sessionMinutes() {
+  const s = state && state.session;
+  if (!s || !s.live || !s.started_at) return null;
+  return Math.max(0, (Date.now() - new Date(s.started_at).getTime()) / 60000);
+}
+function checkHour() {
+  const m = sessionMinutes();
+  if (m == null) return;
+  const h = Math.floor(m / 60);
+  if (hoursShown == null) { hoursShown = h; return; }
+  if (h > hoursShown) {
+    hoursShown = h;
+    popup("hourly", { icon: "clock", color: "blue", kicker: "Play time", title: `${h} hour${h === 1 ? "" : "s"} played`, sub: "This session", pill: `${h}h played`, pillSub: "this session" });
+  }
+}
+
+// ---- Session bar ----
+function drawBar() {
+  const bar = document.getElementById("bar");
+  if (!O || !O.session_bar || !state) { bar.hidden = true; return; }
+  bar.hidden = false;
+  bar.className = "ov-bar " + barPlace();
+  const m = sessionMinutes();
+  const snap = state.snapshot || {};
+  const where = (snap.location || []).slice(-1)[0] || "";
+  const net = state.session_net;
+  bar.replaceChildren(SHIELD_MARK(),
+    m != null ? el("span", { class: "it" }, el("span", { class: "dot" }), m >= 60 ? `${Math.floor(m / 60)}h ${String(Math.floor(m % 60)).padStart(2, "0")}m` : `${Math.floor(m)}m`) : null,
+    net != null ? el("span", { class: "it money" + (net < 0 ? " neg" : "") }, `${net >= 0 ? "+" : "−"}${short(Math.abs(net))} aUEC`) : null,
+    where ? el("span", { class: "it muted" }, icon("pin", 14), where) : null,
+    snap.armistice ? el("span", { class: "it safe" }, icon("shield", 14), "Armistice") : null);
+}
+async function refreshState() {
+  state = (await call("get_state").catch(() => state)) || state;
+  if (state && state.snapshot && !prevSnap) prevSnap = state.snapshot;
+  drawBar();
+}
+
+// ---- Samples, from Settings ----
+function test(style) {
+  const pic = PREVIEW ? null : blueprintByName("P4-AR Rifle").then(pictureOf);
+  if (style === "banner") popup("set_done", { icon: "armor", color: "green", kicker: "Set complete", title: "Morozov-SH", sub: "Morozov-SH Arms received · all 4 pieces owned", pic }, "banner");
+  else popup("wanted", { icon: "star", color: "amber", kicker: "On your wanted list", title: "Blueprint received: Spectre", sub: "Personal Weapon · Grade A", pill: "Blueprint: Spectre", pillSub: "was wanted",
+    tags: [{ text: "Was on your wanted list", star: true }], pic }, style || "card");
+}
+
+async function loadSettings() {
+  const s = await call("get_settings").catch(() => null);
+  O = (s && s.overlay) || O || { style: "card", corner: "top-right", banner_at: "top", seconds: 6, size: "medium", opacity: 90, session_bar: true, money_min: 1000, events: {} };
+  if (PREVIEW) {
+    const q = new URLSearchParams(location.search);
+    for (const k of ["style", "corner", "banner_at", "size", "bar_at"]) if (q.get(k)) O[k] = q.get(k);
+  }
+  applySettings();
+}
+
+(async function start() {
+  if (PREVIEW) document.body.classList.add("preview");
+  await loadSettings();
+  await refreshState();
+  await api.listen("core", (e) => onCore(e.payload));
+  checkJobs();
+  setInterval(checkJobs, 30000);
+  setInterval(() => { checkHour(); drawBar(); }, 20000);
+  setInterval(refreshState, 60000);
+  checkHour();
+  if (PREVIEW) {
+    // A few samples so the page can be looked at in a normal browser.
+    onCore({ kind: "blueprint_received", name: "Spectre", wanted: true, set: null });
+    setTimeout(() => onCore({ kind: "transaction", id: "t1", delta: 42500, note: "Sold 12 SCU Laranite", location: "Area18 TDD" }), 150);
+    setTimeout(() => popup("refinery", { icon: "flask", color: "blue", title: "Refinery job ready", sub: "38 SCU · ARC-L1", pill: "Refinery ready", pillSub: "ARC-L1" }, "card"), 300);
+    setTimeout(() => onCore({ kind: "blueprint_received", name: "Morozov-SH Arms", wanted: false, set: ["Morozov-SH", 4, 4] }), 450);
+  }
+})();

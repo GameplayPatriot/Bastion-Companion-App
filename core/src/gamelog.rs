@@ -42,7 +42,43 @@ pub enum LogEvent {
     /// Game version from the log header.
     GameVersion { version: String, branch: String, build: String },
     /// `Added notification "Received Blueprint: Spectre: "`
-    BlueprintReceived { at: String, name: String },
+    BlueprintReceived { at: String, name: String, mission: String },
+    /// Any "<phrase>: <name>: " notification. In another game language the
+    /// blueprint unlock has its own phrase; the engine decides by the name.
+    NamedNotice { at: String, phrase: String, name: String, mission: String },
+    /// The session's first timestamp and the latest one (sent when the minute
+    /// changes, and when the backlog has been read): how long it's been going.
+    Clock { first: String, last: String },
+    /// The game said it's quitting.
+    GameQuit { at: String },
+    /// Since 4.4 the game logs no kill lines; deaths are pieced together from these.
+    /// "Standby, Local Emergency Services Are En Route" (English game text): you're downed.
+    Downed { at: String },
+    /// `[CSessionManager::OnClientSpawned] Spawned!`: logged in, or respawned.
+    Spawned { at: String },
+    /// Your character's game ID, from `<Player Inventory Request Complete> … for 'Handle' [2047…]` (ship lines name owners by ID).
+    PlayerId { handle: String, id: String },
+    /// `<[ActorState] Dead> … Actor 'X' [id] ejected from zone 'SHIP_123' [123] … destroyed vehicle`
+    Ejected { at: String, actor: String, actor_id: String, ship: String, ship_id: String },
+    /// `<Vehicle Destroyed> Vehicle 'SHIP_123' [123] class 'SHIP' (owner player [id], driver [id]) destroyed: reason [R] level [a] -> [b] … killer 'K' [id]`
+    ShipDestroyed(ShipLine),
+    /// `[VEHICLE SPAWN] Vehicle Destroyed (SHIP_123). Killed by (K). Reason: R` (late-2026 builds; no owner)
+    ShipDestroyedShort { at: String, ship_id: String, killer: String, reason: String },
+    /// `ScheduleRespawn] player:X id:N reason:OnPlayerDeath` (builds from late 2025 to November 2026)
+    Respawn { at: String, player: String, player_id: String, reason: String },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShipLine {
+    pub at: String,
+    pub ship_id: String,
+    pub class: String,
+    pub owner_id: String,
+    pub driver_id: String,
+    pub reason: String,
+    pub level_to: u8,
+    pub killer: String,
+    pub killer_id: String,
 }
 
 /// The blueprint name from a "Received Blueprint: …" notification text.
@@ -101,12 +137,24 @@ static DEATH: Lazy<Regex> = Lazy::new(|| {
     )
     .unwrap()
 });
+static DOWNED: Lazy<Regex> = Lazy::new(|| Regex::new(r#"Added notification "Standby, Local Emergency Services Are En Route"#).unwrap());
+static PLAYER_ID: Lazy<Regex> = Lazy::new(|| Regex::new(r"<Player Inventory Request Complete> Request\[\d+\] for '(?P<h>[^']+)' \[(?P<id>\d+)\]").unwrap());
+static EJECTED: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"<\[ActorState\] Dead>.*? Actor '(?P<a>[^']+)' \[(?P<aid>\d+)\] ejected from zone '(?P<z>[^']+)' \[(?P<zid>\d+)\]").unwrap()
+});
+static SHIP_DESTROYED: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"<Vehicle Destroyed> Vehicle '[^']+' \[(?P<vid>\d+)\] class '(?P<cls>[^']+)' \(owner player \[(?P<owner>\d+)\], driver \[(?P<driver>\d+)\]\) destroyed: reason \[(?P<reason>[^\]]*)\] level \[\d+\] -> \[(?P<to>\d+)\].*? killer '(?P<k>[^']*)' \[(?P<kid>\d+)\]").unwrap()
+});
+static SHIP_SHORT: Lazy<Regex> = Lazy::new(|| Regex::new(r"Vehicle Destroyed \((?P<v>[^)]+)\)\. Killed by \((?P<k>[^)]*)\)\. Reason: (?P<r>\S+)").unwrap());
+static RESPAWN: Lazy<Regex> = Lazy::new(|| Regex::new(r"ScheduleRespawn\] player:(?P<p>\S+) id:(?P<id>\d+) reason:(?P<r>\S+)").unwrap());
 static HANDLE: Lazy<Regex> = Lazy::new(|| Regex::new(r"Login Success.*?Handle\[(?P<h>[^\]]+)\]").unwrap());
 static LOCATION: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r"<RequestLocationInventory> Player\[(?P<p>[^\]]+)\] requested inventory for Location\[(?P<l>[^\]]+)\]").unwrap()
 });
 static NOTIFY: Lazy<Regex> =
     Lazy::new(|| Regex::new(r#"<SHUDEvent_OnNotification> Added notification "(?P<t>[^"]*)""#).unwrap());
+static NAMED: Lazy<Regex> = Lazy::new(|| Regex::new(r"^(?P<p>[^:]{2,60}):\s+(?P<n>[^:]+?):\s*$").unwrap());
+static MISSION: Lazy<Regex> = Lazy::new(|| Regex::new(r"MissionId: \[(?P<m>[0-9a-fA-F-]+)\]").unwrap());
 static JURIS: Lazy<Regex> = Lazy::new(|| Regex::new(r"^Entered (?P<j>.+?) Jurisdiction").unwrap());
 static SHOP: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"<[^>]*::Send\w*?(?P<k>Buy|Sell)Request>").unwrap());
@@ -134,6 +182,10 @@ static BUILD: Lazy<Regex> = Lazy::new(|| Regex::new(r"Build\((?P<n>\d+)\)").unwr
 static NUM_SUFFIX: Lazy<Regex> = Lazy::new(|| Regex::new(r"_\d{6,}$").unwrap());
 
 pub fn parse_line(line: &str) -> Option<LogEvent> {
+    if line.contains("<SystemQuit>") || line.contains("CSystem::Quit") {
+        let at = TS.captures(line).map(|t| t[1].to_string()).unwrap_or_else(|| chrono::Utc::now().to_rfc3339());
+        return Some(LogEvent::GameQuit { at });
+    }
     if let Some(c) = DEATH.captures(line) {
         let at = TS
             .captures(line)
@@ -153,6 +205,48 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
             .map(|t| t[1].to_string())
             .unwrap_or_else(|| chrono::Utc::now().to_rfc3339())
     };
+    // Deaths since 4.4 (no kill lines): cheap checks first, these are rare.
+    if line.contains("Emergency Services Are En Route") && DOWNED.is_match(line) {
+        return Some(LogEvent::Downed { at: at() });
+    }
+    if line.contains("OnClientSpawned] Spawned!") {
+        return Some(LogEvent::Spawned { at: at() });
+    }
+    if line.contains("[ActorState] Dead") {
+        if let Some(c) = EJECTED.captures(line) {
+            return Some(LogEvent::Ejected { at: at(), actor: c["a"].to_string(), actor_id: c["aid"].to_string(), ship: clean_id(&c["z"]), ship_id: c["zid"].to_string() });
+        }
+    }
+    if line.contains("Vehicle Destroyed") {
+        if let Some(c) = SHIP_DESTROYED.captures(line) {
+            return Some(LogEvent::ShipDestroyed(ShipLine {
+                at: at(),
+                ship_id: c["vid"].to_string(),
+                class: clean_id(&c["cls"]),
+                owner_id: c["owner"].to_string(),
+                driver_id: c["driver"].to_string(),
+                reason: c["reason"].to_string(),
+                level_to: c["to"].parse().unwrap_or(2),
+                killer: c["k"].to_string(),
+                killer_id: c["kid"].to_string(),
+            }));
+        }
+        if let Some(c) = SHIP_SHORT.captures(line) {
+            let v = &c["v"];
+            let id = v.rsplit('_').next().filter(|s| s.len() >= 6 && s.chars().all(|c| c.is_ascii_digit())).unwrap_or("").to_string();
+            return Some(LogEvent::ShipDestroyedShort { at: at(), ship_id: id, killer: c["k"].to_string(), reason: c["r"].to_string() });
+        }
+    }
+    if line.contains("ScheduleRespawn]") {
+        if let Some(c) = RESPAWN.captures(line) {
+            return Some(LogEvent::Respawn { at: at(), player: c["p"].to_string(), player_id: c["id"].to_string(), reason: c["r"].to_string() });
+        }
+    }
+    if line.contains("<Player Inventory Request Complete>") {
+        if let Some(c) = PLAYER_ID.captures(line) {
+            return Some(LogEvent::PlayerId { handle: c["h"].to_string(), id: c["id"].to_string() });
+        }
+    }
     if let Some(c) = INV_ADD.captures(line) {
         return Some(LogEvent::InvRequest(InvRequest {
             at: at(),
@@ -228,8 +322,17 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
         if let Some(j) = JURIS.captures(t) {
             return Some(LogEvent::Jurisdiction { at: at(), name: j["j"].trim().to_string() });
         }
+        // The contract a notification belongs to (all zeros when there's none).
+        let mission = MISSION
+            .captures(line)
+            .map(|m| m["m"].to_string())
+            .filter(|m| m.chars().any(|c| c != '0' && c != '-'))
+            .unwrap_or_default();
         if let Some(name) = blueprint_from_notification(t) {
-            return Some(LogEvent::BlueprintReceived { at: at(), name });
+            return Some(LogEvent::BlueprintReceived { at: at(), name, mission });
+        }
+        if let Some(c) = NAMED.captures(t) {
+            return Some(LogEvent::NamedNotice { at: at(), phrase: c["p"].trim().to_string(), name: c["n"].trim().to_string(), mission });
         }
         return None;
     }
@@ -292,6 +395,10 @@ pub async fn run(path: PathBuf, tx: UnboundedSender<LogEvent>, cancel: Cancellat
     let mut carry: Vec<u8> = Vec::new();
     let mut found = None;
     let mut caught_up = false;
+    // Session clock: first timestamp, and the last one sent (to the minute).
+    let mut first_ts: Option<String> = None;
+    let mut last_ts = String::new();
+    let mut sent_min = String::new();
     loop {
         match std::fs::metadata(&path) {
             Ok(meta) => {
@@ -304,6 +411,9 @@ pub async fn run(path: PathBuf, tx: UnboundedSender<LogEvent>, cancel: Cancellat
                     // The game recreated the log: a new session.
                     pos = 0;
                     carry.clear();
+                    first_ts = None;
+                    last_ts.clear();
+                    sent_min.clear();
                     let _ = tx.send(LogEvent::NewSession);
                 }
                 let backlog = !caught_up && len > pos;
@@ -321,6 +431,17 @@ pub async fn run(path: PathBuf, tx: UnboundedSender<LogEvent>, cancel: Cancellat
                     let mut start = 0;
                     for nl in memchr::memchr_iter(b'\n', &carry) {
                         let line = String::from_utf8_lossy(&carry[start..nl]);
+                        if let Some(ts) = crate::playtime::ts_of(&line) {
+                            if first_ts.is_none() {
+                                first_ts = Some(ts.to_string());
+                            }
+                            if ts.get(..16) != sent_min.get(..16) || sent_min.is_empty() {
+                                sent_min = ts.to_string();
+                                let _ = tx.send(LogEvent::Clock { first: first_ts.clone().unwrap_or_default(), last: ts.to_string() });
+                            }
+                            last_ts.clear();
+                            last_ts.push_str(ts);
+                        }
                         if let Some(ev) = parse_line(line.trim_end()) {
                             if tx.send(ev).is_err() {
                                 return;
@@ -330,6 +451,13 @@ pub async fn run(path: PathBuf, tx: UnboundedSender<LogEvent>, cancel: Cancellat
                     }
                     carry.drain(..start); // once per chunk, not once per line
                     tokio::task::yield_now().await;
+                }
+                // The exact last time, once the new lines have been read.
+                if let Some(f) = &first_ts {
+                    if !last_ts.is_empty() && last_ts != sent_min {
+                        sent_min = last_ts.clone();
+                        let _ = tx.send(LogEvent::Clock { first: f.clone(), last: last_ts.clone() });
+                    }
                 }
                 if !caught_up {
                     caught_up = true;
@@ -368,9 +496,44 @@ fn read_range(path: &PathBuf, from: u64, to: u64) -> std::io::Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn death_lines_since_4_4() {
+        let d = r#"<2026-12-13T23:17:48.077Z> [Notice] <SHUDEvent_OnNotification> Added notification "Standby, Local Emergency Services Are En Route: " [37] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#;
+        assert_eq!(parse_line(d), Some(LogEvent::Downed { at: "2026-12-13T23:17:48.077Z".into() }));
+        // The fade/remove lines for the same notice aren't a second one.
+        let fade = r#"<2026-12-13T23:17:53.098Z> [Notice] <UpdateNotificationItem> Notification "Standby, Local Emergency Services Are En Route: " [37], Action: StartFade [Team_CoreGameplayFeatures][Missions][Comms]"#;
+        assert_eq!(parse_line(fade), None);
+        assert_eq!(parse_line("<2026-12-13T23:18:13.142Z> [CSessionManager::OnClientSpawned] Spawned!"), Some(LogEvent::Spawned { at: "2026-12-13T23:18:13.142Z".into() }));
+        let ej = "<2026-12-13T22:17:33.016Z> [Notice] <[ActorState] Dead> [ACTOR STATE][CSCActorControlStateDead::PrePhysicsUpdate] Actor 'GameplayPatriot' [204727352568] ejected from zone 'RSI_Meteor_982400088938' [982400088938] to zone 'SolarSystem_955853568839' [955853568839] due to previous zone being in a destroyed vehicle with detached interior. [Team_ActorFeatures][Actor]";
+        assert_eq!(parse_line(ej), Some(LogEvent::Ejected { at: "2026-12-13T22:17:33.016Z".into(), actor: "GameplayPatriot".into(), actor_id: "204727352568".into(), ship: "RSI Meteor".into(), ship_id: "982400088938".into() }));
+        let sd = "<2026-12-13T22:17:32.772Z> [Notice] <Vehicle Destroyed> Vehicle 'RSI_Meteor_982400088938' [982400088938] class 'RSI_Meteor' (owner player [204727352568], driver [0]) destroyed: reason [SelfDestruct] level [0] -> [2] flags [2022] killer 'AvlerActual' [205621714439] authority [0] [Team_CGP4][Vehicle]";
+        match parse_line(sd) {
+            Some(LogEvent::ShipDestroyed(s)) => {
+                assert_eq!((s.ship_id.as_str(), s.class.as_str(), s.owner_id.as_str(), s.driver_id.as_str()), ("982400088938", "RSI Meteor", "204727352568", "0"));
+                assert_eq!((s.reason.as_str(), s.level_to, s.killer.as_str(), s.killer_id.as_str()), ("SelfDestruct", 2, "AvlerActual", "205621714439"));
+            }
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(parse_line("<2026-11-29T07:19:53.086Z> [VEHICLE SPAWN] Vehicle Destroyed (DRAK_Marauder_200000304938). Killed by (GameplayPatriot). Reason: Collision"),
+            Some(LogEvent::ShipDestroyedShort { at: "2026-11-29T07:19:53.086Z".into(), ship_id: "200000304938".into(), killer: "GameplayPatriot".into(), reason: "Collision".into() }));
+        let rs = "<2026-11-29T07:17:21.345Z> [Notice] <[EASpawn] ScheduleRespawn> [EASpawn][EASpawn::CRespawnScheduler::ScheduleRespawn] player:GameplayPatriot id:204727352568 reason:OnPlayerDeath scheduleSpawnType:SignalRespawn [Team_CGP5][EA]";
+        assert_eq!(parse_line(rs), Some(LogEvent::Respawn { at: "2026-11-29T07:17:21.345Z".into(), player: "GameplayPatriot".into(), player_id: "204727352568".into(), reason: "OnPlayerDeath".into() }));
+        let id = "<2026-12-13T23:18:47.235Z> [Notice] <Player Inventory Request Complete> Request[59] for 'GameplayPatriot' [204727352568] Type[QueryInventory] Result[Succeed] Item[0] CanLockQueue[No]. [Team_CoreGameplayFeatures][Inventory]";
+        assert_eq!(parse_line(id), Some(LogEvent::PlayerId { handle: "GameplayPatriot".into(), id: "204727352568".into() }));
+    }
+
+    #[test]
+    fn unlocks_in_other_languages_and_their_mission() {
+        let de = r#"<2026-12-09T19:03:25.566Z> [Notice] <SHUDEvent_OnNotification> Added notification "Bauplan erhalten: Spectre: " [69] to queue. New queue size: 2, MissionId: [6a1b2c3d-0000-4e5f-8a9b-1234567890ab], ObjectiveId: []"#;
+        assert_eq!(parse_line(de), Some(LogEvent::NamedNotice { at: "2026-12-09T19:03:25.566Z".into(), phrase: "Bauplan erhalten".into(), name: "Spectre".into(), mission: "6a1b2c3d-0000-4e5f-8a9b-1234567890ab".into() }));
+        // One-colon notices (jurisdictions) aren't mistaken for one.
+        let j = r#"<2026-12-11T10:23:33.161Z> [Notice] <SHUDEvent_OnNotification> Added notification "Entered microTech Jurisdiction: " [2] to queue."#;
+        assert!(matches!(parse_line(j), Some(LogEvent::Jurisdiction { .. })));
+    }
+
+    #[test]
     fn blueprint_received() {
         let l = r#"<2026-12-09T19:03:25.566Z> [Notice] <SHUDEvent_OnNotification> Added notification "Received Blueprint: Spectre: " [69] to queue. New queue size: 2, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#;
-        assert_eq!(parse_line(l), Some(LogEvent::BlueprintReceived { at: "2026-12-09T19:03:25.566Z".into(), name: "Spectre".into() }));
+        assert_eq!(parse_line(l), Some(LogEvent::BlueprintReceived { at: "2026-12-09T19:03:25.566Z".into(), name: "Spectre".into(), mission: String::new() }));
         // The same notification's later updates aren't new rewards.
         let u = r#"<2026-12-09T19:03:31.099Z> [Notice] <UpdateNotificationItem> Notification "Received Blueprint: Spectre: " [69], Action: Next [Team_CoreGameplayFeatures][Missions][Comms]"#;
         assert_eq!(parse_line(u), None);

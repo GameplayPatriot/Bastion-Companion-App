@@ -38,9 +38,16 @@ struct LogLocation {
 /// the places visited and the blueprints received.
 #[derive(Debug, Clone, Default, serde::Serialize)]
 struct SessionInfo {
+    /// First and latest timestamp in Game.log (the session runs between them).
     started_at: Option<String>,
+    last_at: Option<String>,
+    /// The game said it quit.
+    ended: bool,
     places: Vec<String>,
     blueprints: Vec<String>,
+    /// Saved to play time since the game last stopped.
+    #[serde(skip)]
+    recorded: bool,
 }
 
 impl SessionInfo {
@@ -58,6 +65,31 @@ impl SessionInfo {
         }
     }
 }
+
+/// Deaths since 4.4, pieced together from Game.log (it no longer logs kills):
+/// a "downed" notice and the respawn after it, the eject from a destroyed
+/// ship, and ship destruction lines (which name owners by game ID).
+#[derive(Debug, Default)]
+struct DeathTrack {
+    /// Your character's game IDs (one per account; kept in case it changes).
+    my_ids: std::collections::HashSet<String>,
+    /// Time of a "downed" notice not yet followed by a respawn.
+    pending_down: Option<String>,
+    last_spawn: Option<String>,
+    last_eject: Option<String>,
+    /// Recent ship destruction lines: (time, ship ID, killer, reason).
+    recent_ships: std::collections::VecDeque<(String, String, String, String)>,
+}
+
+fn log_time(s: &str) -> Option<chrono::DateTime<chrono::Utc>> {
+    chrono::DateTime::parse_from_rfc3339(s).ok().map(|d| d.with_timezone(&chrono::Utc))
+}
+/// Seconds from `a` to `b` (positive when `b` is later).
+fn secs_between(a: &str, b: &str) -> Option<i64> {
+    Some((log_time(b)? - log_time(a)?).num_seconds())
+}
+/// How long a downed player can wait before respawning (longer: they were revived).
+const DOWN_TO_RESPAWN_SECS: i64 = 600;
 
 /// Where an install's history is kept: the data folder for LIVE (as before),
 /// channels/<CHANNEL> for the others.
@@ -151,9 +183,14 @@ pub struct Engine {
     blueprints: crate::blueprints::Blueprints,
     cargo: crate::cargo::Cargo,
     stash: Mutex<crate::stash::Stash>,
+    /// Play time of the followed install (sessions, from logs and seen live).
+    play: Mutex<crate::playtime::PlayLog>,
+    /// Is Star Citizen running (checked every 20 s)?
+    game_running: std::sync::atomic::AtomicBool,
     /// Recent health readings (time, percent) for telling backspaces from deaths.
     health: Mutex<std::collections::VecDeque<(std::time::Instant, f64)>>,
     last_downed: Mutex<Option<std::time::Instant>>,
+    deaths: Mutex<DeathTrack>,
     pending_ops: Mutex<std::collections::HashMap<u64, crate::stash::Op>>,
     last_loc_request: Mutex<Option<(String, String)>>,
     game_version: Mutex<(String, String, String)>,
@@ -206,8 +243,11 @@ impl Engine {
             blueprints: crate::blueprints::Blueprints::new(store.clone()),
             cargo: crate::cargo::Cargo::new(store.clone()),
             stash: Mutex::new(hist.load(STASH)),
+            play: Mutex::new(hist.load(crate::playtime::FILE)),
+            game_running: std::sync::atomic::AtomicBool::new(false),
             health: Mutex::new(std::collections::VecDeque::new()),
             last_downed: Mutex::new(None),
+            deaths: Mutex::new(DeathTrack::default()),
             pending_ops: Mutex::new(std::collections::HashMap::new()),
             last_loc_request: Mutex::new(None),
             game_version: Mutex::new(Default::default()),
@@ -619,6 +659,16 @@ impl Engine {
     pub fn inventory(self: &Arc<Self>) -> Value {
         let st = self.stash.lock().unwrap().clone();
         let mut classes = Vec::new();
+        // When each item was last stored, moved, bought or equipped, per place.
+        let mut last: std::collections::HashMap<(String, String), String> = std::collections::HashMap::new();
+        for h in &st.history {
+            for k in [&h.from, &h.to].into_iter().flatten() {
+                let e = last.entry((k.clone(), h.class.clone())).or_default();
+                if h.at > *e {
+                    *e = h.at.clone();
+                }
+            }
+        }
         let invs: Vec<Value> = st
             .inventories
             .iter()
@@ -632,10 +682,13 @@ impl Engine {
                         classes.push(class.clone());
                         let r = self.names.resolve(class);
                         let bought = inv.unconfirmed.get(class).copied().unwrap_or(0);
-                        json!({"class": class, "name": r.name, "manufacturer": r.manufacturer, "source": r.source, "count": count, "manual": false, "bought": bought})
+                        json!({"class": class, "name": r.name, "manufacturer": r.manufacturer, "source": r.source, "count": count, "manual": false, "bought": bought,
+                            "type": crate::stash::item_type(class), "image": self.names.image(class),
+                            "last": last.get(&(key.clone(), class.clone())).cloned().unwrap_or_else(|| inv.updated_at.clone())})
                     })
                     .chain(inv.manual.iter().map(|(name, count)| {
-                        json!({"class": null, "name": name, "manufacturer": "", "source": "manual", "count": count, "manual": true})
+                        json!({"class": null, "name": name, "manufacturer": "", "source": "manual", "count": count, "manual": true,
+                            "type": crate::stash::item_type(name), "image": "", "last": inv.updated_at})
                     }))
                     .collect();
                 items.sort_by(|a, b| a["name"].as_str().unwrap_or("").cmp(b["name"].as_str().unwrap_or("")));
@@ -945,7 +998,171 @@ impl Engine {
                     self.emit(CoreEvent::Resync);
                 }
             }
+            LogEvent::Clock { first, last } => {
+                {
+                    let mut se = self.session.lock().unwrap();
+                    se.started_at = Some(first);
+                    se.last_at = Some(last.clone());
+                }
+                // Downed long ago with no respawn since: someone revived you.
+                let revived = {
+                    let mut d = self.deaths.lock().unwrap();
+                    match d.pending_down.clone() {
+                        Some(p) if secs_between(&p, &last).map(|s| s > DOWN_TO_RESPAWN_SECS).unwrap_or(false) => d.pending_down.take(),
+                        _ => None,
+                    }
+                };
+                if let Some(p) = revived {
+                    self.log_revived(&p);
+                }
+            }
+            LogEvent::Downed { at } => {
+                let revived = {
+                    let mut d = self.deaths.lock().unwrap();
+                    let near = |x: &Option<String>, max: i64| x.as_ref().and_then(|x| secs_between(x, &at)).map(|s| (0..=max).contains(&s)).unwrap_or(false);
+                    // The notice repeats just after a respawn, and comes with a ship death too.
+                    if near(&d.last_spawn, 60) || near(&d.last_eject, 60) || near(&d.pending_down, DOWN_TO_RESPAWN_SECS) {
+                        None
+                    } else {
+                        d.pending_down.replace(at)
+                    }
+                };
+                if let Some(p) = revived {
+                    self.log_revived(&p);
+                }
+            }
+            LogEvent::Spawned { at } => {
+                let (died, revived) = {
+                    let mut d = self.deaths.lock().unwrap();
+                    d.last_spawn = Some(at.clone());
+                    match d.pending_down.clone() {
+                        Some(p) if secs_between(&p, &at).map(|s| (0..=DOWN_TO_RESPAWN_SECS).contains(&s)).unwrap_or(false) => (d.pending_down.take(), None),
+                        Some(_) => (None, d.pending_down.take()),
+                        None => (None, None),
+                    }
+                };
+                if let Some(p) = revived {
+                    self.log_revived(&p);
+                }
+                if let Some(p) = died {
+                    let after = secs_between(&p, &at).unwrap_or(0);
+                    self.log_death(&p, &at, "Unknown", "", &format!("Downed, respawned after {after} s"), "On foot");
+                }
+            }
+            LogEvent::PlayerId { handle, id } => {
+                if self.is_my_name(&handle) {
+                    self.deaths.lock().unwrap().my_ids.insert(id);
+                }
+            }
+            LogEvent::Respawn { at, player, player_id, reason } => {
+                if !self.is_my_name(&player) {
+                    return;
+                }
+                let pending = {
+                    let mut d = self.deaths.lock().unwrap();
+                    d.my_ids.insert(player_id);
+                    if reason != "OnPlayerDeath" {
+                        return;
+                    }
+                    let ship = d.last_eject.as_ref().and_then(|e| secs_between(e, &at)).map(|s| (0..=5).contains(&s)).unwrap_or(false);
+                    if ship {
+                        return;
+                    }
+                    d.pending_down.take()
+                };
+                // Builds from late 2025 to November 2026 log this for every death.
+                let from = pending.unwrap_or_else(|| at.clone());
+                self.log_death(&from, &at, "Unknown", "", "", "On foot");
+            }
+            LogEvent::Ejected { at, actor, actor_id, ship, ship_id } => {
+                if !self.is_my_name(&actor) {
+                    return;
+                }
+                let (found, revived) = {
+                    let mut d = self.deaths.lock().unwrap();
+                    d.my_ids.insert(actor_id);
+                    let again = d.last_eject.as_ref().and_then(|e| secs_between(e, &at)).map(|s| (0..=5).contains(&s)).unwrap_or(false);
+                    if again {
+                        return;
+                    }
+                    d.last_eject = Some(at.clone());
+                    // Downed just before: that's this death. Long before: you were revived then.
+                    let revived = match d.pending_down.take() {
+                        Some(p) if secs_between(&p, &at).map(|s| s > 60).unwrap_or(false) => Some(p),
+                        _ => None,
+                    };
+                    let found = 
+                    d.recent_ships
+                        .iter()
+                        .rev()
+                        .find(|(t, id, _, _)| id == &ship_id && secs_between(t, &at).map(|s| s.abs() <= 60).unwrap_or(false))
+                        .map(|(_, _, k, r)| (k.clone(), r.clone()));
+                    (found, revived)
+                };
+                if let Some(p) = revived {
+                    self.log_revived(&p);
+                }
+                let (killer, reason) = found.unwrap_or_else(|| ("Unknown".into(), String::new()));
+                let killer = if killer.is_empty() || killer.eq_ignore_ascii_case("unknown") { "Unknown".to_string() } else { killer };
+                self.log_death(&at, &at, &killer, "", &reason, &format!("In {ship}"));
+            }
+            LogEvent::ShipDestroyed(s) => {
+                let mine = {
+                    let mut d = self.deaths.lock().unwrap();
+                    d.recent_ships.push_back((s.at.clone(), s.ship_id.clone(), s.killer.clone(), s.reason.clone()));
+                    while d.recent_ships.len() > 30 {
+                        d.recent_ships.pop_front();
+                    }
+                    let owned = d.my_ids.contains(&s.owner_id) || d.my_ids.contains(&s.driver_id);
+                    let by_me = d.my_ids.contains(&s.killer_id) || self.is_my_name(&s.killer);
+                    (owned, by_me)
+                };
+                let state = if s.level_to >= 2 { "Destroyed" } else { "Disabled" };
+                let me = self.handle().unwrap_or_else(|| "You".into());
+                let killer = if s.killer.is_empty() || s.killer.eq_ignore_ascii_case("unknown") { "Unknown".to_string() } else { s.killer.clone() };
+                let rec = match mine {
+                    (true, _) => Some(KillRecord {
+                        id: new_id(), at: s.at.clone(), killer_npc: is_npc(&killer), killer, victim: me, victim_npc: false,
+                        weapon: s.class.clone(), damage_type: s.reason.clone(), zone: state.into(), kind: "ship_lost".into(),
+                        source: "gamelog".into(), guessed: false,
+                    }),
+                    (false, true) => Some(KillRecord {
+                        id: new_id(), at: s.at.clone(), killer: me, killer_npc: false, victim: s.class.clone(), victim_npc: false,
+                        weapon: String::new(), damage_type: s.reason.clone(), zone: state.into(), kind: "ship_kill".into(),
+                        source: "gamelog".into(), guessed: false,
+                    }),
+                    _ => None,
+                };
+                if let Some(r) = rec {
+                    self.push_kill(r);
+                }
+            }
+            LogEvent::ShipDestroyedShort { at, ship_id, killer, reason } => {
+                // No owner in this one: only used to say why a ship you died in was lost.
+                let mut d = self.deaths.lock().unwrap();
+                d.recent_ships.push_back((at, ship_id, killer, reason));
+                while d.recent_ships.len() > 30 {
+                    d.recent_ships.pop_front();
+                }
+            }
+            LogEvent::GameQuit { at } => {
+                {
+                    let mut se = self.session.lock().unwrap();
+                    se.ended = true;
+                    se.last_at = Some(at);
+                }
+                self.record_session();
+                self.publish();
+            }
             LogEvent::NewSession => {
+                {
+                    let mut d = self.deaths.lock().unwrap();
+                    d.pending_down = None;
+                    d.last_spawn = None;
+                    d.last_eject = None;
+                    d.recent_ships.clear();
+                }
+                self.record_session();
                 *self.log_loc.lock().unwrap() = LogLocation::default();
                 *self.session.lock().unwrap() = SessionInfo::default();
                 self.gear.lock().unwrap().clear();
@@ -1156,15 +1373,22 @@ impl Engine {
                     }
                 }
             }
-            LogEvent::BlueprintReceived { at, name } => {
+            LogEvent::NamedNotice { at, phrase, name, mission } => {
+                if self.blueprints.named_notice(&phrase, &name) {
+                    self.on_log_event(LogEvent::BlueprintReceived { at, name, mission });
+                }
+            }
+            LogEvent::BlueprintReceived { at, name, mission } => {
                 {
                     let mut se = self.session.lock().unwrap();
                     se.seen(&at);
                     se.blueprints.push(name.clone());
                 }
+                let wanted = self.blueprints.is_wanted(&name);
                 if self.channel() == "LIVE" && self.blueprints.add_received(&name, &at) {
-                    applog::info(&format!("Blueprint received: {name}"));
-                    self.emit(CoreEvent::BlueprintReceived { name });
+                    applog::info(&format!("Blueprint received: {name}{}", if wanted { " (wanted)" } else { "" }));
+                    let set = self.blueprints.set_progress(&name);
+                    self.emit(CoreEvent::BlueprintReceived { name, wanted, set, mission });
                     self.emit(CoreEvent::BlueprintsChanged);
                 }
             }
@@ -1257,6 +1481,84 @@ impl Engine {
         }
     }
 
+    /// Is this your handle? (False while it isn't known yet.)
+    fn is_my_name(&self, name: &str) -> bool {
+        let n = name.trim();
+        !n.is_empty()
+            && (self.handle().map(|h| h.eq_ignore_ascii_case(n)).unwrap_or(false)
+                || self.log_handle.lock().unwrap().as_ref().map(|h| h.eq_ignore_ascii_case(n)).unwrap_or(false))
+    }
+
+    /// A death found in Game.log. If telemetry already recorded it (as a
+    /// guess, with no names), that record is corrected instead of adding a
+    /// second one. `from`..`to` is when it happened (downed to respawn).
+    fn log_death(&self, from: &str, to: &str, killer: &str, weapon: &str, cause: &str, zone: &str) {
+        let me = self.handle().unwrap_or_else(|| "You".into());
+        let (lo, hi) = (log_time(from).map(|t| t - chrono::Duration::seconds(30)), log_time(to).map(|t| t + chrono::Duration::seconds(30)));
+        let updated = {
+            let mut kills = self.kills.lock().unwrap();
+            let hit = kills.iter_mut().rev().take(40).find(|k| {
+                k.source == "telemetry"
+                    && ["death", "backspace", "suicide"].contains(&k.kind.as_str())
+                    && match (log_time(&k.at), lo, hi) {
+                        (Some(t), Some(a), Some(b)) => t >= a && t <= b,
+                        _ => false,
+                    }
+            });
+            hit.map(|k| {
+                k.at = from.to_string();
+                k.kind = "death".into();
+                k.guessed = false;
+                k.source = "gamelog".into();
+                k.killer = killer.to_string();
+                k.killer_npc = is_npc(killer);
+                k.weapon = weapon.to_string();
+                k.damage_type = cause.to_string();
+                k.zone = zone.to_string();
+                k.clone()
+            })
+        };
+        match updated {
+            Some(rec) => {
+                let _ = self.hist().save(KILLS, &*self.kills.lock().unwrap());
+                self.emit(CoreEvent::Kill(rec));
+            }
+            None => self.push_kill(KillRecord {
+                id: new_id(),
+                at: from.to_string(),
+                killer_npc: is_npc(killer),
+                killer: killer.to_string(),
+                victim: me,
+                victim_npc: false,
+                weapon: weapon.to_string(),
+                damage_type: cause.to_string(),
+                zone: zone.to_string(),
+                kind: "death".into(),
+                source: "gamelog".into(),
+                guessed: false,
+            }),
+        }
+    }
+
+    /// Downed, then picked up (no respawn followed).
+    fn log_revived(&self, at: &str) {
+        let me = self.handle().unwrap_or_else(|| "You".into());
+        self.push_kill(KillRecord {
+            id: new_id(),
+            at: at.to_string(),
+            killer: String::new(),
+            killer_npc: false,
+            victim: me,
+            victim_npc: false,
+            weapon: String::new(),
+            damage_type: "Downed, then revived".into(),
+            zone: String::new(),
+            kind: "revived".into(),
+            source: "gamelog".into(),
+            guessed: false,
+        });
+    }
+
     fn push_kill(&self, rec: KillRecord) {
         {
             let mut kills = self.kills.lock().unwrap();
@@ -1335,6 +1637,22 @@ impl Engine {
         self.settings.read().unwrap().clone()
     }
 
+    /// Change the overlay's settings. Saved straight away; nothing restarts.
+    pub fn set_overlay(&self, mut o: crate::settings::Overlay) -> Result<crate::settings::Overlay> {
+        o.tidy();
+        let mut s = self.settings.write().unwrap();
+        s.overlay = o.clone();
+        self.store.save(SETTINGS, &*s)?;
+        drop(s);
+        self.emit(CoreEvent::OverlayChanged);
+        Ok(o)
+    }
+
+    /// A sample pop-up on the overlay, from Settings.
+    pub fn overlay_test(&self, style: &str) {
+        self.emit(CoreEvent::OverlayTest { style: style.to_string() });
+    }
+
     /// Switch the theme. Saved straight away; nothing else restarts.
     pub fn set_theme(&self, theme: &str) -> Result<String> {
         let theme = if crate::settings::THEMES.contains(&theme) { theme } else { "default" }.to_string();
@@ -1371,7 +1689,8 @@ impl Engine {
         Ok(())
     }
 
-    pub fn save_settings(self: &Arc<Self>, s: Settings) -> Result<()> {
+    pub fn save_settings(self: &Arc<Self>, mut s: Settings) -> Result<()> {
+        s.overlay.tidy();
         self.store.save(SETTINGS, &s)?;
         applog::info("Settings saved");
         *self.settings.write().unwrap() = s;
@@ -1400,12 +1719,26 @@ impl Engine {
             (Some(a), Some(b)) => Some(b - a),
             _ => None,
         };
+        let session_v = {
+            let se = self.session.lock().unwrap().clone();
+            let live = !se.ended && self.game_running.load(std::sync::atomic::Ordering::Relaxed);
+            let mut v = json!(se);
+            v["live"] = json!(live);
+            v
+        };
+        let play_total = {
+            let span = self.live_span();
+            let p = self.play.lock().unwrap();
+            p.total_except(span.as_ref().map(|s| s.0.as_str())) + span.and_then(|(a, b)| crate::playtime::minutes_between(&a, &b)).unwrap_or(0) as u64
+        };
         json!({
             "snapshot": snap,
             "statuses": *self.statuses.lock().unwrap(),
             "handle": self.handle(),
             "session_net": session_net,
-            "session": *self.session.lock().unwrap(),
+            "session": session_v,
+            "play_total_minutes": play_total,
+            "play_estimated": self.play.lock().unwrap().estimate_minutes > 0,
             "org_name": self.settings.read().unwrap().org_name,
             "schema_ready": self.schema_path().exists(),
             "gear": self.gear(),
@@ -1583,6 +1916,22 @@ impl Engine {
         self.game_dir().join("Game.log")
     }
 
+    /// Your keybindings for the install being followed: the game's saved
+    /// changes (actionmaps.xml) and any layouts exported from the game.
+    /// Read-only; files that can't be read are reported, not fatal.
+    pub fn keybinds(&self) -> Value {
+        let dir = self.game_dir();
+        let mut layouts = Vec::new();
+        let mut errors = Vec::new();
+        for f in crate::keybinds::files(&dir) {
+            match crate::keybinds::read(&f) {
+                Ok(l) => layouts.push(l),
+                Err(e) => errors.push(format!("{}: {e:#}", f.display())),
+            }
+        }
+        json!({ "channel": self.channel(), "folder": dir.display().to_string(), "layouts": layouts, "errors": errors, "defaults": crate::keybinds::defaults() })
+    }
+
     /// Look for installs again (cheap: a folder listing and a few file dates).
     pub fn refresh_installs(&self) -> Vec<crate::channels::Install> {
         let sc = self.settings.read().unwrap().sc_path.clone();
@@ -1618,6 +1967,8 @@ impl Engine {
         *self.ledger.lock().unwrap() = new_hist.load(LEDGER);
         *self.kills.lock().unwrap() = new_hist.load(KILLS);
         *self.stash.lock().unwrap() = new_hist.load(STASH);
+        self.record_session();
+        *self.play.lock().unwrap() = new_hist.load(crate::playtime::FILE);
         *self.hist.write().unwrap() = new_hist;
         let from = std::mem::replace(&mut *self.channel.write().unwrap(), channel.to_string());
         *self.log_loc.lock().unwrap() = LogLocation::default();
@@ -1636,9 +1987,24 @@ impl Engine {
     pub fn start_channel_watch(self: &Arc<Self>) {
         let me = Arc::clone(self);
         let Ok(rt) = tokio::runtime::Handle::try_current() else { return };
+        {
+            // Once at start-up: sessions from the saved game logs of every install.
+            let me = Arc::clone(self);
+            rt.spawn_blocking(move || {
+                let n = me.scan_play_logs();
+                applog::info(&format!("Play time: read {n} game logs"));
+                me.check_running();
+            });
+        }
         rt.spawn(async move {
+            let mut tick: u64 = 0;
             loop {
                 tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                tick += 1;
+                if tick % 4 == 0 {
+                    let m = Arc::clone(&me);
+                    let _ = tokio::task::spawn_blocking(move || m.check_running()).await;
+                }
                 let want = me.wanted_channel();
                 if want != me.channel() {
                     if let Err(e) = me.switch_channel(&want) {
@@ -1647,6 +2013,132 @@ impl Engine {
                 }
             }
         });
+    }
+
+    // ---- Play time ----
+
+    /// Is the session being played right now?
+    fn session_live(&self) -> bool {
+        !self.session.lock().unwrap().ended && self.game_running.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Save the current session to play time (or lengthen it).
+    fn record_session(&self) {
+        let (s, e) = {
+            let se = self.session.lock().unwrap();
+            (se.started_at.clone(), se.last_at.clone())
+        };
+        let (Some(s), Some(e)) = (s, e) else { return };
+        let mut p = self.play.lock().unwrap();
+        if p.add(&s, &e, "live") {
+            let _ = self.hist().save(crate::playtime::FILE, &*p);
+        }
+    }
+
+    /// Is the game running? When it stops, the session is saved to play time.
+    pub fn check_running(&self) {
+        let running = crate::playtime::game_running(&self.game_log());
+        let was = self.game_running.swap(running, std::sync::atomic::Ordering::Relaxed);
+        let live = self.session_live();
+        let record = {
+            let mut se = self.session.lock().unwrap();
+            if live {
+                se.recorded = false;
+                false
+            } else if !se.recorded && se.started_at.is_some() {
+                se.recorded = true;
+                true
+            } else {
+                false
+            }
+        };
+        if record {
+            self.record_session();
+        }
+        if was != running {
+            applog::info(if running { "Star Citizen is running" } else { "Star Citizen isn't running" });
+            self.publish();
+        }
+    }
+
+    /// Read the start and end of every saved game log of every install into
+    /// that install's play time. Returns how many logs were read.
+    pub fn scan_play_logs(&self) -> usize {
+        let installs = self.installs.lock().unwrap().clone();
+        let current = self.channel();
+        let custom = self.settings.read().unwrap().game_log_path.trim().to_string();
+        let mut read = 0;
+        let mut jobs: Vec<(String, std::path::PathBuf)> = installs.iter().map(|i| (i.channel.clone(), i.game_log())).collect();
+        if !custom.is_empty() {
+            jobs.retain(|(c, _)| c != &current);
+            jobs.push((current.clone(), std::path::PathBuf::from(custom)));
+        }
+        for (ch, log) in jobs {
+            if ch == current {
+                let mut p = self.play.lock().unwrap();
+                let before = p.sessions.clone();
+                read += crate::playtime::scan_into(&mut p, &log);
+                if p.sessions != before {
+                    let _ = self.hist().save(crate::playtime::FILE, &*p);
+                }
+            } else if let Ok(store) = history_store(&self.store, &ch) {
+                let mut p: crate::playtime::PlayLog = store.load(crate::playtime::FILE);
+                let before = p.sessions.clone();
+                read += crate::playtime::scan_into(&mut p, &log);
+                if p.sessions != before {
+                    let _ = store.save(crate::playtime::FILE, &p);
+                }
+            }
+        }
+        read
+    }
+
+    /// The session in progress (start, end so far): to now while playing.
+    fn live_span(&self) -> Option<(String, String)> {
+        let se = self.session.lock().unwrap();
+        let start = se.started_at.clone()?;
+        let end = if self.game_running.load(std::sync::atomic::Ordering::Relaxed) && !se.ended {
+            chrono::Utc::now().to_rfc3339()
+        } else {
+            se.last_at.clone()?
+        };
+        Some((start, end))
+    }
+
+    /// The player's estimate of time played before the saved logs, for an
+    /// install (LIVE by default). 0 clears it.
+    pub fn set_play_estimate(&self, channel: Option<&str>, minutes: u64, since: &str) -> Result<()> {
+        let ch = channel.filter(|c| !c.is_empty()).unwrap_or("LIVE");
+        if ch == self.channel() {
+            let mut p = self.play.lock().unwrap();
+            p.set_estimate(minutes, since);
+            self.hist().save(crate::playtime::FILE, &*p)?;
+        } else {
+            let store = history_store(&self.store, ch)?;
+            let mut p: crate::playtime::PlayLog = store.load(crate::playtime::FILE);
+            p.set_estimate(minutes, since);
+            store.save(crate::playtime::FILE, &p)?;
+        }
+        applog::info(&format!("Play time estimate for {ch}: {} h", minutes / 60));
+        self.publish();
+        Ok(())
+    }
+
+    /// Play time for an install (LIVE by default): totals and recent sessions.
+    pub fn play_time(&self, channel: Option<&str>) -> Value {
+        let current = self.channel();
+        let ch = channel.filter(|c| !c.is_empty()).unwrap_or("LIVE");
+        let now = chrono::Utc::now();
+        let mut v = if ch == current {
+            let span = self.live_span();
+            self.play.lock().unwrap().summary(span.as_ref().map(|(a, b)| (a.as_str(), b.as_str())), now)
+        } else {
+            let p: crate::playtime::PlayLog = history_store(&self.store, ch).map(|s| s.load(crate::playtime::FILE)).unwrap_or_default();
+            p.summary(None, now)
+        };
+        v["channel"] = json!(ch);
+        v["channels"] = json!(self.channels_with_history());
+        v
     }
 
     /// "auto" or a channel: saved, and followed straight away.
@@ -1842,6 +2334,76 @@ impl Engine {
         });
     }
 
+    /// Find deaths, revives and ship losses in Game.log and the saved logs
+    /// in logbackups (only Game.log is read on start). Safe to run again:
+    /// what's already in the kill feed isn't added twice.
+    pub fn scan_death_logs(self: &Arc<Self>) -> Value {
+        use crate::gamelog::{parse_line, LogEvent as L};
+        let log = self.install_dir(&self.channel()).map(|d| d.join("Game.log")).unwrap_or_else(|| self.settings.read().unwrap().game_log());
+        let mut files: Vec<(std::time::SystemTime, std::path::PathBuf)> = Vec::new();
+        if let Some(dir) = log.parent().map(|d| d.join("logbackups")) {
+            if let Ok(rd) = std::fs::read_dir(&dir) {
+                for f in rd.flatten() {
+                    let p = f.path();
+                    if p.extension().and_then(|x| x.to_str()).map(|x| x.eq_ignore_ascii_case("log")).unwrap_or(false) {
+                        files.push((f.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH), p));
+                    }
+                }
+            }
+        }
+        files.sort();
+        if log.exists() {
+            files.push((std::time::SystemTime::now(), log));
+        }
+        let before = self.kills.lock().unwrap().len();
+        // Use a fresh tracker for the old logs and put the live one back after.
+        let live = std::mem::take(&mut *self.deaths.lock().unwrap());
+        let my_ids = live.my_ids.clone();
+        let was_replaying = self.replaying.swap(true, std::sync::atomic::Ordering::Relaxed);
+        let mut read = 0;
+        for (_, f) in &files {
+            let Ok(bytes) = std::fs::read(f) else { continue };
+            read += 1;
+            {
+                let mut d = self.deaths.lock().unwrap();
+                *d = DeathTrack { my_ids: d.my_ids.iter().chain(my_ids.iter()).cloned().collect(), ..Default::default() };
+            }
+            let mut last = String::new();
+            for line in String::from_utf8_lossy(&bytes).lines() {
+                let Some(ev) = parse_line(line) else { continue };
+                match &ev {
+                    L::Downed { at } | L::Spawned { at } | L::Ejected { at, .. } | L::ShipDestroyedShort { at, .. } | L::Respawn { at, .. } => last = at.clone(),
+                    L::ShipDestroyed(s) => last = s.at.clone(),
+                    L::Login { .. } | L::PlayerId { .. } => {}
+                    _ => continue,
+                }
+                self.on_log_event(ev);
+            }
+            // Downed near the end of a log with no respawn: revived if long enough ago.
+            let stale = {
+                let mut d = self.deaths.lock().unwrap();
+                match d.pending_down.take() {
+                    Some(p) if secs_between(&p, &last).map(|s| s > DOWN_TO_RESPAWN_SECS).unwrap_or(false) => Some(p),
+                    _ => None,
+                }
+            };
+            if let Some(p) = stale {
+                self.log_revived(&p);
+            }
+        }
+        {
+            let mut d = self.deaths.lock().unwrap();
+            let ids: std::collections::HashSet<String> = d.my_ids.drain().collect();
+            *d = live;
+            d.my_ids.extend(ids);
+        }
+        self.replaying.store(was_replaying, std::sync::atomic::Ordering::Relaxed);
+        let added = self.kills.lock().unwrap().len().saturating_sub(before);
+        applog::info(&format!("Combat: scanned {read} logs for deaths, {added} new"));
+        self.emit(CoreEvent::Resync);
+        json!({ "logs": read, "added": added })
+    }
+
     /// Look through Game.log and its backups for blueprints you've received.
     pub fn scan_blueprint_logs(&self) -> Value {
         // Blueprints are a LIVE thing: always scan LIVE's logs.
@@ -1853,7 +2415,10 @@ impl Engine {
     }
 
     pub fn blueprints(&self) -> Value {
-        self.blueprints.list()
+        let mut v = self.blueprints.list();
+        let live: crate::playtime::PlayLog = history_store(&self.store, "LIVE").map(|s| s.load(crate::playtime::FILE)).unwrap_or_default();
+        v["logs_since"] = json!(live.sessions.iter().filter(|s| s.source == "log").map(|s| s.start.clone()).min());
+        v
     }
 
     pub async fn blueprint_detail(&self, uuid: &str) -> anyhow::Result<Value> {
@@ -1865,7 +2430,47 @@ impl Engine {
     }
 
     pub fn set_blueprint_owned(&self, uuid: &str, owned: bool) -> anyhow::Result<()> {
-        self.blueprints.set_owned(uuid, owned)
+        self.blueprints.set_owned(uuid, owned)?;
+        self.emit(CoreEvent::BlueprintsChanged);
+        Ok(())
+    }
+
+    pub fn set_blueprint_wanted(&self, uuid: &str, on: bool) -> anyhow::Result<()> {
+        self.blueprints.set_wanted(uuid, on)?;
+        self.emit(CoreEvent::BlueprintsChanged);
+        Ok(())
+    }
+
+    pub fn blueprint_import_preview(&self, text: &str) -> Value {
+        self.blueprints.import_preview(text)
+    }
+
+    pub fn blueprint_import(&self, uuids: &[String]) -> anyhow::Result<String> {
+        let id = self.blueprints.import_apply(uuids)?;
+        applog::info(&format!("Blueprints: imported {} ({id})", uuids.len()));
+        self.emit(CoreEvent::BlueprintsChanged);
+        Ok(id)
+    }
+
+    pub fn blueprint_import_undo(&self, id: &str) -> anyhow::Result<usize> {
+        let n = self.blueprints.import_undo(id)?;
+        self.emit(CoreEvent::BlueprintsChanged);
+        Ok(n)
+    }
+
+    pub fn blueprint_resolve(&self, name: &str, uuid: Option<&str>) -> anyhow::Result<()> {
+        self.blueprints.resolve_unmatched(name, uuid)?;
+        self.emit(CoreEvent::BlueprintsChanged);
+        Ok(())
+    }
+
+    /// Every blueprint added, plus when your saved game logs start (blueprints
+    /// from before then can't be seen).
+    pub fn blueprint_history(&self) -> Value {
+        let mut h = self.blueprints.history();
+        let live: crate::playtime::PlayLog = history_store(&self.store, "LIVE").map(|s| s.load(crate::playtime::FILE)).unwrap_or_default();
+        h["logs_since"] = json!(live.sessions.iter().filter(|s| s.source == "log").map(|s| s.start.clone()).min());
+        h
     }
 
     pub fn start_catalog(self: &Arc<Self>) {
@@ -2322,6 +2927,31 @@ mod session_tests {
     }
 
     #[test]
+    fn a_finished_session_stops_counting_and_adds_to_play_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = Arc::new(Engine::new(dir.path(), |_| {}).unwrap());
+        // Yesterday's log, game closed: the session ran 19:00 to 22:30.
+        e.on_log_event(LogEvent::Clock { first: "2026-12-12T19:00:00.000Z".into(), last: "2026-12-12T22:00:00.000Z".into() });
+        e.on_log_event(LogEvent::Clock { first: "2026-12-12T19:00:00.000Z".into(), last: "2026-12-12T22:30:00.000Z".into() });
+        let st = e.state();
+        assert_eq!(st["session"]["live"], false);
+        assert_eq!(st["session"]["started_at"], "2026-12-12T19:00:00.000Z");
+        assert_eq!(st["session"]["last_at"], "2026-12-12T22:30:00.000Z");
+        assert_eq!(st["play_total_minutes"], 210);
+        e.check_running(); // not running: saved to play time
+        let p: crate::playtime::PlayLog = e.store.load(crate::playtime::FILE);
+        assert_eq!(p.sessions.len(), 1);
+        assert_eq!(p.sessions[0].minutes, 210);
+        // A new game: the old one stays saved once, the new one starts fresh.
+        e.on_log_event(LogEvent::NewSession);
+        e.on_log_event(LogEvent::Clock { first: "2026-12-13T15:00:00.000Z".into(), last: "2026-12-13T15:45:00.000Z".into() });
+        assert_eq!(e.state()["play_total_minutes"], 255);
+        let pt = e.play_time(None);
+        assert_eq!(pt["sessions"], 2);
+        assert_eq!(pt["total_minutes"], 255);
+    }
+
+    #[test]
     fn follows_the_install_being_played_and_keeps_history_apart() {
         let game = tempfile::tempdir().unwrap();
         let live = game.path().join("StarCitizen").join("LIVE");
@@ -2401,5 +3031,157 @@ mod session_tests {
         let v = serde_json::to_value(&se).unwrap();
         assert_eq!(v["places"][1], "Lorville");
         assert!(v["blueprints"].as_array().unwrap().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod death_tests {
+    use super::*;
+    use crate::gamelog::parse_line;
+
+    fn feed(e: &Arc<Engine>, lines: &[&str]) {
+        for l in lines {
+            if let Some(ev) = parse_line(l) {
+                e.on_log_event(ev);
+            }
+        }
+    }
+
+    // Lines as the game wrote them (December 2026), from a real session.
+    const LOGIN: &str = "<2026-12-13T21:00:00.000Z> [Notice] <Legacy login response> [CIG-net] User Login Success - Handle[GameplayPatriot] - Time[123]";
+    const MY_ID: &str = "<2026-12-13T21:00:05.235Z> [Notice] <Player Inventory Request Complete> Request[59] for 'GameplayPatriot' [204727352568] Type[QueryInventory] Result[Succeed] Item[0] CanLockQueue[No]. [Team_CoreGameplayFeatures][Inventory]";
+
+    #[test]
+    fn inventory_survives_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let lines = [
+            LOGIN,
+            "<2026-12-13T21:00:01.000Z> FileVersion: 4.10.201.48085",
+            "<2026-12-13T21:02:00.000Z> [Notice] <Add Inventory Management Move> New Request[37] Player[GameplayPatriot] Type[Move] SourceInventory[204727352568:Location:2147648880] TargetInventory[976728617725:Container:0] ItemClass[rrs_specialist_heavy_helmet_05_01_01] StoredEntity[NULL] LocallyDetached[No] LocalAttached[NULL, ] PendingMoves[1, ] Caller[X] [Team_CoreGameplayFeatures][Inventory]",
+            "<2026-12-13T21:02:00.500Z> [Notice] <Inventory Request Completed> Request[37] Player[GameplayPatriot] Result[succeed] Elapsed[0.5] PendingMoves[1] [Team_CoreGameplayFeatures][Inventory]",
+        ];
+        {
+            let e = Arc::new(Engine::new(dir.path(), |_| {}).unwrap());
+            feed(&e, &lines);
+            let n = e.inventory()["inventories"].as_array().unwrap().len();
+            assert!(n >= 1, "{}", e.inventory());
+        }
+        let e = Arc::new(Engine::new(dir.path(), |_| {}).unwrap());
+        let inv = e.inventory();
+        assert!(!inv["inventories"].as_array().unwrap().is_empty(), "lost after restart: {inv}\nfile: {}",
+            std::fs::read_to_string(dir.path().join("stash.json")).unwrap_or_default());
+        // Game.log is read again from the start when Bastion opens: nothing doubles or disappears.
+        feed(&e, &lines);
+        let again = e.inventory();
+        assert_eq!(inv["inventories"], again["inventories"]);
+    }
+
+    #[test]
+    fn on_foot_death_ship_death_revive_and_ships() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = Arc::new(Engine::new(dir.path(), |_| {}).unwrap());
+        feed(&e, &[
+            LOGIN,
+            "<2026-12-13T21:01:00.000Z> [CSessionManager::OnClientSpawned] Spawned!",
+            MY_ID,
+            // Downed and picked up: no respawn for a long while.
+            r#"<2026-12-13T21:40:00.000Z> [Notice] <SHUDEvent_OnNotification> Added notification "Standby, Local Emergency Services Are En Route: " [5] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#,
+            // Someone else's ship: not yours.
+            "<2026-12-13T22:00:47.220Z> [Notice] <Vehicle Destroyed> Vehicle 'DRAK_Cutlass_Black_982923543195' [982923543195] class 'DRAK_Cutlass_Black' (owner player [204803216777], driver [0]) destroyed: reason [Collision] level [0] -> [2] flags [4066] killer 'cherryfox' [204803216777] authority [0] [Team_CGP4][Vehicle]",
+            // A ship you destroyed.
+            "<2026-12-13T22:05:00.000Z> [Notice] <Vehicle Destroyed> Vehicle 'ANVL_Arrow_982400011111' [982400011111] class 'ANVL_Arrow' (owner player [205000000001], driver [205000000001]) destroyed: reason [Combat] level [0] -> [1] flags [2022] killer 'GameplayPatriot' [204727352568] authority [0] [Team_CGP4][Vehicle]",
+            // Your ship destroyed with you in it.
+            "<2026-12-13T22:17:32.772Z> [Notice] <Vehicle Destroyed> Vehicle 'RSI_Meteor_982400088938' [982400088938] class 'RSI_Meteor' (owner player [204727352568], driver [0]) destroyed: reason [SelfDestruct] level [0] -> [2] flags [2022] killer 'AvlerActual' [205621714439] authority [0] [Team_CGP4][Vehicle]",
+            "<2026-12-13T22:17:33.016Z> [Notice] <[ActorState] Dead> [ACTOR STATE][CSCActorControlStateDead::PrePhysicsUpdate] Actor 'GameplayPatriot' [204727352568] ejected from zone 'RSI_Meteor_982400088938' [982400088938] to zone 'SolarSystem_955853568839' [955853568839] due to previous zone being in a destroyed vehicle with detached interior. [Team_ActorFeatures][Actor]",
+            "<2026-12-13T22:17:33.050Z> [Notice] <[ActorState] Dead> [ACTOR STATE][CSCActorControlStateDead::PrePhysicsUpdate] Actor 'GameplayPatriot' [204727352568] ejected from zone 'RSI_Meteor_982400088938' [982400088938] to zone 'SolarSystem_955853568839' [955853568839] due to previous zone being in a destroyed vehicle with detached interior. [Team_ActorFeatures][Actor]",
+            r#"<2026-12-13T22:17:34.000Z> [Notice] <SHUDEvent_OnNotification> Added notification "Standby, Local Emergency Services Are En Route: " [20] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#,
+            "<2026-12-13T22:18:10.000Z> [CSessionManager::OnClientSpawned] Spawned!",
+            // On foot: downed, respawned 25 s later; the notice repeats after the respawn.
+            r#"<2026-12-13T23:17:48.077Z> [Notice] <SHUDEvent_OnNotification> Added notification "Standby, Local Emergency Services Are En Route: " [37] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#,
+            "<2026-12-13T23:18:13.142Z> [CSessionManager::OnClientSpawned] Spawned!",
+            r#"<2026-12-13T23:18:28.189Z> [Notice] <SHUDEvent_OnNotification> Added notification "Standby, Local Emergency Services Are En Route: " [41] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#,
+            "<2026-12-13T23:18:46.747Z> [CSessionManager::OnClientSpawned] Spawned!",
+        ]);
+        let mut k = e.kills();
+        k.sort_by(|a, b| a.at.cmp(&b.at));
+        let kinds: Vec<(&str, &str)> = k.iter().map(|k| (k.at.as_str(), k.kind.as_str())).collect();
+        assert_eq!(kinds, vec![
+            ("2026-12-13T21:40:00.000Z", "revived"),
+            ("2026-12-13T22:05:00.000Z", "ship_kill"),
+            ("2026-12-13T22:17:32.772Z", "ship_lost"),
+            ("2026-12-13T22:17:33.016Z", "death"),
+            ("2026-12-13T23:17:48.077Z", "death"),
+        ], "{k:#?}");
+        assert_eq!((k[1].victim.as_str(), k[1].zone.as_str()), ("ANVL Arrow", "Disabled"));
+        assert_eq!((k[2].killer.as_str(), k[2].weapon.as_str(), k[2].damage_type.as_str()), ("AvlerActual", "RSI Meteor", "SelfDestruct"));
+        assert_eq!((k[3].killer.as_str(), k[3].zone.as_str()), ("AvlerActual", "In RSI Meteor"));
+        assert_eq!(k[4].damage_type, "Downed, respawned after 25 s");
+        // Reading the same log again (app restart) adds nothing.
+        e.on_log_event(LogEvent::NewSession);
+        feed(&e, &[LOGIN, MY_ID, "<2026-12-13T22:17:32.772Z> [Notice] <Vehicle Destroyed> Vehicle 'RSI_Meteor_982400088938' [982400088938] class 'RSI_Meteor' (owner player [204727352568], driver [0]) destroyed: reason [SelfDestruct] level [0] -> [2] flags [2022] killer 'AvlerActual' [205621714439] authority [0] [Team_CGP4][Vehicle]"]);
+        assert_eq!(e.kills().len(), 5);
+    }
+
+    #[test]
+    fn old_logs_can_be_scanned_for_deaths() {
+        let data = tempfile::tempdir().unwrap();
+        let game = tempfile::tempdir().unwrap();
+        let live = game.path().join("LIVE");
+        std::fs::create_dir_all(live.join("logbackups")).unwrap();
+        std::fs::write(live.join("logbackups").join("old.log"), [LOGIN, MY_ID,
+            r#"<2026-12-11T11:01:43.000Z> [Notice] <SHUDEvent_OnNotification> Added notification "Standby, Local Emergency Services Are En Route: " [5] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#,
+            "<2026-12-11T11:02:02.000Z> [CSessionManager::OnClientSpawned] Spawned!"].join("\n")).unwrap();
+        std::fs::write(live.join("Game.log"), "").unwrap();
+        let e = Arc::new(Engine::new(data.path(), |_| {}).unwrap());
+        let mut s = e.settings();
+        s.game_log_path = live.join("Game.log").to_string_lossy().to_string();
+        e.store.save(SETTINGS, &s).unwrap();
+        *e.settings.write().unwrap() = s;
+        e.on_log_event(LogEvent::Login { handle: "GameplayPatriot".into() });
+        let r = e.scan_death_logs();
+        assert_eq!(r["added"], 1, "{r}");
+        assert_eq!(e.kills()[0].damage_type, "Downed, respawned after 19 s");
+        // Again: nothing new.
+        assert_eq!(e.scan_death_logs()["added"], 0);
+    }
+
+    #[test]
+    fn a_guessed_telemetry_death_is_corrected_not_doubled() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = Arc::new(Engine::new(dir.path(), |_| {}).unwrap());
+        feed(&e, &[LOGIN, MY_ID]);
+        e.push_kill(KillRecord {
+            id: "t1".into(), at: "2026-12-13T23:18:05Z".into(), killer: "GameplayPatriot".into(), victim: "GameplayPatriot".into(),
+            weapon: String::new(), damage_type: String::new(), zone: String::new(), kind: "backspace".into(),
+            killer_npc: false, victim_npc: false, source: "telemetry".into(), guessed: true,
+        });
+        feed(&e, &[
+            r#"<2026-12-13T23:17:48.077Z> [Notice] <SHUDEvent_OnNotification> Added notification "Standby, Local Emergency Services Are En Route: " [37] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#,
+            "<2026-12-13T23:18:13.142Z> [CSessionManager::OnClientSpawned] Spawned!",
+        ]);
+        let k = e.kills();
+        assert_eq!(k.len(), 1);
+        assert_eq!((k[0].id.as_str(), k[0].kind.as_str(), k[0].guessed, k[0].source.as_str()), ("t1", "death", false, "gamelog"));
+        assert_eq!(k[0].at, "2026-12-13T23:17:48.077Z");
+    }
+
+    #[test]
+    fn older_builds_respawn_line_and_clock_revive() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = Arc::new(Engine::new(dir.path(), |_| {}).unwrap());
+        feed(&e, &[
+            "<2026-11-29T07:10:00.000Z> [Notice] <Legacy login response> [CIG-net] User Login Success - Handle[GameplayPatriot] - Time[123]",
+            "<2026-11-29T07:12:44.478Z> [Notice] <[EASpawn] ScheduleRespawn> [EASpawn][EASpawn::CRespawnScheduler::ScheduleRespawn] player:GameplayPatriot id:204727352568 reason:ProcessSpawning scheduleSpawnType:SignalRespawn [Team_CGP5][EA]",
+            "<2026-11-29T07:15:00.000Z> [Notice] <[EASpawn] ScheduleRespawn> [EASpawn][EASpawn::CRespawnScheduler::ScheduleRespawn] player:GameplayPatriot id:204727352568 reason:OnPlayerDeath scheduleSpawnType:SignalRespawn [Team_CGP5][EA]",
+            "<2026-11-29T07:19:53.086Z> [VEHICLE SPAWN] Vehicle Destroyed (DRAK_Marauder_200000304938). Killed by (GameplayPatriot). Reason: Collision",
+            "<2026-11-29T07:19:53.112Z> [Notice] <[ActorState] Dead> [ACTOR STATE][CSCActorControlStateDead::PrePhysicsUpdate] Actor 'GameplayPatriot' [204727352568] ejected from zone 'DRAK_Marauder_200000304938' [200000304938] to zone 'stanton4' [200000000593] due to previous zone being in a destroyed vehicle with detached interior. [Team_ActorFeatures][Actor]",
+            "<2026-11-29T07:19:53.140Z> [Notice] <[EASpawn] ScheduleRespawn> [EASpawn][EASpawn::CRespawnScheduler::ScheduleRespawn] player:GameplayPatriot id:204727352568 reason:OnPlayerDeath scheduleSpawnType:SignalRespawn [Team_CGP5][EA]",
+            r#"<2026-11-29T08:00:00.000Z> [Notice] <SHUDEvent_OnNotification> Added notification "Standby, Local Emergency Services Are En Route: " [5] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#,
+        ]);
+        e.on_log_event(LogEvent::Clock { first: "2026-11-29T07:10:00.000Z".into(), last: "2026-11-29T08:11:00.000Z".into() });
+        let k = e.kills();
+        let kinds: Vec<&str> = k.iter().map(|k| k.kind.as_str()).collect();
+        assert_eq!(kinds, vec!["death", "death", "revived"], "{k:#?}");
+        assert_eq!((k[1].killer.as_str(), k[1].zone.as_str(), k[1].damage_type.as_str()), ("GameplayPatriot", "In DRAK Marauder", "Collision"));
     }
 }

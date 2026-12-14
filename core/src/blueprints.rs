@@ -21,6 +21,105 @@ const DETAIL_FILE: &str = "blueprint_details.json";
 const OWNED_FILE: &str = "blueprints_owned.json";
 const RECEIVED_FILE: &str = "blueprints_received.json";
 const ITEMS_FILE: &str = "blueprint_items.json";
+const WANTED_FILE: &str = "blueprints_wanted.json";
+const MARKS_FILE: &str = "blueprints_marks.json";
+const EXTRA_FILE: &str = "blueprints_extra.json";
+
+/// How a blueprint came to be marked owned by hand: by you, or in an import.
+#[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Mark {
+    /// "you" or "import"
+    pub by: String,
+    pub at: i64,
+    /// The import it came in (for undo); empty when marked by you.
+    pub batch: String,
+}
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ImportBatch {
+    pub id: String,
+    pub at: i64,
+    pub count: usize,
+}
+
+/// What you've taught Bastion about unlock lines.
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Extra {
+    /// A received name the list doesn't know -> the blueprint you said it is.
+    pub aliases: HashMap<String, String>,
+    /// Received names you said aren't blueprints.
+    pub ignored: Vec<String>,
+    /// The game's wording for "Received Blueprint" in other languages,
+    /// learnt the first time a known blueprint name follows it.
+    pub phrases: Vec<String>,
+    pub imports: Vec<ImportBatch>,
+}
+
+const SLOTS: [&str; 13] = ["helmet", "core", "torso", "arms", "legs", "backpack", "undersuit", "jacket", "shirt", "pants", "boots", "gloves", "hat"];
+
+/// "Morozov-SH Arms" -> ("Morozov-SH", "arms"); the same rule as the library page.
+pub fn set_of(name: &str) -> Option<(String, String)> {
+    let words: Vec<&str> = name.split_whitespace().collect();
+    let i = words.iter().position(|w| SLOTS.contains(&w.to_lowercase().as_str()))?;
+    if i == 0 {
+        return None;
+    }
+    let mut rest: Vec<&str> = words[..i].to_vec();
+    rest.extend_from_slice(&words[i + 1..]);
+    Some((rest.join(" "), words[i].to_lowercase()))
+}
+
+/// Edit distance between two short strings (for "did you mean").
+fn distance(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut prev: Vec<usize> = (0..=b.len()).collect();
+    for i in 1..=a.len() {
+        let mut cur = vec![i; b.len() + 1];
+        for j in 1..=b.len() {
+            let cost = if a[i - 1] == b[j - 1] { 0 } else { 1 };
+            cur[j] = (prev[j] + 1).min(cur[j - 1] + 1).min(prev[j - 1] + cost);
+        }
+        prev = cur;
+    }
+    prev[b.len()]
+}
+
+/// Names out of pasted text or another tracker's export: one per line (or
+/// comma/semicolon separated), or the "name" fields of a JSON file.
+pub fn names_from_text(text: &str) -> Vec<String> {
+    fn walk(v: &Value, out: &mut Vec<String>) {
+        match v {
+            Value::String(s) => out.push(s.clone()),
+            Value::Array(a) => a.iter().for_each(|x| walk(x, out)),
+            Value::Object(m) => {
+                let named = ["name", "Name", "blueprint", "Blueprint", "item", "title"].iter().find_map(|k| m.get(*k).and_then(|x| x.as_str()));
+                if let Some(n) = named {
+                    out.push(n.to_string());
+                } else if m.values().all(|x| x.is_object() || x.is_boolean() || x.is_number()) {
+                    // {"Spectre": {...}, "Karna Rifle": true}: the keys are the names
+                    m.keys().for_each(|k| out.push(k.clone()));
+                } else {
+                    m.values().for_each(|x| walk(x, out));
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    match serde_json::from_str::<Value>(text.trim()) {
+        Ok(v) if v.is_array() || v.is_object() => walk(&v, &mut out),
+        _ => out = text.split(['\n', ',', ';']).map(|s| s.trim().trim_matches('"').to_string()).collect(),
+    }
+    let mut seen = std::collections::HashSet::new();
+    out.into_iter().map(|s| s.trim().to_string()).filter(|s| !s.is_empty() && s.len() < 120 && seen.insert(norm(s))).collect()
+}
+
+fn now() -> i64 {
+    chrono::Utc::now().timestamp()
+}
 pub const ITEMS_URL: &str = "https://api.star-citizen.wiki/api/items";
 
 /// Drop the large parts of an item that the stats don't need.
@@ -88,6 +187,9 @@ pub struct Blueprints {
     received: Mutex<Vec<Received>>,
     items: Mutex<HashMap<String, Value>>,
     status: Mutex<Status>,
+    wanted: Mutex<HashMap<String, bool>>,
+    marks: Mutex<HashMap<String, Mark>>,
+    extra: Mutex<Extra>,
 }
 
 /// Keep what the app uses from a list entry (the API's entries are large).
@@ -145,6 +247,9 @@ impl Blueprints {
         let received: Vec<Received> = store.load(RECEIVED_FILE);
         let items: HashMap<String, Value> = store.load(ITEMS_FILE);
         let status = Status { running: false, count: list.items.len(), fetched_at: list.fetched_at, error: String::new() };
+        let wanted: HashMap<String, bool> = store.load(WANTED_FILE);
+        let marks: HashMap<String, Mark> = store.load(MARKS_FILE);
+        let extra: Extra = store.load(EXTRA_FILE);
         Self {
             store,
             http: reqwest::Client::builder()
@@ -158,6 +263,9 @@ impl Blueprints {
             received: Mutex::new(received),
             items: Mutex::new(items),
             status: Mutex::new(status),
+            wanted: Mutex::new(wanted),
+            marks: Mutex::new(marks),
+            extra: Mutex::new(extra),
         }
     }
 
@@ -178,32 +286,218 @@ impl Blueprints {
         let owned = self.owned.lock().unwrap();
         let received = self.received.lock().unwrap();
         let names: Vec<String> = l.items.iter().map(|b| b.get("name").and_then(|n| n.as_str()).unwrap_or("").to_string()).collect();
+        let extra = self.extra.lock().unwrap();
+        let wanted = self.wanted.lock().unwrap();
+        let marks = self.marks.lock().unwrap();
         let mut from_log: HashMap<usize, String> = HashMap::new();
         let mut unmatched = Vec::new();
         for r in received.iter() {
-            match match_received(&names, &r.name) {
+            match self.index_of(&l.items, &names, &extra, &r.name) {
                 Some(i) => { from_log.entry(i).or_insert_with(|| r.at.clone()); }
-                None => unmatched.push(r.name.clone()),
+                None if extra.ignored.contains(&norm(&r.name)) => {}
+                None => unmatched.push(json!({ "name": r.name, "at": r.at })),
             }
         }
         let items: Vec<Value> = l.items.iter().enumerate().map(|(i, b)| {
             let mut b = b.clone();
             let uuid = b.get("uuid").and_then(|u| u.as_str()).unwrap_or("").to_string();
             let default = b.get("default").and_then(|d| d.as_bool()).unwrap_or(false);
+            let mark = marks.get(&uuid);
             let (is, by) = match owned.get(&uuid) {
-                Some(&v) => (v, "you"),
+                Some(&v) => (v, mark.map(|m| if m.by == "import" { "import" } else { "you" }).unwrap_or("you")),
                 None if from_log.contains_key(&i) => (true, "log"),
                 None if default => (true, "default"),
                 None => (false, ""),
             };
             b["owned"] = Value::Bool(is);
             b["owned_by"] = json!(by);
+            b["wanted"] = json!(!is && wanted.get(&uuid).copied().unwrap_or(false));
             if let Some(at) = from_log.get(&i) { b["received_at"] = json!(at); }
+            if let (true, Some(m)) = (is, mark) { b["marked_at"] = json!(m.at); }
             b
         }).collect();
         let st = self.status();
         json!({ "items": items, "fetched_at": l.fetched_at, "running": st.running, "error": st.error,
                 "received": received.len(), "unmatched": unmatched })
+    }
+
+    /// Which list entry a received name means: one you've pointed it at, an
+    /// exact name, or the only name it starts.
+    fn index_of(&self, items: &[Value], names: &[String], extra: &Extra, received: &str) -> Option<usize> {
+        if let Some(uuid) = extra.aliases.get(&norm(received)) {
+            if let Some(i) = items.iter().position(|b| b.get("uuid").and_then(|u| u.as_str()) == Some(uuid.as_str())) {
+                return Some(i);
+            }
+        }
+        match_received(names, received)
+    }
+
+    /// Before an unlock is saved: was the blueprint it names on your wanted list?
+    pub fn is_wanted(&self, received: &str) -> bool {
+        let l = self.list.lock().unwrap();
+        let names: Vec<String> = l.items.iter().map(|b| b.get("name").and_then(|n| n.as_str()).unwrap_or("").to_string()).collect();
+        let extra = self.extra.lock().unwrap();
+        let Some(i) = self.index_of(&l.items, &names, &extra, received) else { return false };
+        let uuid = l.items[i].get("uuid").and_then(|u| u.as_str()).unwrap_or("");
+        self.wanted.lock().unwrap().get(uuid).copied().unwrap_or(false)
+    }
+
+    /// After an unlock: its set (armor and clothing) and how much of it you own.
+    pub fn set_progress(&self, received: &str) -> Option<(String, usize, usize)> {
+        let list = self.list();
+        let items = list["items"].as_array()?;
+        let me = items.iter().find(|b| b.get("received_at").is_some() && b["name"].as_str().map(|n| norm(n) == norm(received) || norm(n).starts_with(&norm(received))).unwrap_or(false))?;
+        let (set, _) = set_of(me["name"].as_str()?)?;
+        let pieces: Vec<&Value> = items.iter().filter(|b| b["name"].as_str().and_then(set_of).map(|(s, _)| norm(&s) == norm(&set)).unwrap_or(false)).collect();
+        if pieces.len() < 2 {
+            return None;
+        }
+        let have = pieces.iter().filter(|b| b["owned"] == true).count();
+        Some((set, have, pieces.len()))
+    }
+
+    /// Is this the name of a blueprint in the list (or one you've pointed at one)?
+    pub fn knows(&self, name: &str) -> bool {
+        let l = self.list.lock().unwrap();
+        let names: Vec<String> = l.items.iter().map(|b| b.get("name").and_then(|n| n.as_str()).unwrap_or("").to_string()).collect();
+        let extra = self.extra.lock().unwrap();
+        self.index_of(&l.items, &names, &extra, name).is_some()
+    }
+
+    /// A "<phrase>: <name>: " notice: an unlock if the name is a known
+    /// blueprint (and then the phrase is learnt), or if the phrase is one
+    /// learnt before (an unknown name then shows under Couldn't match).
+    pub fn named_notice(&self, phrase: &str, name: &str) -> bool {
+        let p = norm(phrase);
+        if p.is_empty() {
+            return false;
+        }
+        if self.knows(name) {
+            let mut e = self.extra.lock().unwrap();
+            if !e.phrases.contains(&p) && p != "received blueprint" {
+                e.phrases.push(p);
+                let _ = self.store.save(EXTRA_FILE, &*e);
+            }
+            return true;
+        }
+        self.extra.lock().unwrap().phrases.contains(&p)
+    }
+
+    pub fn set_wanted(&self, uuid: &str, on: bool) -> anyhow::Result<()> {
+        let mut w = self.wanted.lock().unwrap();
+        if on { w.insert(uuid.trim().to_string(), true); } else { w.remove(uuid.trim()); }
+        self.store.save(WANTED_FILE, &*w)
+    }
+
+    /// A name from "Couldn't match": point it at a blueprint, or ignore it.
+    pub fn resolve_unmatched(&self, name: &str, uuid: Option<&str>) -> anyhow::Result<()> {
+        let mut e = self.extra.lock().unwrap();
+        let k = norm(name);
+        match uuid.filter(|u| !u.trim().is_empty()) {
+            Some(u) => { e.aliases.insert(k.clone(), u.trim().to_string()); e.ignored.retain(|x| x != &k); }
+            None => { if !e.ignored.contains(&k) { e.ignored.push(k); } }
+        }
+        self.store.save(EXTRA_FILE, &*e)
+    }
+
+    /// What pasted names would do, without changing anything: to add, already
+    /// owned, to check (with suggestions), or not found.
+    pub fn import_preview(&self, text: &str) -> Value {
+        let l = self.list.lock().unwrap().clone();
+        let owned_now: HashMap<String, bool> = self.list().get("items").and_then(|i| i.as_array()).map(|a| a.iter().filter_map(|b| Some((b.get("uuid")?.as_str()?.to_string(), b.get("owned")?.as_bool()?))).collect()).unwrap_or_default();
+        let names: Vec<String> = l.items.iter().map(|b| b.get("name").and_then(|n| n.as_str()).unwrap_or("").to_string()).collect();
+        let extra = self.extra.lock().unwrap().clone();
+        let (mut add, mut already, mut check, mut unknown) = (vec![], vec![], vec![], vec![]);
+        let mut seen = std::collections::HashSet::new();
+        for input in names_from_text(text) {
+            let entry = |i: usize| json!({ "input": input, "uuid": l.items[i]["uuid"], "name": l.items[i]["name"], "type": l.items[i]["type"] });
+            if let Some(i) = self.index_of(&l.items, &names, &extra, &input) {
+                let uuid = l.items[i]["uuid"].as_str().unwrap_or("").to_string();
+                if !seen.insert(uuid.clone()) { continue; }
+                if owned_now.get(&uuid).copied().unwrap_or(false) { already.push(entry(i)); } else { add.push(entry(i)); }
+                continue;
+            }
+            let ni = norm(&input);
+            let mut near: Vec<(usize, usize)> = names.iter().enumerate()
+                .map(|(i, n)| { let nn = norm(n); (if nn.contains(&ni) || ni.contains(&nn) { 1 } else { distance(&ni, &nn) }, i) })
+                .filter(|(d, i)| *d <= 2.max(ni.len() / 4) && !names[*i].is_empty())
+                .collect();
+            near.sort();
+            near.truncate(4);
+            if near.is_empty() {
+                unknown.push(json!(input));
+            } else {
+                check.push(json!({ "input": input, "suggestions": near.iter().map(|(_, i)| json!({ "uuid": l.items[*i]["uuid"], "name": l.items[*i]["name"] })).collect::<Vec<_>>() }));
+            }
+        }
+        json!({ "add": add, "already": already, "check": check, "unknown": unknown })
+    }
+
+    /// Mark blueprints owned as one import. Returns its id (for undo).
+    pub fn import_apply(&self, uuids: &[String]) -> anyhow::Result<String> {
+        let id = format!("import-{}", now());
+        let at = now();
+        let mut n = 0;
+        {
+            let mut owned = self.owned.lock().unwrap();
+            let mut marks = self.marks.lock().unwrap();
+            for u in uuids.iter().map(|u| u.trim()).filter(|u| !u.is_empty()) {
+                if owned.get(u).copied().unwrap_or(false) { continue; }
+                owned.insert(u.to_string(), true);
+                marks.insert(u.to_string(), Mark { by: "import".into(), at, batch: id.clone() });
+                n += 1;
+            }
+            self.store.save(OWNED_FILE, &*owned)?;
+            self.store.save(MARKS_FILE, &*marks)?;
+        }
+        let mut e = self.extra.lock().unwrap();
+        e.imports.push(ImportBatch { id: id.clone(), at, count: n });
+        self.store.save(EXTRA_FILE, &*e)?;
+        Ok(id)
+    }
+
+    /// Take back everything one import added.
+    pub fn import_undo(&self, id: &str) -> anyhow::Result<usize> {
+        let mut owned = self.owned.lock().unwrap();
+        let mut marks = self.marks.lock().unwrap();
+        let gone: Vec<String> = marks.iter().filter(|(_, m)| m.batch == id).map(|(u, _)| u.clone()).collect();
+        for u in &gone { owned.remove(u); marks.remove(u); }
+        self.store.save(OWNED_FILE, &*owned)?;
+        self.store.save(MARKS_FILE, &*marks)?;
+        let mut e = self.extra.lock().unwrap();
+        e.imports.retain(|b| b.id != id);
+        self.store.save(EXTRA_FILE, &*e)?;
+        Ok(gone.len())
+    }
+
+    /// Every blueprint added, newest first: from the game, marked by you, or imported.
+    pub fn history(&self) -> Value {
+        let list = self.list();
+        let items = list["items"].as_array().cloned().unwrap_or_default();
+        let by_uuid: HashMap<String, Value> = items.iter().filter_map(|b| Some((b.get("uuid")?.as_str()?.to_string(), b.clone()))).collect();
+        let mut out: Vec<Value> = Vec::new();
+        for b in &items {
+            if let Some(at) = b.get("received_at").and_then(|a| a.as_str()) {
+                out.push(json!({ "at": at, "uuid": b["uuid"], "name": b["name"], "type": b["type"], "source": "log" }));
+            }
+        }
+        let imports: HashMap<String, ImportBatch> = self.extra.lock().unwrap().imports.iter().map(|b| (b.id.clone(), b.clone())).collect();
+        let mut batches_done = std::collections::HashSet::new();
+        for (uuid, m) in self.marks.lock().unwrap().iter() {
+            let Some(b) = by_uuid.get(uuid) else { continue };
+            if b["owned"] != true { continue; }
+            let at = chrono::DateTime::from_timestamp(m.at, 0).map(|d| d.to_rfc3339()).unwrap_or_default();
+            if m.by == "import" {
+                if batches_done.insert(m.batch.clone()) {
+                    let n = imports.get(&m.batch).map(|x| x.count).unwrap_or(1);
+                    out.push(json!({ "at": at, "name": format!("{n} blueprint{}", if n == 1 { "" } else { "s" }), "source": "import", "batch": m.batch }));
+                }
+            } else if b.get("received_at").is_none() {
+                out.push(json!({ "at": at, "uuid": uuid, "name": b["name"], "type": b["type"], "source": "you" }));
+            }
+        }
+        out.sort_by(|a, b| b["at"].as_str().unwrap_or("").cmp(a["at"].as_str().unwrap_or("")));
+        json!({ "events": out, "unmatched": list["unmatched"] })
     }
 
     /// Remember a blueprint you received. True if it's new.
@@ -230,8 +524,13 @@ impl Blueprints {
             let Ok(bytes) = std::fs::read(&f) else { continue };
             read += 1;
             for line in String::from_utf8_lossy(&bytes).lines() {
-                if !line.contains("Received Blueprint:") { continue; }
-                if let Some(crate::gamelog::LogEvent::BlueprintReceived { at, name }) = crate::gamelog::parse_line(line) {
+                if !line.contains("Added notification") { continue; }
+                let hit = match crate::gamelog::parse_line(line) {
+                    Some(crate::gamelog::LogEvent::BlueprintReceived { at, name, .. }) => Some((at, name)),
+                    Some(crate::gamelog::LogEvent::NamedNotice { at, phrase, name, .. }) if self.named_notice(&phrase, &name) => Some((at, name)),
+                    _ => None,
+                };
+                if let Some((at, name)) = hit {
                     if !found.contains(&name) { found.push(name.clone()); }
                     if self.add_received(&name, &at) { added.push(name); }
                 }
@@ -241,8 +540,14 @@ impl Blueprints {
     }
 
     pub fn set_owned(&self, uuid: &str, owned: bool) -> anyhow::Result<()> {
+        let uuid = uuid.trim().to_string();
+        {
+            let mut marks = self.marks.lock().unwrap();
+            if owned { marks.insert(uuid.clone(), Mark { by: "you".into(), at: now(), batch: String::new() }); } else { marks.remove(&uuid); }
+            self.store.save(MARKS_FILE, &*marks)?;
+        }
         let mut m = self.owned.lock().unwrap();
-        m.insert(uuid.trim().to_string(), owned);
+        m.insert(uuid, owned);
         self.store.save(OWNED_FILE, &*m)
     }
 
@@ -412,7 +717,8 @@ mod tests {
         assert_eq!(by("a")["owned_by"], "log");
         assert_eq!(by("d")["owned"], true); // "Arrowhead" -> the only name starting with it
         assert_eq!(by("b")["owned"], false);
-        assert_eq!(l["unmatched"][0], "Mystery Thing");
+        assert_eq!(l["unmatched"][0]["name"], "Mystery Thing");
+        assert_eq!(l["unmatched"][0]["at"], "2026-12-09T20:00:00Z");
         // A second scan adds nothing; your own switch still wins.
         assert_eq!(b.scan_logs(&live.join("Game.log"))["added"].as_array().unwrap().len(), 0);
         b.set_owned("a", false).unwrap();
@@ -420,6 +726,91 @@ mod tests {
         // "Karna" is ambiguous (two names start with it): not matched.
         assert_eq!(match_received(&["Karna Rifle".into(), "Karna Rifle Firestorm".into()], "Karna"), None);
         assert_eq!(match_received(&["Karna Rifle".into(), "Karna Rifle Firestorm".into()], "karna rifle"), Some(0));
+    }
+
+    fn three() -> (tempfile::TempDir, Blueprints) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path()).unwrap();
+        store.save(LIST_FILE, &ListFile { fetched_at: chrono::Utc::now().timestamp(), game_version: String::new(), items: vec![
+            json!({"uuid": "a", "name": "Spectre"}), json!({"uuid": "b", "name": "Karna Rifle"}), json!({"uuid": "c", "name": "Morozov-SH Helmet"})]}).unwrap();
+        let b = Blueprints::new(store);
+        (dir, b)
+    }
+
+    #[test]
+    fn reads_names_from_text_and_exports() {
+        assert_eq!(names_from_text("Spectre\nKarna Rifle, spectre ; \n\n"), vec!["Spectre", "Karna Rifle"]);
+        assert_eq!(names_from_text(r#"[{"name":"Spectre","owned":true},{"name":"Karna Rifle"}]"#), vec!["Spectre", "Karna Rifle"]);
+        assert_eq!(names_from_text(r#"{"blueprints":["Spectre"]}"#), vec!["Spectre"]);
+        assert_eq!(names_from_text(r#"{"Spectre":true,"Karna Rifle":{"n":1}}"#).len(), 2);
+    }
+
+    #[test]
+    fn import_preview_apply_and_undo() {
+        let (_d, b) = three();
+        b.set_owned("a", true).unwrap();
+        let p = b.import_preview("Spectre\nkarna rifle\nMorozov Helmet\nNothing Like It");
+        assert_eq!(p["already"][0]["uuid"], "a");
+        assert_eq!(p["add"][0]["uuid"], "b");
+        assert_eq!(p["check"][0]["suggestions"][0]["uuid"], "c"); // close enough to suggest
+        assert_eq!(p["unknown"][0], "Nothing Like It");
+        // Preview changes nothing.
+        assert_eq!(b.list()["items"][1]["owned"], false);
+        let id = b.import_apply(&["b".into(), "c".into(), "a".into()]).unwrap();
+        let l = b.list();
+        assert_eq!(l["items"][1]["owned_by"], "import");
+        assert_eq!(l["items"][0]["owned_by"], "you"); // already yours: not taken over
+        let h = b.history();
+        assert!(h["events"].as_array().unwrap().iter().any(|e| e["source"] == "import" && e["name"] == "2 blueprints"));
+        assert_eq!(b.import_undo(&id).unwrap(), 2);
+        let l = b.list();
+        assert_eq!(l["items"][1]["owned"], false);
+        assert_eq!(l["items"][2]["owned"], false);
+        assert_eq!(l["items"][0]["owned"], true);
+    }
+
+    #[test]
+    fn wanted_and_unmatched_fixes() {
+        let (_d, b) = three();
+        b.set_wanted("b", true).unwrap();
+        assert_eq!(b.list()["items"][1]["wanted"], true);
+        b.set_owned("b", true).unwrap();
+        assert_eq!(b.list()["items"][1]["wanted"], false); // owned: no longer wanted
+        b.add_received("Morozov Hlm", "2026-12-12T10:00:00Z");
+        b.add_received("Junk Name", "2026-12-12T10:01:00Z");
+        assert_eq!(b.list()["unmatched"].as_array().unwrap().len(), 2);
+        b.resolve_unmatched("Morozov Hlm", Some("c")).unwrap();
+        b.resolve_unmatched("Junk Name", None).unwrap();
+        let l = b.list();
+        assert_eq!(l["unmatched"].as_array().unwrap().len(), 0);
+        assert_eq!(l["items"][2]["owned_by"], "log");
+    }
+
+    #[test]
+    fn sets_and_alerts() {
+        assert_eq!(set_of("Morozov-SH Arms"), Some(("Morozov-SH".into(), "arms".into())));
+        assert_eq!(set_of("Morozov-SH-I Helmet Gideon"), Some(("Morozov-SH-I Gideon".into(), "helmet".into())));
+        assert_eq!(set_of("Helmet"), None);
+        assert_eq!(set_of("Spectre"), None);
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path()).unwrap();
+        store.save(LIST_FILE, &ListFile { fetched_at: 1, game_version: String::new(), items: vec![
+            json!({"uuid": "h", "name": "ADP Helmet"}), json!({"uuid": "a", "name": "ADP Arms"}), json!({"uuid": "l", "name": "ADP Legs"})]}).unwrap();
+        let b = Blueprints::new(store);
+        b.set_wanted("a", true).unwrap();
+        b.set_owned("h", true).unwrap();
+        assert!(b.is_wanted("ADP Arms"));
+        b.add_received("ADP Arms", "2026-12-12T10:00:00Z");
+        assert_eq!(b.set_progress("ADP Arms"), Some(("ADP".into(), 2, 3)));
+    }
+
+    #[test]
+    fn learns_other_language_wording() {
+        let (_d, b) = three();
+        assert!(!b.named_notice("Gerichtsbarkeit", "Irgendwas")); // unknown phrase and name
+        assert!(b.named_notice("Bauplan erhalten", "Spectre")); // known name: wording learnt
+        assert!(b.named_notice("Bauplan erhalten", "Neuer Name")); // now any name counts
+        assert!(!b.named_notice("Something Else", "Neuer Name"));
     }
 
     #[test]

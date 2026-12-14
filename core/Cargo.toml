@@ -24,6 +24,7 @@ tokio-util = "0.7"
 tonic = "0.12"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 dirs = "6"
+roxmltree = "0.20"
 
 [dev-dependencies]
 protox = "0.7"
