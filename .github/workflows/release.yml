@@ -1,18 +1,17 @@
-# Release: push a tag like v0.3.0 (or v0.3.1-beta.1 for a beta) and this
+# Release: push a tag like v0.3.8 (or v0.3.9-beta.1 for a beta) and this
 #   1. runs the tests and checks the tag matches the version in tauri.conf.json
 #   2. builds Setup.exe on Windows and signs the update with your key
 #   3. writes latest.json (what Bastion's updater reads) and the release notes
 #      (from core/data/whats_new.json)
-#   4. publishes both to the PUBLIC releases repo, plus Bastion-Setup.exe, a
-#      fixed name the download page always links to
+#   4. publishes both to this repo's Releases, plus Bastion-Setup.exe, a
+#      fixed name the README and download page always link to
 #   5. refreshes the "beta-channel" release that Beta users read
-#   6. copies site/ to the public repo's gh-pages branch (the download page)
+#   6. copies site/ to this repo's gh-pages branch (the download page)
 #
 # Secrets (Settings > Secrets and variables > Actions):
 #   TAURI_SIGNING_PRIVATE_KEY           the private half of the update key
-#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password ("" if none)
-#   RELEASES_TOKEN                      a fine-grained token with Contents:
-#                                       read and write on the public repo only
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password (leave out if none)
+# Publishing uses the workflow's own token (contents: write below).
 name: Release
 
 on:
@@ -21,10 +20,10 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 env:
-  PUBLIC_REPO: GameplayPatriot/Bastion
+  PUBLIC_REPO: ${{ github.repository }}
 
 jobs:
   release:
@@ -86,10 +85,10 @@ jobs:
           [System.IO.File]::WriteAllText("out/latest.json", ($latest | ConvertTo-Json -Depth 5))
           Get-Content out/latest.json
 
-      - name: Publish to the public repo
+      - name: Publish the release
         shell: pwsh
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           $files = @("out/latest.json", "out/Bastion-Setup.exe") + (Get-ChildItem out -Filter *_x64-setup.exe | ForEach-Object { $_.FullName })
           $flags = if ($env:BETA -eq "true") { @("--prerelease") } else { @("--latest") }
@@ -105,7 +104,7 @@ jobs:
         if: env.BETA == 'false'
         shell: pwsh
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           git clone --depth 1 --branch gh-pages "https://x-access-token:$env:GH_TOKEN@github.com/$env:PUBLIC_REPO.git" pages 2>$null
           if ($LASTEXITCODE -ne 0) {

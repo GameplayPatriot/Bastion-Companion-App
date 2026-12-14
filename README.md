@@ -8,17 +8,16 @@ It only **reads**: the game's own telemetry stream, `Game.log` and your keybindi
 
 **Bastion runs on Windows 10 and 11.**
 
-1. Open this repo's **[Latest build](../../releases/tag/latest-build)** release (under **Releases** on the right of the repo page).
-2. Under **Assets**, download **Bastion-Setup.exe**.
-3. Run it. If Windows SmartScreen says "Windows protected your PC", choose **More info**, then **Run anyway**. Windows does this for new apps that don't have a paid signing certificate.
-4. Click through the installer. It installs for your Windows user only (no admin rights needed) and adds Bastion to the Start menu.
-5. Bastion opens with a short tour. It finds your Star Citizen folder by itself and can turn on the game's telemetry for you (then fully restart the RSI Launcher and the game).
+1. Download **[Bastion-Setup.exe](../../releases/latest/download/Bastion-Setup.exe)** from the [latest release](../../releases/latest).
+2. Run it. If Windows SmartScreen says "Windows protected your PC", choose **More info**, then **Run anyway**. Windows does this for new apps that don't have a paid signing certificate.
+3. Click through the installer. It installs for your Windows user only (no admin rights needed) and adds Bastion to the Start menu.
+4. Bastion opens with a short tour. It finds your Star Citizen folder by itself and can turn on the game's telemetry for you (then fully restart the RSI Launcher and the game).
 
-**Updating:** install the newer Bastion-Setup.exe over the old one; your history and settings are kept. Once the public download repo is set up (see [RELEASING.md](RELEASING.md)), Bastion updates itself.
+**Updating:** Bastion updates itself. It checks for new versions, downloads them in the background and installs when you choose **Restart to update** or when you close it, never mid-game. Settings › Updates shows your version and what's new.
 
 **Uninstalling:** Windows Settings › Apps › Installed apps › Bastion › Uninstall. Your data stays in `%APPDATA%\com.patriotindustries.bastion\` until you delete that folder.
 
-**Building the installer yourself:** install [Rust](https://rustup.rs) (accept the Visual Studio C++ build tools it offers), then double-click `build-installer.bat` in this folder. It builds Bastion-Setup.exe and opens the folder it's in. The **Build installer** workflow (Actions tab) does the same on GitHub every time main changes, and posts the result to the Latest build release.
+**Building the installer yourself:** install [Rust](https://rustup.rs) (accept the Visual Studio C++ build tools it offers), then double-click `build-installer.bat` in this folder. It builds Bastion-Setup.exe and opens the folder it's in.
 
 ## What it does
 
@@ -76,11 +75,9 @@ The first time Bastion opens, a short tour checks your setup (game folder, handl
 
 ## Updates
 
-Installing is covered under "How to install" above. Signed releases from the public repo (once it's set up) are what Bastion updates itself from.
+Bastion updates itself from this repo's releases (`tauri-plugin-updater`, `src-tauri/src/releases.rs`): it checks 25 seconds after start and then every 6 hours against `https://github.com/GameplayPatriot/Bastion-Companion-App/releases/latest/download/latest.json` (Beta: the `beta-channel` release's `latest.json`), downloads by itself if allowed, and installs on **Restart to update** or when Bastion closes. Updates are signed: the public key is in `src-tauri/updater-pubkey.txt` and the private key is a GitHub secret; an update that doesn't match the key isn't installed.
 
-Bastion updates itself from GitHub releases (`tauri-plugin-updater`, `src-tauri/src/releases.rs`): it checks 25 seconds after start and then every 6 hours against `https://github.com/GameplayPatriot/Bastion/releases/latest/download/latest.json` (Beta: the `beta-channel` release's `latest.json`), downloads by itself if allowed, and installs on **Restart to update** or when Bastion closes, never mid-game. Updates are signed: the public key goes in `src-tauri/updater-pubkey.txt` (empty = updates off, for local builds). Settings › Updates shows the version, the channel (Stable or Beta) and what's new.
-
-How to publish a release is in [RELEASING.md](RELEASING.md). In short: `.github/workflows/release.yml` builds and signs Setup.exe on a `v*` tag, publishes it with `latest.json` to the public repo `GameplayPatriot/Bastion`, and publishes `site/` (the download page) to GitHub Pages for stable versions.
+How to publish a release is in [RELEASING.md](RELEASING.md). In short: push a `v*` tag and `.github/workflows/release.yml` builds and signs Setup.exe, publishes it with `latest.json` to this repo's Releases, and publishes `site/` (the download page) to GitHub Pages for stable versions. The **Build installer** workflow checks every change to main on Windows and keeps an unsigned installer on the run's page.
 
 **Start with Windows** (Settings › Window & pop-out) adds Bastion to your user's startup list (HKCU Run key, no admin rights needed) and starts it in the tray.
 
@@ -130,7 +127,6 @@ core/            Rust library: all the logic, no UI (testable on its own)
 src-tauri/       Tauri app: windows, tray, overlay, updater, app icon, commands the UI calls
 ui/              HTML/CSS/JS interface (no build step)
 site/            the download page (published to GitHub Pages)
-public-repo/     README for the public downloads repo
 ```
 
 App data (settings, transactions, deaths, inventory, fleet, schema) is stored in `%APPDATA%\com.patriotindustries.bastion\`.
