@@ -53,7 +53,9 @@
   "plugins": {
     "updater": {
       "pubkey": "untrusted comment: minisign public key: 1C847AD87910CBDF\nRWTfyxB52HqEHN0j/PhcvR776Ag6G+YxG1pxPz4LtzYZKt60EZX3Lgia",
-      "endpoints": [],
+      "endpoints": [
+        "https://github.com/GameplayPatriot/Bastion-Companion-App/releases/latest/download/latest.json"
+      ],
       "windows": {
         "installMode": "passive"
       }
