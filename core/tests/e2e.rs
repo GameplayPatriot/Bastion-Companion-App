@@ -193,7 +193,9 @@ async fn full_flow() {
     let wait_for = |pred: Box<dyn Fn(&[CoreEvent]) -> bool>| {
         let events = events.clone();
         async move {
-            for _ in 0..100 {
+            // Up to 30 s: GitHub's shared Windows runners can be slow to start
+            // the fake telemetry server. Returns as soon as the event arrives.
+            for _ in 0..300 {
                 if pred(&events.lock().unwrap()) {
                     return true;
                 }
