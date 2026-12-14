@@ -45,45 +45,7 @@ It only **reads**: the game's own telemetry stream, `Game.log` and your keybindi
 - **First-run tour**: a short tour for new users; replay it from Settings › Help & diagnostics.
 - **Updates itself** from GitHub releases.
 
-## Screenshots
-
-*From the demo version, with made-up data.*
-
-**Dashboard**: where you are, your wallet through the session, your ship, this session and recent deaths.
-
-![Dashboard](docs/screenshots/dashboard.png)
-
-**Kill Feed**: deaths on foot and in ships, revives, and ships lost or destroyed.
-
-![Kill Feed](docs/screenshots/kill-feed.png)
-
-**Inventory**: your places on the left, every item and where it is on the right.
-
-![Inventory](docs/screenshots/inventory.png)
-
-**Commodities › Sale estimate**: what's in your hold, and the best place to sell it.
-
-![Sale estimate](docs/screenshots/sale-estimate.png)
-
-**Blueprints**: the library, with what you want, what you can craft now, and the contracts that give them.
-
-![Blueprints](docs/screenshots/blueprints.png)
-
-**Cargo Grids**: every ship's grids in 3D, with how many boxes fit and each grid's SCU.
-
-![Cargo Grids](docs/screenshots/cargo-grids.png)
-
-**Keybinds**: search what you want to do; see the key, your changes and where it is in the game's menu.
-
-![Keybinds](docs/screenshots/keybinds.png)
-
-**Keybinds › Map**: your keyboard, coloured by what each key does in each mode.
-
-![Keybinds map](docs/screenshots/keybinds-map.png)
-
-**Settings**: categories down the left, changes save as you make them. Five themes, and the app icon follows.
-
-![Settings](docs/screenshots/settings.png)
+*Each page's section further down has a picture of it (from the demo version, with made-up data).*
 
 ## Where the data comes from
 
@@ -183,6 +145,8 @@ The window has no Windows title bar: the top bar takes its place. Drag the windo
 
 ## Settings
 
+![Settings](docs/screenshots/settings.png)
+
 Settings has its categories down the left (Setup, Appearance, In-game overlay, Window & pop-out, Updates, Names & data, Help & diagnostics, Advanced), each with how it's set at a glance, and one category at a time on the right. Changes save as you make them; there's no Save button. The search box at the top finds any setting by name. Setup lists what still needs you (game folder, handle, telemetry) with the fix next to it.
 
 ## First-run tour
@@ -191,6 +155,8 @@ New installs (`welcome_done` false) get a short tour (`startTour` in `ui/app.js`
 
 ## Dashboard
 
+![Dashboard](docs/screenshots/dashboard.png)
+
 Pilot › Dashboard: a Now column with location (and badges), wallet with a balance graph for the session, ship (with its SCU from UEX) and vitals, then quick links (Commodities, Refinery, Cargo Grids opened on your ship, Blueprints with any received this session), combat over the last 24 hours, this session (time played, places visited, aUEC per hour), recent transactions, the kill feed and equipped gear. The session comes from Game.log (`state.session`: `started_at`, `places`, `blueprints`) and resets with each new game session.
 
 ## Transactions
@@ -198,6 +164,8 @@ Pilot › Dashboard: a Now column with location (and badges), wallet with a bala
 Pilot › Transactions lists every aUEC change. **This session** means your game session (from when Star Citizen started, per Game.log), so restarting Bastion doesn't hide what you earned; with the game closed it shows your last session. When a range is empty but older transactions are saved, the page says so and offers **Show all**. Transactions and the Kill Feed have a LIVE/PTU switch.
 
 ## Deaths and ships
+
+![Kill Feed](docs/screenshots/kill-feed.png)
 
 Since 4.4 Game.log has no kill lines, so Bastion works deaths out from other lines (`core/src/gamelog.rs`, `DeathTrack` in `core/src/engine.rs`):
 
@@ -210,6 +178,8 @@ Since 4.4 Game.log has no kill lines, so Bastion works deaths out from other lin
 
 ## Inventory
 
+![Inventory](docs/screenshots/inventory.png)
+
 Pilot › Inventory: places down the left (All items with a total, what's on you including what you're wearing, each station with how many of its items Bastion has seen out of the number the game gives, and Lost on death) and one table on the right.
 
 - All items: every item once, with every place it's in (chips you can click to open that place) and a total.
@@ -218,6 +188,8 @@ Pilot › Inventory: places down the left (All items with a total, what's on you
 - The game logs moves, not lists, so stashes fill in as you store, move, buy or equip things. When you die, what was in your backpack and armor moves to Lost on death until you click Got it back / Gone. A new patch asks whether your stashes were wiped.
 
 ## Database
+
+![Commodities › Sale estimate](docs/screenshots/sale-estimate.png)
 
 Database › Commodities shows where to buy and sell each commodity. Its **Sale estimate** view (`cargoEstimate` in `ui/app.js`) takes what's in your hold (commodity + SCU, several lines) and shows the best place to sell each, and the best single stop for all of it (terminals ranked by how many of your commodities they buy, then total), optionally within one system. It warns when a load is bigger than the terminal's reported demand (`scu_sell`). Prices are UEX community reports and change through the day.
 
@@ -231,6 +203,8 @@ Database › Ships (page id `dbships`) and Database › Shop (page id `shop`, wi
 Ship lookup marks ships you can earn from Wikelo (badge and a "Wikelo" filter) and lists the contract and reward. The list is built in (`core/data/wikelo_ships.json`), taken from the Star Citizen Wiki's Wikelo page in December 2026. Wikelo's contracts change between patches, so update that file when they do.
 
 ## Blueprints
+
+![Blueprints](docs/screenshots/blueprints.png)
 
 Database › Blueprints is laid out like the in-game Item Fabricator. Data comes from the Star Citizen Wiki API (credit: api.star-citizen.wiki):
 
@@ -262,6 +236,8 @@ Database › Refinery: pick a refinery and enter each material and amount (as th
 
 ## Cargo Grids
 
+![Cargo Grids](docs/screenshots/cargo-grids.png)
+
 Database › Cargo Grids shows each ship's cargo grids in 3D (CSS 3D, one cube per SCU; drag or use Turn/Tilt; scroll to zoom). Dragging never selects the numbers on the boxes. Each grid has a tag with its letter and SCU that always faces you; the **Grid SCU** button turns the tags off (remembered in `bastion.cgTags`). The list on the right shows each grid's size, its SCU and what fits in it.
 
 Ships come from UEX's vehicle list (those with SCU); grid sizes come from the Star Citizen Wiki (`cargo_grids` in metres, turned into 1.25 m cells, and `cargo_limits.max_scu_box`), kept a week in `cargo_ships.json`. Box fitting uses the container sizes 1, 2, 4, 8, 16, 24 and 32 SCU, up to the ship's largest box; boxes keep their height and only turn on the floor. "Max boxes" caps any size (`cgPack` in `ui/app.js`): sizes are packed biggest first, each up to its cap, and the space left goes to the next size down.
@@ -269,6 +245,10 @@ Ships come from UEX's vehicle list (those with SCU); grid sizes come from the St
 A ship shows its built-in layout if it has one (`core/data/cargo_layouts.json`, 90 ships, mapped by hand, with each grid placed where it sits in the ship); otherwise its Wiki grids side by side (`cgFromWiki`), since the Wiki doesn't say where each grid sits.
 
 ## Keybinds
+
+![Keybinds](docs/screenshots/keybinds.png)
+
+![Keybinds map](docs/screenshots/keybinds-map.png)
 
 Database › Keybinds (page id `keybinds`) lists Star Citizen's keys with the ones you've changed.
 
