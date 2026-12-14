@@ -50,13 +50,12 @@
     }
   },
   "mainBinaryName": "bastion",
-  "plugins": {
-    "updater": {
-      "pubkey": "",
-      "endpoints": [],
-      "windows": {
-        "installMode": "passive"
-      }
+"plugins": {
+  "updater": {
+    "pubkey": "untrusted comment: minisign public key: 1C847AD87910CBDF\nRWTfyxB52HqEHN0j/PhcvR776Ag6G+YxG1pxPz4LtzYZKt60EZX3Lgia",
+    "endpoints": [],
+    "windows": {
+      "installMode": "passive"
     }
   }
 }
