@@ -4,6 +4,22 @@ A desktop companion app for Star Citizen, built in Rust with [Tauri 2](https://t
 
 It only **reads**: the game's own telemetry stream, `Game.log` and your keybindings file. It never touches game memory, injects anything or sends anything to the game. The one file it writes is `user.cfg`, to add the telemetry line, and only when you ask it to.
 
+## How to install
+
+**Bastion runs on Windows 10 and 11.**
+
+1. Open this repo's **[Latest build](../../releases/tag/latest-build)** release (under **Releases** on the right of the repo page).
+2. Under **Assets**, download **Bastion-Setup.exe**.
+3. Run it. If Windows SmartScreen says "Windows protected your PC", choose **More info**, then **Run anyway**. Windows does this for new apps that don't have a paid signing certificate.
+4. Click through the installer. It installs for your Windows user only (no admin rights needed) and adds Bastion to the Start menu.
+5. Bastion opens with a short tour. It finds your Star Citizen folder by itself and can turn on the game's telemetry for you (then fully restart the RSI Launcher and the game).
+
+**Updating:** install the newer Bastion-Setup.exe over the old one; your history and settings are kept. Once the public download repo is set up (see [RELEASING.md](RELEASING.md)), Bastion updates itself.
+
+**Uninstalling:** Windows Settings › Apps › Installed apps › Bastion › Uninstall. Your data stays in `%APPDATA%\com.patriotindustries.bastion\` until you delete that folder.
+
+**Building the installer yourself:** install [Rust](https://rustup.rs) (accept the Visual Studio C++ build tools it offers), then double-click `build-installer.bat` in this folder. It builds Bastion-Setup.exe and opens the folder it's in. The **Build installer** workflow (Actions tab) does the same on GitHub every time main changes, and posts the result to the Latest build release.
+
 ## What it does
 
 **Pilot**
@@ -56,9 +72,9 @@ The first time Bastion opens, a short tour checks your setup (game folder, handl
 3. **Set up**. This reads the telemetry format out of `StarCitizen.exe` and saves it as a `.protoset`, since the game doesn't publish its schema. Run it again after big patches.
 4. Fully quit the RSI Launcher, including its tray icon, then start it and the game. The two dots in the bottom-left of the app turn green.
 
-## Installing and updates
+## Updates
 
-Download **Bastion-Setup.exe** from the [latest release](https://github.com/GameplayPatriot/Bastion/releases/latest) and run it. If Windows SmartScreen says it protected your PC, choose **More info**, then **Run anyway** (Windows does this for new apps without a paid signing certificate).
+Installing is covered under "How to install" above. Signed releases from the public repo (once it's set up) are what Bastion updates itself from.
 
 Bastion updates itself from GitHub releases (`tauri-plugin-updater`, `src-tauri/src/releases.rs`): it checks 25 seconds after start and then every 6 hours against `https://github.com/GameplayPatriot/Bastion/releases/latest/download/latest.json` (Beta: the `beta-channel` release's `latest.json`), downloads by itself if allowed, and installs on **Restart to update** or when Bastion closes, never mid-game. Updates are signed: the public key goes in `src-tauri/updater-pubkey.txt` (empty = updates off, for local builds). Settings › Updates shows the version, the channel (Stable or Beta) and what's new.
 
