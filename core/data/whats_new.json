@@ -1,4 +1,78 @@
 {
+  "0.3.8": [
+    "Commodities › Sale estimate: list what's in your hold and see what it sells for, at the best place for each commodity and at the best single stop, with a warning when a terminal won't take that much",
+    "Blueprints: All with Everything now lists every blueprint (under your wanted ones and what you can craft), with Show more for long lists",
+    "Blueprints: magazines and other ammo are under Ammo, not Weapons",
+    "Cargo Grids: each grid can show a tag with its letter and SCU (the Grid SCU button turns them on or off), and turning the model no longer highlights the numbers on the boxes",
+    "Tour: the Next button stays inside the box on every step"
+  ],
+  "0.3.7": [
+    "The app icon now matches your theme: red, green, teal, amber or cyan shield on the taskbar, tray, windows and pop-out",
+    "Bastion's desktop and Start menu shortcuts follow the theme too (Windows can take a little while to show it)",
+    "Settings › Appearance › App icon: turn off “Match the theme” to keep the red shield"
+  ],
+  "0.3.6": [
+    "Keybinds now tells you where each bind is in the game: Options › Keybindings › Advanced Controls Customization › its section (e.g. Flight - Quantum Travel)",
+    "Each bind also gives its name, with a Copy button, and a single word to type into the game's own keybindings search",
+    "Where Bastion isn't sure of the section it says “probably”; the game renames sections now and then, and its search always works",
+    "Searching Keybinds also finds section names, so “Quantum Travel” lists everything in that section"
+  ],
+  "0.3.5": [
+    "Lookup is now called Database, with the tabs Commodities, Ships, Shop, Refinery, Blueprints, Cargo Grids and Keybinds",
+    "Ships and Shop are the two halves of the old Database page: ship lookup, and weapons, armor and gear with where to buy them",
+    "New Keybinds tab: search what you want to do (“landing”, “quantum”, “medpen”) and see the key, whether it's tap or hold, and what else is on that key",
+    "Keybinds reads what you've changed in the game (your keybindings file and exported layouts, read-only) and marks it, with the default it replaced",
+    "Map view: your keyboard coloured by what each key does in each mode, or a grid of each stick's buttons, hats and axes",
+    "Default keys come from the Star Citizen Wiki's controls guide (CC BY-SA 4.0). Patches can change them before Bastion's list is updated"
+  ],
+  "0.3.4": [
+    "New Inventory: your places down the left (All items, what's on you, each station, Lost on death), and one table of items on the right",
+    "All items shows every place each item is in, with a total. Pick a station to see what's there and where else you have the same thing",
+    "Filter by type (Weapons, Armor, Tools & medical, Ammo, Consumables), sort by name, count or when it last moved, and click a place to jump to it",
+    "Each station shows how many of its items Bastion has seen, out of the number the game gives",
+    "What you're wearing is in Inventory too, so search finds it",
+    "Transactions: \"This session\" now means your game session, so restarting Bastion no longer hides what you earned. If a range is empty, Show all is one click away"
+  ],
+  "0.3.3": [
+    "New Settings: categories down the left (Setup, Appearance, In-game overlay, Window & pop-out, Updates, Names & data, Help & diagnostics, Advanced) with how each is set at a glance, one at a time on the right",
+    "Settings save as you change them; there's no Save button any more",
+    "Search settings by name, from the box at the top of the list",
+    "Setup shows what still needs you (game folder, handle, telemetry) with the fix right there",
+    "A short tour for people opening Bastion for the first time: setup check, picking a look, and a quick look around. Replay it any time from Settings › Help & diagnostics"
+  ],
+  "0.3.2": [
+    "The overlay's session bar can go anywhere: any corner, top or bottom centre, or away from the pop-ups as before (Settings › In-game overlay › Session bar at). Pop-ups that share its spot start just past it"
+  ],
+  "0.3.1": [
+    "Deaths are back in the Kill Feed. Since patch 4.4 the game doesn't log kills, so Bastion now reads what it does log: being downed and then respawning (a death on foot), being thrown out of a destroyed ship (a death in a ship, with who destroyed it and why), and being downed and then picked up (Revived)",
+    "Ships in the Kill Feed: your ships lost or disabled (by whom, and why: collision, self-destruct, combat) and ships you destroy or disable. A new Ships filter shows just these",
+    "Scan old logs on the Kill Feed adds deaths and ship losses from the logs the game saved from earlier sessions",
+    "A death telemetry could only guess at is corrected from Game.log when it turns up there, instead of showing twice",
+    "Kills by the game's automated security show as Security network instead of an NPC",
+    "The overlay's Kills and deaths pop-ups include ships lost, ship kills and revives"
+  ],
+  "0.3.0": [
+    "Bastion now comes as a normal installer and updates itself from GitHub: it checks every few hours, downloads quietly and installs when you restart or close it, never mid-game. Settings › Updates has Check now, Stable or Beta, and every version on GitHub. Updates are signed, and Bastion won't install one that doesn't match",
+    "New blueprint library: category tabs with how much of each you own, cards with the item's picture, and armor and clothing grouped into sets (Morozov-SH 3 of 4). The front page shows what you've starred as Wanted and what you can craft now from your stored materials",
+    "Wanted blueprints: star the ones you're after. The side panel lists the contracts that can give the most of them, with mission data from the Star Citizen Wiki",
+    "Catching up: import blueprints you already own from a list or another tracker's export (check the list first, undo later from History), or switch on Quick mark and click the ones you have",
+    "Blueprint unlocks are recognised in any game language, and names the game sends that Bastion can't match are kept under History so you can say which blueprint they are",
+    "In-game overlay (Settings › In-game overlay, off until you turn it on): pop-ups over the game for blueprints, wanted drops, completed sets, aUEC, refinery jobs and more, as cards, compact pills or banners, each one your choice or off, plus a session bar. It's Bastion's own see-through window: set the game to Borderless Windowed",
+    "The default look's highlights are red instead of orange"
+  ],
+  "0.2.28": [
+    "Play time: add a rough estimate of hours played before your oldest saved game log (and when you started). It's added to your total, shown with a ~, and kept separate from the counted time"
+  ],
+  "0.2.27": [
+    "Session time is accurate now: it runs from the first to the last line of the game's log and stops when Star Citizen closes, then shows as your last session instead of counting on",
+    "Play time: click All time on the dashboard for your total, last 7 and 30 days, average and longest session, and recent sessions. It's read from the game's saved logs on your PC plus every session Bastion sees; LIVE and PTU are kept apart"
+  ],
+  "0.2.26": [
+    "The start-up screen plays for 1.5 seconds with its bar filling the whole way, then opens Bastion. Admin or Public view? is asked after it finishes, not on top of it"
+  ],
+  "0.2.25": [
+    "Blueprints: new category tabs with solid icons: Armor, Clothing, Weapons, Tools, Ammo, Ship components, Food & medical, Cargo, Misc and Mining. Hover for the name; empty ones are dimmed"
+  ],
   "0.2.24": [
     "The start-up screen now stays up for at least 2.5 seconds so you can actually see it"
   ],

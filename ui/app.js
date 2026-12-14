@@ -190,22 +190,22 @@ async function setAdminMode(on) {
   render();
   toast(on ? "Admin mode" : "Public view: this is what everyone else sees");
 }
-function adminCard() {
+function adminSection() {
   if (!canAdmin()) return null;
   const on = !isPublic();
-  return el("div", { class: "card grid" },
-    el("h2", {}, "Admin mode"),
-    el("div", { class: "sub", style: "margin:0" }, `The game says you're ${S.state?.handle || "the org admin"}, so you can switch between admin mode and the public view everyone else gets. Nobody else sees this.`),
-    el("div", { class: "seg", role: "group", "aria-label": "Mode", style: "justify-self:start" },
+  return sgroup("Admin mode", [
+    srow("Mode", el("div", { class: "seg", role: "group", "aria-label": "Mode" },
       el("button", { class: on ? "on" : "", "aria-pressed": String(on), onclick: () => !on && setAdminMode(true) }, "Admin"),
       el("button", { class: on ? "" : "on", "aria-pressed": String(!on), onclick: () => on && setAdminMode(false) }, "Public view")),
-    el("label", { class: "check" }, el("input", { type: "checkbox", checked: S.state?.admin_ask !== false,
-      onchange: async (e) => { try { await call("set_admin_ask", { on: e.target.checked }); S.state.admin_ask = e.target.checked; } catch (err) { toast(String(err), "error"); } } }),
-      "Ask which to use when Bastion starts"));
+      `The game says you're ${S.state?.handle || "the org admin"}, so you can switch to the public view everyone else gets. Nobody else sees this`),
+    srow("Ask when Bastion starts", switchEl(S.state?.admin_ask !== false, "Ask which to use when Bastion starts",
+      async (v) => { try { await call("set_admin_ask", { on: v }); S.state.admin_ask = v; } catch (err) { toast(String(err), "error"); } })),
+  ]);
 }
 const soonToast = () => toast("Social Tools is coming soon: crew map, trade board and org ops, tied into your Discord.");
 
 function go(page) {
+  if (page === "database") page = S.db?.mode === "ships" ? "dbships" : "shop"; // old name
   if (isPublic() && SECTION_OF[page] === "org") { soonToast(); if (!S.page || SECTION_OF[S.page] === "org") page = "dashboard"; else return; }
   S.page = page;
   const sec = SECTION_OF[page];
@@ -267,24 +267,6 @@ function channelMenu(anchor) {
   }, 0);
   menu.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { menu.remove(); anchor.focus(); } });
 }
-function channelCard() {
-  const installs = S.state?.installs || [];
-  const mode = S.state?.channel_mode || "auto", cur = S.state?.channel || "LIVE";
-  return el("div", { class: "card grid" },
-    el("h2", {}, "Star Citizen versions"),
-    el("div", { class: "sub", style: "margin:0" }, installs.length
-      ? `Found ${installs.map((i) => i.channel).join(", ")}. Bastion reads the one you choose; each keeps its own wallet, transactions, kills and inventory. LIVE's history is the main one.`
-      : "No installs found next to the game folder above."),
-    el("label", { class: "field" }, "Follow",
-      el("select", { onchange: (e) => setChannelMode(e.target.value) },
-        el("option", { value: "auto", selected: mode === "auto" }, `The one I'm playing (now ${cur})`),
-        installs.map((i) => el("option", { value: i.channel, selected: mode === i.channel }, `Always ${i.channel}`)))),
-    installs.length ? el("div", { class: "chan-list" }, installs.map((i) => el("div", { class: "chan-row" },
-      el("span", { class: "sb-chan " + i.channel.toLowerCase() }, i.channel),
-      el("span", { class: "mono faint grow", style: "font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", title: i.dir }, i.dir),
-      i.channel === cur ? el("span", { class: "badge green" }, "Following") : i.playing ? el("span", { class: "badge" }, "Running") : null))) : null,
-    el("div", { class: "sub", style: "margin:0" }, "Blueprints you receive only count on LIVE. \"Enable telemetry in the game\" sets it up for every install."));
-}
 
 function updateStatusBar() {
   if (!$("#statusbar")) return;
@@ -310,7 +292,7 @@ function updateStatusBar() {
 // ---------------------------------------------------------------------------
 const PAL = { open: false, items: [], sel: 0, seq: 0, timer: null };
 const PAGE_WORDS = { kills: "kill feed deaths combat", transactions: "money wallet auec", hangar: "ships fleet", inventory: "items stash",
-  market: "market commodity prices trade buy sell", database: "items armor weapons ships", refinery: "refine ore yield", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "options setup theme colours colors look terminal teal industrial mfd start-up startup splash loading screen ptu live eptu version channel", crew: "members map location social org", trade: "board buy sell listings social", ops: "events operations sign up social", socialsettings: "discord social settings roles" };
+  market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", refinery: "refine ore yield", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "options setup theme colours colors look terminal teal industrial mfd start-up startup splash loading screen ptu live eptu version channel", crew: "members map location social org", trade: "board buy sell listings social", ops: "events operations sign up social", socialsettings: "discord social settings roles" };
 
 function openPalette(text = "") {
   const back = $("#palette");
@@ -375,7 +357,7 @@ async function searchPalette(q) {
     .filter((a) => !(isPublic() && a.dataset.section === "org"))
     .filter((a) => !q || has(a.textContent + " " + (PAGE_WORDS[a.dataset.page] || "")))
     .slice(0, q ? 4 : 12)
-    .map((a) => ({ group: "Go to", label: a.textContent.trim(), hint: { pilot: "Pilot", lookup: "Lookup", org: "Social Tools" }[a.dataset.section] || "",
+    .map((a) => ({ group: "Go to", label: a.textContent.trim(), hint: { pilot: "Pilot", lookup: "Database", org: "Social Tools" }[a.dataset.section] || "",
       run: () => go(a.dataset.page) }));
   PAL.items = pageItems;
   PAL.sel = 0;
@@ -421,7 +403,7 @@ function openCatalogItem(it) {
   }
   S.db.mode = /armor|clothing|helmet|undersuit/i.test(it.kind || "") ? "armor" : "items";
   S.db.active = id;
-  go("database");
+  go(S.db.mode === "ships" ? "dbships" : "shop");
 }
 
 // Themed tooltips: any element with a title shows this instead of the plain
@@ -552,9 +534,27 @@ const isBackspace = (k) => k.kind === "backspace" || k.kind === "suicide";
 const isDeath = (k) => k.kind === "death";
 const kdIncludesBackspace = () => store.get("pi.kdBackspace", false);
 
+const isShip = (k) => k.kind === "ship_lost" || k.kind === "ship_kill";
+// Killers that are the game's own systems, not a person.
+const killerName = (k) => /SecurityNetwork/i.test(k.killer) ? "Security network" : /^AIModule_Unmanned/i.test(k.killer) ? "Automated defences" : k.killer_npc ? "NPC" : k.killer;
+
 function killItem(k) {
   const who = (name, npc) => el("b", { class: npc ? "npc" : "" }, npc ? "NPC" : name);
   const bs = isBackspace(k);
+  if (k.kind === "revived" || isShip(k)) {
+    const lost = k.kind === "ship_lost";
+    const line = k.kind === "revived"
+      ? el("div", {}, el("b", {}, k.victim), el("span", { class: "faint" }, " was downed, then revived"))
+      : lost
+        ? el("div", {}, el("b", {}, k.weapon || "Your ship"), el("span", { class: "faint" }, ` ${(k.zone || "destroyed").toLowerCase()}`),
+            k.killer && k.killer !== "Unknown" ? el("span", { class: "faint" }, " by ") : null,
+            k.killer && k.killer !== "Unknown" ? el("b", { class: k.killer_npc ? "npc" : "" }, k.killer === k.victim ? "you" : killerName(k)) : null)
+        : el("div", {}, el("b", {}, k.killer), el("span", { class: "faint" }, ` ${(k.zone || "destroyed").toLowerCase()} `), el("b", {}, "a " + (k.victim || "ship")));
+    return el("div", { class: "feed-item " + k.kind },
+      el("div", { class: "time" }, when(k.at)),
+      el("div", { class: "who" }, line, el("div", { class: "detail" }, k.kind === "revived" ? "" : k.damage_type || "")),
+      el("span", { class: "badge " + (k.kind === "revived" ? "blue" : lost ? "red" : "green") }, k.kind === "revived" ? "Revived" : lost ? "Ship lost" : "Ship kill"));
+  }
   const label = k.kind === "kill" ? "Kill" : isDeath(k) ? "Death" : bs ? "Backspace" : "";
   const badgeCls = k.kind === "kill" ? "green" : bs ? "amber" : "red";
   const detail = [k.weapon, k.damage_type, k.zone].filter(Boolean).join(" · ") ||
@@ -564,7 +564,9 @@ function killItem(k) {
     el("div", { class: "time" }, when(k.at)),
     el("div", { class: "who" },
       bs ? el("div", {}, el("b", {}, k.victim), el("span", { class: "faint" }, " backspaced"))
-         : el("div", {}, who(k.killer, k.killer_npc), el("span", { class: "arrow" }, "▸"), who(k.victim, k.victim_npc)),
+         : isDeath(k) && (k.killer === "Unknown" || !k.killer)
+           ? el("div", {}, el("b", {}, k.victim), el("span", { class: "faint" }, " died"))
+           : el("div", {}, k.killer_npc || /^AIModule/i.test(k.killer) ? el("b", { class: "npc" }, killerName(k)) : who(k.killer, false), el("span", { class: "arrow" }, "▸"), who(k.victim, k.victim_npc)),
       el("div", { class: "detail" }, detail)),
     el("div", { class: "row", style: "gap:6px;flex-wrap:nowrap" },
       canToggle ? el("button", { class: "small ghost", title: "Correct this", onclick: async () => {
@@ -607,6 +609,108 @@ function loading(node) {
 
 // ---------------------------------------------------------------------------
 // Pages
+// Minutes as "3h 05m" (long: "312h 05m"; under an hour: "45m").
+function fmtMins(m, compact) {
+  m = Math.max(0, Math.round(m || 0));
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60), r = m % 60;
+  if (compact && h >= 100) return `${h.toLocaleString()}h`;
+  return `${h.toLocaleString()}h ${String(r).padStart(2, "0")}m`;
+}
+
+// Play time: total and recent sessions, from the game's saved logs and what
+// Bastion has seen. LIVE by default, with the other installs one click away.
+async function openPlayTime(channel = "LIVE") {
+  document.querySelector(".pt-back")?.remove();
+  const back = el("div", { class: "welcome-back pt-back", role: "dialog", "aria-modal": "true", "aria-labelledby": "pt-title" });
+  const close = () => { back.remove(); document.removeEventListener("keydown", onKey); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  back.addEventListener("click", (e) => { if (e.target === back) close(); });
+  const card = el("div", { class: "welcome pt" });
+  back.append(card);
+  document.body.append(back);
+  let busy = false, editing = false;
+  // "Before your saved logs": the player's own rough estimate, added to the total.
+  const estimateBox = (p) => {
+    const oldest = p.since ? new Date(p.since).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" }) : "";
+    if (!editing) return el("div", { class: "pt-est" },
+      el("div", { class: "grow" },
+        el("b", {}, "Played before your oldest saved log?"),
+        el("div", { class: "sub", style: "margin:0;font-size:12px" }, p.estimate_minutes
+          ? `You added about ${fmtMins(p.estimate_minutes, true)}${p.playing_since ? ` (playing since ${p.playing_since})` : ""}. It's added to your total, not to the stats below.`
+          : "The game's logs only go back so far. Add a rough estimate and it's added to your total.")),
+      el("button", { class: "small", onclick: () => { editing = true; draw(p); } }, p.estimate_minutes ? "Change" : "Add an estimate"));
+    const hours = el("input", { type: "number", min: "0", max: "100000", step: "1", inputmode: "numeric", value: p.estimate_minutes ? String(Math.round(p.estimate_minutes / 60)) : "", placeholder: "e.g. 1200", "aria-label": "Hours played before your saved logs" });
+    const since = el("input", { type: "text", maxlength: "20", value: p.playing_since || "", placeholder: "e.g. 2017", "aria-label": "Playing since (optional)" });
+    const save = async (mins, sinceTxt) => {
+      try { await call("set_play_estimate", { channel, minutes: mins, since: sinceTxt }); } catch (e) { return toast(String(e), "error"); }
+      editing = false;
+      S.state = await call("get_state").catch(() => S.state);
+      refresh(["dashboard"]);
+      load();
+    };
+    setTimeout(() => hours.focus(), 0);
+    return el("form", { class: "pt-est editing", onsubmit: (e) => {
+        e.preventDefault();
+        const h = Number(hours.value);
+        if (!Number.isFinite(h) || h < 0 || h > 100000) return toast("Enter a number of hours from 0 to 100,000.", "error");
+        save(Math.round(h * 60), since.value);
+      } },
+      el("div", { class: "grow", style: "display:grid;gap:8px" },
+        el("b", {}, oldest ? `Time played before ${oldest}` : "Time played before your oldest saved log"),
+        el("div", { class: "row", style: "gap:10px;flex-wrap:wrap" },
+          el("label", { class: "field", style: "width:150px" }, "Hours (rough is fine)", hours),
+          el("label", { class: "field", style: "width:150px" }, "Playing since (optional)", since)),
+        el("div", { class: "sub", style: "margin:0;font-size:12px" }, oldest ? `Your saved logs start on ${oldest}. Only count time before that, or it'll be counted twice.` : "Only count time before your oldest saved log, or it'll be counted twice.")),
+      el("div", { class: "row", style: "gap:6px;align-self:end" },
+        p.estimate_minutes ? el("button", { type: "button", class: "small ghost", onclick: () => save(0, "") }, "Remove") : null,
+        el("button", { type: "button", class: "small ghost", onclick: () => { editing = false; draw(p); } }, "Cancel"),
+        el("button", { type: "submit", class: "small primary" }, "Save")));
+  };
+  const draw = (p) => {
+    const chans = p?.channels || ["LIVE"];
+    const sinceTxt = p?.since ? new Date(p.since).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" }) : "";
+    const ptStat = (label, value, sub) => el("div", { class: "pt-stat" }, el("span", { class: "label" }, label), el("b", {}, value), sub ? el("small", {}, sub) : null);
+    setKids(card,
+      el("div", { class: "row", style: "justify-content:space-between;align-items:center" },
+        el("h1", { id: "pt-title", style: "margin:0" }, "Play time"),
+        el("div", { class: "row", style: "gap:8px" },
+          chans.length > 1 ? el("div", { class: "seg", role: "group", "aria-label": "Install" }, chans.map((c) =>
+            el("button", { class: c === channel ? "on" : "", "aria-pressed": String(c === channel), onclick: () => { channel = c; editing = false; load(); } }, c))) : null,
+          el("button", { class: "ghost small", "aria-label": "Close", onclick: close }, "✕"))),
+      !p ? el("div", { class: "empty" }, "Adding it up…") :
+      !p.sessions && !p.estimate_minutes ? [el("div", { class: "empty" }, `No ${channel} sessions found yet. They're counted from the game's logs, so play once with Bastion open, or check the game folder in Settings.`), estimateBox(p)] : [
+        el("div", { class: "pt-hero" },
+          el("div", { class: "pt-total" }, (p.estimate_minutes ? "~" : "") + fmtMins(p.total_minutes)),
+          el("div", { class: "sub", style: "margin:0" }, p.estimate_minutes
+            ? `${fmtMins(p.counted_minutes)} counted from ${p.sessions.toLocaleString()} session${p.sessions === 1 ? "" : "s"}${sinceTxt ? ` since ${sinceTxt}` : ""} + about ${fmtMins(p.estimate_minutes, true)} before that (your estimate)${p.playing_since ? `, playing since ${p.playing_since}` : ""}`
+            : `${channel} · ${p.sessions.toLocaleString()} session${p.sessions === 1 ? "" : "s"}${sinceTxt ? ` since ${sinceTxt}` : ""}`)),
+        estimateBox(p),
+        el("div", { class: "pt-stats" },
+          ptStat("Last 7 days", fmtMins(p.week_minutes)),
+          ptStat("Last 30 days", fmtMins(p.month_minutes)),
+          ptStat("Average session", fmtMins(p.average_minutes)),
+          ptStat("Longest", p.longest ? fmtMins(p.longest.minutes) : "—", p.longest ? new Date(p.longest.start).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "")),
+        el("div", { class: "label", style: "margin-top:4px" }, "Recent sessions"),
+        el("div", { class: "pt-list" }, (p.recent || []).slice(0, 30).map((s) => {
+          const isLive = p.live_start && s.start.slice(0, 19) === p.live_start.slice(0, 19);
+          const d = new Date(s.start);
+          return el("div", { class: "pt-row" },
+            el("span", {}, d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })),
+            el("span", { class: "mono faint" }, `${hhmm(s.start)} – ${isLive ? "now" : hhmm(s.end)}`),
+            el("span", { class: "mono" }, fmtMins(s.minutes)),
+            isLive ? el("span", { class: "badge green" }, "Now") : el("span"));
+        }))],
+      el("div", { class: "pt-foot" },
+        el("div", { class: "sub", style: "margin:0;font-size:12px" }, "Counted from Star Citizen's saved game logs on this PC (the logbackups folder) plus every session Bastion sees. Time from before your oldest saved log, or played on another PC, isn't included. Idle time with the game open counts."),
+        el("button", { class: "small", disabled: busy, onclick: async () => { busy = true; draw(p); try { p = await call("rescan_play_time", { channel }); } catch (e) { toast(String(e), "error"); } busy = false; draw(p); } }, busy ? "Reading…" : "Read the game logs again")));
+  };
+  const load = async () => { draw(null); try { draw(await call("play_time", { channel })); } catch (e) { toast(String(e), "error"); draw({ channels: [channel] }); } };
+  await load();
+  setTimeout(() => card.querySelector("button")?.focus(), 0);
+}
+
 // ---------------------------------------------------------------------------
 const PAGES = {};
 
@@ -620,12 +724,16 @@ PAGES.dashboard = () => {
   const k = recentKills.filter((x) => x.kind === "kill").length;
   const d = recentKills.filter((x) => isDeath(x) || (kdIncludesBackspace() && isBackspace(x))).length;
   const bsCount = recentKills.filter(isBackspace).length;
+  // The session runs from Game.log's first line to its last; while the game
+  // is running it counts up to now, after that it's the last session.
   const started = se.started_at ? new Date(se.started_at).getTime() : null;
-  const hours = started ? (now - started) / 3600e3 : null;
+  const live = !!se.live;
+  const lastAt = se.last_at ? new Date(se.last_at).getTime() : null;
+  const hours = started ? ((live ? now : lastAt || started) - started) / 3600e3 : null;
 
   const banner = !S.state.schema_ready
     ? el("div", { class: "banner warn" }, "Telemetry isn't set up yet, so location and aUEC won't show.",
-        el("button", { class: "small", onclick: () => go("settings") }, "Set it up"))
+        el("button", { class: "small", onclick: () => goSettings("setup") }, "Set it up"))
     : tel && tel.state !== "connected"
       ? el("div", { class: "banner" }, tel.detail)
       : null;
@@ -734,7 +842,7 @@ PAGES.dashboard = () => {
   const short = (n) => Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(1) + "M" : Math.abs(n) >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(Math.round(n));
 
   return el("div", {},
-    updateBanner(), banner,
+    releaseBanner() || updateBanner(), banner,
     el("div", { class: "dash" },
       el("aside", { class: "dash-now" }, where, wallet, ship, vitals),
       el("div", { class: "dash-main" },
@@ -748,11 +856,18 @@ PAGES.dashboard = () => {
             el("div", { class: "row", style: "gap:26px;align-items:flex-end" }, stat("Kills", k, "pos"), stat("Deaths", d, "neg"), stat("K/D", d ? (k / d).toFixed(2) : k ? "∞" : "—"), chart),
             bsCount ? el("div", { class: "sub", style: "margin-top:6px;font-size:12px" }, `${bsCount} backspace${bsCount === 1 ? "" : "s"}${kdIncludesBackspace() ? " (counted as deaths)" : " (not counted)"}`) : null),
           el("div", { class: "card" },
-            el("h2", {}, "This session"),
+            el("div", { class: "row", style: "justify-content:space-between;align-items:baseline" },
+              el("h2", {}, started && !live ? "Last session" : "This session"),
+              live ? el("span", { class: "badge green", title: "Star Citizen is running" }, "Playing now") : null),
             el("div", { class: "row", style: "gap:26px" },
               stat("Played", dur(hours)), stat("Places", se.places ? se.places.length : "—"),
-              stat("Earned / hr", perHour == null ? "—" : (perHour >= 0 ? "+" : "−") + short(Math.abs(perHour)), perHour == null ? "" : cls(perHour))),
-            se.places && se.places.length ? el("div", { class: "sub", style: "margin-top:6px;font-size:12px", title: se.places.join(", ") }, se.places.slice(-4).join(" · ")) : null),
+              stat("Earned / hr", perHour == null ? "—" : (perHour >= 0 ? "+" : "−") + short(Math.abs(perHour)), perHour == null ? "" : cls(perHour)),
+              el("button", { class: "stat stat-btn", title: "Your total play time", onclick: () => openPlayTime() },
+                el("span", { class: "label" }, "All time"), el("span", { class: "value", title: S.state.play_estimated ? "Includes your estimate of time before the saved game logs" : "" }, S.state.play_total_minutes ? (S.state.play_estimated ? "~" : "") + fmtMins(S.state.play_total_minutes, true) : "—"))),
+            started ? el("div", { class: "sub", style: "margin-top:6px;font-size:12px" },
+              live ? `Since ${when(se.started_at)}` : `${when(se.started_at)} to ${when(se.last_at || se.started_at)}`,
+              se.places && se.places.length ? el("span", { title: se.places.join(", ") }, " · " + se.places.slice(-3).join(" · ")) : null)
+              : el("div", { class: "sub", style: "margin-top:6px;font-size:12px" }, "Starts when Star Citizen does.")),
           el("div", { class: "card flush" },
             el("h2", {}, "Recent transactions"),
             S.txs.length
@@ -979,7 +1094,10 @@ function histNote() {
 PAGES.transactions = () => {
   const r = S.ui.txRange;
   const TXS = histData("txs"), mine = histView() === (S.state?.channel || "LIVE");
-  const since = r === "session" ? new Date(S.launchedAt) : r === "day" ? new Date(Date.now() - 86400e3) : r === "week" ? new Date(Date.now() - 7 * 86400e3) : new Date(0);
+  // "This session" is the game session (started when you launched Star Citizen),
+  // so closing and reopening Bastion doesn't hide what you earned in it.
+  const sessionStart = S.state?.session?.started_at || S.launchedAt;
+  const since = r === "session" ? new Date(sessionStart) : r === "day" ? new Date(Date.now() - 86400e3) : r === "week" ? new Date(Date.now() - 7 * 86400e3) : new Date(0);
   const list = TXS.filter((t) => new Date(t.at) >= since);
   const income = list.filter((t) => t.delta > 0).reduce((a, t) => a + t.delta, 0);
   const spend = list.filter((t) => t.delta < 0).reduce((a, t) => a + t.delta, 0);
@@ -1009,7 +1127,10 @@ PAGES.transactions = () => {
             el("table", {},
               el("thead", {}, el("tr", {}, el("th", {}, "Time"), el("th", { class: "num" }, "Change"), el("th", { class: "num" }, "Balance"), el("th", {}, "Location"), el("th", {}, "Ship"), el("th", {}, "Note"))),
               el("tbody", {}, list.slice().reverse().map((t) => txRow(t, mine)))))
-        : el("div", { class: "empty" }, "No transactions in this range. The game doesn't report what you bought, so add notes to keep track.")));
+        : el("div", { class: "empty" }, TXS.length
+            ? [`No transactions ${r === "session" ? "this game session" : "in this range"}. ${TXS.length} older one${TXS.length === 1 ? " is" : "s are"} saved. `,
+               el("button", { class: "small", onclick: () => { S.ui.txRange = "all"; render(); } }, "Show all")]
+            : "No transactions yet. The game doesn't report what you bought, so add notes to keep track.")));
 };
 
 PAGES.kills = () => {
@@ -1017,7 +1138,8 @@ PAGES.kills = () => {
   const KILLS = histData("kills"), mine = histView() === (S.state?.channel || "LIVE");
   const list = KILLS.filter((k) =>
     f === "kills" ? k.kind === "kill" :
-    f === "deaths" ? isDeath(k) || isBackspace(k) :
+    f === "deaths" ? isDeath(k) || isBackspace(k) || k.kind === "revived" :
+    f === "ships" ? isShip(k) :
     f === "players" ? (k.kind === "kill" || isDeath(k)) && !k.killer_npc && !k.victim_npc && k.killer !== "Unknown" :
     true);
   const kills = KILLS.filter((k) => k.kind === "kill");
@@ -1033,7 +1155,13 @@ PAGES.kills = () => {
     histNote(),
     head("Kill Feed", "Kills, deaths and backspaces",
       histSwitch(),
-      seg([["all", "All"], ["kills", "My kills"], ["deaths", "My deaths"], ["players", "Players only"]], f, (v) => { S.ui.killFilter = v; render(); }),
+      seg([["all", "All"], ["kills", "My kills"], ["deaths", "My deaths"], ["ships", "Ships"], ["players", "Players only"]], f, (v) => { S.ui.killFilter = v; render(); }),
+      mine ? el("button", { class: "ghost", title: "Find deaths, revives and ship losses in the logs the game saved from earlier sessions", onclick: async (e) => {
+        const b = e.currentTarget; b.disabled = true; b.textContent = "Scanning…";
+        try { const r = await call("scan_death_logs"); toast(r.added ? `Found ${r.added} new in ${r.logs} logs.` : `Nothing new in ${r.logs} logs.`, "good"); }
+        catch (x) { toast(String(x), "error"); }
+        finally { b.disabled = false; b.textContent = "Scan old logs"; }
+      } }, "Scan old logs") : null,
       mine ? el("button", { class: "ghost", onclick: async () => { if (confirm(`Delete ${S.state?.channel || "LIVE"} kill history?`)) { await call("clear_kills"); S.kills = []; render(); } } }, "Clear") : null),
     el("div", { class: "grid g4", style: "margin-bottom:16px" },
       el("div", { class: "card stat" }, el("span", { class: "label" }, "Kills"), el("span", { class: "value pos" }, kills.length)),
@@ -1044,126 +1172,242 @@ PAGES.kills = () => {
         el("span", { class: "value" }, denom ? (kills.length / denom).toFixed(2) : kills.length ? "∞" : "—"),
         el("label", { class: "check", style: "font-size:12px;color:var(--muted)" },
           el("input", { type: "checkbox", checked: withBs, onchange: (e) => { store.set("pi.kdBackspace", e.target.checked); render(); } }), "Count backspaces"))),
+    (() => {
+      const lost = KILLS.filter((k) => k.kind === "ship_lost").length, shipKills = KILLS.filter((k) => k.kind === "ship_kill").length, revived = KILLS.filter((k) => k.kind === "revived").length;
+      return lost || shipKills || revived
+        ? el("div", { class: "sub", style: "margin:-6px 0 12px" }, `Ships lost ${lost} · Ships you destroyed or disabled ${shipKills} · Downed and revived ${revived}`)
+        : null;
+    })(),
     el("div", { class: "banner warn" },
-      "This game build doesn't write kills or deaths to Game.log, so names and weapons aren't available. Deaths still come from telemetry. The app guesses a backspace when you were at full health and not downed. Use \"Was a death\" / \"Was a backspace\" to fix a wrong guess."),
+      "Since patch 4.4 the game doesn't log who killed whom, so kills of people and NPCs can't be counted, and on-foot deaths have no killer. Bastion still finds your deaths (downed, then respawned), deaths in a ship that was destroyed (with who destroyed it), ships you lose and ships you destroy, and times you were revived. On-foot deaths need the game in English. Deaths seen only by telemetry are guessed: use \"Was a death\" / \"Was a backspace\" to fix them."),
     top ? el("div", { class: "sub", style: "margin:-6px 0 12px" }, `Top weapon: ${top[0]} (${top[1]})`) : null,
     el("div", { class: "card flush" },
       list.length ? el("div", { class: "feed" }, list.slice().sort(byNewest).map(killItem)) : el("div", { class: "empty" }, "Nothing here yet.")));
 };
 
 PAGES.inventory = () => {
-  const wrap = el("div", {}, S.inv ? inventoryView(S.inv) : head("Inventory", "Loading…"));
-  call("get_inventory").then((inv) => { S.inv = inv; setKids(wrap, inventoryView(inv)); });
+  const wrap = el("div", { class: "inv-page" }, S.inv ? inventoryView(S.inv) : head("Inventory", "Loading…"));
+  call("get_inventory").then((inv) => { S.inv = inv; if (wrap.isConnected) wrap.replaceWith(inventoryView(inv)); else setKids(wrap, inventoryView(inv)); });
   return wrap;
 };
 
+// ---------------------------------------------------------------------------
+// Inventory: places down the left (All items, on you, storage, lost on
+// death), one table of items on the right for whatever is picked.
+// ---------------------------------------------------------------------------
+const INV_TYPES = [["weapons", "Weapons"], ["armor", "Armor"], ["tools", "Tools & medical"], ["ammo", "Ammo"], ["consumables", "Consumables"], ["other", "Other"]];
+const INV_TYPE_NAME = Object.fromEntries(INV_TYPES);
+const INV_ICON = {
+  weapons: '<path d="M3 7h16l2 2v2H9l-1.5 7H4l1.3-7H3z"/>',
+  armor: '<path d="M12 3C7.5 3 5 6.5 5 11v4l3.5 2v-4h7v4l3.5-2v-4c0-4.5-2.5-8-7-8z"/>',
+  tools: '<path d="M20 6.5a4.5 4.5 0 01-6 4.2l-7.3 7.3a2 2 0 01-2.8-2.8l7.3-7.3A4.5 4.5 0 0117.5 2l-2.8 2.8.5 2.5 2.5.5z"/>',
+  ammo: '<path d="M5 9c0-2.5.8-4.5 2-6 1.2 1.5 2 3.5 2 6v11H5zM10 9c0-2.5.8-4.5 2-6 1.2 1.5 2 3.5 2 6v11h-4zM15 9c0-2.5.8-4.5 2-6 1.2 1.5 2 3.5 2 6v11h-4z"/>',
+  consumables: '<rect x="8" y="3" width="8" height="18" rx="3"/><path d="M8 10h8"/>',
+  other: '<circle cx="12" cy="12" r="8"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/>',
+  all: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  pin: '<path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0113 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+  bag: '<path d="M6 8h12l-1 12H7z"/><path d="M9 8V6a3 3 0 016 0v2"/>',
+  body: '<circle cx="12" cy="5" r="2.5"/><path d="M8 21l1-8-3-1 1-4h10l1 4-3 1 1 8"/>',
+  lost: '<path d="M12 3a8 8 0 00-8 8c0 2.6 1.3 4.6 3 5.8V20h10v-3.2c1.7-1.2 3-3.2 3-5.8a8 8 0 00-8-8z"/><circle cx="9" cy="11.5" r="1.4"/><circle cx="15" cy="11.5" r="1.4"/>',
+  sort: '<path d="M8 5v14M5 16l3 3 3-3M16 19V5M13 8l3-3 3 3"/>',
+};
+const invSvg = (path, size = 17, sw = 1.8) => {
+  const s = el("span", { class: "inv-ic", "aria-hidden": "true" });
+  s.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
+  return s;
+};
+const invIcon = (k, size = 17) => invSvg(INV_ICON[k] || INV_ICON.other, size);
+function invThumb(it) {
+  const fb = el("span", { class: "inv-thumb-fb" }, invIcon(it.type || "other", 16));
+  return it.image ? picEl(it.image, it.name, "inv-thumb", fb) : el("div", { class: "pic inv-thumb" }, fb);
+}
+
+// Everything you have, by item, across the places Bastion knows.
+function invPlaces(inv) {
+  const places = inv.inventories.map((i) => ({ ...i }));
+  // What you're wearing, from the gear card: searchable, but read-only.
+  const worn = (S.state?.gear || []).flatMap((g) => g.items.map((x) => ({ class: x.class, name: x.name, manufacturer: x.manufacturer, source: x.source, count: x.count || 1, type: g.slot === "Weapon" ? "weapons" : g.slot === "Magazines" ? "ammo" : g.slot === "Utility" ? "tools" : "armor", image: x.image, last: null, worn: true })));
+  if (worn.length) places.push({ key: "wearing", kind: "wearing", title: "Wearing", subtitle: "Equipped right now", items: worn, tracked: worn.reduce((a, x) => a + x.count, 0), game_count: null });
+  return places;
+}
+
 function inventoryView(inv) {
+  const places = invPlaces(inv);
+  const byKey = Object.fromEntries(places.map((p) => [p.key, p]));
+  if (S.ui.invPlace && !byKey[S.ui.invPlace]) S.ui.invPlace = null;
+  const pick = S.ui.invPlace ? byKey[S.ui.invPlace] : null;
   const q = (S.ui.invSearch || "").trim().toLowerCase();
-  const rank = (i) => (i.kind === "lost" ? 0 : i.home ? 1 : i.kind === "location" ? 2 : 3);
-  const invs = inv.inventories.slice().sort((a, b) =>
-    rank(a) - rank(b) || (a.kind === "lost" ? String(b.updated_at).localeCompare(String(a.updated_at)) : a.title.localeCompare(b.title)));
-
-  const search = el("input", { class: "grow search-big", placeholder: "Search your stuff, e.g. \"Kiba\" or \"rifle\"", value: S.ui.invSearch || "" });
-  search.addEventListener("input", () => {
-    S.ui.invSearch = search.value;
-    const pos = search.selectionStart;
+  const type = S.ui.invType || "";
+  const sort = S.ui.invSort || { by: "name", dir: 1 };
+  const short = (p) => (p.kind === "lost" ? "Lost on death" : p.title);
+  const redraw = (keepFocus) => {
+    const pos = keepFocus ? document.activeElement?.selectionStart : null;
     $("#main").replaceChildren(inventoryView(S.inv));
-    const s2 = $(".search-big"); s2.focus(); s2.setSelectionRange(pos, pos);
-  });
+    if (keepFocus) { const s2 = $(".inv-search input"); s2?.focus(); if (pos != null) s2?.setSelectionRange(pos, pos); }
+  };
 
+  // ---- sidebar ----
+  const total = places.filter((p) => p.kind !== "lost").reduce((a, p) => a + p.tracked, 0);
+  const cover = (p) => {
+    if (p.kind !== "location") return null;
+    if (p.game_count == null) return el("span", { class: "inv-cover none" }, `${p.tracked} seen · total not known yet`);
+    const pct = Math.min(100, Math.round((p.tracked * 100) / Math.max(1, p.game_count)));
+    return el("span", { class: "inv-cover", title: `The game says ${p.game_count} items are here. Bastion has seen ${p.tracked} of them.` },
+      el("i", {}, el("b", { style: `width:${pct}%`, class: pct >= 100 ? "full" : "" })), el("small", {}, `${Math.min(p.tracked, p.game_count)}/${p.game_count}`));
+  };
+  const placeLink = (p, icon, count) => el("button", { class: "inv-place" + ((p ? p.key : null) === (pick ? pick.key : null) ? " on" : "") + (p?.kind === "lost" ? " lost" : ""),
+    "aria-current": String((p ? p.key : null) === (pick ? pick.key : null)),
+    onclick: () => { S.ui.invPlace = p ? p.key : null; redraw(); } },
+    invIcon(icon),
+    el("span", { class: "grow" },
+      el("b", {}, p ? (p.kind === "lost" ? "Died " + when(p.updated_at) : (p.home ? "★ " : "") + short(p)) : "All items"),
+      el("small", {}, p ? (p.kind === "lost" ? p.subtitle || "Where isn't known" : p.subtitle) : "Everywhere Bastion has seen"),
+      p ? cover(p) : null),
+    count != null ? el("span", { class: "inv-n" }, count) : null);
+  const group = (title, list, icon, cls) => list.length ? [el("h3", { class: "inv-side-h" + (cls ? " " + cls : "") }, title), ...list.map((p) => placeLink(p, icon, p.kind === "location" ? null : p.tracked))] : [];
+  const onYou = places.filter((p) => p.kind === "wearing" || p.kind === "container");
+  const storage = places.filter((p) => p.kind === "location").sort((a, b) => (b.home - a.home) || a.title.localeCompare(b.title));
+  const lost = places.filter((p) => p.kind === "lost").sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+  const side = el("aside", { class: "inv-side", "aria-label": "Places" },
+    placeLink(null, "all", total),
+    ...group("On you", onYou, "bag"),
+    ...group("Storage", storage, "pin"),
+    ...group("Lost on death", lost, "lost", "red"),
+    !storage.length && !onYou.length ? el("div", { class: "inv-side-empty" }, "Store, move or equip something in-game and its place shows up here.") : null);
+
+  // ---- rows: one per item (All items) or per item in the picked place ----
+  let rows;
+  if (pick) {
+    rows = pick.items.map((it) => {
+      const also = places.filter((p) => p !== pick && p.kind !== "lost").flatMap((p) => p.items.filter((x) => (it.class ? x.class === it.class : x.name === it.name)).map((x) => ({ place: p, count: x.count })));
+      return { it, count: it.count, also, last: it.last };
+    });
+  } else {
+    const m = new Map();
+    places.filter((p) => p.kind !== "lost").forEach((p) => p.items.forEach((it) => {
+      const k = it.class || "name:" + it.name;
+      const r = m.get(k) || { it, where: [], count: 0, last: null };
+      r.where.push({ place: p, count: it.count });
+      r.count += it.count;
+      if (it.last && (!r.last || it.last > r.last)) r.last = it.last;
+      m.set(k, r);
+    }));
+    rows = [...m.values()];
+  }
+  const matchQ = (r) => !q || (r.it.name + " " + (r.it.manufacturer || "") + " " + (r.it.class || "") + " " + (INV_TYPE_NAME[r.it.type] || "")).toLowerCase().includes(q);
+  const searched = rows.filter(matchQ);
+  const counts = {};
+  searched.forEach((r) => { counts[r.it.type || "other"] = (counts[r.it.type || "other"] || 0) + 1; });
+  const list = searched.filter((r) => !type || (r.it.type || "other") === type);
+  const cmp = { name: (a, b) => a.it.name.localeCompare(b.it.name), type: (a, b) => (INV_TYPE_NAME[a.it.type] || "").localeCompare(INV_TYPE_NAME[b.it.type] || "") || a.it.name.localeCompare(b.it.name),
+    count: (a, b) => a.count - b.count, last: (a, b) => String(a.last || "").localeCompare(String(b.last || "")) };
+  list.sort((a, b) => sort.dir * cmp[sort.by](a, b));
+
+  const chip = (p, n) => el("button", { class: "inv-chip" + (p.home ? " home" : p.kind === "container" || p.kind === "wearing" ? " you" : ""), title: p.subtitle || "",
+    onclick: () => { S.ui.invPlace = p.key; redraw(); } }, (p.home ? "★ " : "") + short(p) + " ×" + n);
+  const th = (label, by, cls) => el("th", { class: cls || "", scope: "col", "aria-sort": sort.by === by ? (sort.dir > 0 ? "ascending" : "descending") : "none" },
+    by ? el("button", { class: "inv-sort" + (sort.by === by ? " on" : ""), onclick: () => { S.ui.invSort = { by, dir: sort.by === by ? -sort.dir : by === "last" || by === "count" ? -1 : 1 }; redraw(); } },
+      label, sort.by === by ? (sort.dir > 0 ? " ↑" : " ↓") : "") : label);
+  const canEdit = pick && (pick.kind === "location" || pick.kind === "container" || pick.kind === "lost");
+  const minus = (r) => canEdit && !r.it.worn ? el("button", { class: "small ghost x", title: "Remove one", "aria-label": "Remove one " + r.it.name, onclick: async () => {
+    if (r.it.manual) await call("inventory_manual", { key: pick.key, name: r.it.name, delta: -1 });
+    else await call("inventory_remove", { key: pick.key, class: r.it.class });
+    go("inventory");
+  } }, "−") : null;
+  const itemCell = (it) => el("td", {}, el("div", { class: "inv-item" }, invThumb(it),
+    el("div", { class: "grow", style: "min-width:0" },
+      el("div", { class: "inv-name" + (it.source === "guess" ? " guess-name" : "") }, it.name,
+        it.bought ? el("span", { class: "badge blue tiny", title: "Added from a purchase here. It may have gone straight into your hands; moving or equipping it confirms it." }, "bought here") : null),
+      el("div", { class: "faint inv-maker" }, it.manual ? "Added by you" : it.manufacturer || ""))));
+  const table = list.length ? el("div", { class: "card flush inv-table" }, el("table", {},
+    el("thead", {}, el("tr", {}, th("Item", "name"), th("Type", "type"),
+      ...(pick ? [th("Here", "count", "num"), th("Also at")] : [th("Where"), th("Total", "count", "num")]),
+      th("Last moved", "last"), el("th", { "aria-label": "Actions" }))),
+    el("tbody", {}, list.map((r) => el("tr", {},
+      itemCell(r.it),
+      el("td", { class: "muted" }, INV_TYPE_NAME[r.it.type] || "Other"),
+      ...(pick
+        ? [el("td", { class: "num inv-count" }, "×" + r.count), el("td", {}, r.also.length ? el("div", { class: "inv-chips" }, r.also.map((a) => chip(a.place, a.count))) : el("span", { class: "faint" }, "—"))]
+        : [el("td", {}, el("div", { class: "inv-chips" }, r.where.map((w) => chip(w.place, w.count)))), el("td", { class: "num inv-count" }, r.count)]),
+      el("td", { class: "faint nowrap" }, r.last ? when(r.last) : r.it.worn ? "Wearing" : ""),
+      el("td", { class: "num" }, minus(r)))))))
+    : el("div", { class: "card empty" }, q || type ? "Nothing matches." + (q ? " It may be somewhere Bastion hasn't seen you put it yet." : "")
+      : pick ? (pick.kind === "location" ? "Nothing tracked here yet. Things show up when you store, move, buy or equip them here, or add them by hand." : "Nothing in here.")
+      : "No items yet. Store, move or equip something in-game and it shows up here. The game only logs moves, so things already in storage appear once you've touched them, or add them by hand.");
+
+  // ---- header for the picked place ----
   const patch = inv.pending_version ? el("div", { class: "banner warn" },
-    el("div", { class: "grow" },
-      el("b", {}, `New game version ${inv.pending_version}. `),
+    el("div", { class: "grow" }, el("b", {}, `New game version ${inv.pending_version}. `),
       `Your stashes were recorded on ${inv.game_version || "an older version"}. Big patches sometimes wipe inventories. Did yours reset?`),
     el("button", { class: "small", onclick: async () => { await call("resolve_patch", { clear: false }); go("inventory"); } }, "Keep my stashes"),
     el("button", { class: "small primary", onclick: async () => { if (confirm("Clear every stash and the history?")) { await call("resolve_patch", { clear: true }); go("inventory"); } } }, "It was wiped: clear")) : null;
 
-  // Search results across every stash and what you're wearing.
-  let results = null;
-  if (q) {
-    const hits = [];
-    invs.forEach((i) => i.items.forEach((it) => {
-      if ((it.name + " " + (it.manufacturer || "") + " " + (it.class || "")).toLowerCase().includes(q)) hits.push({ it, where: i.title, sub: i.subtitle, home: i.home });
-    }));
-    (S.state.gear || []).forEach((g) => g.items.forEach((it) => {
-      if ((it.name + " " + it.class).toLowerCase().includes(q)) hits.push({ it, where: "Wearing", sub: g.slot });
-    }));
-    results = el("div", { class: "card flush", style: "margin-bottom:16px" },
-      el("h2", {}, `${hits.length} result${hits.length === 1 ? "" : "s"}`),
-      hits.length ? el("table", {}, el("tbody", {}, hits.map((h) => el("tr", {},
-        el("td", {}, el("b", {}, h.it.name), h.it.manufacturer ? el("div", { class: "faint", style: "font-size:12px" }, h.it.manufacturer) : null),
-        el("td", { class: "num" }, "× " + h.it.count),
-        el("td", {}, h.home ? "★ " : "", el("b", {}, h.where), el("div", { class: "faint", style: "font-size:12px" }, h.sub)))))) 
-        : el("div", { class: "empty" }, "Not found. It may be somewhere the app hasn't seen you put it yet."));
+  let title, sub, actions = [], banner = null, adder = null;
+  if (!pick) {
+    title = "All items";
+    const n = places.filter((p) => p.kind !== "lost" && p.items.length).length;
+    sub = `Everything Bastion has seen you own · ${total} item${total === 1 ? "" : "s"} in ${n} place${n === 1 ? "" : "s"}${inv.game_version ? " · game " + inv.game_version : ""}`;
+  } else {
+    title = short(pick);
+    sub = pick.kind === "lost" ? [pick.subtitle, when(pick.updated_at)].filter(Boolean).join(" · ") : pick.subtitle;
+    if (pick.kind === "location") {
+      actions.push(el("button", { class: "small" + (pick.home ? " primary" : ""), title: pick.home ? "Your home location" : "Set as your home location",
+        onclick: async () => { await call("set_home", { key: pick.home ? null : pick.key }); go("inventory"); } }, pick.home ? "★ Home" : "☆ Set as home"));
+      const untracked = pick.game_count != null && pick.game_count > pick.tracked ? pick.game_count - pick.tracked : 0;
+      if (pick.game_count != null) banner = el("div", { class: "inv-banner" },
+        el("div", { class: "grow" }, el("b", {}, `${Math.min(pick.tracked, pick.game_count)} of the ${pick.game_count} items here are known. `),
+          el("span", { class: "muted" }, untracked ? `The other ${untracked} show up once you move them, or add them by hand.` : "Everything here has been seen.")),
+        cover(pick));
+      const name = el("input", { placeholder: "Item name", list: "inv-suggest", class: "grow", "aria-label": "Item name" });
+      const qty = el("input", { type: "number", min: "1", value: "1", style: "width:70px", "aria-label": "How many" });
+      const add = async () => {
+        if (!name.value.trim()) return;
+        await call("inventory_manual", { key: pick.key, name: name.value.trim(), delta: +qty.value || 1 });
+        go("inventory");
+      };
+      name.addEventListener("keydown", (e) => e.key === "Enter" && add());
+      adder = el("details", { class: "inv-add", open: S.ui.invAddOpen || null, ontoggle: (e) => { S.ui.invAddOpen = e.currentTarget.open; } },
+        el("summary", {}, "+ Add by hand"),
+        el("div", { class: "row", style: "flex-wrap:nowrap;margin-top:8px" }, name, qty, el("button", { class: "small primary", onclick: add }, "Add")));
+    }
+    if (pick.kind === "lost") {
+      actions.push(el("button", { class: "small", title: "You got your stuff back, or gave up on it", onclick: async () => { await call("dismiss_lost", { key: pick.key }); S.ui.invPlace = null; go("inventory"); } }, "Got it back / Gone"));
+      banner = el("div", { class: "inv-banner lost" }, "These were in your backpack and armor when you died. Recover them from your body, then click Got it back / Gone.");
+    }
+    if (pick.kind === "wearing") banner = el("div", { class: "inv-banner" }, "What you have equipped, from the game's log. Change it in-game; it updates here.");
   }
+  const suggestions = el("datalist", { id: "inv-suggest" }, [...new Set(places.flatMap((p) => p.items.map((it) => it.name)))].map((n) => el("option", { value: n })));
 
-  const card = (i) => {
-    const name = el("input", { placeholder: "Add item…", class: "grow", list: "inv-suggest" });
-    const qty = el("input", { type: "number", min: "1", value: "1", style: "width:64px" });
-    const add = async () => {
-      if (!name.value.trim()) return;
-      await call("inventory_manual", { key: i.key, name: name.value.trim(), delta: +qty.value || 1 });
-      go("inventory");
-    };
-    name.addEventListener("keydown", (e) => e.key === "Enter" && add());
-    const untracked = i.game_count != null && i.game_count > i.tracked ? i.game_count - i.tracked : 0;
-    const lost = i.kind === "lost";
-    return el("div", { class: "card stash" + (i.home ? " home" : "") + (lost ? " lost" : "") },
-      el("div", { class: "row", style: "align-items:flex-start;margin-bottom:8px" },
-        el("div", { class: "grow" },
-          el("div", { class: "stash-title" }, i.title),
-          el("div", { class: "faint", style: "font-size:12px" }, lost ? [i.subtitle, i.subtitle ? " · " : "", when(i.updated_at)] : i.subtitle)),
-        lost ? el("button", { class: "small", title: "You got your stuff back, or gave up on it",
-          onclick: async () => { await call("dismiss_lost", { key: i.key }); go("inventory"); } }, "Dismiss")
-        : i.kind === "location" ? el("button", {
-          class: "star" + (i.home ? " on" : ""), title: i.home ? "Your home location" : "Set as home location",
-          onclick: async () => { await call("set_home", { key: i.home ? null : i.key }); go("inventory"); },
-        }, i.home ? "★" : "☆") : el("span", { class: "badge" }, "Worn")),
-      i.items.length ? el("div", { class: "stash-items" }, i.items.map((it) => el("div", { class: "stash-item" },
-        el("div", { class: "grow", style: "min-width:0" },
-          el("div", { class: it.source === "guess" ? "guess-name" : "" }, it.name,
-            it.bought ? el("span", { class: "badge blue tiny", title: "Added from a purchase here. It may have gone straight into your hands; moving or equipping it confirms it." }, "bought here") : null),
-          it.manufacturer ? el("div", { class: "faint", style: "font-size:11.5px" }, it.manufacturer) : it.manual ? el("div", { class: "faint", style: "font-size:11.5px" }, "Added by you") : null),
-        el("span", { class: "count" }, "× " + it.count),
-        el("button", { class: "small ghost x", title: "Remove one", onclick: async () => {
-          if (it.manual) await call("inventory_manual", { key: i.key, name: it.name, delta: -1 });
-          else await call("inventory_remove", { key: i.key, class: it.class });
-          go("inventory");
-        } }, "−"))))
-        : el("div", { class: "faint", style: "padding:6px 0" }, "Nothing tracked here yet."),
-      lost ? el("div", { class: "sub", style: "font-size:12px;margin-top:8px" }, "These were in your backpack/armor when you died. Recover them from your body, then click Dismiss.") : null,
-      untracked ? el("div", { class: "sub", style: "font-size:12px;margin-top:8px" },
-        `The game says ${i.game_count} items are here. ${untracked} of them haven't been seen by the app yet. Add them below, or they'll show up when you move them.`) : null,
-      i.kind === "location" ? el("div", { class: "row", style: "margin-top:10px;flex-wrap:nowrap" }, name, qty, el("button", { class: "small", onclick: add }, "Add")) : null);
-  };
+  const search = el("input", { placeholder: 'Search, e.g. "P8" or "medical"', value: S.ui.invSearch || "", "aria-label": "Search items" });
+  search.addEventListener("input", () => { S.ui.invSearch = search.value; redraw(true); });
+  const typeChips = el("div", { class: "inv-types", role: "group", "aria-label": "Type" },
+    el("button", { class: "inv-type" + (!type ? " on" : ""), "aria-pressed": String(!type), onclick: () => { S.ui.invType = ""; redraw(); } }, `All types ${searched.length}`),
+    INV_TYPES.filter(([k]) => counts[k] || type === k).map(([k, label]) =>
+      el("button", { class: "inv-type" + (type === k ? " on" : ""), "aria-pressed": String(type === k), onclick: () => { S.ui.invType = type === k ? "" : k; redraw(); } }, invIcon(k, 14), `${label} ${counts[k] || 0}`)));
 
-  const suggestions = el("datalist", { id: "inv-suggest" },
-    [...new Set(invs.flatMap((i) => i.items.map((it) => it.name)))].map((n) => el("option", { value: n })));
-
-  const historyCard = el("div", { class: "card flush" },
-    el("h2", {}, "Recent moves"),
-    inv.history.length ? el("table", {}, el("tbody", {}, inv.history.slice(0, 40).map((h) => el("tr", {},
-      el("td", { class: "muted", style: "white-space:nowrap" }, when(h.at)),
+  const historyCard = !pick && inv.history.length ? el("details", { class: "card flush inv-history" },
+    el("summary", {}, el("h2", { style: "display:inline" }, "Recent moves")),
+    el("table", {}, el("tbody", {}, inv.history.slice(0, 40).map((h) => el("tr", {},
+      el("td", { class: "muted nowrap" }, when(h.at)),
       el("td", {}, el("span", { class: "badge " + ({ stored: "blue", moved: "", equipped: "green", added: "blue", removed: "red", bought: "blue", sold: "amber", lost: "red" }[h.kind] || "") }, h.kind)),
       el("td", {}, el("b", {}, h.name), h.count > 1 && h.kind !== "lost" ? ` × ${h.count}` : ""),
-      el("td", { class: "muted" }, [h.from, h.to].filter(Boolean).join(" → ") || (h.kind === "equipped" ? "" : ""))))))
-      : el("div", { class: "empty" }, "Moves you make in-game will show up here."));
+      el("td", { class: "muted" }, [h.from, h.to].filter(Boolean).join(" → "))))))) : null;
 
-  return el("div", {},
-    head("Inventory", `What you've stored where${inv.game_version ? " · game " + inv.game_version : ""}`),
+  const main = el("div", { class: "inv-main" },
     patch,
-    el("div", { class: "row", style: "margin-bottom:16px" }, search),
-    suggestions,
-    results,
-    !q && !invs.length ? el("div", { class: "card empty", style: "margin-bottom:16px" },
-      "No stashes yet. Store, move or equip something in-game and it shows up here. The game only logs moves, so things already in storage appear once you've touched them, or add them by hand.") : null,
-    !q ? el("div", { class: "stash-grid" }, invs.map(card)) : null,
-    el("div", { style: "height:16px" }),
+    el("div", { class: "inv-head" },
+      el("div", { class: "grow" }, el("h1", {}, title), sub ? el("div", { class: "muted" }, sub) : null),
+      ...actions),
+    banner, adder, suggestions,
+    el("div", { class: "inv-tools" }, el("label", { class: "inv-search" }, invSvg('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>', 15, 2), search), typeChips),
+    table,
     historyCard);
+  return el("div", { class: "inv-host" }, el("div", { class: "inv-wrap" }, side, main));
 }
 
 let marketShowing = 0;
 PAGES.market = () => {
+  if (S.ui.marketView === "estimate") return el("div", {}, marketHead(), cargoEstimate());
   const tab = "commodities"; // items live on the Database page
   const listBox = el("div", { class: "pick-list" });
   const detail = el("div", {}, el("div", { class: "card empty" }, "Pick a " + (tab === "commodities" ? "commodity" : "item") + " to see where to buy and sell it."));
@@ -1253,8 +1497,7 @@ PAGES.market = () => {
   if (tab === "commodities") loadCommodities(); else { loadItems(); setKids(listBox, el("div", { class: "empty" }, "Choose a category above.")); }
 
   return el("div", {},
-    head("Commodities", "Where to buy and sell each commodity, from UEX Corp community data",
-      el("button", { onclick: () => { S.db.mode = "items"; S.db.active = "browse"; go("database"); } }, "Items, weapons & armor → Database")),
+    marketHead(),
     el("div", { class: "grid", style: "grid-template-columns: 320px 1fr; align-items:start" },
       el("div", { class: "card flush" },
         el("div", { class: "row", style: "padding:12px" }, tab === "items" ? catSelect : null),
@@ -1262,6 +1505,138 @@ PAGES.market = () => {
         listBox),
       detail));
 };
+
+function marketHead() {
+  const v = S.ui.marketView || "prices";
+  return head("Commodities", v === "estimate" ? "What your cargo would sell for, and where" : "Where to buy and sell each commodity, from UEX Corp community data",
+    seg([["prices", "Prices"], ["estimate", "Sale estimate"]], v, (x) => { S.ui.marketView = x; render(); }),
+    el("button", { onclick: () => { S.db.mode = "items"; S.db.active = "browse"; go("shop"); } }, "Items, weapons & armor → Shop"));
+}
+
+// ---------------------------------------------------------------------------
+// Commodities › Sale estimate: what's in your hold, and what it sells for.
+// Best place for each commodity, and the best single stop for all of it.
+// Prices are UEX community reports per SCU; "demand" is how much a terminal
+// was reported to take, so big loads may not all sell at one place.
+// ---------------------------------------------------------------------------
+function cargoEstimate() {
+  if (!S.ui.est) S.ui.est = { lines: [{ name: "", scu: "" }], system: "" };
+  const E = S.ui.est;
+  const wrap = el("div", { class: "est" });
+  const results = el("div", { class: "est-results" });
+  let commodities = [];
+  const dl = el("datalist", { id: "est-commodities" });
+
+  const valid = () => E.lines.map((l) => ({ ...l, c: commodities.find((c) => c.name.toLowerCase() === l.name.trim().toLowerCase()), n: Math.max(0, Math.floor(+l.scu || 0)) }))
+    .filter((l) => l.c && l.n > 0);
+  let seq = 0;
+  const compute = async () => {
+    const lines = valid();
+    if (!lines.length) {
+      setKids(results, el("div", { class: "card empty" }, commodities.length ? "Add what's in your hold: a commodity and how many SCU." : "Loading commodities…"));
+      return;
+    }
+    const mine = ++seq;
+    loading(results);
+    let prices;
+    try {
+      prices = await Promise.all(lines.map((l) => uexCached("commodities_prices", { id_commodity: String(l.c.id) }).then((r) => (Array.isArray(r) ? r : []))));
+    } catch (e) { if (mine === seq) setKids(results, el("div", { class: "card empty" }, String(e))); return; }
+    if (mine !== seq || !results.isConnected) return;
+    const sys = E.system;
+    const systems = [...new Set(prices.flat().map((r) => r.star_system_name).filter(Boolean))].sort();
+    const sells = prices.map((rows) => rows.filter((r) => r.price_sell > 0 && (!sys || r.star_system_name === sys)));
+    const termKey = (r) => String(r.id_terminal ?? r.terminal_name);
+
+    // Best place for each line.
+    const each = lines.map((l, i) => {
+      const best = sells[i].slice().sort((a, b) => b.price_sell - a.price_sell)[0];
+      return { l, best, total: best ? best.price_sell * l.n : 0 };
+    });
+    const eachTotal = each.reduce((a, x) => a + x.total, 0);
+
+    // Best single stop: terminals ranked by what they'd pay for everything they take.
+    const stops = new Map();
+    sells.forEach((rows, i) => rows.forEach((r) => {
+      const k = termKey(r);
+      const s = stops.get(k) || { r, lines: [], total: 0 };
+      s.lines.push({ l: lines[i], price: r.price_sell, demand: r.scu_sell || 0 });
+      s.total += r.price_sell * lines[i].n;
+      stops.set(k, s);
+    }));
+    const ranked = [...stops.values()].sort((a, b) => b.lines.length - a.lines.length || b.total - a.total).slice(0, 8);
+    const top = ranked[0];
+    const totalScu = lines.reduce((a, l) => a + l.n, 0);
+
+    const demandNote = (n, demand) => demand && n > demand
+      ? el("div", { class: "est-warn" }, `Reported demand is about ${fmt(demand)} SCU; the rest may not sell here`) : null;
+
+    setKids(results,
+      el("div", { class: "est-sum" },
+        el("div", { class: "card stat" }, el("span", { class: "label" }, "Your cargo"), el("span", { class: "value" }, fmt(totalScu) + " SCU"),
+          el("span", { class: "faint", style: "font-size:12px" }, `${lines.length} commodit${lines.length === 1 ? "y" : "ies"}`)),
+        el("div", { class: "card stat" }, el("span", { class: "label" }, "Best place for each"), el("span", { class: "value pos" }, fmt(eachTotal) + " aUEC"),
+          el("span", { class: "faint", style: "font-size:12px" }, ((n) => n === 1 ? "1 stop" : n + " stops")(new Set(each.filter((x) => x.best).map((x) => termKey(x.best))).size))),
+        el("div", { class: "card stat" }, el("span", { class: "label" }, "Best single stop"),
+          el("span", { class: "value" + (top ? " pos" : "") }, top ? fmt(top.total) + " aUEC" : "—"),
+          el("span", { class: "faint", style: "font-size:12px" }, top ? (top.lines.length < lines.length ? `Takes ${top.lines.length} of ${lines.length}` : top.r.terminal_name) : "No terminal buys this"))),
+      el("div", { class: "card flush" },
+        el("h2", {}, "Best place for each"),
+        el("div", { class: "table-wrap" }, el("table", {},
+          el("thead", {}, el("tr", {}, el("th", {}, "Commodity"), el("th", { class: "num" }, "SCU"), el("th", {}, "Sell at"), el("th", { class: "num" }, "Per SCU"), el("th", { class: "num" }, "Total"))),
+          el("tbody", {}, each.map((x) => el("tr", {},
+            el("td", {}, el("b", {}, x.l.c.name)),
+            el("td", { class: "num" }, fmt(x.l.n)),
+            el("td", {}, x.best ? [locParts(x.best), demandNote(x.l.n, x.best.scu_sell)] : el("span", { class: "faint" }, sys ? "No reported buyer in " + sys : "No reported buyer")),
+            el("td", { class: "num" }, x.best ? fmt(x.best.price_sell) : "—"),
+            el("td", { class: "num pos" }, x.best ? fmt(x.total) : "—"))))))),
+      el("div", { class: "card flush" },
+        el("h2", {}, "Best single stop"),
+        ranked.length ? el("div", { class: "table-wrap" }, el("table", {},
+          el("thead", {}, el("tr", {}, el("th", {}, "Terminal"), el("th", {}, "Buys"), el("th", { class: "num" }, "Total"))),
+          el("tbody", {}, ranked.map((s) => el("tr", {},
+            el("td", {}, locParts(s.r)),
+            el("td", {}, el("div", { class: "est-chips" }, s.lines.map((x) => el("span", { class: "est-chip", title: `${fmt(x.price)} per SCU` + (x.demand ? ` · demand ${fmt(x.demand)} SCU` : "") },
+              `${x.l.c.name} ${fmt(x.price)}/SCU`, x.demand && x.l.n > x.demand ? el("b", { class: "warn" }, " · demand " + fmt(x.demand)) : null))),
+              s.lines.length < lines.length ? el("div", { class: "faint", style: "font-size:12px;margin-top:4px" },
+                "Doesn't buy: " + lines.filter((l) => !s.lines.some((x) => x.l === l)).map((l) => l.c.name).join(", ")) : null),
+            el("td", { class: "num pos" }, fmt(s.total)))))))
+          : el("div", { class: "empty" }, "No terminal reports buying these.")),
+      el("div", { class: "faint est-note" }, "Prices and demand are what UEX Corp players last reported, per SCU; they change through the day. Selling a lot at once can drop the price."),
+      systems.length > 1 ? null : null);
+    sysSel.replaceChildren(el("option", { value: "" }, "All systems"), ...systems.map((s) => el("option", { value: s, selected: s === E.system || null }, s)));
+  };
+
+  const sysSel = el("select", { "aria-label": "Only sell in", onchange: (e) => { E.system = e.target.value; compute(); } });
+  const linesBox = el("div", { class: "est-lines" });
+  let timer = null;
+  const later = () => { clearTimeout(timer); timer = setTimeout(compute, 300); };
+  const drawLines = () => setKids(linesBox, E.lines.map((l, i) => {
+    const name = el("input", { list: "est-commodities", placeholder: "Commodity, e.g. Laranite", value: l.name, "aria-label": "Commodity", class: "grow" });
+    const scu = el("input", { type: "number", min: "1", step: "1", inputmode: "numeric", placeholder: "SCU", value: l.scu, "aria-label": "SCU", style: "width:110px" });
+    name.addEventListener("input", () => { l.name = name.value; name.classList.toggle("bad", !!name.value.trim() && !commodities.some((c) => c.name.toLowerCase() === name.value.trim().toLowerCase())); later(); });
+    scu.addEventListener("input", () => { l.scu = scu.value; later(); });
+    return el("div", { class: "est-line" }, name, scu, el("span", { class: "faint" }, "SCU"),
+      el("button", { class: "small ghost", "aria-label": "Remove line", disabled: E.lines.length === 1 || null, onclick: () => { E.lines.splice(i, 1); drawLines(); compute(); } }, "×"));
+  }));
+
+  setKids(wrap,
+    el("div", { class: "card est-cargo" },
+      el("h2", { style: "margin:0 0 10px" }, "In your hold"),
+      dl, linesBox,
+      el("div", { class: "row", style: "margin-top:10px;gap:10px" },
+        el("button", { class: "small", onclick: () => { E.lines.push({ name: "", scu: "" }); drawLines(); linesBox.querySelector(".est-line:last-child input")?.focus(); } }, "+ Add commodity"),
+        el("span", { class: "grow" }),
+        el("label", { class: "row", style: "gap:8px;font-size:13px" }, "Sell in", sysSel))),
+    results);
+  drawLines();
+  uexCached("commodities").then((c) => {
+    commodities = (c || []).filter((x) => x.name);
+    setKids(dl, commodities.map((x) => el("option", { value: x.name })));
+    compute();
+  }).catch((e) => setKids(results, el("div", { class: "card empty" }, String(e))));
+  return wrap;
+}
 
 PAGES.hangar = () => el("div", {}, head("Hangar", "Ships you own"), fleetView());
 PAGES.ships = PAGES.hangar; // old name
@@ -1356,7 +1731,7 @@ async function openShipInDatabase(name) {
   const id = "s" + v.id;
   if (!S.db.tabs.some((t) => t.id === id)) S.db.tabs.push({ id, kind: "ship", ship: v, name: v.name_full || v.name });
   S.db.active = id;
-  go("database");
+  go(S.db.mode === "ships" ? "dbships" : "shop");
 }
 
 // One ship's tab: picture, Wikelo, where to buy and rent.
@@ -1532,7 +1907,12 @@ function dbPriceTable(title, rows, key, asc) {
       : el("div", { class: "empty" }, "No reported prices."));
 }
 
-PAGES.database = () => {
+// Database › Ships and Database › Shop share one page with two modes.
+PAGES.dbships = () => { S.db.mode = "ships"; return dbPage(); };
+PAGES.shop = () => { if (S.db.mode === "ships") S.db.mode = "items"; return dbPage(); };
+PAGES.database = PAGES.shop; // old name
+
+function dbPage() {
   const D = S.db;
   const tabsBar = el("div", { class: "db-tabs", role: "tablist" });
   const body = el("div");
@@ -1547,9 +1927,11 @@ PAGES.database = () => {
     if (D.active === id) D.active = "browse";
     show();
   };
+  const mine = (t) => (t.kind === "ship") === (D.mode === "ships");
+  if (D.active !== "browse" && !D.tabs.some((t) => t.id === D.active && mine(t))) D.active = "browse";
   const drawTabs = () => setKids(tabsBar,
     el("button", { class: "db-tab" + (D.active === "browse" ? " on" : ""), role: "tab", onclick: () => { D.active = "browse"; show(); } }, "☰  Browse"),
-    D.tabs.map((t) => el("div", { class: "db-tab" + (D.active === t.id ? " on" : "") },
+    D.tabs.filter(mine).map((t) => el("div", { class: "db-tab" + (D.active === t.id ? " on" : "") },
       el("button", { class: "db-tab-open", role: "tab", title: t.name, onclick: () => { D.active = t.id; show(); } }, t.name),
       el("button", { class: "db-tab-x", "aria-label": "Close " + t.name, onclick: () => closeTab(t.id) }, "×"))));
   const show = () => {
@@ -1738,11 +2120,339 @@ PAGES.database = () => {
 
   show();
   return el("div", {},
-    head("Database", "Ships, items and armor: pictures, stats and where to buy or sell",
-      seg([["ships", "Ships"], ["items", "Items"], ["armor", "Armor"]], D.mode, (v) => { D.mode = v; D.active = "browse"; render(); })),
+    D.mode === "ships"
+      ? head("Ships", "Every ship and vehicle: pictures, stats, and where to buy or rent")
+      : head("Shop", "Weapons, armor, clothing and gear: what it is and where to buy it",
+          seg([["items", "Items"], ["armor", "Armor"]], D.mode, (v) => { D.mode = v; D.active = "browse"; render(); })),
     tabsBar,
     body);
+}
+
+// ---------------------------------------------------------------------------
+// Database › Keybinds: default keys (Star Citizen Wiki) plus what you changed
+// (the game's actionmaps.xml and exported layouts). Read-only.
+// ---------------------------------------------------------------------------
+S.kb = { data: null, loading: false, view: "list", device: "keyboard", mode: "all", q: "", sel: null, layout: 0, mapMode: "Flight", key: null };
+const KB_MODES = ["Flight", "On foot", "EVA", "Vehicles", "Mining & salvage", "Turrets", "Interface"];
+const KB_COL = { move: "#4c8df6", land: "#d23545", qt: "#a77bf3", sys: "#3ccf8e", combat: "#f07a41", scan: "#f0b341", ui: "#9aabc8" };
+const KB_CAT_NAME = { move: "Movement", land: "Landing", qt: "Quantum", sys: "Power, shields & ship", combat: "Weapons & targeting", scan: "Scanning, mining & salvage", ui: "Interface" };
+// Words people search with -> words the actions use.
+const KB_SYN = { land: ["landing", "gear", "pad", "dock", "take off", "vtol"], gear: ["landing"], qt: ["quantum"], quantum: ["qt", "spool"],
+  shield: ["shields"], power: ["power"], gun: ["weapon", "fire"], shoot: ["fire", "weapon"], missile: ["missiles"], heal: ["medpen", "medical"],
+  med: ["medpen", "medical"], light: ["lights", "suit light"], map: ["starmap"], glass: ["mobiglas"], brake: ["space brake", "spacebrake"],
+  scan: ["scanning", "ping"], mine: ["mining"], salvage: ["salvage", "beam"], cam: ["camera"], look: ["look around", "camera"], door: ["doors"],
+  exit: ["exit seat"], decouple: ["(de)coupled"], cruise: ["cruise control"], target: ["lock", "pin", "cycle"] };
+
+function kbCat(r) {
+  if (r.cat) return r.cat;
+  const s = (r.group + " " + r.label + " " + (r.action || "")).toLowerCase();
+  if (/landing|vtol|dock/.test(s)) return "land";
+  if (/quantum|qdrive/.test(s)) return "qt";
+  if (/mining|salvage|scan|ping/.test(s)) return "scan";
+  if (/weapon|missile|fire|target|gimbal|countermeasure|decoy|noise|pin/.test(s)) return "combat";
+  if (/power|shield|flight ready|engine|thruster|exit|door|light/.test(s)) return "sys";
+  if (/strafe|throttle|roll|pitch|yaw|boost|brake|move|forward|back|jump|crouch|prone|run|drive|turn/.test(s)) return "move";
+  return "ui";
+}
+
+// Every row for the chosen device: defaults first, then your changes.
+function kbRows() {
+  const d = S.kb.data;
+  if (!d) return [];
+  const rows = [];
+  const kbDevice = (dev) => dev === "keyboard" || dev === "mouse";
+  if (S.kb.device === "keyboard") (d.defaults?.binds || []).forEach((b, i) => rows.push({ id: "d" + i, src: "default", device: "keyboard", ...b }));
+  const lay = d.layouts?.[S.kb.layout];
+  (lay?.binds || []).forEach((b, i) => {
+    const want = S.kb.device === "keyboard" ? kbDevice(b.device) : b.device === S.kb.device;
+    if (!want) return;
+    rows.push({ id: "y" + i, src: "yours", mode: b.mode, group: b.group, label: b.label, keys: b.keys, how: b.how, device: b.device, instance: b.instance,
+      unbound: b.unbound, action: b.action, input: b.input, map: b.map, menu: b.menu, menu_sure: b.menu_sure });
+  });
+  // A change of yours with the same name and mode as a default replaces that
+  // default (keyboard only: the defaults are keyboard & mouse).
+  const out = rows.filter((r) => {
+    if (r.src !== "default") return true;
+    const mine = rows.find((y) => y.src === "yours" && y.mode === r.mode && y.label.toLowerCase() === r.label.toLowerCase());
+    if (!mine) return true;
+    mine.defaultKeys = r.keys; mine.group = r.group; mine.cat = r.cat;
+    if (!mine.menu) { mine.menu = r.menu; mine.menu_sure = r.menu_sure; }
+    return false;
+  });
+  out.forEach((r) => { r.cat = r.cat || kbCat(r); });
+  return out;
+}
+
+function kbDeviceName(r) {
+  const lay = S.kb.data?.layouts?.[S.kb.layout];
+  const dv = (lay?.devices || []).find((x) => x.kind === r.device && x.instance === r.instance);
+  if (r.device === "joystick") {
+    const side = dv?.side === "left" ? "L" : dv?.side === "right" ? "R" : "js" + r.instance;
+    return { short: side, long: dv ? `${dv.name} (js${r.instance})` : `Joystick ${r.instance}` };
+  }
+  if (r.device === "gamepad") return { short: "Pad", long: dv?.name || "Gamepad" };
+  return { short: "", long: "" };
+}
+
+function kbKeys(r, big) {
+  if (r.unbound) return el("span", { class: "faint" }, "Cleared");
+  if (!r.keys?.length) return el("span", { class: "faint" }, "Not bound");
+  const pre = r.device === "joystick" || r.device === "gamepad" ? kbDeviceName(r).short : "";
+  return el("span", { class: "kb-combo" + (big ? " big" : "") }, r.keys.map((k, i) => [i ? el("span", { class: "faint" }, "+") : null,
+    el("kbd", { class: "kb-key" + (r.src === "yours" ? " mine" : "") }, i === 0 && pre ? pre + " · " + k : k)]));
+}
+
+function kbMatch(r, q) {
+  if (!q) return true;
+  const hay = (r.label + " " + r.group + " " + (r.keys || []).join(" ") + " " + (r.action || "") + " " + (r.menu || "")).toLowerCase();
+  // Your own word can be part of a word; the extra words we add must be whole words ("pad" isn't "Numpad").
+  const whole = (s) => new RegExp("(^|[^a-z])" + s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "([^a-z]|$)").test(hay);
+  return q.split(/\s+/).filter(Boolean).every((w) => hay.includes(w) || (KB_SYN[w] || []).some(whole) ||
+    Object.entries(KB_SYN).some(([k, v]) => k.startsWith(w) && w.length >= 3 && v.some(whole)));
+}
+
+PAGES.keybinds = () => {
+  const wrap = el("div", { class: "kb-page" });
+  const draw = () => setKids(wrap, kbView());
+  if (!S.kb.data && !S.kb.loading) {
+    S.kb.loading = true;
+    call("keybinds").then((d) => { S.kb.data = d; }).catch((e) => { S.kb.data = { layouts: [], errors: [String(e)], defaults: { binds: [] } }; })
+      .finally(() => { S.kb.loading = false; if (S.page === "keybinds") draw(); });
+  }
+  draw();
+  return wrap;
 };
+
+function kbView() {
+  const K = S.kb, d = K.data;
+  const redraw = (focus) => {
+    const pos = focus ? document.activeElement?.selectionStart : null;
+    const w = $(".kb-page"); if (w) setKids(w, kbView());
+    if (focus) { const s = $(".kb-search input"); s?.focus(); if (pos != null) s?.setSelectionRange(pos, pos); }
+  };
+  const lay = d?.layouts?.[K.layout];
+  const head0 = head("Keybinds", "Star Citizen's keys, with the ones you've changed · " + (d?.channel || S.state?.channel || "LIVE"),
+    seg([["keyboard", "Keyboard & mouse"], ["joystick", "Joystick"], ["gamepad", "Gamepad"]], K.device, (v) => { K.device = v; K.sel = null; K.key = null; redraw(); }),
+    seg([["list", "List"], ["map", "Map"]], K.view, (v) => { K.view = v; redraw(); }));
+  if (!d) return el("div", {}, head0, el("div", { class: "card empty" }, "Reading your keybindings…"));
+
+  // Which file, and what's in it.
+  const n = lay ? lay.binds.length : 0;
+  const sticks = (lay?.devices || []).filter((x) => x.kind === "joystick");
+  const source = el("div", { class: "kb-source" },
+    d.layouts.length > 1
+      ? el("select", { "aria-label": "Keybindings file", onchange: (e) => { K.layout = +e.target.value; K.sel = null; redraw(); } },
+          d.layouts.map((l, i) => el("option", { value: String(i), selected: i === K.layout || null }, l.name + (i === 0 && l.name === "Your keybindings" ? "" : " (exported)"))))
+      : null,
+    el("span", { class: "grow" },
+      lay ? [el("b", {}, lay.name), ` · ${n} change${n === 1 ? "" : "s"}`, lay.modified ? " · saved " + when(lay.modified) : "",
+             sticks.length ? " · " + sticks.map((s) => s.name).join(", ") : ""]
+        : ["No keybindings file yet. ", el("span", { class: "faint" }, "The game writes one after you change a key in Options › Keybindings; until then you see the defaults.")]),
+    el("button", { class: "small ghost", onclick: () => { K.data = null; go("keybinds"); } }, "Read again"));
+
+  const body = K.view === "map" ? kbMap(redraw) : kbList(redraw);
+  const credit = el("div", { class: "kb-credit faint" },
+    `Default keys: ${d.defaults?.source || "Star Citizen Wiki"} (${d.defaults?.license || "CC BY-SA 4.0"}), as of ${d.defaults?.as_of || "2026"}. Patches can change them. `,
+    "Your changes: read from your Star Citizen folder, never written.",
+    d.errors?.length ? el("div", { class: "warn" }, "Couldn't read: " + d.errors.join("; ")) : null);
+  return el("div", {}, head0, source, body, credit);
+}
+
+function kbList(redraw) {
+  const K = S.kb;
+  const all = kbRows();
+  const q = K.q.trim().toLowerCase();
+  const byMode = all.filter((r) => K.mode === "all" || r.mode === K.mode);
+  const list = byMode.filter((r) => kbMatch(r, q));
+  const modes = KB_MODES.filter((m) => all.some((r) => r.mode === m));
+
+  const search = el("input", { placeholder: 'What do you want to do? e.g. "landing", "quantum", "medpen"', value: K.q, "aria-label": "Search keybinds" });
+  search.addEventListener("input", () => { K.q = search.value; redraw(true); });
+  search.addEventListener("keydown", (e) => { if (e.key === "Escape" && K.q) { e.stopPropagation(); K.q = ""; redraw(true); } });
+  const tools = el("div", { class: "kb-tools" },
+    el("label", { class: "kb-search" }, kbIcon('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>'), search),
+    el("div", { class: "kb-pills", role: "group", "aria-label": "Mode" },
+      [["all", "All modes"], ...modes.map((m) => [m, m])].map(([v, label]) =>
+        el("button", { class: "kb-pill" + (K.mode === v ? " on" : ""), "aria-pressed": String(K.mode === v), onclick: () => { K.mode = v; redraw(); } }, label))));
+
+  // Groups in a stable order: modes first, then groups as they come.
+  const groups = new Map();
+  list.forEach((r) => { if (!groups.has(r.group)) groups.set(r.group, []); groups.get(r.group).push(r); });
+  if (!K.sel || !list.some((r) => r.id === K.sel)) K.sel = list[0]?.id || null;
+  const rows = [...groups.entries()].map(([g, rs]) => el("section", { class: "kb-group" },
+    el("h3", { class: "kb-group-h" }, g),
+    rs.map((r) => el("button", { class: "kb-row" + (r.id === K.sel ? " on" : ""), onclick: () => { K.sel = r.id; redraw(); } },
+      el("span", { class: "grow kb-label" }, el("b", {}, r.label), r.menu ? el("small", { class: "faint" }, (r.menu_sure ? "In game: " : "In game, probably: ") + r.menu) : null),
+      r.src === "yours" ? el("span", { class: "badge red tiny" }, r.unbound ? "Cleared by you" : "Changed by you") : null,
+      r.how ? el("span", { class: "kb-how " + r.how.split(" ")[0].toLowerCase() }, r.how) : null,
+      el("span", { class: "kb-keys" }, kbKeys(r))))));
+  const empty = el("div", { class: "card empty" },
+    K.device === "keyboard" ? (q ? `Nothing matches “${K.q}”. Try another word, e.g. "gear" or "quantum".` : "No keys.")
+      : `No ${K.device} binds in this keybindings file. Bastion only knows the keyboard and mouse defaults, so for a ${K.device} it lists the binds you've set in the game.`);
+
+  const sel = list.find((r) => r.id === K.sel);
+  return el("div", {}, tools,
+    el("div", { class: "kb-cols" },
+      el("div", { class: "kb-list grow" }, q ? el("div", { class: "faint kb-count" }, `${list.length} result${list.length === 1 ? "" : "s"} for “${K.q}”`) : null,
+        list.length ? rows : empty),
+      sel ? kbDetail(sel, all) : null));
+}
+
+function kbDetail(r, all) {
+  const same = all.filter((x) => x !== r && x.mode === r.mode && !x.unbound && x.keys?.length && r.keys?.length &&
+    x.keys.join("+") === r.keys.join("+") && x.device === r.device && (x.instance || 1) === (r.instance || 1));
+  const dn = kbDeviceName(r);
+  return el("aside", { class: "card kb-detail" },
+    el("div", { class: "kb-detail-g" }, r.group),
+    el("h2", { class: "kb-detail-t" }, r.label),
+    el("div", { class: "kb-detail-grid" },
+      el("span", { class: "muted" }, r.device === "joystick" ? "Stick" : r.device === "gamepad" ? "Gamepad" : "Key"),
+      el("span", {}, kbKeys(r, true), dn.long ? el("div", { class: "faint", style: "font-size:12px;margin-top:4px" }, dn.long) : null),
+      r.how ? el("span", { class: "muted" }, "How") : null, r.how ? el("span", {}, r.how) : null,
+      r.defaultKeys ? el("span", { class: "muted" }, "Default") : null,
+      r.defaultKeys ? el("span", {}, r.defaultKeys.length ? kbKeys({ keys: r.defaultKeys, src: "default" }) : el("span", { class: "faint" }, "Not bound")) : null,
+      el("span", { class: "muted" }, "Where from"),
+      el("span", {}, r.src === "yours" ? ["You changed this in the game", el("div", { class: "faint mono", style: "font-size:11.5px;margin-top:3px" }, r.map + " › " + r.action)]
+        : "Game default (Star Citizen Wiki)")),
+    same.length ? el("div", { class: "kb-also" + (same.length ? " warn-box" : "") },
+      el("b", {}, `${r.keys.join(" + ")} also does this in ${r.mode}:`),
+      same.map((x) => el("div", {}, "• " + x.label + (x.how ? ` (${x.how.toLowerCase()})` : "")))) : null,
+    kbWhere(r),
+    el("div", { class: "faint kb-howto" }, "After you change it in the game, Bastion picks it up once the game saves your keybindings (Read again)."));
+}
+
+// The most telling word of an action name, for the game's search.
+function kbKeyword(label) {
+  const stop = new Set(["toggle", "activate", "increase", "decrease", "raise", "reset", "level", "mode", "cycle", "number", "equip", "move", "with", "left", "right", "front", "back", "fire", "group", "launch", "type", "index"]);
+  const words = label.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length > 3 && !stop.has(w));
+  const best = words.sort((a, b) => b.length - a.length)[0];
+  return best && best !== label.toLowerCase() ? best : "";
+}
+
+// Where to find an action in the game's own keybindings screen.
+function kbWhere(r) {
+  const copy = (text, btn) => {
+    navigator.clipboard?.writeText(text).then(() => { btn.textContent = "Copied"; setTimeout(() => { btn.textContent = "Copy"; }, 1500); })
+      .catch(() => toast("Couldn't copy", "error"));
+  };
+  const name = el("button", { class: "small ghost", title: "Copy the name, then paste it into the game's keybindings search" }, "Copy");
+  name.addEventListener("click", () => copy(r.label, name));
+  const crumbs = ["Options", "Keybindings", "Advanced Controls Customization", ...(r.menu ? [r.menu] : [])];
+  return el("div", { class: "kb-where" },
+    el("div", { class: "kb-where-h" }, kbIcon('<path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0113 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>', 14), "Find it in the game"),
+    el("ol", { class: "kb-steps" },
+      el("li", {}, el("span", { class: "kb-crumbs" }, crumbs.map((c, i) => [i ? el("span", { class: "faint" }, " › ") : null, el("b", {}, c)])),
+        r.menu && !r.menu_sure ? el("div", { class: "faint", style: "font-size:12px;margin-top:3px" }, "Probably this section; the game renames sections now and then.") : null,
+        !r.menu ? el("div", { class: "faint", style: "font-size:12px;margin-top:3px" }, "Bastion doesn't know the section for this one; use the search below.") : null),
+      el("li", {}, "Or type its name into the keybindings search at the top: ",
+        el("span", { class: "kb-searchname" }, el("kbd", { class: "kb-key" }, r.label), name),
+        kbKeyword(r.label) ? el("div", { class: "faint", style: "font-size:12px;margin-top:4px" }, `The game words some names differently; if nothing comes up, search just “${kbKeyword(r.label)}”.`) : null),
+      r.device === "joystick" ? el("li", {}, "Set the device switch in the game to Joystick / HOTAS first.") : r.device === "gamepad" ? el("li", {}, "Set the device switch in the game to Gamepad first.") : null));
+}
+
+function kbIcon(path, size = 15) {
+  const s = el("span", { class: "kb-ic", "aria-hidden": "true" });
+  s.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
+  return s;
+}
+
+// ---- Map: keyboard, or a grid per stick ----
+const KB_LAYOUT = [
+  [["Esc", 1], [null, .5], ["F1", 1], ["F2", 1], ["F3", 1], ["F4", 1], [null, .5], ["F5", 1], ["F6", 1], ["F7", 1], ["F8", 1], [null, .5], ["F9", 1], ["F10", 1], ["F11", 1], ["F12", 1]],
+  [["`", 1], ["1", 1], ["2", 1], ["3", 1], ["4", 1], ["5", 1], ["6", 1], ["7", 1], ["8", 1], ["9", 1], ["0", 1], ["-", 1], ["=", 1], ["Backspace", 2]],
+  [["Tab", 1.5], ..."QWERTYUIOP".split("").map((c) => [c, 1]), ["[", 1], ["]", 1], ["\\", 1.5]],
+  [["Caps Lock", 1.75], ..."ASDFGHJKL".split("").map((c) => [c, 1]), [";", 1], ["'", 1], ["Enter", 2.25]],
+  [["Left Shift", 2.25], ..."ZXCVBNM".split("").map((c) => [c, 1]), [",", 1], [".", 1], ["/", 1], ["Right Shift", 2.75]],
+  [["Left Ctrl", 1.25], ["Win", 1.25], ["Left Alt", 1.25], ["Space", 6.25], ["Right Alt", 1.25], ["Fn", 1.25], ["Menu", 1.25], ["Right Ctrl", 1.25]],
+];
+const KB_NAV = [[["Insert", 1], ["Home", 1], ["Page Up", 1]], [["Delete", 1], ["End", 1], ["Page Down", 1]], [], [[null, 1], ["↑", 1], [null, 1]], [["←", 1], ["↓", 1], ["→", 1]]];
+const KB_PAD = [[["Numpad 7", 1], ["Numpad 8", 1], ["Numpad 9", 1]], [["Numpad 4", 1], ["Numpad 5", 1], ["Numpad 6", 1]], [["Numpad 1", 1], ["Numpad 2", 1], ["Numpad 3", 1]], [["Numpad 0", 2], ["Numpad ×", 1]]];
+const KB_MOUSE = ["Left click", "Right click", "Middle click", "Wheel up", "Wheel down", "Mouse 4", "Mouse 5"];
+const kbShort = (k) => ({ "Left Shift": "Shift", "Right Shift": "Shift", "Left Ctrl": "Ctrl", "Right Ctrl": "Ctrl", "Left Alt": "Alt", "Right Alt": "Alt", "Caps Lock": "Caps", "Backspace": "Back", "Page Up": "PgUp", "Page Down": "PgDn", "Delete": "Del", "Insert": "Ins" }[k] || k.replace("Numpad ", "").replace("click", "").trim());
+
+function kbOnKey(rows, key) {
+  // The last key of a combo is the one you press; "Wheel up/down" and "Numpad 1–9" count for each.
+  return rows.filter((r) => !r.unbound && r.keys?.length && (() => {
+    const k = r.keys[r.keys.length - 1];
+    if (k === key) return true;
+    if (k === "Wheel up/down") return key === "Wheel up" || key === "Wheel down";
+    if (k === "Numpad 1–9") return /^Numpad [1-9]$/.test(key);
+    return false;
+  })());
+}
+
+function kbMap(redraw) {
+  const K = S.kb;
+  const all = kbRows().filter((r) => r.mode === K.mapMode);
+  const modes = KB_MODES.filter((m) => kbRows().some((r) => r.mode === m));
+  if (!modes.includes(K.mapMode) && modes.length) K.mapMode = modes[0];
+  const pills = el("div", { class: "kb-pills", role: "group", "aria-label": "Mode" },
+    modes.map((m) => el("button", { class: "kb-pill" + (K.mapMode === m ? " on" : ""), "aria-pressed": String(K.mapMode === m), onclick: () => { K.mapMode = m; K.key = null; redraw(); } }, m)));
+  if (K.device === "gamepad") return el("div", {}, el("div", { class: "card empty" }, "The map shows keyboards and sticks. Use List for gamepad binds."));
+  if (K.device === "joystick") return el("div", {}, el("div", { class: "kb-tools" }, pills), kbStickGrid(all, redraw));
+
+  const keyEl = (name, w) => {
+    if (!name) return el("span", { class: "kb-gap", style: `--w:${w}` });
+    const on = kbOnKey(all, name);
+    const first = on[0];
+    const col = first ? KB_COL[first.cat] : null;
+    const mine = on.some((r) => r.src === "yours");
+    return el("button", { class: "kb-cap" + (on.length ? " used" : "") + (K.key === name ? " sel" : ""), style: `--w:${w};${col ? "--c:" + col : ""}`,
+      title: on.length ? on.map((r) => (r.keys.length > 1 ? r.keys.join(" + ") + ": " : "") + r.label).join("\n") : name + ": not used in " + K.mapMode,
+      onclick: () => { K.key = K.key === name ? null : name; redraw(); } },
+      el("span", { class: "kb-cap-k" }, kbShort(name)),
+      first ? el("span", { class: "kb-cap-a" }, first.label.replace(/^(Toggle|Activate) /, "")) : null,
+      on.length > 1 ? el("span", { class: "kb-cap-n" }, "+" + (on.length - 1)) : null,
+      mine ? el("i", { class: "kb-cap-dot", title: "Changed by you" }) : null);
+  };
+  const block = (rows, cls) => el("div", { class: "kb-block " + (cls || "") }, rows.map((r) => el("div", { class: "kb-krow" }, r.map(([n, w]) => keyEl(n, w)))));
+  const mouse = el("div", { class: "kb-block kb-mouse" }, el("div", { class: "kb-mouse-h" }, "Mouse"), KB_MOUSE.map((m) => el("div", { class: "kb-krow" }, keyEl(m, 3))));
+  const picked = K.key ? kbOnKey(all, K.key) : null;
+  const side = el("aside", { class: "card kb-keycard" },
+    picked ? [el("div", { class: "kb-keycard-h" }, el("kbd", { class: "kb-key big" }, K.key), el("div", {}, el("b", {}, `${K.key} in ${K.mapMode}`), el("div", { class: "faint" }, picked.length ? `${picked.length} action${picked.length === 1 ? "" : "s"}` : "Not used"))),
+      picked.map((r) => el("div", { class: "kb-keycard-row" }, el("div", { class: "grow" }, el("b", {}, r.label), el("div", { class: "faint" }, r.keys.length > 1 ? "With " + r.keys.slice(0, -1).join(" + ") : r.group)),
+        r.src === "yours" ? el("span", { class: "badge red tiny" }, "Yours") : null, r.how ? el("span", { class: "kb-how " + r.how.split(" ")[0].toLowerCase() }, r.how) : null)),
+      !picked.length ? el("div", { class: "faint", style: "margin-top:8px" }, `Free in ${K.mapMode}: a good spot for something new.`) : null]
+      : [el("b", {}, "Click a key"), el("div", { class: "faint", style: "margin-top:6px" }, "to see everything on it in " + K.mapMode + ", including combos with Alt, Ctrl and Shift.")]);
+  const cats = [...new Set(all.map((r) => r.cat))];
+  const legend = el("div", { class: "kb-legend" }, cats.map((c) => el("span", {}, el("i", { style: "background:" + KB_COL[c] }), KB_CAT_NAME[c])),
+    el("span", {}, el("i", { class: "dot" }), "Changed by you"));
+  return el("div", {}, el("div", { class: "kb-tools" }, pills),
+    el("div", { class: "kb-mapwrap" },
+      el("div", { class: "kb-board" }, block(KB_LAYOUT, "main"), el("div", { class: "kb-side-blocks" }, block(KB_NAV, "nav"), block(KB_PAD, "pad")), mouse),
+      side),
+    legend);
+}
+
+function kbStickGrid(rows, redraw) {
+  const lay = S.kb.data?.layouts?.[S.kb.layout];
+  const inst = [...new Set(rows.map((r) => r.instance))].sort();
+  (lay?.devices || []).filter((x) => x.kind === "joystick").forEach((x) => { if (!inst.includes(x.instance)) inst.push(x.instance); });
+  if (!inst.length) return el("div", { class: "card empty" }, "No joystick binds in this keybindings file.");
+  const panel = (i) => {
+    const mine = rows.filter((r) => r.instance === i && !r.unbound);
+    const dv = (lay?.devices || []).find((x) => x.kind === "joystick" && x.instance === i);
+    const btn = (k) => mine.filter((r) => r.keys?.[r.keys.length - 1] === k);
+    const maxBtn = Math.max(12, ...mine.map((r) => +((r.keys?.[r.keys.length - 1] || "").match(/^Button (\d+)$/)?.[1] || 0)));
+    const tile = (k) => {
+      const on = btn(k);
+      const col = on[0] ? KB_COL[on[0].cat] : null;
+      return el("div", { class: "kb-tile" + (on.length ? " used" : ""), style: col ? "--c:" + col : "", title: on.map((r) => r.label).join("\n") || "Free in " + S.kb.mapMode },
+        el("div", { class: "kb-tile-k" }, k, on[0]?.how ? el("span", { class: "kb-how " + on[0].how.split(" ")[0].toLowerCase() }, on[0].how) : null),
+        el("div", { class: "kb-tile-a" }, on.length ? on[0].label + (on.length > 1 ? ` +${on.length - 1}` : "") : "Free"));
+    };
+    const others = [...new Set(mine.map((r) => r.keys?.[r.keys.length - 1]).filter((k) => k && !/^Button \d+$/.test(k)))].sort();
+    return el("section", { class: "card kb-stick" },
+      el("div", { class: "kb-stick-h" }, el("b", {}, dv?.side === "left" ? "Left stick" : dv?.side === "right" ? "Right stick" : "Joystick " + i),
+        el("span", { class: "faint" }, (dv?.name || "Joystick") + " · js" + i)),
+      el("h3", { class: "kb-group-h" }, "Buttons"),
+      el("div", { class: "kb-tiles" }, Array.from({ length: maxBtn }, (_, n) => tile("Button " + (n + 1)))),
+      others.length ? [el("h3", { class: "kb-group-h" }, "Hats & axes"), el("div", { class: "kb-tiles" }, others.map(tile))] : null);
+  };
+  const cats = [...new Set(rows.map((r) => r.cat))];
+  return el("div", {}, el("div", { class: "kb-sticks" }, inst.map(panel)),
+    el("div", { class: "kb-legend" }, cats.map((c) => el("span", {}, el("i", { style: "background:" + KB_COL[c] }), KB_CAT_NAME[c])), el("span", { class: "faint" }, "Grey tiles are free in " + S.kb.mapMode)));
+}
 
 // ---------------------------------------------------------------------------
 // Refinery: estimate time, cost and SCU out for every method. Method yield,
@@ -2595,7 +3305,7 @@ PAGES.socialsettings = () => {
 // Settings
 // ---------------------------------------------------------------------------
 PAGES.settings = () => {
-  const wrap = el("div", {}, el("div", { class: "empty" }, "Loading…"));
+  const wrap = el("div", { class: "set-host" }, el("div", { class: "empty" }, "Loading…"));
   call("get_settings").then((s) => setKids(wrap, settingsView(s)));
   return wrap;
 };
@@ -2616,22 +3326,6 @@ function applyTheme(id) {
   document.documentElement.dataset.theme = t;
   try { localStorage.setItem("bastion.theme", t); } catch {}
   return t;
-}
-function themeCard() {
-  const cur = document.documentElement.dataset.theme || "default";
-  return el("div", { class: "card", style: "grid-column:1 / -1" },
-    el("h2", {}, "Theme"),
-    el("div", { class: "theme-pick", role: "radiogroup", "aria-label": "Theme" },
-      THEMES.map((t) => el("button", { class: "theme-opt" + (t.id === cur ? " on" : ""), role: "radio", "aria-checked": String(t.id === cur),
-        onclick: async () => {
-          applyTheme(t.id);
-          try { await call("set_theme", { theme: t.id }); } catch (e) { toast(String(e), "error"); }
-          if (S.state) S.state.theme = t.id;
-          render();
-        } },
-        el("span", { class: "theme-sw", "aria-hidden": "true" }, t.sw.map((c) => el("i", { style: `background:${c}` }))),
-        el("b", {}, t.name), el("small", {}, t.sub)))),
-    el("div", { class: "sub", style: "margin:10px 0 0" }, "Switches straight away, including the pop-out. No need to press Save."));
 }
 
 // ---------------------------------------------------------------------------
@@ -2654,127 +3348,467 @@ async function chooseSplash(id) {
   try { await call("set_splash", { splash: id }); } catch (e) { return toast(String(e), "error"); }
   if (S.state) S.state.splash = id;
 }
-function splashCard() {
-  const cur = S.state?.splash || "shield";
-  return el("div", { class: "card", style: "grid-column:1 / -1" },
-    el("div", { class: "row", style: "justify-content:space-between" }, el("h2", { style: "margin:0" }, "Start-up screen"),
-      el("button", { class: "small", disabled: cur === "off", onclick: () => call("preview_splash", { style: cur }).catch((e) => toast(String(e), "error")) }, "Preview")),
-    el("div", { style: "height:10px" }),
-    splashPicker(cur, async (id) => { await chooseSplash(id); render(); }),
-    el("div", { class: "sub", style: "margin:10px 0 0" }, "Shown while Bastion starts, in your theme's colours. Not shown when Bastion starts with Windows."));
+
+// ---------------------------------------------------------------------------
+// First-run tour: a welcome, a setup check, "make it yours", a few spotlights
+// on the app itself, then "You're set". New installs see it once; anyone can
+// replay it from Settings › Help & diagnostics.
+// ---------------------------------------------------------------------------
+const TOUR = { i: 0, root: null, opts: null, steps: [], onResize: null, onKey: null };
+
+function tourSteps() {
+  const tick = (ok, title, sub, action) => el("div", { class: "tour-check" },
+    el("span", { class: "set-mark " + (ok ? "ok" : "todo"), "aria-hidden": "true" }, ok ? "✓" : "!"),
+    el("div", { class: "grow" }, el("b", {}, title), el("div", { class: "set-sub" }, sub)), action || null);
+  const bullet = (icon, title, text) => el("div", { class: "tour-bullet" }, setIcon(icon, 18), el("div", {}, el("b", {}, title), el("div", { class: "set-sub" }, text)));
+  return [
+    { kind: "modal", label: "Welcome", body: () => [
+      el("div", { class: "tour-hero" }, el("span", { class: "tour-shield", "aria-hidden": "true" }), el("h2", { id: "tour-title" }, "Welcome to Bastion"),
+        el("div", { class: "set-sub" }, "Your Star Citizen companion: where you are, your wallet, deaths and ships, blueprints, cargo, refinery jobs and more.")),
+      el("div", { class: "tour-bullets" },
+        bullet("setup", "It reads, it never touches", "Bastion reads the game's own log and telemetry. No injection, nothing in the game's memory."),
+        bullet("data", "Stays on your PC", "Your history and settings live on this computer."),
+        bullet("help", "About two minutes", "A quick check of your setup, then a short look around.")),
+    ], next: "Start the tour", skip: "Skip, I'll explore" },
+    { kind: "modal", label: "Setup", body: () => {
+      const st = S.state || {};
+      const tel = st.statuses?.telemetry;
+      const telOn = st.schema_ready && (!tel || tel.state === "connected");
+      const fix = el("button", { class: "primary", onclick: async (e) => {
+        const b = e.currentTarget; b.disabled = true; b.textContent = "Turning it on…";
+        try {
+          await call("enable_game_telemetry");
+          await call("setup_schema");
+          S.state = await call("get_state"); updateStatus();
+          toast("Telemetry is set up", "good");
+        } catch (x) { toast(String(x), "error"); }
+        drawTour();
+      } }, "Turn it on");
+      const installs = st.installs || [];
+      return [
+        el("h2", { id: "tour-title" }, "Let's check your setup"),
+        el("div", { class: "set-sub", style: "margin-bottom:6px" }, "Bastion looked for these by itself. Only an orange one needs you."),
+        tick(installs.length > 0, installs.length ? "Star Citizen found" : "Star Citizen not found", installs.length ? installs.map((i) => i.channel).join(" and ") + " · " + (installs[0].dir || "") : "Choose the game folder in Settings › Setup",
+          installs.length ? null : el("button", { onclick: () => { endTour(true); goSettings("setup"); } }, "Choose")),
+        tick(!!st.handle, st.handle ? `Your handle: ${st.handle}` : "Your handle", st.handle ? "Read from Game.log" : "Found the first time you play with Bastion open"),
+        tick(!!telOn, telOn ? "Telemetry on" : "Telemetry is off", telOn ? "Live location, aUEC and your ship" : "For live location, aUEC and your ship. Bastion turns it on in the game, then reads its format", telOn ? null : fix),
+        el("div", { class: "set-sub", style: "margin-top:8px" }, "You can change any of this later in Settings › Setup."),
+      ];
+    } },
+    { kind: "modal", label: "Make it yours", body: () => {
+      const theme = document.documentElement.dataset.theme || "default";
+      return [
+        el("h2", { id: "tour-title" }, "Make it yours"),
+        el("div", { class: "set-sub", style: "margin-bottom:8px" }, "Pick a look and a start-up screen. Both can be changed in Settings › Appearance."),
+        el("div", { class: "theme-pick", role: "radiogroup", "aria-label": "Theme" },
+          THEMES.map((th) => el("button", { class: "theme-opt" + (th.id === theme ? " on" : ""), role: "radio", "aria-checked": String(th.id === theme),
+            onclick: () => { applyTheme(th.id); call("set_theme", { theme: th.id }).catch(() => {}); if (S.state) S.state.theme = th.id; drawTour(); } },
+            el("span", { class: "theme-sw", "aria-hidden": "true" }, th.sw.map((c) => el("i", { style: `background:${c}` }))), el("b", {}, th.name), el("small", {}, th.sub)))),
+        el("div", { class: "row", style: "justify-content:space-between;align-items:baseline;margin-top:12px" }, el("b", {}, "Start-up screen"),
+          el("button", { class: "small ghost", disabled: (S.state?.splash || "shield") === "off", onclick: () => call("preview_splash", { style: S.state?.splash || "shield" }).catch(() => {}) }, "Preview")),
+        splashPicker(S.state?.splash || "shield", async (id) => { await chooseSplash(id); drawTour(); }),
+      ];
+    }, wide: true },
+    { kind: "spot", page: "dashboard", target: ".dash-now", title: "Where you are, live",
+      text: "The Dashboard follows you: where you are, Armistice, your wallet through the session and your ship. It comes from the game's telemetry, or from Game.log when you open your inventory." },
+    { kind: "spot", page: "dashboard", target: "#nav", title: "Your history",
+      text: "Transactions keeps every aUEC change. The Kill Feed has your deaths, revives and ships lost. Inventory and Hangar show what you own and where it is." },
+    { kind: "spot", target: "#search-btn", title: "Search everything · Ctrl+K",
+      text: "Items, ships, commodities, blueprints and pages, from anywhere in the app. Try a weapon you're after." },
+    { kind: "spot", page: "blueprints", target: ".bpl-tabs, #nav a[data-page=blueprints]", title: "Blueprint library",
+      text: "Every craftable blueprint, sorted into categories, with what you own. Star the ones you want and Bastion shows which contracts give the most of them." },
+    { kind: "spot", page: "dashboard", target: "#popout-btn", title: "Pop-out and overlay",
+      text: "The pop-out is a small always-on-top window with your location and wallet (Alt+Shift+P). The in-game overlay shows pop-ups over the game itself; turn it on in Settings when you're ready.",
+      extra: () => el("button", { class: "small", style: "margin-top:10px", onclick: () => { endTour(true); goSettings("overlay"); } }, "Overlay settings") },
+    { kind: "modal", label: "Done", body: () => {
+      const nxt = (icon, title, sub, label, fn) => el("div", { class: "tour-next" }, setIcon(icon, 19),
+        el("div", { class: "grow" }, el("b", {}, title), el("div", { class: "set-sub" }, sub)), el("button", { onclick: fn }, label));
+      return [
+        el("div", { class: "tour-hero" }, el("span", { class: "tour-done", "aria-hidden": "true" }, "✓"), el("h2", { id: "tour-title" }, "You're set"),
+          el("div", { class: "set-sub" }, "Start the game and Bastion fills in as you play. A few things worth trying:")),
+        el("div", { class: "tour-nexts" },
+          nxt("overlay", "Pop-ups over the game", "Blueprints, ships lost, aUEC and more, while you play", "Turn on", () => { endTour(true); goSettings("overlay"); }),
+          nxt("window", "Pop-out window", "A small always-on-top window: Alt+Shift+P", "Try it", () => api.invoke("toggle_mini").catch((e) => toast(String(e), "error"))),
+          nxt("data", "Blueprint library", "Star the ones you want; see which contracts give them", "Open", () => { endTour(true); go("blueprints"); })),
+        el("div", { class: "set-sub", style: "text-align:center;margin-top:10px" }, "Replay this tour any time from Settings › Help & diagnostics."),
+      ];
+    }, next: "Finish", back: true, noSkip: true },
+  ];
 }
 
-// The first-start welcome: pick a theme and a start-up screen. Both can be
-// changed later in Settings.
-function showWelcome(after) {
-  const back = el("div", { class: "welcome-back", role: "dialog", "aria-modal": "true", "aria-labelledby": "welcome-title" });
-  const draw = () => {
-    const theme = document.documentElement.dataset.theme || "default";
-    setKids(back, el("div", { class: "welcome" },
-      el("div", {}, el("h1", { id: "welcome-title" }, "Welcome to Bastion"),
-        el("div", { class: "sub", style: "margin:4px 0 0" }, "Make it yours. You can change both of these any time in Settings.")),
-      el("div", {}, el("h2", {}, "Theme"),
-        el("div", { class: "theme-pick", role: "radiogroup", "aria-label": "Theme" },
-          THEMES.map((t) => el("button", { class: "theme-opt" + (t.id === theme ? " on" : ""), role: "radio", "aria-checked": String(t.id === theme),
-            onclick: async () => { applyTheme(t.id); call("set_theme", { theme: t.id }).catch(() => {}); if (S.state) S.state.theme = t.id; draw(); render(); } },
-            el("span", { class: "theme-sw", "aria-hidden": "true" }, t.sw.map((c) => el("i", { style: `background:${c}` }))),
-            el("b", {}, t.name), el("small", {}, t.sub))))),
-      el("div", {}, el("div", { class: "row", style: "justify-content:space-between;align-items:baseline" }, el("h2", {}, "Start-up screen"),
-          el("button", { class: "small ghost", disabled: (S.state?.splash || "shield") === "off", onclick: () => call("preview_splash", { style: S.state?.splash || "shield" }).catch(() => {}) }, "Preview")),
-        splashPicker(S.state?.splash || "shield", async (id) => { await chooseSplash(id); draw(); })),
-      el("div", { class: "welcome-foot" },
-        el("button", { class: "primary", onclick: async () => {
-          await call("finish_welcome").catch(() => {});
-          if (S.state) S.state.welcome_done = true;
-          back.remove();
-          if (after) after();
-        } }, "Start using Bastion"))));
-    setTimeout(() => back.querySelector(".theme-opt.on, button")?.focus(), 0);
+function startTour(opts = {}) {
+  endTour(false);
+  TOUR.opts = opts;
+  TOUR.steps = tourSteps();
+  TOUR.i = 0;
+  TOUR.returnPage = S.page;
+  TOUR.root = el("div", { class: "tour-root" });
+  document.body.append(TOUR.root);
+  TOUR.onResize = () => drawTour();
+  TOUR.onKey = (e) => {
+    if (e.key === "Escape") { e.preventDefault(); endTour(true); }
+    else if (e.key === "ArrowRight" && !e.target.closest?.("input,select,textarea")) { e.preventDefault(); tourMove(1); }
+    else if (e.key === "ArrowLeft" && !e.target.closest?.("input,select,textarea")) { e.preventDefault(); tourMove(-1); }
   };
-  draw();
-  document.body.append(back);
+  window.addEventListener("resize", TOUR.onResize);
+  document.addEventListener("keydown", TOUR.onKey, true);
+  drawTour();
+}
+
+// Finished or skipped. The first time, it counts as done for good.
+function endTour(done) {
+  if (!TOUR.root) return;
+  window.removeEventListener("resize", TOUR.onResize);
+  document.removeEventListener("keydown", TOUR.onKey, true);
+  TOUR.root.remove();
+  TOUR.root = null;
+  if (done && TOUR.opts?.first) {
+    call("finish_welcome").catch(() => {});
+    if (S.state) S.state.welcome_done = true;
+  }
+  const after = TOUR.opts?.after;
+  TOUR.opts = null;
+  if (done && after) after();
+}
+
+function tourMove(d) {
+  let i = TOUR.i + d;
+  // Leave out a spotlight whose part of the app isn't there.
+  while (i > 0 && i < TOUR.steps.length && TOUR.steps[i].kind === "spot" && !tourTarget(TOUR.steps[i], true)) i += d;
+  if (i >= TOUR.steps.length) { endTour(true); if (TOUR.returnPage) go(TOUR.returnPage === "settings" ? "settings" : "dashboard"); return; }
+  TOUR.i = Math.max(0, i);
+  drawTour();
+}
+
+function tourTarget(step, check) {
+  if (step.page && S.page !== step.page) {
+    if (check) return true; // the page is drawn when we get there
+    go(step.page);
+  }
+  for (const sel of step.target.split(",")) {
+    const n = document.querySelector(sel.trim());
+    if (n && n.getBoundingClientRect().width > 0) return n;
+  }
+  return null;
+}
+
+function tourDots() {
+  return el("div", { class: "tour-dots", "aria-label": `Step ${TOUR.i + 1} of ${TOUR.steps.length}` },
+    TOUR.steps.map((_, n) => el("i", { class: n === TOUR.i ? "on" : n < TOUR.i ? "done" : "" })));
+}
+
+function drawTour() {
+  if (!TOUR.root) return;
+  const step = TOUR.steps[TOUR.i];
+  const last = TOUR.i === TOUR.steps.length - 1;
+  const buttons = el("div", { class: "tour-btns" },
+    step.noSkip ? null : el("button", { class: "ghost", onclick: () => endTour(true) }, step.skip || "Skip tour"),
+    TOUR.i > 0 ? el("button", { class: step.kind === "spot" ? "ghost" : "", onclick: () => tourMove(-1) }, "Back") : null,
+    el("button", { class: "primary", onclick: () => tourMove(1) }, step.next || (last ? "Finish" : "Next")));
+  if (step.kind === "modal") {
+    setKids(TOUR.root, el("div", { class: "tour-dim" }),
+      el("div", { class: "tour-modal" + (step.wide ? " wide" : ""), role: "dialog", "aria-modal": "true", "aria-labelledby": "tour-title" },
+        el("div", { class: "tour-body" }, step.body()),
+        el("div", { class: "tour-foot" }, tourDots(), el("span", { class: "grow" }), buttons)));
+    const sh = TOUR.root.querySelector(".tour-shield");
+    if (sh) sh.innerHTML = '<svg viewBox="0 0 100 100" width="58" height="58"><path d="M50 6 88 22v28c0 24-17 38-38 44C29 88 12 74 12 50V22Z" fill="none" stroke="var(--accent)" stroke-width="7" stroke-linejoin="round"/></svg>';
+    setTimeout(() => TOUR.root?.querySelector(".tour-btns .primary")?.focus(), 0);
+    return;
+  }
+  // Spotlight: go to its page, then light up the part and explain it.
+  const node = tourTarget(step);
+  const place = () => {
+    const n = tourTarget(step);
+    if (!n) return tourMove(1);
+    n.scrollIntoView({ block: "nearest" });
+    const r = n.getBoundingClientRect(), pad = 6;
+    const hole = el("div", { class: "tour-hole", style: `left:${r.left - pad}px;top:${r.top - pad}px;width:${r.width + pad * 2}px;height:${r.height + pad * 2}px` });
+    const tip = el("div", { class: "tour-tip", role: "dialog", "aria-labelledby": "tour-title" },
+      el("div", { class: "tour-step" }, `STEP ${TOUR.i + 1} OF ${TOUR.steps.length}`),
+      el("h3", { id: "tour-title" }, step.title), el("div", { class: "set-sub" }, step.text), step.extra ? step.extra() : null,
+      el("div", { class: "tour-foot" }, buttons));
+    setKids(TOUR.root, el("div", { class: "tour-block" }), hole, tip);
+    // Beside the part if there's room, else below it; always on screen.
+    const W = window.innerWidth, H = window.innerHeight, tw = 380, th = tip.offsetHeight || 220;
+    let left = r.right + 18, top = r.top;
+    if (left + tw > W - 12) { left = Math.min(W - tw - 12, Math.max(12, r.left + r.width / 2 - tw / 2)); top = r.bottom + 18; }
+    if (top + th > H - 12) top = Math.max(12, r.top - th - 18);
+    tip.style.left = left + "px"; tip.style.top = Math.max(12, top) + "px";
+    tip.querySelector(".tour-btns .primary")?.focus();
+  };
+  if (node) requestAnimationFrame(place); else setTimeout(place, 250);
+}
+
+
+// ---------------------------------------------------------------------------
+// Settings: categories down the left, one at a time on the right. Every
+// change saves by itself (toggles straight away, text when you leave the box).
+// ---------------------------------------------------------------------------
+const SET_ICONS = {
+  setup: '<path d="M4 12l5 5L20 6"/>',
+  look: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 000 17z" fill="currentColor"/>',
+  overlay: '<rect x="3" y="4" width="18" height="13" rx="2"/><rect x="12" y="6.5" width="7" height="3.5" rx="1"/><path d="M8 21h8M12 17v4"/>',
+  window: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18"/><rect x="12" y="11" width="6" height="6" rx="1"/>',
+  updates: '<path d="M20 12a8 8 0 01-14.3 4.9M4 12A8 8 0 0118.3 7.1"/><path d="M18.5 3v4.2h-4.2M5.5 21v-4.2h4.2"/>',
+  data: '<ellipse cx="12" cy="6" rx="7" ry="2.8"/><path d="M5 6v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V6M5 12v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-6"/>',
+  help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.7 9.5a2.4 2.4 0 014.6.9c0 1.6-2.3 2-2.3 3.4M12 16.8h.01"/>',
+  advanced: '<path d="M8 6L3 12l5 6M16 6l5 6-5 6M14 4l-4 16"/>',
+  admin: '<path d="M12 3l7 3v5.5c0 4.4-3 7.6-7 9.5-4-1.9-7-5.1-7-9.5V6z"/><path d="M9.5 12l2 2 3.5-3.5"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+};
+function setIcon(name, size = 18) {
+  const s = el("span", { class: "set-ic", "aria-hidden": "true" });
+  s.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${SET_ICONS[name] || ""}</svg>`;
+  return s;
+}
+// Open Settings at a category (from a banner or button elsewhere).
+function goSettings(cat) {
+  S.ui.setCat = cat || S.ui.setCat || "setup";
+  S.ui.setQuery = "";
+  go("settings");
+}
+// One setting: its name and a short explanation on the left, the control on the right.
+function srow(label, ctl, sub, extra) {
+  return el("div", { class: "set-row" + (extra ? " " + extra : "") },
+    el("div", { class: "set-l" }, el("div", { class: "set-name" }, label), sub ? el("div", { class: "set-sub" }, sub) : null),
+    ctl ? el("div", { class: "set-c" }, ctl) : null);
+}
+function sgroup(title, rows, note, id) {
+  return el("section", { class: "set-group", id: id || null },
+    title ? el("h3", {}, title) : null,
+    note ? el("div", { class: "set-note" }, note) : null,
+    el("div", { class: "set-box" }, rows));
+}
+function switchEl(on, label, onchange, disabled) {
+  const b = el("button", { class: "switch" + (on ? " on" : ""), role: "switch", "aria-checked": String(!!on), "aria-label": label, disabled: !!disabled,
+    onclick: () => { const v = b.getAttribute("aria-checked") !== "true"; b.setAttribute("aria-checked", String(v)); b.classList.toggle("on", v); onchange(v); } }, el("i"));
+  return b;
 }
 
 function settingsView(s) {
-  const f = (key, label, placeholder, type = "text") => el("label", { class: "field" }, label,
-    el("input", { type, value: s[key] ?? "", placeholder: placeholder || "", oninput: (e) => (s[key] = e.target.value) }));
-  const chk = (key, label) => el("label", { class: "check" },
-    el("input", { type: "checkbox", checked: s[key], onchange: (e) => (s[key] = e.target.checked) }), label);
   const out = el("ul", { class: "steps" });
-  const raw = el("pre", { class: "raw" }, "Click Refresh to see the latest telemetry from the game.");
-
-  const save = async () => {
-    await call("save_settings", { settings: s });
-    toast("Settings saved. Reconnecting…", "good");
-    S.state = await call("get_state");
-    updateStatus();
+  // Saves are queued so quick changes don't overlap; services restart once.
+  let timer = 0, saving = Promise.resolve();
+  const savedAt = el("span", { class: "set-saved" }, "Changes save as you make them");
+  const commit = (what) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      saving = saving.then(async () => {
+        try {
+          await call("save_settings", { settings: s });
+          S.state = await call("get_state");
+          updateStatus();
+          setKids(savedAt, el("span", { class: "pos" }, "✓ Saved"), what ? " · " + what : "");
+          clearTimeout(savedAt._t); savedAt._t = setTimeout(() => setKids(savedAt, "Changes save as you make them"), 4000);
+        } catch (e) { toast(String(e), "error"); }
+      });
+    }, 250);
   };
+  const text = (key, label, placeholder, opts = {}) => el("input", { type: opts.type || "text", value: s[key] ?? opts.def ?? "", placeholder: placeholder || "", "aria-label": label,
+    class: opts.mono ? "mono" : "", style: `width:${opts.w || 280}px`, onchange: (e) => { s[key] = e.target.value; commit(label); } });
+  const sw = (key, label, def = false) => switchEl(s[key] ?? def, label, (v) => { s[key] = v; commit(label); });
 
   const enable = async (btn) => {
     btn.disabled = true;
     const notes = await call("enable_game_telemetry").finally(() => (btn.disabled = false));
     setKids(out, ...notes.map((n) => el("li", {}, n)));
   };
-
   const scan = async (btn) => {
     btn.disabled = true;
-    btn.textContent = "Scanning game files…";
+    const was = btn.textContent;
+    btn.textContent = "Reading game files…";
     try {
       await call("save_settings", { settings: s });
       const r = await call("setup_schema");
-      setKids(out, 
-        el("li", { class: "pos" }, `Found ${r.service} › ${r.method}.`),
+      setKids(out, el("li", { class: "pos" }, `Found ${r.service} › ${r.method}.`),
         el("li", {}, `Saved ${r.files_saved.length} schema file(s) out of ${r.files_found} found in the game.`));
       toast("Telemetry is set up", "good");
       S.state = await call("get_state");
       updateStatus();
-    } catch (e) {
-      setKids(out, el("li", { class: "neg" }, String(e)));
-    } finally {
-      btn.disabled = false;
-      btn.textContent = "Set up telemetry";
-    }
+    } catch (e) { setKids(out, el("li", { class: "neg" }, String(e))); }
+    finally { btn.disabled = false; btn.textContent = was; }
   };
 
-  return el("div", {},
-    head("Settings", S.version ? `Version ${S.version}` : "", el("button", { class: "primary", onclick: save }, "Save")),
-    el("div", { class: "grid g2" },
-      adminCard(),
-      themeCard(),
-      splashCard(),
-      el("div", { class: "card grid" },
-        el("h2", {}, "Game"),
-        f("sc_path", "Star Citizen game folder (LIVE or PTU)", "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE"),
-        f("game_log_path", "Game.log location (optional)", "Leave empty to use the game folder"),
-        f("handle", "Your in-game handle (optional)", "Detected automatically"),
-        f("org_name", "Org name", "Patriot Industries"),
-        f("game_version", "Game version (shown in the status bar)", (S.state?.game?.patch ? `${S.state.game.patch}${S.state.game.channel ? " " + S.state.game.channel : ""} (from Game.log)` : "e.g. 4.10.3 LIVE"))),
-      el("div", { class: "card grid" },
-        el("h2", {}, "Telemetry"),
-        el("div", { class: "sub", style: "margin:0" }, "The game's built-in telemetry gives live location, aUEC and ship data. Set it up once:"),
-        el("div", { class: "row" },
-          el("button", { onclick: (e) => enable(e.currentTarget) }, "1 · Enable telemetry in the game"),
-          el("button", { class: "primary", onclick: (e) => scan(e.currentTarget) }, "2 · Set up telemetry")),
-        el("div", { class: "sub", style: "margin:0" }, "Step 2 reads the telemetry format from StarCitizen.exe. Run it again after big game patches."),
-        out,
-        el("div", { class: "row" }, chk("telemetry_enabled", "Use telemetry"), chk("gamelog_enabled", "Read Game.log")),
-        f("grpc_addr", "Telemetry address", "http://127.0.0.1:2942"),
-        f("schema_path", "Schema file override (.protoset, optional)", "Uses the one from step 2")),
-      channelCard(),
-      windowCard(s),
-      updatesCard(s),
-      namesCard(),
-      diagnosticsCard(),
-      aboutCard(),
-      el("div", { class: "card grid" },
-        el("h2", {}, "UEX Corp"),
-        f("uex_token", "API token (optional)", "Only needed if lookups start failing", "password"),
-        el("div", { class: "sub", style: "margin:0" }, "Market and ship prices come from uexcorp.space, a community site. You can get a free token from your UEX account under My Apps.")),
-      el("div", { class: "card grid" },
-        el("div", { class: "row" }, el("h2", { class: "grow", style: "margin:0" }, "Telemetry inspector"),
-          el("button", { class: "small", onclick: async () => { raw.textContent = JSON.stringify(await call("get_raw_telemetry"), null, 2); } }, "Refresh")),
-        el("div", { class: "sub", style: "margin:0" }, "Everything the game is currently sending. Handy when a patch renames fields."),
-        raw)));
+  // What still needs you, for the Setup checklist and the sidebar.
+  const checks = () => {
+    const st = S.state || {};
+    const tel = st.statuses?.telemetry;
+    const telOn = s.telemetry_enabled !== false && st.schema_ready && (!tel || tel.state === "connected");
+    return [
+      { ok: (st.installs || []).length > 0, title: "Star Citizen found", sub: (st.installs || []).length ? (st.installs || []).map((i) => i.channel).join(" and ") : "Set the game folder below" },
+      { ok: !!st.handle, title: st.handle ? `Your handle: ${st.handle}` : "Your handle", sub: st.handle ? (s.handle ? "Typed in below" : "Read from Game.log") : "Found the first time you play with Bastion open" },
+      { ok: !!telOn, title: telOn ? "Telemetry on" : "Telemetry isn't set up", sub: telOn ? (tel?.detail || "Live location, aUEC and ship") : "Two steps below: live location, aUEC and your ship" },
+    ];
+  };
+  const needs = () => checks().filter((c) => !c.ok).length;
+
+  const CATS = [
+    { id: "setup", label: "Setup", status: () => needs() ? ["Needs you", "warn"] : ["All set", "pos"], draw: () => [
+      el("div", { class: "set-checks" }, checks().map((c) => el("div", { class: "set-check" },
+        el("span", { class: "set-mark " + (c.ok ? "ok" : "todo"), "aria-hidden": "true" }, c.ok ? "✓" : "!"),
+        el("div", { class: "grow" }, el("b", {}, c.title), el("div", { class: "set-sub" }, c.sub))))),
+      sgroup("Game", [
+        srow("Star Citizen folder", text("sc_path", "Star Citizen folder", "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE", { w: 380, mono: true }), "LIVE, PTU and other versions are found next to it"),
+        (() => {
+          const installs = S.state?.installs || [], mode = S.state?.channel_mode || "auto", cur = S.state?.channel || "LIVE";
+          return srow("Follow", el("select", { "aria-label": "Which version to follow", onchange: (e) => setChannelMode(e.target.value) },
+            el("option", { value: "auto", selected: mode === "auto" }, `The one I'm playing (now ${cur})`),
+            installs.map((i) => el("option", { value: i.channel, selected: mode === i.channel }, `Always ${i.channel}`))),
+            "Each version keeps its own wallet, transactions, deaths and inventory. Blueprints only count on LIVE");
+        })(),
+        srow("Your handle", text("handle", "Your handle", S.state?.handle ? `${S.state.handle} (found by itself)` : "Found by itself"), "Only if Bastion gets it wrong"),
+        srow("Org name", text("org_name", "Org name", "Patriot Industries"), "Shown under the Bastion name"),
+      ]),
+      sgroup("Telemetry", [
+        srow("Use the game's telemetry", sw("telemetry_enabled", "Use telemetry", true), "Live location, aUEC and your ship"),
+        srow("Read Game.log", sw("gamelog_enabled", "Read Game.log", true), "Deaths, ships, blueprints, inventory and where you are"),
+        srow("1 · Turn telemetry on in the game", el("button", { onclick: (e) => enable(e.currentTarget) }, "Turn on"), "Changes a setting in the game's user.cfg. Once is enough"),
+        srow("2 · Read its format", el("button", { class: needs() ? "primary" : "", onclick: (e) => scan(e.currentTarget) }, "Set up"), "From StarCitizen.exe. Run again after big game patches"),
+        el("div", { style: "padding:0 0 4px" }, out),
+      ]),
+    ] },
+    { id: "look", label: "Appearance", draw: () => {
+      const cur = document.documentElement.dataset.theme || "default", sp = S.state?.splash || "shield";
+      return [
+        sgroup("Theme", [el("div", { class: "set-pad" }, el("div", { class: "theme-pick", role: "radiogroup", "aria-label": "Theme" },
+          THEMES.map((th) => el("button", { class: "theme-opt" + (th.id === cur ? " on" : ""), role: "radio", "aria-checked": String(th.id === cur),
+            onclick: async () => { applyTheme(th.id); try { await call("set_theme", { theme: th.id }); } catch (e) { toast(String(e), "error"); } if (S.state) S.state.theme = th.id; render(); } },
+            el("span", { class: "theme-sw", "aria-hidden": "true" }, th.sw.map((c) => el("i", { style: `background:${c}` }))), el("b", {}, th.name), el("small", {}, th.sub)))))],
+          "Switches straight away, the pop-out too"),
+        sgroup("App icon", [
+          srow("Match the theme", sw("icon_follows_theme", "App icon matches the theme", true),
+            "The taskbar, tray and window icon take the theme's colours. Desktop and Start menu shortcuts follow; Windows can take a while to show it. Off keeps the red shield"),
+          el("div", { class: "set-pad icon-row", "aria-hidden": "true" }, THEMES.map((th) => el("span", { class: "icon-chip" + ((s.icon_follows_theme ?? true) ? (th.id === cur ? " on" : "") : (th.id === "default" ? " on" : "")) },
+            el("i", { style: `background:${th.sw[0]};--a:${th.sw[2]}` }), th.name)))]),
+        sgroup("Start-up screen", [el("div", { class: "set-pad" }, splashPicker(sp, async (id) => { await chooseSplash(id); render(); })),
+          srow("See it", el("button", { disabled: sp === "off", onclick: () => call("preview_splash", { style: sp }).catch((e) => toast(String(e), "error")) }, "Preview"), "Not shown when Bastion starts with Windows")]),
+      ];
+    } },
+    { id: "overlay", label: "In-game overlay", status: () => s.overlay?.on ? ["On", "pos"] : null, draw: () => [overlayCard(s, true)] },
+    { id: "window", label: "Window & pop-out", draw: () => [
+      sgroup("Window", [
+        srow("When I click the X", el("select", { "aria-label": "When I click the X", onchange: (e) => { s.close_action = e.target.value; commit("When I click the X"); } },
+          [["quit", "Quit the app"], ["minimize", "Minimize to the taskbar"], ["tray", "Keep running in the tray"]].map(([v, l]) => el("option", { value: v, selected: (s.close_action || "quit") === v }, l)))),
+        srow("Start with Windows", autostartSwitch(), "Opens in the tray"),
+      ]),
+      sgroup("Pop-out", [
+        srow("Pop-out hotkey", text("mini_hotkey", "Pop-out hotkey", "e.g. Alt+Shift+P, F9", { w: 180, def: "Alt+Shift+P" }), "Works while the game is in front. Pick one the game doesn't use"),
+        srow("Keep it on top", sw("mini_on_top", "Keep the pop-out on top", true)),
+        srow("Don't take focus from the game", sw("mini_no_focus", "Don't take focus", true), "Turn off if the pop-out shows up blank"),
+        srow("Try it", el("button", { onclick: () => api.invoke("toggle_mini").catch((e) => toast(String(e), "error")) }, "Show / hide pop-out")),
+      ], "Set Star Citizen to Borderless Windowed (Graphics › Window Mode) to see the pop-out over the game."),
+    ] },
+    { id: "updates", label: "Updates", status: () => {
+      const st = S.release?.status;
+      return st === "ready" ? ["Ready", "pos"] : st === "available" ? ["New version", "warn"] : st === "current" ? ["Up to date", "muted"] : null;
+    }, draw: () => [releaseSection(s, commit)] },
+    { id: "data", label: "Names & data", draw: () => [
+      namesSection(),
+      sgroup("Prices", [srow("UEX Corp API token", text("uex_token", "UEX token", "Only if lookups start failing", { type: "password", w: 260 }),
+        "Market and ship prices come from uexcorp.space. A free token is under My Apps in your UEX account")]),
+      sgroup("Saved files", [srow("Wiki pictures and lists", picturesRow(), "Downloaded again when needed")]),
+    ] },
+    { id: "help", label: "Help & diagnostics", draw: () => [
+      sgroup("Help", [srow("Tour of Bastion", el("button", { onclick: () => startTour() }, "Replay the tour"), "Two minutes: setup, then a look around")]),
+      diagnosticsSection(),
+      aboutSection(),
+    ] },
+    { id: "advanced", label: "Advanced", draw: () => {
+      const raw = el("pre", { class: "raw" }, "Press Refresh to see what the game is sending right now.");
+      return [
+        sgroup("", [
+          srow("Game.log location", text("game_log_path", "Game.log location", "Next to the game", { w: 320, mono: true }), "Only if your Game.log isn't in the game folder"),
+          srow("Telemetry address", text("grpc_addr", "Telemetry address", "http://127.0.0.1:2942", { w: 240, mono: true })),
+          srow("Telemetry format file", text("schema_path", "Schema file", "The one from Setup", { w: 280, mono: true }), "A .protoset file, if you have one"),
+          srow("Game version in the status bar", text("game_version", "Game version", S.state?.game?.patch ? `${S.state.game.patch} (from Game.log)` : "e.g. 4.10.3", { w: 200 }), "Only if Game.log shows the wrong one"),
+        ], "For when a game patch changes things. You shouldn't need these."),
+        sgroup("Telemetry inspector", [
+          srow("What the game is sending", el("button", { onclick: async () => { raw.textContent = JSON.stringify(await call("get_raw_telemetry"), null, 2); } }, "Refresh"), "Handy when a patch renames fields"),
+          el("div", { style: "padding:0 0 12px" }, raw)]),
+      ];
+    } },
+  ];
+  if (canAdmin()) CATS.push({ id: "admin", label: "Admin", badge: "Only you", draw: () => [adminSection(), updatesCard(s, commit)].filter(Boolean) });
+
+  if (!CATS.some((c) => c.id === S.ui.setCat)) S.ui.setCat = "setup";
+  const main = el("div", { class: "set-main" });
+  const navBox = el("nav", { class: "set-nav", "aria-label": "Settings categories" });
+  const drawNav = () => setKids(navBox, CATS.map((c) => {
+    const on = c.id === S.ui.setCat && !S.ui.setQuery;
+    const st = c.status ? c.status() : null;
+    return [c.id === "admin" ? el("div", { class: "set-sep" }) : null,
+      el("button", { class: "set-cat" + (on ? " on" : ""), "aria-current": on ? "page" : null, onclick: () => { S.ui.setCat = c.id; S.ui.setQuery = ""; search.value = ""; drawNav(); drawMain(); main.scrollTop = 0; } },
+        setIcon(c.id), el("span", { class: "grow" }, c.label),
+        st ? el("span", { class: "set-st " + st[1] }, st[0]) : c.badge ? el("span", { class: "badge amber" }, c.badge) : null)];
+  }));
+  const drawMain = () => {
+    const q = (S.ui.setQuery || "").trim().toLowerCase();
+    if (!q) {
+      const c = CATS.find((x) => x.id === S.ui.setCat);
+      setKids(main, el("div", { class: "set-page" }, el("h2", {}, c.label), c.draw()));
+      return;
+    }
+    // Search: every category's rows that match, under its name.
+    const found = [];
+    for (const c of CATS) {
+      const box = el("div", {}, c.draw());
+      const rows = [...box.querySelectorAll(".set-row")].filter((r) => r.textContent.toLowerCase().includes(q) || c.label.toLowerCase().includes(q));
+      if (rows.length) found.push(el("section", { class: "set-group" },
+        el("h3", {}, el("button", { class: "link", onclick: () => { S.ui.setCat = c.id; S.ui.setQuery = ""; search.value = ""; drawNav(); drawMain(); } }, c.label)),
+        el("div", { class: "set-box" }, rows)));
+    }
+    setKids(main, el("div", { class: "set-page" }, el("h2", {}, `Settings matching “${S.ui.setQuery.trim()}”`),
+      found.length ? found : el("div", { class: "empty" }, "Nothing matches. Try another word.")));
+  };
+  const search = el("input", { type: "search", placeholder: "Search settings", "aria-label": "Search settings", value: S.ui.setQuery || "",
+    oninput: (e) => { S.ui.setQuery = e.target.value; drawNav(); drawMain(); } });
+  drawNav();
+  drawMain();
+  return el("div", { class: "set-wrap" },
+    el("aside", { class: "set-side" },
+      el("h1", {}, "Settings"),
+      el("label", { class: "set-search" }, setIcon("search", 15), search),
+      navBox,
+      el("div", { class: "set-foot" }, el("div", {}, `Bastion ${S.version || ""}`), savedAt)),
+    main);
+}
+
+function autostartSwitch() {
+  let b;
+  b = switchEl(false, "Start with Windows", async (v) => {
+    b.disabled = true;
+    try {
+      const on = await call("set_autostart", { on: v });
+      b.setAttribute("aria-checked", String(!!on)); b.classList.toggle("on", !!on);
+      toast(on ? "Bastion will start with Windows, in the tray" : "Bastion won't start with Windows", "good");
+    } catch (e) { b.setAttribute("aria-checked", String(!v)); b.classList.toggle("on", !v); toast(String(e), "error"); }
+    b.disabled = false;
+  }, true);
+  call("get_autostart").then((on) => { b.setAttribute("aria-checked", String(!!on)); b.classList.toggle("on", !!on); b.disabled = false; }).catch(() => {});
+  return b;
+}
+
+function diagnosticsSection() {
+  const btn = el("button", { class: "primary", onclick: async () => {
+    btn.disabled = true; btn.textContent = "Exporting…";
+    try { const path = await call("export_diagnostics"); toast("Saved " + path.split(/[\\/]/).pop() + " to your Desktop", "good"); }
+    catch (e) { toast(String(e), "error"); }
+    finally { btn.disabled = false; btn.textContent = "Export diagnostics"; }
+  } }, "Export diagnostics");
+  return sgroup("Diagnostics", [
+    srow("Something went wrong?", btn, "A zip on your Desktop with the app's log (last 7 days), update logs, crash info, your settings (UEX token removed) and the end of Game.log. Game.log has your handle and player ID, so share it with people you trust"),
+    srow("App logs", el("button", { onclick: () => call("open_logs_folder") }, "Open logs folder")),
+  ]);
+}
+
+function aboutSection() {
+  return sgroup("About", [el("div", { class: "set-pad set-sub", style: "line-height:1.7" },
+    el("div", { style: "color:var(--text);font-weight:600" }, `Bastion ${S.version ? "v" + S.version : ""}`),
+    "Item and armor names, item and ship pictures: Star Citizen Wiki API (api.star-citizen.wiki).", el("br"),
+    "Pictures are the property of Cloud Imperium Games, shown here for fan use.", el("br"),
+    "Prices, shops and ships for sale: UEX Corp (uexcorp.space).", el("br"),
+    "Default keybinds: Star Citizen Wiki, Guide:Controls (starcitizen.tools, CC BY-SA 4.0).", el("br"),
+    "Fan-made and free. Not affiliated with Cloud Imperium Games or Roberts Space Industries.")]);
 }
 
 // ---------------------------------------------------------------------------
@@ -2849,54 +3883,8 @@ function miniView() {
     el("div", { class: "mini-section", style: "border:none" }, search, results));
 }
 
-function windowCard(s) {
-  return el("div", { class: "card grid" },
-    el("h2", {}, "Window & pop-out"),
-    el("label", { class: "field" }, "When I click the X",
-      el("select", { onchange: (e) => (s.close_action = e.target.value) },
-        [["quit", "Quit the app"], ["minimize", "Minimize to the taskbar"], ["tray", "Close to tray (keeps running by the clock)"]]
-          .map(([v, l]) => el("option", { value: v, selected: (s.close_action || "quit") === v }, l)))),
-    el("label", { class: "field" }, "Pop-out hotkey (works while the game is focused)",
-      el("input", { value: s.mini_hotkey ?? "Alt+Shift+P", placeholder: "e.g. Alt+Shift+P, Ctrl+Alt+Q, F9", oninput: (e) => (s.mini_hotkey = e.target.value) })),
-    el("label", { class: "check" }, el("input", { type: "checkbox", checked: s.mini_on_top !== false, onchange: (e) => (s.mini_on_top = e.target.checked) }), "Keep the pop-out on top of other windows"),
-    el("label", { class: "check" }, el("input", { type: "checkbox", checked: s.mini_no_focus !== false, onchange: (e) => (s.mini_no_focus = e.target.checked) }), "Don't take focus from the game (turn off if the pop-out shows up blank)"),
-    autostartToggle(),
-    el("div", { class: "row" }, el("button", { onclick: () => api.invoke("toggle_mini").catch((e) => toast(String(e), "error")) }, "Show / hide pop-out")),
-    el("div", { class: "sub", style: "margin:0;font-size:12px" },
-      "To see the pop-out over the game, set Star Citizen to Borderless (Graphics → Window Mode). Exclusive Fullscreen hides other windows. Pick a hotkey the game doesn't use. Click Save to apply."));
-}
 
-function autostartToggle() {
-  const box = el("input", { type: "checkbox", disabled: true });
-  call("get_autostart").then((on) => { box.checked = !!on; box.disabled = false; }).catch(() => {});
-  box.addEventListener("change", async () => {
-    box.disabled = true;
-    try {
-      box.checked = await call("set_autostart", { on: box.checked });
-      toast(box.checked ? "Bastion will start with Windows, in the tray" : "Bastion won't start with Windows", "good");
-    } catch (e) { box.checked = !box.checked; toast(String(e), "error"); }
-    box.disabled = false;
-  });
-  return el("label", { class: "check" }, box, "Start with Windows (opens in the tray; applies right away)");
-}
 
-function diagnosticsCard() {
-  const btn = el("button", { class: "primary", onclick: async () => {
-    btn.disabled = true; btn.textContent = "Exporting…";
-    try {
-      const path = await call("export_diagnostics");
-      toast("Saved " + path.split(/[\\/]/).pop() + " to your Desktop", "good");
-    } finally { btn.disabled = false; btn.textContent = "Export diagnostics"; }
-  } }, "Export diagnostics");
-  return el("div", { class: "card grid" },
-    el("h2", {}, "Logs & diagnostics"),
-    el("div", { class: "sub", style: "margin:0" },
-      "The app keeps a log of what it's doing (last 7 days). If something goes wrong, export diagnostics and send the zip over. It has the app log, update logs, crash info, your settings (UEX token removed) and the last 2,000 lines of Game.log."),
-    el("div", { class: "row" }, btn, el("button", { onclick: () => call("open_logs_folder") }, "Open logs folder")),
-    el("div", { class: "sub", style: "margin:0;font-size:12px" },
-      "Game.log includes your handle and in-game player ID, so share the zip with people you trust."),
-    picturesRow());
-}
 
 function picturesRow() {
   const info = el("span", { class: "sub", style: "margin:0" }, "Saved pictures: …");
@@ -3035,9 +4023,131 @@ function updateBanner() {
     el("button", { class: "primary", disabled: !!u.problem, onclick: startUpdate }, "Update now"));
 }
 
-function updatesCard(s) {
-  if (!canAdmin()) return el("div", { class: "card grid" }, el("h2", {}, "Updates"),
-    el("div", { class: "sub", style: "margin:0" }, `You're on version ${S.version || "?"}. New versions of Bastion come from the Bastion download page: install the new one over this and your settings and history are kept.`));
+// ---------------------------------------------------------------------------
+// Updates from GitHub releases (everyone): banner + Settings › Updates.
+// The core sends "release" events as it checks and downloads.
+// ---------------------------------------------------------------------------
+const relAgo = (ts) => { if (!ts) return ""; const m = Math.round((Date.now() / 1000 - ts) / 60); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
+async function releaseInstall() {
+  try { await call("release_install"); } catch (e) { toast(String(e), "error"); }
+}
+function releaseBanner() {
+  const r = S.release;
+  if (!r || !["available", "downloading", "ready"].includes(r.status)) return null;
+  const ready = r.status === "ready";
+  return el("div", { class: "update-banner", role: "status" },
+    el("div", { class: "update-icon" }, "↓"),
+    el("div", { class: "grow" },
+      el("div", { style: "font-weight:700" }, ready ? `Bastion ${r.version} is ready to install` : r.status === "downloading" ? `Downloading Bastion ${r.version}… ${Math.round(r.progress || 0)}%` : `Bastion ${r.version} is available`),
+      el("div", { class: "sub", style: "margin:0" }, ready ? "Downloaded and checked. Restarting takes a few seconds; your data is kept." : "It downloads in the background.")),
+    el("button", { class: "ghost", onclick: () => goSettings("updates") }, "What's new"),
+    ready ? el("button", { class: "primary", onclick: releaseInstall }, "Restart to update")
+      : r.status === "available" ? el("button", { class: "primary", onclick: () => call("release_download").catch((e) => toast(String(e), "error")) }, "Download") : null);
+}
+function releaseSection(s, commit) {
+  const r = S.release || { status: "idle" };
+  const line = {
+    off: "Updates aren't set up in this build.",
+    idle: "Not checked yet.",
+    checking: "Checking…",
+    current: `You're up to date · checked ${relAgo(r.checked_at)}`,
+    available: `Version ${r.version} is available.`,
+    downloading: `Downloading version ${r.version}… ${Math.round(r.progress || 0)}%`,
+    ready: `Version ${r.version} is downloaded and ready.`,
+    installing: "Installing…",
+    error: r.error || "Something went wrong.",
+  }[r.status] || "";
+  const seg = (key, opts) => el("div", { class: "seg", role: "group", "aria-label": "Which versions" }, opts.map(([v, label]) =>
+    el("button", { class: s[key] === v ? "on" : "", "aria-pressed": String(s[key] === v), onclick: (e) => {
+      s[key] = v; commit("Which versions");
+      e.currentTarget.parentElement.querySelectorAll("button").forEach((b) => { const on = b === e.currentTarget; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); });
+    } }, label)));
+  const sw = (key, label) => switchEl(s[key] !== false, label, (v) => { s[key] = v; commit(label); });
+  const action = r.status === "ready" ? el("button", { class: "primary", onclick: releaseInstall }, "Restart to update")
+    : r.status === "available" ? el("button", { class: "primary", onclick: () => call("release_download").catch((e) => toast(String(e), "error")) }, "Download")
+    : el("button", { disabled: r.status === "off" || r.status === "checking" || r.status === "downloading", onclick: () => call("release_check").then((v) => { S.release = v; refresh(["settings"]); }).catch((e) => toast(String(e), "error")) }, "Check now");
+  return el("div", { id: "release-card" },
+    sgroup("", [
+      el("div", { class: "set-row" },
+        el("div", { class: "set-l" }, el("div", { style: "font-size:18px;font-weight:700" }, `Version ${r.current || S.version || "?"}`),
+          el("div", { class: "set-sub " + (r.status === "error" ? "neg" : r.status === "ready" ? "pos" : "") }, line),
+          r.status === "downloading" ? el("div", { class: "vbar-track", style: "margin-top:8px" }, el("i", { style: `width:${r.progress || 0}%;background:var(--accent-main)` })) : null),
+        el("div", { class: "set-c" }, action)),
+      r.status === "off" && canAdmin() ? el("div", { class: "set-sub", style: "padding:0 0 12px" }, "Admin: paste the update key's public half into src-tauri/updater-pubkey.txt and build a release to turn updates on.") : null,
+    ]),
+    sgroup("How", [
+      srow("Download updates by themselves", sw("update_auto_download", "Download updates by themselves"), "Quietly, in the background"),
+      srow("Install when I close Bastion", sw("update_install_on_close", "Install when I close Bastion"), "If you don't restart now, it installs next time Bastion closes, never mid-game"),
+      srow("Which versions", seg("update_channel", [["stable", "Stable"], ["beta", "Beta"]]), "Beta gets new things first, and the odd bug"),
+      srow("Every version", el("button", { onclick: () => call("open_releases_page").catch((e) => toast(String(e), "error")) }, "Open GitHub"), "Every update is signed; Bastion won't install one that doesn't match"),
+    ]));
+}
+
+// The in-game overlay: changes save straight away so the test buttons show them.
+const OVERLAY_KINDS = [
+  ["blueprint", "Blueprint received", ""],
+  ["wanted", "A wanted blueprint drops", ""],
+  ["set_done", "Armor set completed", ""],
+  ["money", "aUEC in or out", "money_min"],
+  ["refinery", "Refinery job ready", ""],
+  ["kills", "Kills and deaths", ""],
+  ["armistice", "Entered or left Armistice", ""],
+  ["quantum", "Quantum jump arrived", ""],
+  ["hourly", "Every hour played", ""],
+];
+function overlayCard(s) {
+  const o = s.overlay = { events: {}, ...(s.overlay || {}) };
+  let t = 0;
+  const save = (now) => {
+    clearTimeout(t);
+    t = setTimeout(() => call("set_overlay", { overlay: o }).then((v) => { if (v) Object.assign(o, v); }).catch((e) => toast(String(e), "error")), now ? 0 : 350);
+  };
+  const box = el("div", { id: "overlay-card" });
+  const segO = (key, opts, label) => el("div", { class: "seg", role: "group", "aria-label": label }, opts.map(([v, l]) =>
+    el("button", { class: String(o[key]) === String(v) ? "on" : "", "aria-pressed": String(String(o[key]) === String(v)), onclick: () => { o[key] = v; save(true); draw(); } }, l)));
+  const swO = (key, label) => switchEl(!!o[key], label, (v) => { o[key] = v; save(true); draw(); });
+  function draw() {
+    const kinds = OVERLAY_KINDS.map(([k, label, extra]) => srow(label,
+      el("select", { "aria-label": label, onchange: (e) => { o.events[k] = e.target.value; save(true); } },
+        [["default", "Default style"], ["card", "Card"], ["compact", "Compact"], ["banner", "Banner"], ["off", "Off"]].map(([v, l]) => el("option", { value: v, selected: (o.events[k] || "default") === v }, l))),
+      extra === "money_min" ? el("span", {}, "Only amounts of ",
+        el("input", { type: "number", min: "0", step: "500", value: String(o.money_min ?? 1000), style: "width:90px;height:26px;padding:0 6px", "aria-label": "Smallest amount to show",
+          onchange: (e) => { o.money_min = Math.max(0, Number(e.target.value) || 0); save(true); } }), " aUEC or more") : null));
+    setKids(box,
+      sgroup("", [srow("Show pop-ups over the game", swO("on", "Show pop-ups over the game"), "A see-through window on top of Star Citizen. Clicks go straight through to the game; Bastion never hooks into the game itself")],
+        o.on ? el("span", {}, el("b", {}, "Set Star Citizen to Borderless Windowed. "), "In Fullscreen the game covers every other window, so the overlay can't show (Graphics › Window Mode).") : null),
+      o.on ? sgroup("Look and place", [
+        srow("Default style", segO("style", [["card", "Card"], ["compact", "Compact"], ["banner", "Banner"]], "Default style")),
+        srow("Cards and pills show at", segO("corner", [["top-left", "Top left"], ["top-right", "Top right"], ["bottom-left", "Bottom left"], ["bottom-right", "Bottom right"]], "Corner")),
+        srow("Banners show at", segO("banner_at", [["top", "Top centre"], ["bottom", "Bottom centre"]], "Banner position")),
+        srow("Show each for", segO("seconds", [[4, "4 s"], [6, "6 s"], [10, "10 s"]], "How long")),
+        srow("Size", segO("size", [["small", "Small"], ["medium", "Medium"], ["large", "Large"]], "Size")),
+        srow("See-through", el("input", { type: "range", min: "40", max: "100", value: String(o.opacity || 90), style: "width:200px", "aria-label": "Opacity",
+          oninput: (e) => { o.opacity = Number(e.target.value); save(); } })),
+      ]) : null,
+      o.on ? sgroup("Session bar and hotkey", [
+        srow("Session bar", swO("session_bar", "Session bar"), "Play time, aUEC this session, where you are, Armistice"),
+        o.session_bar ? srow("Session bar at", el("select", { "aria-label": "Session bar position", onchange: (e) => { o.bar_at = e.target.value; save(true); } },
+          [["auto", "Away from the pop-ups"], ["top-left", "Top left"], ["top-center", "Top centre"], ["top-right", "Top right"], ["bottom-left", "Bottom left"], ["bottom-center", "Bottom centre"], ["bottom-right", "Bottom right"]]
+            .map(([v, l]) => el("option", { value: v, selected: (o.bar_at || "auto") === v }, l)))) : null,
+        srow("Show or hide it", el("input", { value: o.hotkey || "", placeholder: "Ctrl+Shift+O", style: "width:160px", "aria-label": "Overlay hotkey",
+          onchange: (e) => { o.hotkey = e.target.value.trim(); save(true); } }), "A hotkey that works while you play"),
+        srow("Only while the game is in front", swO("game_front_only", "Only while the game is in front"), "Hides when you alt-tab away"),
+      ]) : null,
+      o.on ? sgroup("What it tells you, and how", kinds, "Each one can use any style or be turned off. \"Default style\" follows the style above.") : null,
+      o.on ? sgroup("", [srow("Try it", el("div", { class: "row", style: "gap:6px" },
+          el("button", { onclick: () => call("overlay_test", { style: "card" }) }, "Card"),
+          el("button", { onclick: () => call("overlay_test", { style: "compact" }) }, "Pill"),
+          el("button", { onclick: () => call("overlay_test", { style: "banner" }) }, "Banner")),
+        o.game_front_only ? "With \"Only while the game is in front\" on, they show once you switch to the game" : "")]) : null);
+  }
+  draw();
+  return box;
+}
+
+// Test builds from a zip (the admin's own builds from the project folder).
+function updatesCard(s, commit) {
+  if (!canAdmin()) return null;
   const status = el("div", { class: "sub", style: "margin:0" });
   const draw = () => {
     const u = S.update;
@@ -3048,21 +4158,20 @@ function updatesCard(s) {
     proj.placeholder = u?.project_dir || "Found automatically after the first installer build";
   };
   const btn = el("button", { class: "primary", onclick: startUpdate }, "Update now");
-  const proj = el("input", { value: s.project_path || "", oninput: (e) => (s.project_path = e.target.value) });
+  const proj = el("input", { value: s.project_path || "", style: "width:300px", "aria-label": "Project folder", onchange: (e) => { s.project_path = e.target.value; commit && commit("Project folder"); } });
   checkUpdate().then(draw);
   setTimeout(draw, 0);
-  return el("div", { class: "card grid" },
-    el("h2", {}, "Updates"),
-    status,
-    el("div", { class: "row" },
-      el("button", { onclick: async () => { S.update = null; draw(); await checkUpdate(); draw(); } }, "Check again"),
-      btn,
+  return sgroup("Test builds from a zip", [
+    srow("Zip in Downloads", el("div", { class: "row", style: "gap:6px" },
+      el("button", { onclick: async () => { S.update = null; draw(); await checkUpdate(); draw(); } }, "Check again"), btn,
       el("button", { class: "ghost", onclick: () => { UPD.open = true; call("update_status").then((st) => { UPD.last = st || UPD.last; if (!UPD.last) { UPD.open = false; toast("No update has run yet", "info"); return; } drawUpdater(); }); } }, "Last update")),
-    el("label", { class: "field" }, "Project folder (the one with update.bat)", proj));
+      status),
+    srow("Project folder", proj, "The one with update.bat"),
+  ], "Build and install from a zip in Downloads, as before 0.3.0.");
 }
 
-function namesCard() {
-  const status = el("div", { class: "sub", style: "margin:0" });
+function namesSection() {
+  const status = el("span", {});
   call("export_renames").then((j) => {
     const n = Object.keys(JSON.parse(j || "{}")).length;
     status.textContent = n ? `You've renamed ${n} item${n === 1 ? "" : "s"}.` : "You haven't renamed any items yet.";
@@ -3080,26 +4189,11 @@ function namesCard() {
     toast(`Imported ${n} name${n === 1 ? "" : "s"}`, "good");
     render();
   } });
-  return el("div", { class: "card grid" },
-    el("h2", {}, "Item names"),
-    el("div", { class: "sub", style: "margin:0" },
-      "Gear names come from the Star Citizen Wiki. If one is wrong or missing, click it on the Dashboard to rename it. Your names are kept through updates."),
-    status,
-    el("div", { class: "row" }, exportBtn, el("button", { onclick: () => file.click() }, "Import names"), file),
-    el("div", { class: "sub", style: "margin:0;font-size:12px" },
-      "Export your renames and send them over to have them built into the app for everyone."));
+  return sgroup("Item names", [
+    srow("Your renames", el("div", { class: "row", style: "gap:6px" }, exportBtn, el("button", { onclick: () => file.click() }, "Import names"), file), status),
+  ], "Gear names come from the Star Citizen Wiki. If one is wrong, click it on the Dashboard to rename it. Export your renames and send them over to have them built in for everyone.");
 }
 
-function aboutCard() {
-  return el("div", { class: "card grid" },
-    el("h2", {}, "About"),
-    el("div", {}, el("b", {}, "Bastion"), S.version ? el("span", { class: "faint" }, "  v" + S.version) : null),
-    el("div", { class: "sub", style: "margin:0;font-size:12.5px;line-height:1.6" },
-      "Item and armor names, item and ship pictures: Star Citizen Wiki API (api.star-citizen.wiki).", el("br"),
-      "Pictures are the property of Cloud Imperium Games, shown here for fan use.", el("br"),
-      "Prices, shops and ships for sale: UEX Corp (uexcorp.space).", el("br"),
-      "Fan-made and free. Not affiliated with Cloud Imperium Games or Roberts Space Industries."));
-}
 
 // ---------------------------------------------------------------------------
 // Live events from the Rust core
@@ -3131,9 +4225,14 @@ function onCore(ev) {
     }
     case "kill": {
       const { kind, ...k } = ev;
+      // A guessed death corrected from Game.log comes again with the same ID.
+      const i = S.kills.findIndex((x) => x.id === k.id);
+      if (i >= 0) { S.kills[i] = k; refresh(["dashboard", "kills"]); break; }
       S.kills.push(k);
       if (k.kind === "kill") toast(`You killed ${k.victim_npc ? "an NPC" : k.victim}`, "good");
-      if (k.kind === "death" && k.killer !== "Unknown") toast(`Killed by ${k.killer_npc ? "an NPC" : k.killer}`, "error");
+      if (k.kind === "death" && k.killer !== "Unknown") toast(`Killed by ${killerName(k)}`, "error");
+      if (k.kind === "ship_lost") toast(`${k.weapon || "Your ship"} ${(k.zone || "destroyed").toLowerCase()}${k.killer && k.killer !== "Unknown" && k.killer !== k.victim ? " by " + killerName(k) : ""}`, "error");
+      if (k.kind === "ship_kill") toast(`You ${(k.zone || "destroyed").toLowerCase()} a ${k.victim}`, "good");
       refresh(["dashboard", "kills"]);
       break;
     }
@@ -3165,7 +4264,11 @@ function onCore(ev) {
       PAGES.blueprints?.redraw?.();
       break;
     case "blueprint_received":
-      if (!MINI) toast(`Blueprint received: ${ev.name}`, "good");
+      if (!MINI) {
+        const [setName, have, of] = ev.set || [];
+        const extra = setName && have === of ? ` That completes your ${setName} set!` : setName ? ` ${setName} set: ${have} of ${of}.` : "";
+        toast(ev.wanted ? `On your wanted list: ${ev.name}!${extra}` : `Blueprint received: ${ev.name}.${extra}`, "good");
+      }
       break;
     case "fleet_changed":
       call("get_fleet").then((f) => { if (f) { S.fleet = f; refresh(["hangar"]); } });
@@ -3193,7 +4296,7 @@ async function reloadAll() {
 // Star Citizen Wiki API: /api/blueprints (list) and /api/blueprints/{uuid}
 // (requirements, minimum quality, quality modifiers, unlocking missions).
 // ---------------------------------------------------------------------------
-const BP = { items: {}, mode: "craft", cat: "All", query: "", ownedOnly: false, sel: null, q: {}, details: {}, loading: {},
+const BP = { view: "library", lf: "all", groupBy: "set", lsel: null, quick: false, items: {}, mode: "craft", cat: "All", query: "", ownedOnly: false, sel: null, q: {}, details: {}, loading: {},
   dtab: "owned", dQuery: "", dsel: null, dQty: {}, mQuery: "", mSel: null };
 // Category icons for the blueprint filter (simple line drawings, 24×24).
 const BP_ICONS = {
@@ -3216,11 +4319,12 @@ const BP_ICONS = {
   other: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
   owned: '<path d="M5 12l5 5L20 7"/>',
 };
-function bpIconKey(type) {
+const BP_AMMO = /\bammo\b|ammunition|magazine|\bmag\b|\bbattery\b|cartridge|\brounds\b|\(\d+ ?cap\)/;
+function bpIconKey(type, name) {
   const t = String(type || "").toLowerCase();
   if (t === "all") return "all";
+  if (BP_AMMO.test(t) || BP_AMMO.test(String(name || "").toLowerCase())) return "ammo";
   if (/pistol|sidearm/.test(t)) return "pistol";
-  if (/ammo|ammunition|magazine|battery/.test(t)) return "ammo";
   if (/power ?plant/.test(t)) return "power";
   if (/shield/.test(t)) return "shield";
   if (/cooler/.test(t)) return "cooler";
@@ -3236,21 +4340,50 @@ function bpIconKey(type) {
   if (/tool|multitool|tractor|repair|salvage/.test(t)) return "tool";
   return "other";
 }
-// The five filter groups on the Blueprints page.
+// The filter tabs on the Blueprints page (solid icons, 24×24; holes use evenodd).
 const BP_GROUPS = [
-  { key: "armor", label: "Armor", icon: "armor" },
-  { key: "weapons", label: "Weapons", icon: "weapon" },
-  { key: "ammo", label: "Ammo", icon: "ammo" },
-  { key: "ship", label: "Ship components", icon: "chip" },
-  { key: "misc", label: "Misc", icon: "other" },
+  { key: "armor", label: "Armor" },
+  { key: "clothing", label: "Clothing" },
+  { key: "weapons", label: "Weapons" },
+  { key: "tools", label: "Tools" },
+  { key: "ammo", label: "Ammo" },
+  { key: "ship", label: "Ship components" },
+  { key: "food", label: "Food & medical" },
+  { key: "cargo", label: "Cargo" },
+  { key: "misc", label: "Misc" },
+  { key: "mining", label: "Mining" },
 ];
-function bpGroup(type) {
-  const k = bpIconKey(type);
-  if (k === "armor" || k === "clothing" || k === "backpack") return "armor";
+const BP_TAB_ICONS = {
+  armor: '<path d="M12 3C7.3 3 4 6.6 4 11.2v4.3c0 .9.5 1.6 1.3 2L9 19.2v-4.7c0-.8.7-1.5 1.5-1.5h3c.8 0 1.5.7 1.5 1.5v4.7l3.7-1.7c.8-.4 1.3-1.1 1.3-2v-4.3C20 6.6 16.7 3 12 3zM7.7 9.2h8.6c.6 0 1 .4 1 1v.9c0 .6-.4 1-1 1H7.7c-.6 0-1-.4-1-1v-.9c0-.6.4-1 1-1z"/>',
+  clothing: '<path d="M8.6 3.5L4 5.6 1.8 10.2l3.1 1.6 1.6-1.7V21h11V10.1l1.6 1.7 3.1-1.6L20 5.6l-4.6-2.1C14.9 4.9 13.6 5.9 12 5.9s-2.9-1-3.4-2.4z"/>',
+  weapons: '<path d="M3.3 5.5h17.4c.6 0 1 .4 1 1V9c0 .6-.4 1-1 1H3.3c-.6 0-1-.4-1-1V6.5c0-.6.4-1 1-1zM5.6 10.6h5.1l-1.9 9.2c-.1.5-.5.8-1 .8H4.4c-.6 0-1.1-.6-.9-1.2z"/><path d="M10.6 10.6v1.9c0 1.1.9 2 2 2h1.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+  tools: '<path d="M21 6.2a4.6 4.6 0 01-6.2 4.3l-7.6 7.6a2.1 2.1 0 01-3-3l7.6-7.6A4.6 4.6 0 0118.4 2l-2.9 2.9.5 2.5 2.5.5z"/><path d="M2.6 4.1L4.1 2.6l3.6 2.6-.2 1.6 3.4 3.4-1.4 1.4-3.4-3.4-1.6.2zM13.4 14.8l1.4-1.4 6.1 6.1c.4.4.4 1 0 1.4l-.1.1c-.4.4-1 .4-1.4 0z"/>',
+  ammo: '<path d="M3.5 9.2c0-2.4.8-4.4 2-5.7 1.2 1.3 2 3.3 2 5.7zM3.5 10.2h4V20.5h-4zM10 9.2c0-2.4.8-4.4 2-5.7 1.2 1.3 2 3.3 2 5.7zM10 10.2h4V20.5h-4zM16.5 9.2c0-2.4.8-4.4 2-5.7 1.2 1.3 2 3.3 2 5.7zM16.5 10.2h4V20.5h-4z"/>',
+  ship: '<path d="M12 2l1.9 5.6 1.1.7v3.1l7 4v2.1l-7-1.4-.5 2.6 2.6 2v1.5L12 20.6l-5.1 1.6v-1.5l2.6-2-.5-2.6-7 1.4v-2.1l7-4V8.3l1.1-.7z"/>',
+  food: '<path d="M3.5 10.3C3.5 6.6 7.3 4 12 4s8.5 2.6 8.5 6.3zM3.2 11.8h17.6a1.2 1.2 0 010 2.4H3.2a1.2 1.2 0 010-2.4zM4 15.7h16v1.6a2.7 2.7 0 01-2.7 2.7H6.7A2.7 2.7 0 014 17.3z"/>',
+  cargo: '<path d="M12 2.4l8.6 4.3L12 11 3.4 6.7zM2.9 8.3l8.3 4.2v9.1l-8.3-4.2zM21.1 8.3v9.1l-8.3 4.2v-9.1z"/>',
+  misc: '<path d="M12 2.3a9.7 9.7 0 110 19.4 9.7 9.7 0 010-19.4zm0 1.9a7.8 7.8 0 100 15.6 7.8 7.8 0 000-15.6z"/><circle cx="7.7" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="16.3" cy="12" r="1.5"/>',
+  mining: '<path d="M6.8 3.5h10.4l4.5 5.6L12 21 2.3 9.1zM8.4 9.6h7.2L12 16.6z"/>',
+};
+function bpGroup(type, name) {
+  const k = bpIconKey(type, name);
+  if (k === "armor" || k === "backpack") return "armor";
+  if (k === "clothing") return "clothing";
   if (k === "weapon" || k === "pistol") return "weapons";
+  if (k === "tool") return "tools";
   if (k === "ammo") return "ammo";
   if (k === "power" || k === "shield" || k === "cooler" || k === "quantum" || k === "shipweapon") return "ship";
+  if (k === "medical") return "food";
+  if (k === "container") return "cargo";
+  if (k === "mining") return "mining";
   return "misc";
+}
+function bpTabIcon(key) {
+  const s = document.createElement("span");
+  s.className = "fab-svg";
+  s.setAttribute("aria-hidden", "true");
+  s.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" fill-rule="evenodd">${BP_TAB_ICONS[key] || BP_TAB_ICONS.misc}</svg>`;
+  return s;
 }
 BP_ICONS.chip = '<rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>';
 function bpIcon(key, size = 22) {
@@ -3394,6 +4527,212 @@ function bpOwnedItems(list) {
   return [...out.values()].sort((a, b) => a.b.name.localeCompare(b.b.name));
 }
 
+// Armor and clothing pieces that share a name are a set: "Morozov-SH Arms"
+// and "Morozov-SH Legs" are both in "Morozov-SH". A word after the slot
+// (a colour, "Gideon") stays part of the set name.
+const BP_SLOTS = ["Helmet", "Core", "Torso", "Arms", "Legs", "Backpack", "Undersuit", "Jacket", "Shirt", "Pants", "Boots", "Gloves", "Hat"];
+const BP_SLOT_RE = new RegExp(`^(.*?)\\s+(${BP_SLOTS.join("|")})\\b\\s*(.*)$`, "i");
+function bpSlotOf(name) {
+  const m = BP_SLOT_RE.exec(String(name || ""));
+  if (!m || !m[1].trim()) return null;
+  const slot = BP_SLOTS.find((s) => s.toLowerCase() === m[2].toLowerCase());
+  return { set: (m[1] + (m[3] ? " " + m[3] : "")).trim(), slot };
+}
+function bpSets(list) {
+  const sets = new Map();
+  for (const b of list) {
+    const g = bpGroup(b.type, b.name);
+    if (g !== "armor" && g !== "clothing") continue;
+    const s = bpSlotOf(b.name);
+    if (!s) continue;
+    const k = normName(s.set);
+    const e = sets.get(k) || { name: s.set, items: [] };
+    e.items.push(b);
+    sets.set(k, e);
+  }
+  for (const [k, e] of sets) if (e.items.length < 2) sets.delete(k);
+  const order = (b) => BP_SLOTS.indexOf((bpSlotOf(b.name) || {}).slot);
+  for (const e of sets.values()) e.items.sort((a, b) => order(a) - order(b));
+  return sets;
+}
+// Owned, and every material is in your stored inventory.
+const bpCanCraft = (b) => !!b.owned && (b.ingredients || []).length > 0 && b.ingredients.every((i) => bpHave(i.name).count > 0);
+// Where a blueprint came from, in a few words.
+function bpSource(b) {
+  const day = (d) => new Date(d).toLocaleDateString([], { month: "short", day: "numeric" });
+  if (!b.owned) return "";
+  if (b.owned_by === "log") return "From the game" + (b.received_at ? " · " + day(b.received_at) : "");
+  if (b.owned_by === "default") return "Everyone has it";
+  if (b.owned_by === "import") return "Imported" + (b.marked_at ? " · " + day(b.marked_at * 1000) : "");
+  return "Marked by you" + (b.marked_at ? " · " + day(b.marked_at * 1000) : "");
+}
+// The contracts that can give a blueprint, from its Wiki details.
+function bpMissions(d) {
+  if (!d) return [];
+  const out = [];
+  const add = (m, chance) => {
+    const title = m.title || m.name;
+    if (!title) return;
+    out.push({ title, chance: m.chance ?? chance, where: m.star_system || m.system || m.location || "", kind: m.reward_scope || "" });
+  };
+  for (const g of d.unlocking_missions_grouped || []) {
+    if ((g.missions || []).length) g.missions.forEach((m) => add(m, g.chance));
+    else add({ title: g.label }, g.chance);
+  }
+  if (!out.length) (d.unlocking_missions || []).forEach((m) => add(m, m.chance));
+  const seen = new Set();
+  return out.filter((m) => !seen.has(m.title) && seen.add(m.title));
+}
+const bpPct = (c) => (c == null ? "" : `${Math.round(c <= 1 ? c * 100 : c)}%`);
+function bpRing(n, total, size = 72, w = 6) {
+  const r = size / 2 - w, c = 2 * Math.PI * r, d = total ? (c * n) / total : 0;
+  const s = document.createElement("span");
+  s.className = "bpl-ring";
+  s.innerHTML = `<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--line)" stroke-width="${w}"/>` +
+    `<circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--green)" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${d} ${c}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg>`;
+  s.append(el("b", {}, total ? Math.round((n / total) * 100) + "%" : "–"));
+  return s;
+}
+const BP_STAR = '<path d="M12 3.2l2.7 5.5 6 .9-4.4 4.2 1 6-5.3-2.8-5.3 2.8 1-6L3.3 9.6l6-.9z"/>';
+function bpStar(on, size = 15) {
+  const s = document.createElement("span");
+  s.className = "bpl-star" + (on ? " on" : "");
+  s.setAttribute("aria-hidden", "true");
+  s.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="${on ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">${BP_STAR}</svg>`;
+  return s;
+}
+// Item pictures from the Wiki, for cards and the drawer: only for cards on
+// screen, three at a time, 160px copies; the icon stays if there's none.
+const BP_PICS = new Map(); // output uuid -> picture src, or "" for none
+const bpPicQ = [];
+let bpPicBusy = 0;
+function bpPicPump() {
+  while (bpPicBusy < 3 && bpPicQ.length) {
+    const { id, done } = bpPicQ.shift();
+    if (BP_PICS.has(id)) { done(BP_PICS.get(id)); continue; }
+    bpPicBusy++;
+    call("item_image", { uuid: id }).catch(() => "").then((url) => (url ? thumbPicture(url, 160) : null)).catch(() => null)
+      .then((src) => { BP_PICS.set(id, src || ""); done(src || ""); }).finally(() => { bpPicBusy--; bpPicPump(); });
+  }
+}
+const bpPicObs = typeof IntersectionObserver === "function" ? new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (!e.isIntersecting) continue;
+    bpPicObs.unobserve(e.target);
+    const box = e.target;
+    bpPicQ.push({ id: box.dataset.pic, done: (src) => { if (src && box.isConnected) setKids(box, el("img", { src, alt: "", draggable: "false" })); } });
+  }
+  bpPicPump();
+}, { rootMargin: "200px" }) : null;
+// The blueprint's icon, swapped for the item's picture when one arrives.
+function bpThumb(b, size) {
+  const box = el("span", { class: "fab-ic bpl-pic" + (b.owned ? "" : " dim"), style: `width:${size}px;height:${size}px` }, bpIcon(bpIconKey(b.type, b.name), Math.round(size / 2)));
+  if (!b.output_uuid) return box;
+  const known = BP_PICS.get(b.output_uuid);
+  if (known) setKids(box, el("img", { src: known, alt: "", draggable: "false" }));
+  else if (known === undefined && bpPicObs) { box.dataset.pic = b.output_uuid; bpPicObs.observe(box); }
+  return box;
+}
+const bpLocalGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const bpLocalSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+
+// Import: paste names or open another tracker's export, check what Bastion
+// makes of it, then add. One import can be taken back from History.
+function openBlueprintImport(after) {
+  document.querySelector(".bpl-dlg")?.remove();
+  const back = el("div", { class: "welcome-back bpl-dlg", role: "dialog", "aria-modal": "true", "aria-labelledby": "bpi-title" });
+  const close = () => { back.remove(); document.removeEventListener("keydown", onKey); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  back.addEventListener("click", (e) => { if (e.target === back) close(); });
+  const card = el("div", { class: "welcome bpl-win" });
+  back.append(card);
+  document.body.append(back);
+  const text = el("textarea", { rows: "9", placeholder: "One blueprint per line, for example:\nP4-AR Rifle\nMorozov-SH Helmet\nArbor MH2 Mining Laser", "aria-label": "Blueprint names" });
+  const file = el("input", { type: "file", accept: ".txt,.csv,.json,text/plain,application/json", style: "display:none",
+    onchange: async (e) => { const f = e.target.files[0]; if (!f) return; if (f.size > 2e6) return toast("That file is over 2 MB. Is it the right one?", "error"); text.value = await f.text(); preview(); } });
+  let pv = null;
+  const picks = new Map(); // check-list input -> uuid ("" = skip)
+  async function preview() {
+    if (!text.value.trim()) return toast("Paste some names first.", "error");
+    try { pv = await call("blueprint_import_preview", { text: text.value }); } catch (e) { return toast(String(e), "error"); }
+    picks.clear();
+    for (const c of pv.check || []) picks.set(c.input, c.suggestions[0] ? c.suggestions[0].uuid : "");
+    draw();
+  }
+  async function apply() {
+    const uuids = [...(pv.add || []).map((x) => x.uuid), ...[...picks.values()].filter(Boolean)];
+    if (!uuids.length) return toast("Nothing to add.", "error");
+    let id;
+    try { id = await call("blueprint_import", { uuids }); } catch (e) { return toast(String(e), "error"); }
+    close();
+    toast(`Added ${uuids.length} blueprint${uuids.length === 1 ? "" : "s"}. You can undo this from History.`, "good");
+    after && after(id);
+  }
+  function draw() {
+    const head = el("div", { class: "row", style: "gap:10px" }, el("h2", { id: "bpi-title", class: "grow", style: "margin:0" }, "Import blueprints you own"),
+      el("button", { class: "ghost small", "aria-label": "Close", onclick: close }, "✕"));
+    if (!pv) return setKids(card, head,
+      el("p", { class: "sub" }, "Paste names from anywhere, or open a list or export file from another tracker (text, CSV or JSON). Nothing changes until you check the list and press Add."),
+      text, file,
+      el("div", { class: "row", style: "gap:8px;justify-content:flex-end" }, el("button", { class: "ghost", onclick: () => file.click() }, "Open a file…"), el("button", { class: "primary", onclick: preview }, "Check the list")));
+    const n = (pv.add || []).length + [...picks.values()].filter(Boolean).length;
+    const grp = (title, cls, kids) => kids.length ? el("div", { class: "bpl-imp" }, el("div", { class: "bpl-imp-h " + cls }, title), kids) : null;
+    setKids(card, head,
+      el("p", { class: "sub" }, `${n} to add. Check the ones Bastion wasn't sure about.`),
+      el("div", { class: "bpl-imp-list" },
+        grp(`Will be added · ${(pv.add || []).length}`, "pos", (pv.add || []).map((x) => el("div", { class: "bpl-imp-row" }, el("b", {}, x.name), x.input !== x.name ? el("span", { class: "faint" }, "from “" + x.input + "”") : null))),
+        grp(`Check these · ${(pv.check || []).length}`, "warn", (pv.check || []).map((c) => el("div", { class: "bpl-imp-row" }, el("span", { class: "grow" }, "“" + c.input + "”"),
+          el("select", { "aria-label": `Which blueprint is “${c.input}”?`, onchange: (e) => { picks.set(c.input, e.target.value); draw(); } },
+            c.suggestions.map((s) => el("option", { value: s.uuid, selected: picks.get(c.input) === s.uuid }, s.name)), el("option", { value: "", selected: picks.get(c.input) === "" }, "Skip it"))))),
+        grp(`Already owned · ${(pv.already || []).length}`, "faint", (pv.already || []).map((x) => el("div", { class: "bpl-imp-row faint" }, x.name))),
+        grp(`Not found · ${(pv.unknown || []).length}`, "neg", (pv.unknown || []).map((x) => el("div", { class: "bpl-imp-row faint" }, x)))),
+      el("div", { class: "row", style: "gap:8px;justify-content:flex-end" }, el("button", { class: "ghost", onclick: () => { pv = null; draw(); } }, "Back"),
+        el("button", { class: "primary", disabled: !n, onclick: apply }, n ? `Add ${n}` : "Nothing to add")));
+  }
+  draw();
+  setTimeout(() => text.focus(), 0);
+}
+
+// History: everything added, newest first, plus game lines Bastion couldn't
+// match to a blueprint (point each at one, or say it isn't one).
+async function openBlueprintHistory(list) {
+  document.querySelector(".bpl-dlg")?.remove();
+  const back = el("div", { class: "welcome-back bpl-dlg", role: "dialog", "aria-modal": "true", "aria-labelledby": "bph-title" });
+  const close = () => { back.remove(); document.removeEventListener("keydown", onKey); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  back.addEventListener("click", (e) => { if (e.target === back) close(); });
+  const card = el("div", { class: "welcome bpl-win" });
+  back.append(card);
+  document.body.append(back);
+  const when = (s) => { const d = new Date(s); return isNaN(d) ? "" : d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); };
+  async function draw() {
+    let h;
+    try { h = await call("blueprint_history"); } catch (e) { h = { events: [], unmatched: [] }; toast(String(e), "error"); }
+    const src = { log: "From the game", you: "Marked by you", import: "Imported" };
+    const missing = list.filter((b) => !b.owned).sort((a, b) => a.name.localeCompare(b.name));
+    setKids(card,
+      el("div", { class: "row", style: "gap:10px" }, el("h2", { id: "bph-title", class: "grow", style: "margin:0" }, "Blueprint history"), el("button", { class: "ghost small", "aria-label": "Close", onclick: close }, "✕")),
+      (h.unmatched || []).length ? el("div", { class: "bpl-imp" }, el("div", { class: "bpl-imp-h warn" }, `Couldn't match · ${h.unmatched.length}`),
+        el("div", { class: "sub", style: "margin:0 0 6px;font-size:12.5px" }, "The game said you received these, but no blueprint in the list has that name. Tell Bastion which one it is and it'll remember."),
+        h.unmatched.map((u) => {
+          const pick = el("select", { "aria-label": `Which blueprint is “${u.name}”?` }, el("option", { value: "" }, "Pick a blueprint…"), missing.map((b) => el("option", { value: b.uuid }, b.name)));
+          return el("div", { class: "bpl-imp-row" }, el("span", { class: "grow" }, el("b", {}, u.name), u.at ? el("small", { class: "faint" }, " · " + when(u.at)) : null), pick,
+            el("button", { class: "small", onclick: async () => { if (!pick.value) return toast("Pick a blueprint first.", "error"); await call("blueprint_resolve", { name: u.name, uuid: pick.value }).catch((e) => toast(String(e), "error")); draw(); } }, "Save"),
+            el("button", { class: "ghost small", title: "It isn't a blueprint: stop showing it", onclick: async () => { await call("blueprint_resolve", { name: u.name, uuid: null }).catch(() => {}); draw(); } }, "Not a blueprint"));
+        })) : null,
+      el("div", { class: "bpl-hist" }, (h.events || []).length ? h.events.map((e) => el("div", { class: "bpl-hist-row" },
+        el("span", { class: "mono faint" }, when(e.at)),
+        el("span", { class: "grow" }, el("b", {}, e.name), el("small", { class: "faint" }, " · " + (src[e.source] || e.source))),
+        e.source === "import" ? el("button", { class: "ghost small", onclick: async () => { const n = await call("blueprint_import_undo", { id: e.batch }).catch((x) => toast(String(x), "error")); if (n != null) toast(`Took back ${n}.`); draw(); } }, "Undo") : null))
+        : el("div", { class: "faint", style: "padding:12px" }, "Nothing yet. Blueprints you get in the game show up here.")),
+      h.logs_since ? el("div", { class: "faint", style: "font-size:12px" }, `Bastion reads your saved game logs, which start ${new Date(h.logs_since).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" })}.`) : null);
+  }
+  setKids(card, el("div", { class: "faint" }, "Loading…"));
+  draw();
+}
+
 PAGES.blueprints = () => {
   const root = el("div", { class: "fab" });
   let data = { items: [] }, prices = new Map();
@@ -3410,10 +4749,13 @@ PAGES.blueprints = () => {
     if (!BP.loading[b.uuid]) {
       BP.loading[b.uuid] = true;
       call("blueprint_detail", { uuid: b.uuid }).then((d) => { BP.details[b.uuid] = d || {}; }).catch((e) => { BP.details[b.uuid] = { _error: String(e) }; })
-        .finally(() => { BP.loading[b.uuid] = false; if (S.page === "blueprints") draw(); });
+        .finally(() => { BP.loading[b.uuid] = false; soon(); });
     }
     return null;
   };
+  // Many details can arrive at once (the wanted list): redraw once for them.
+  let soonT = 0;
+  const soon = () => { clearTimeout(soonT); soonT = setTimeout(() => { if (S.page === "blueprints") draw(); }, 120); };
   const itemOf = (b) => {
     if (!b || !b.output_uuid) return null;
     const id = b.output_uuid;
@@ -3433,9 +4775,15 @@ PAGES.blueprints = () => {
     const n = data.items.length, mine = data.items.filter(owned).length;
     const status = data.running ? el("span", { class: "faint" }, `Downloading blueprints from the Star Citizen Wiki… ${data.count || ""}`)
       : data.error && !n ? el("span", { class: "neg" }, "Couldn't download blueprints: " + data.error) : null;
-    setKids(header, tab("craft", "CRAFT"), tab("dismantle", "DISMANTLE"), el("span", { class: "grow" }), status,
+    const lib = BP.mode === "craft" && BP.view === "library";
+    setKids(header, tab("craft", "CRAFT"), tab("dismantle", "DISMANTLE"),
+      BP.mode === "craft" && BP.view === "detail" ? el("button", { class: "fab-mini", style: "margin-left:8px", onclick: () => { BP.view = "library"; BP.lsel = BP.sel; draw(); } }, "← LIBRARY") : null,
+      el("span", { class: "grow" }), status,
       n ? el("span", { class: "fab-count" }, BP.mode === "craft" ? "BLUEPRINTS OWNED " : "ITEMS YOU CAN DISMANTLE ",
         el("b", {}, BP.mode === "craft" ? `${mine} / ${n}` : String(bpOwnedItems(data.items).reduce((t, e) => t + e.count, 0)))) : null,
+      lib ? el("button", { class: "fab-mini", title: "Add blueprints you own from a list or another tracker's export", onclick: () => openBlueprintImport(() => PAGES.blueprints.redraw()) }, "IMPORT") : null,
+      lib ? el("button", { class: "fab-mini", title: "Everything added, and names the game sent that Bastion couldn't match", onclick: () => openBlueprintHistory(data.items) },
+        "HISTORY", (data.unmatched || []).length ? el("span", { class: "bpl-dot", "aria-label": `${data.unmatched.length} to check` }, String(data.unmatched.length)) : null) : null,
       el("button", { class: "fab-mini", title: "Look through Game.log and your old logs for blueprints you've received", onclick: (e) => scanLogs(e.currentTarget) }, "SCAN OLD LOGS"),
       el("button", { class: "fab-mini", title: "Download the blueprint list again", onclick: () => { call("refresh_blueprints").catch(() => {}); data.running = true; drawHeader(); } }, "REFRESH"));
   }
@@ -3466,21 +4814,21 @@ PAGES.blueprints = () => {
     const search = el("input", { placeholder: "Search blueprints or materials", value: BP.query, "aria-label": "Search blueprints",
       oninput: (e) => { BP.query = e.target.value; drawList(); } });
     const chips = el("div", { class: "fab-chips" });
-    const countOf = (g) => list.filter((b) => bpGroup(b.type) === g).length;
+    const countOf = (g) => list.filter((b) => bpGroup(b.type, b.name) === g).length;
     const groupLabel = (k) => (BP_GROUPS.find((g) => g.key === k) || {}).label || "";
     const drawChips = () => setKids(chips,
-      BP_GROUPS.map((g) => el("button", { class: "fab-icon" + (BP.cat === g.key ? " on" : ""), title: `${g.label} (${countOf(g.key)})${BP.cat === g.key ? ". Click again to show all" : ""}`, "aria-label": g.label,
-        "aria-pressed": String(BP.cat === g.key), onclick: () => { BP.cat = BP.cat === g.key ? "All" : g.key; drawChips(); drawList(); } }, bpIcon(g.icon), el("span", { class: "n" }, String(countOf(g.key))))),
+      BP_GROUPS.map((g) => el("button", { class: "fab-icon fab-tab" + (BP.cat === g.key ? " on" : "") + (countOf(g.key) ? "" : " empty"), title: `${g.label}${countOf(g.key) ? "" : " (none yet)"}${BP.cat === g.key ? ". Click again to show all" : ""}`, "aria-label": g.label,
+        "aria-pressed": String(BP.cat === g.key), onclick: () => { BP.cat = BP.cat === g.key ? "All" : g.key; drawChips(); drawList(); } }, bpTabIcon(g.key))),
       el("button", { class: "fab-icon good push" + (BP.ownedOnly ? " on" : ""), role: "switch", "aria-checked": String(BP.ownedOnly), "aria-label": "Owned only",
         title: BP.ownedOnly ? "Showing owned blueprints only" : "Show owned blueprints only", onclick: () => { BP.ownedOnly = !BP.ownedOnly; drawChips(); drawList(); } }, bpIcon("owned")),
       el("span", { class: "fab-cat faint" }, BP.cat === "All" ? "ALL BLUEPRINTS" : groupLabel(BP.cat).toUpperCase(), BP.ownedOnly ? " · OWNED ONLY" : ""));
     function drawList() {
       const words = BP.query.toLowerCase().split(/\s+/).filter(Boolean);
-      const hits = list.filter((b) => (BP.cat === "All" || bpGroup(b.type) === BP.cat) && (!BP.ownedOnly || owned(b)) &&
+      const hits = list.filter((b) => (BP.cat === "All" || bpGroup(b.type, b.name) === BP.cat) && (!BP.ownedOnly || owned(b)) &&
         words.every((w) => (b.name + " " + (b.type || "") + " " + (b.ingredients || []).map((i) => i.name).join(" ")).toLowerCase().includes(w)));
       const shown = hits.slice(0, 300);
       setKids(listBox, shown.length ? shown.map((b) => el("button", { class: "fab-row" + (b.uuid === BP.sel ? " sel" : "") + (owned(b) ? "" : " dim"), onclick: () => { BP.sel = b.uuid; draw(); } },
-          el("span", { class: "fab-ic" + (owned(b) ? "" : " dim") }, bpIcon(bpIconKey(b.type), 18)),
+          el("span", { class: "fab-ic" + (owned(b) ? "" : " dim") }, bpIcon(bpIconKey(b.type, b.name), 18)),
           el("span", { class: "grow fab-name" }, el("b", {}, b.name.toUpperCase()), el("small", {}, [b.type, ownedNote(b)].filter(Boolean).join(" · ")))))
         : el("div", { class: "faint", style: "padding:14px" }, list.length ? "No blueprints match." : data.running ? "Downloading…" : "No blueprints yet."),
         hits.length > shown.length ? el("div", { class: "faint", style: "padding:8px 10px;font-size:12px" }, `Showing ${shown.length} of ${hits.length}. Search to narrow it down.`) : null);
@@ -3490,7 +4838,7 @@ PAGES.blueprints = () => {
       el("label", { class: "fab-search" }, el("span", { class: "faint", "aria-hidden": "true" }, "⌕"), search), chips, listBox,
       el("div", { class: "fab-foot" }, "Bright = owned · dim = not collected yet",
         (data.unmatched || []).length ? el("div", { class: "warn", style: "margin-top:4px", title: "Game.log says you received these, but the Wiki list has no blueprint by that name. Switch them on yourself if you find them." },
-          "Received but not matched: " + data.unmatched.join(", ")) : null));
+          "Received but not matched: " + data.unmatched.map((u) => u.name || u).join(", ")) : null));
 
     const b = list.find((x) => x.uuid === BP.sel) || list[0];
     if (b && !BP.sel) BP.sel = b.uuid;
@@ -3679,11 +5027,237 @@ PAGES.blueprints = () => {
     return el("div", { class: "fab-grid" + (BP.dtab === "material" ? " mat" : "") }, left, middle || detail, middle ? detail : returns);
   }
 
+  // ---------- Library (cards, sets, wanted, catching up) ----------
+  const setOwned = (b, on) => {
+    b.owned = on;
+    if (on) { b.wanted = false; b.owned_by = "you"; b.marked_at = Date.now() / 1000; }
+    call("set_blueprint_owned", { uuid: b.uuid, owned: on }).catch((e) => toast(String(e), "error"));
+    draw();
+  };
+  const setWanted = (b, on) => {
+    b.wanted = on;
+    call("set_blueprint_wanted", { uuid: b.uuid, wanted: on }).catch((e) => toast(String(e), "error"));
+    draw();
+  };
+  let hist = null;
+  const loadHist = () => call("blueprint_history").then((h) => { hist = h; if (S.page === "blueprints" && BP.view === "library") drawSide(); }).catch(() => {});
+  let side = null, drawSide = () => {};
+
+  function libraryView() {
+    const list = data.items;
+    if (BP.cat !== "All" && !BP_GROUPS.some((g) => g.key === BP.cat)) BP.cat = "All";
+    const sets = bpSets(list);
+    const setOf = new Map();
+    for (const s of sets.values()) for (const b of s.items) setOf.set(b.uuid, s);
+    const inCat = (b) => BP.cat === "All" || bpGroup(b.type, b.name) === BP.cat;
+    const FILTERS = [["all", "Everything"], ["owned", "Owned"], ["missing", "Missing"], ["wanted", "Wanted"], ["craft", "Can craft now"]];
+    const passes = (b) => BP.lf === "all" || (BP.lf === "owned" ? b.owned : BP.lf === "missing" ? !b.owned : BP.lf === "wanted" ? b.wanted : bpCanCraft(b));
+    const words = () => BP.query.toLowerCase().split(/\s+/).filter(Boolean);
+    const matches = (b) => words().every((w) => (b.name + " " + (b.type || "") + " " + (b.ingredients || []).map((i) => i.name).join(" ")).toLowerCase().includes(w));
+
+    // Category tabs: icon, name and how much of it you own.
+    const tabs = el("div", { class: "bpl-tabs", role: "group", "aria-label": "Categories" },
+      [{ key: "All", label: "All" }, ...BP_GROUPS].map((g) => {
+        const items = list.filter((b) => g.key === "All" || bpGroup(b.type, b.name) === g.key);
+        const own = items.filter((b) => b.owned).length;
+        const on = BP.cat === g.key;
+        return el("button", { class: "bpl-tab" + (on ? " on" : "") + (items.length ? "" : " empty"), "aria-pressed": String(on), "aria-label": `${g.label}, ${own} of ${items.length} owned`,
+          title: `${g.label}: ${own} of ${items.length} owned`, onclick: () => { BP.cat = g.key; BP.lsel = null; draw(); } },
+          g.key === "All" ? bpIcon("all", 20) : bpTabIcon(g.key), el("span", { class: "bpl-tab-l" }, g.label),
+          el("span", { class: "bpl-tab-bar", "aria-hidden": "true" }, el("span", { style: `width:${items.length ? Math.round((own / items.length) * 100) : 0}%` })));
+      }));
+
+    const grid = el("div", { class: "bpl-main" });
+    const search = el("input", { placeholder: BP.cat === "All" ? "Search all blueprints or materials" : `Search ${(BP_GROUPS.find((g) => g.key === BP.cat) || {}).label.toLowerCase()} or materials`,
+      value: BP.query, "aria-label": "Search blueprints", oninput: (e) => { BP.query = e.target.value; drawGrid(); } });
+    const filterRow = () => el("div", { class: "bpl-filters" },
+      el("label", { class: "fab-search grow", style: "margin:0" }, el("span", { class: "faint", "aria-hidden": "true" }, "⌕"), search),
+      FILTERS.map(([k, l]) => el("button", { class: "fab-chip" + (BP.lf === k ? " on" : "") + (k === "craft" ? " good" : ""), "aria-pressed": String(BP.lf === k), onclick: () => { BP.lf = k; drawGrid(); } },
+        k === "wanted" ? bpStar(true, 11) : null, l)),
+      el("button", { class: "fab-chip" + (BP.quick ? " on good" : ""), "aria-pressed": String(BP.quick), title: "Click cards to mark them owned or not, without opening them",
+        onclick: () => { BP.quick = !BP.quick; drawGrid(); } }, "Quick mark"));
+
+    const card = (b) => {
+      const can = bpCanCraft(b);
+      const s = setOf.get(b.uuid), slot = s ? (bpSlotOf(b.name) || {}).slot : "";
+      const foot = can ? el("span", { class: "bpl-pill good" }, "Can craft now")
+        : b.owned ? el("span", { class: "faint" }, bpSource(b))
+        : el("span", { class: "muted" }, b.default ? "" : b.missions ? `${b.missions} contract${b.missions === 1 ? "" : "s"}` : "Not collected yet");
+      return el("button", { class: "bpl-card" + (b.uuid === BP.lsel ? " sel" : "") + (b.owned ? "" : " dim") + (BP.quick ? " quick" : ""),
+          "aria-label": `${b.name}, ${b.owned ? "owned" : "missing"}${b.wanted ? ", wanted" : ""}`,
+          onclick: () => { if (BP.quick) return setOwned(b, !b.owned); BP.lsel = BP.lsel === b.uuid ? null : b.uuid; draw(); } },
+        el("span", { class: "bpl-card-top" }, bpThumb(b, 52),
+          el("span", { class: "row", style: "gap:6px" }, b.wanted ? bpStar(true) : null,
+            BP.quick ? el("span", { class: "bpl-check" + (b.owned ? " on" : ""), "aria-hidden": "true" }, b.owned ? "✓" : "")
+              : el("span", { class: "bpl-pill " + (b.owned ? "pos" : "") }, b.owned ? "Owned" : "Missing"))),
+        el("span", { class: "bpl-card-name" }, b.name),
+        el("span", { class: "faint bpl-card-sub" }, [slot || b.type, b.grade ? "Grade " + b.grade : ""].filter(Boolean).join(" · ")),
+        el("span", { class: "bpl-card-foot" }, foot));
+    };
+    const cards = (items) => el("div", { class: "bpl-cards" }, items.map(card));
+    // Long lists: a page of cards and a button for the next.
+    const PAGE = 120;
+    const pagedCards = (items) => {
+      const box = el("div", {});
+      let n = 0;
+      const more = () => {
+        const next = items.slice(n, n + PAGE);
+        n += next.length;
+        box.querySelector(".bpl-more")?.remove();
+        box.append(cards(next));
+        if (n < items.length) box.append(el("button", { class: "bpl-more", onclick: more }, `Show ${Math.min(PAGE, items.length - n)} more · ${items.length - n} left`));
+      };
+      more();
+      return box;
+    };
+    const head = (title, right) => el("div", { class: "bpl-h" }, el("span", {}, title), right || null);
+
+    function drawGrid() {
+      const kids = [filterRow()];
+      const q = words().length;
+      // Overview: All, nothing typed, Everything.
+      if (BP.cat === "All" && !q && BP.lf === "all") {
+        const wanted = list.filter((b) => b.wanted), craft = list.filter(bpCanCraft);
+        kids.push(head(el("span", { class: "row", style: "gap:6px" }, bpStar(true, 14), `Wanted · ${wanted.length}`),
+          wanted.length > 8 ? el("button", { class: "link", onclick: () => { BP.lf = "wanted"; drawGrid(); } }, `See all ${wanted.length}`) : null));
+        kids.push(wanted.length ? cards(wanted.slice(0, 8)) : el("div", { class: "bpl-empty" }, "Star a blueprint you're after and it shows up here, with the contracts that can give it."));
+        kids.push(head(`Can craft now · ${craft.length}`, craft.length > 8 ? el("button", { class: "link", onclick: () => { BP.lf = "craft"; drawGrid(); } }, `See all ${craft.length}`) : null));
+        kids.push(craft.length ? cards(craft.slice(0, 8)) : el("div", { class: "bpl-empty" }, S.inv ? "None of your owned blueprints have every material in your stored inventory." : "Open your inventory in the game so Bastion can see your materials."));
+        kids.push(head(`All blueprints · ${list.length}`, el("span", { class: "faint", style: "font-size:12.5px" }, `${list.filter((b) => b.owned).length} owned`)));
+        kids.push(list.length ? pagedCards(list.slice().sort((a, b) => a.name.localeCompare(b.name))) : el("div", { class: "bpl-empty" }, data.running ? "Downloading blueprints…" : "No blueprints yet. Press Refresh."));
+      } else {
+        const hits = list.filter((b) => inCat(b) && passes(b) && matches(b));
+        const bySet = BP.groupBy === "set" && (BP.cat === "armor" || BP.cat === "clothing");
+        if (BP.cat !== "All") {
+          const all = list.filter(inCat), own = all.filter((b) => b.owned).length;
+          const done = [...sets.values()].filter((s) => s.items.some(inCat) && s.items.every((b) => b.owned)).length;
+          kids.unshift(el("div", { class: "bpl-cathead" }, bpTabIcon(BP.cat), el("b", { class: "bpl-cat" }, (BP_GROUPS.find((g) => g.key === BP.cat) || {}).label.toUpperCase()),
+            bpRing(own, all.length, 44, 4), el("span", { class: "muted" }, el("b", { style: "color:var(--text)" }, String(own)), ` of ${all.length} owned · ${all.filter((b) => b.wanted).length} wanted`,
+              BP.cat === "armor" || BP.cat === "clothing" ? ` · ${done} set${done === 1 ? "" : "s"} complete` : ""),
+            el("span", { class: "grow" }),
+            BP.cat === "armor" || BP.cat === "clothing" ? el("label", { class: "row muted", style: "gap:6px;font-size:13px" }, "Group by",
+              el("select", { onchange: (e) => { BP.groupBy = e.target.value; drawGrid(); } }, [["set", "Set"], ["none", "Nothing"]].map(([v, l]) => el("option", { value: v, selected: BP.groupBy === v }, l)))) : null));
+        }
+        if (!hits.length) kids.push(el("div", { class: "bpl-empty" }, list.length ? "No blueprints match." : data.running ? "Downloading blueprints…" : "No blueprints yet. Press Refresh."));
+        else if (bySet) {
+          const shown = new Set();
+          const groups = [...sets.values()].filter((s) => s.items.some((b) => hits.includes(b)))
+            .sort((a, b) => (a.items.filter((x) => !x.owned).length - b.items.filter((x) => !x.owned).length) || a.name.localeCompare(b.name));
+          for (const s of groups) {
+            const own = s.items.filter((b) => b.owned).length;
+            kids.push(head(s.name + " set", el("span", { class: "row", style: "gap:10px" },
+              el("span", { class: "bpl-bar" }, el("span", { style: `width:${Math.round((own / s.items.length) * 100)}%` })), el("span", { class: "mono muted" }, `${own}/${s.items.length}`))));
+            const items = s.items.filter((b) => hits.includes(b));
+            items.forEach((b) => shown.add(b.uuid));
+            kids.push(cards(items));
+          }
+          const rest = hits.filter((b) => !shown.has(b.uuid));
+          if (rest.length) { kids.push(head("Not in a set")); kids.push(pagedCards(rest)); }
+        } else {
+          kids.push(pagedCards(hits));
+          if (hits.length > 200) kids.push(el("div", { class: "faint" }, `Showing 200 of ${hits.length}. Search to narrow it down.`));
+        }
+      }
+      setKids(grid, kids);
+      const s = grid.querySelector("input");
+      if (s && document.activeElement !== s && q) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
+    }
+
+    // Right side: the selected blueprint, or your collection at a glance.
+    side = el("aside", { class: "bpl-side" });
+    drawSide = () => {
+      const b = list.find((x) => x.uuid === BP.lsel);
+      if (b) return setKids(side, drawer(b));
+      const own = list.filter((x) => x.owned).length, wanted = list.filter((x) => x.wanted), craft = list.filter(bpCanCraft).length;
+      const close = [...sets.values()].map((s) => ({ s, miss: s.items.filter((x) => !x.owned) })).filter((x) => x.miss.length && x.miss.length < x.s.items.length && x.miss.length <= 2)
+        .sort((a, b) => a.miss.length - b.miss.length || b.s.items.length - a.s.items.length).slice(0, 4);
+      // Best contracts: the ones that can give the most of what you want.
+      const pending = wanted.slice(0, 40).filter((x) => !detailOf(x));
+      const best = new Map();
+      for (const w of wanted.slice(0, 40)) for (const m of bpMissions(BP.details[w.uuid])) {
+        const e = best.get(m.title) || { ...m, items: [] };
+        e.items.push(w.name);
+        best.set(m.title, e);
+      }
+      const top = [...best.values()].sort((a, b) => b.items.length - a.items.length || a.title.localeCompare(b.title)).slice(0, 5);
+      const recent = (hist && hist.events || []).slice(0, 4);
+      const ago = (s) => { const d = new Date(s); return isNaN(d) ? "" : d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString([], { month: "short", day: "numeric" }); };
+      const srcWord = { log: "From the game", you: "Marked by you", import: "Imported" };
+      setKids(side,
+        el("section", { class: "bpl-box bpl-sum" }, bpRing(own, list.length),
+          el("div", {}, el("div", { class: "bpl-sum-n" }, String(own), el("small", {}, ` of ${list.length}`)),
+            el("div", { class: "muted", style: "font-size:12.5px;margin-top:4px" }, `${wanted.length} wanted · ${craft} you can craft now`))),
+        wanted.length ? el("section", { class: "bpl-box" }, el("div", { class: "fab-sec" }, el("span", {}, "// BEST CONTRACTS FOR YOUR WANTED"), el("span", { class: "faint" }, String(wanted.length))),
+          el("div", { class: "bpl-box-in" }, top.length ? top.map((m) => el("div", { class: "bpl-li" },
+            el("span", { class: "grow" }, el("b", {}, m.title), el("small", { class: "muted", title: m.items.join(", ") }, [m.where, m.items.length > 1 ? `${m.items.length} you want` : m.items[0]].filter(Boolean).join(" · "))),
+            el("span", { class: "mono " + (m.items.length > 1 ? "pos" : "muted") }, "×" + m.items.length)))
+            : el("div", { class: "faint", style: "padding:6px 0" }, pending.length ? `Looking up contracts for ${pending.length}…` : "The Wiki lists no contracts for these."),
+            el("div", { class: "faint", style: "font-size:11.5px;padding-top:6px" }, "Mission data from the Star Citizen Wiki."))) : null,
+        close.length ? el("section", { class: "bpl-box" }, el("div", { class: "fab-sec" }, el("span", {}, "// CLOSEST SETS"), el("span", {})),
+          el("div", { class: "bpl-box-in" }, close.map(({ s, miss }) => el("button", { class: "bpl-li btn", onclick: () => { BP.cat = bpGroup(s.items[0].type, s.items[0].name); BP.lsel = miss[0].uuid; BP.lf = "all"; BP.query = ""; draw(); } },
+            el("span", { class: "grow" }, el("b", {}, s.name), el("small", { class: "muted" }, "Missing " + miss.map((x) => (bpSlotOf(x.name) || {}).slot || x.name).join(", "))),
+            el("span", { class: "mono" }, `${s.items.length - miss.length}/${s.items.length}`))))) : null,
+        el("section", { class: "bpl-box" }, el("div", { class: "fab-sec" }, el("span", {}, "// RECENTLY ADDED"), el("button", { class: "link", onclick: () => openBlueprintHistory(list) }, "History")),
+          el("div", { class: "bpl-box-in" }, recent.length ? recent.map((e) => el("div", { class: "bpl-li" },
+            el("span", { class: "grow" }, el("b", {}, e.name), el("small", { class: "muted" }, srcWord[e.source] || "")), el("span", { class: "mono muted" }, ago(e.at))))
+            : el("div", { class: "faint", style: "padding:6px 0" }, hist ? "Nothing yet." : "Loading…"),
+            (data.unmatched || []).length ? el("button", { class: "bpl-warnrow", onclick: () => openBlueprintHistory(list) },
+              `${data.unmatched.length} from the game couldn't be matched. Check them`) : null)));
+    };
+    const drawer = (b) => {
+      const d = detailOf(b);
+      const s = setOf.get(b.uuid);
+      const sOwn = s ? s.items.filter((x) => x.owned).length : 0;
+      const ms = bpMissions(d);
+      const can = bpCanCraft(b);
+      return el("section", { class: "bpl-box bpl-drawer" },
+        el("div", { class: "fab-sec" }, el("span", {}, "// SELECTED"), el("button", { class: "link", "aria-label": "Close", onclick: () => { BP.lsel = null; draw(); } }, "✕")),
+        el("div", { class: "bpl-box-in", style: "display:grid;gap:12px" },
+          el("div", { class: "row", style: "gap:12px" }, bpThumb(b, 72),
+            el("div", {}, el("div", { class: "bpl-d-name" }, b.name), el("div", { class: "muted", style: "font-size:12px" },
+              [b.type, b.grade ? "Grade " + b.grade : "", (b.craft_time_label || "") && b.craft_time_label + " to craft"].filter(Boolean).join(" · ")))),
+          el("div", { class: "row", style: "gap:6px;flex-wrap:wrap" },
+            el("span", { class: "bpl-pill " + (b.owned ? "pos" : "") }, b.owned ? "Owned" : "Missing"),
+            b.owned ? el("span", { class: "faint", style: "font-size:12px" }, bpSource(b))
+              : el("button", { class: "bpl-pill btn" + (b.wanted ? " wanted" : ""), "aria-pressed": String(!!b.wanted), onclick: () => setWanted(b, !b.wanted) }, bpStar(!!b.wanted, 11), b.wanted ? "Wanted" : "Want it")),
+          s && !b.owned && s.items.length - sOwn === 1 ? el("div", { class: "bpl-note" }, "The last piece of your ", el("b", {}, s.name), ` set (${sOwn} of ${s.items.length}).`)
+            : s ? el("div", { class: "muted", style: "font-size:12.5px" }, `Part of the ${s.name} set: you have ${sOwn} of ${s.items.length}.`) : null,
+          can ? el("div", { class: "bpl-note" }, "Everything it needs is in your stored inventory.") : null,
+          el("div", {}, el("div", { class: "bpl-d-h" }, "MATERIALS"),
+            (b.ingredients || []).length ? b.ingredients.map((i) => { const h = bpHave(i.name); return el("div", { class: "bpl-li" },
+              el("b", { class: "grow" }, bpShort(i.name)), el("span", { class: "mono" }, i.quantity_scu != null ? `${fmtScu(i.quantity_scu)} SCU` : i.quantity != null ? `×${i.quantity}` : ""),
+              el("span", { class: h.count ? "pos" : "warn", style: "font-size:12px;min-width:84px;text-align:right", title: h.places.join(", ") }, h.count ? `${h.count} stored` : "none stored")); })
+              : el("div", { class: "faint" }, "None listed.")),
+          b.default ? el("div", { class: "muted", style: "font-size:12.5px" }, "Every player starts with this blueprint.")
+            : el("div", {}, el("div", { class: "bpl-d-h" }, ms.length ? `GET IT FROM · ${ms.length} CONTRACT${ms.length === 1 ? "" : "S"}` : "GET IT FROM"),
+              ms.length ? ms.slice(0, 5).map((m) => el("div", { class: "bpl-li" }, el("span", { class: "grow" }, el("b", {}, m.title),
+                el("small", { class: "muted" }, [m.where, m.kind].filter(Boolean).join(" · "))), m.chance != null ? el("span", { class: "mono muted", title: "Chance this contract gives it" }, bpPct(m.chance)) : null))
+                : el("div", { class: "faint" }, d ? "The Wiki lists no contracts for it." : "Loading…")),
+          el("div", { class: "row", style: "gap:8px" },
+            el("button", { class: "primary grow", onclick: () => { BP.view = "detail"; BP.sel = b.uuid; draw(); } }, "Full details"),
+            el("button", { class: "grow", onclick: () => setOwned(b, !b.owned) }, b.owned ? "I don't own it" : "I own it"))));
+    };
+
+    // Catching up: Bastion only sees blueprints in the saved logs.
+    const caught = bpLocalGet("bpl-caught") === "1";
+    const notice = !caught && data.logs_since ? el("div", { class: "bpl-catch" },
+      el("div", { class: "grow" }, el("b", {}, "Got blueprints before " + new Date(data.logs_since).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" }) + "?"),
+        el("div", { class: "muted", style: "font-size:12.5px" }, "Bastion finds blueprints in your saved game logs, and those start then. Add older ones yourself: import a list, or switch on Quick mark and click the ones you have.")),
+      el("button", { class: "small", onclick: () => openBlueprintImport(() => PAGES.blueprints.redraw()) }, "Import a list"),
+      el("button", { class: "small", onclick: () => { BP.quick = true; BP.lf = "missing"; draw(); } }, "Quick mark"),
+      el("button", { class: "ghost small", onclick: () => { bpLocalSet("bpl-caught", "1"); draw(); } }, "I'm caught up")) : null;
+
+    drawGrid();
+    drawSide();
+    if (!hist) loadHist();
+    return el("div", { class: "bpl" }, tabs, notice, el("div", { class: "bpl-body" }, grid, side));
+  }
+
   function draw() {
     drawHeader();
-    setKids(body, BP.mode === "craft" ? craftView() : dismantleView());
+    setKids(body, BP.mode === "craft" ? (BP.view === "library" ? libraryView() : craftView()) : dismantleView());
   }
-  PAGES.blueprints.redraw = () => call("blueprints").then((d) => { data = d || data; if (S.page === "blueprints") draw(); }).catch(() => {});
+  PAGES.blueprints.redraw = () => call("blueprints").then((d) => { data = d || data; hist = null; if (S.page === "blueprints") draw(); }).catch(() => {});
 
   Promise.all([call("blueprints").catch(() => ({ items: [] })), S.inv ? S.inv : call("get_inventory").catch(() => null), uexCached("commodities").catch(() => [])]).then(([d, inv, comms]) => {
     data = d || data;
@@ -3703,7 +5277,7 @@ PAGES.blueprints = () => {
 // hand from 1 SCU cells (the admin's layouts). The Wiki gives total SCU and the
 // largest box; its grid sizes are shown to the admin as a reference only.
 // ---------------------------------------------------------------------------
-const CG = { zoom: 1, limits: {}, ship: null, query: "", yaw: 35, tilt: 58, boxes: true, size: null, sel: -1, edit: false, draft: null, agrid: 0, tool: "add", brush: [1, 1, 1], undo: [], data: {}, layouts: {}, admin: false };
+const CG = { zoom: 1, limits: {}, ship: null, query: "", yaw: 35, tilt: 58, boxes: true, tags: (() => { try { return localStorage.getItem("bastion.cgTags") !== "off"; } catch { return true; } })(), size: null, sel: -1, edit: false, draft: null, agrid: 0, tool: "add", brush: [1, 1, 1], undo: [], data: {}, layouts: {}, admin: false };
 const CG_BOX = { 1: [1, 1, 1], 2: [2, 1, 1], 4: [2, 2, 1], 8: [2, 2, 2], 16: [2, 4, 2], 24: [2, 6, 2], 32: [2, 8, 2] };
 const CG_SIZES = [32, 24, 16, 8, 4, 2, 1];
 const CG_CELL = 1.25;
@@ -3929,11 +5503,25 @@ PAGES.cargo = () => {
           bx.n > 1 ? String(bx.n) : "");
       }
     }
+    // A tag over each grid with its letter and SCU, turned to face you (see turn()).
+    if (!CG.edit && CG.tags && gs.length > 0) gs.forEach((g, i) => {
+      if (!g.cells.length) return;
+      const xs = g.cells.map((c) => c[0]), ys = g.cells.map((c) => c[1]), zs = g.cells.map((c) => c[2]);
+      const [X, Y, Z] = pos((Math.min(...xs) + Math.max(...xs) + 1) / 2, (Math.min(...ys) + Math.max(...ys) + 1) / 2, Math.max(...zs) + 1);
+      frag.append(el("div", { class: "cg-tag" + (i === CG.sel ? " sel" : ""), "data-x": String(X), "data-y": String(Y), "data-z": String(Z + px * 0.35) },
+        el("b", {}, cgLetter(i)), `${fmt(g.scu)} SCU`));
+    });
     stage.append(frag);
     stage.dataset.w = String(W * px); stage.dataset.l = String(L * px);
     turn();
   }
-  const turn = () => { stage.style.transform = `rotateX(${CG.tilt}deg) rotateZ(${CG.yaw}deg) translate3d(${-(Number(stage.dataset.w) || 0) / 2}px,${-(Number(stage.dataset.l) || 0) / 2}px,0)`; };
+  const turn = () => {
+    stage.style.transform = `rotateX(${CG.tilt}deg) rotateZ(${CG.yaw}deg) translate3d(${-(Number(stage.dataset.w) || 0) / 2}px,${-(Number(stage.dataset.l) || 0) / 2}px,0)`;
+    // Undo the turn for the grid tags so they always face the screen.
+    stage.querySelectorAll(".cg-tag").forEach((tag) => {
+      tag.style.transform = `translate3d(${tag.dataset.x}px,${tag.dataset.y}px,${tag.dataset.z}px) rotateZ(${-CG.yaw}deg) rotateX(${-CG.tilt}deg) translate(-50%,-100%)`;
+    });
+  };
 
   // Drag to turn and tilt; a click (no drag) places or erases while building.
   let drag = null;
@@ -4055,6 +5643,8 @@ PAGES.cargo = () => {
       "Click the floor or a cell's face to place · right-click or Shift-click to erase · drag to turn · scroll to zoom · Ctrl Z undoes")] : [
       el("div", { class: "cg-sizes" },
         el("button", { class: "fab-chip" + (CG.boxes ? " on" : ""), role: "switch", "aria-checked": String(CG.boxes), onclick: () => { CG.boxes = !CG.boxes; drawMid(); drawRight(); } }, "SHOW BOXES"),
+        el("button", { class: "fab-chip" + (CG.tags ? " on" : ""), role: "switch", "aria-checked": String(CG.tags), title: "A tag over each grid with its letter and SCU",
+          onclick: () => { CG.tags = !CG.tags; try { localStorage.setItem("bastion.cgTags", CG.tags ? "on" : "off"); } catch {} drawMid(); } }, "GRID SCU"),
         el("span", { class: "faint", style: "font-size:12px;letter-spacing:.08em;margin-left:6px" }, "BOX SIZE"),
         [1, 2, 4, 8, 16, 24, 32].map((n) => el("button", { class: "fab-chip mono" + (n === size && CG.boxes ? " on" : ""), disabled: !(mb && n <= mb), title: mb && n <= mb ? `${n} SCU box` : "Too big for this ship's grids",
           onclick: () => { CG.size = n; CG.boxes = true; drawMid(); drawRight(); } }, String(n)))),
@@ -4201,6 +5791,15 @@ PAGES.cargo = () => {
   $("#mini-close")?.addEventListener("click", () => api.invoke("toggle_mini").catch(() => {}));
   if (MINI) call("get_inventory").then((inv) => { S.inv = inv; }).catch(() => {});
   await api.listen("core", (e) => onCore(e.payload));
+  if (!MINI) {
+    await api.listen("release", (e) => {
+      const before = S.release?.status;
+      S.release = e.payload;
+      if (S.page === "settings" && !document.activeElement?.closest?.("#release-card")) refresh(["settings"]);
+      if (before !== S.release.status) refresh(["dashboard"]);
+    });
+    S.release = await call("release_status").catch(() => null);
+  }
   await reloadAll();
   if (!MINI) {
     if (S.state.welcome_done === false) S.welcomePending = true;
@@ -4219,7 +5818,7 @@ PAGES.cargo = () => {
   if (!MINI) {
     // Plain timer (the window is still hidden): close the start-up screen and show us.
     setTimeout(() => api.invoke("app_ready").catch(() => {}), 50);
-    if (S.welcomePending) showWelcome(() => showWhatsNew());
+    if (S.welcomePending) startTour({ first: true, after: () => showWhatsNew() });
     // Start-up screen off: the main window asks "Admin or Public view?" itself.
     else if ((S.state?.splash || "shield") === "off") {
       api.invoke("startup_question").then((yes) => {

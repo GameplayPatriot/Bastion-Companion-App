@@ -8,6 +8,107 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 pub const MINI: &str = "mini";
+pub const OVERLAY: &str = "overlay";
+
+/// Hidden with the overlay hotkey (until pressed again).
+static OVERLAY_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Open or close the overlay to match settings. It covers the main screen,
+/// lets every click through to the game and never takes focus.
+pub fn sync_overlay(app: &AppHandle) -> Result<(), String> {
+    let on = engine(app).settings().overlay.on;
+    let existing = app.get_webview_window(OVERLAY);
+    match (on, existing) {
+        (false, Some(w)) => {
+            let _ = w.destroy();
+            Ok(())
+        }
+        (true, None) => {
+            let w = WebviewWindowBuilder::new(app, OVERLAY, WebviewUrl::App("overlay.html".into()))
+                .title("Bastion overlay")
+                .transparent(true)
+                .decorations(false)
+                .shadow(false)
+                .resizable(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .focused(false)
+                .visible(false)
+                .build()
+                .map_err(|e| {
+                    let m = format!("Couldn't open the overlay: {e}");
+                    pi_core::applog::error(&m);
+                    m
+                })?;
+            if let Ok(Some(m)) = w.primary_monitor() {
+                let _ = w.set_position(*m.position());
+                let _ = w.set_size(*m.size());
+            }
+            let _ = w.set_focusable(false);
+            let _ = w.set_ignore_cursor_events(true);
+            crate::icon::apply(app);
+            pi_core::applog::info("Overlay on");
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Show the overlay only when it's on, not hidden with the hotkey and (if
+/// asked) while Star Citizen is the window in front. Runs every second.
+pub fn overlay_tick(app: &AppHandle) {
+    let Some(w) = app.get_webview_window(OVERLAY) else { return };
+    let s = engine(app).settings().overlay;
+    let show = !OVERLAY_HIDDEN.load(std::sync::atomic::Ordering::Relaxed) && (!s.game_front_only || game_in_front());
+    let visible = w.is_visible().unwrap_or(false);
+    if show && !visible {
+        let _ = w.show();
+        let _ = w.set_always_on_top(true);
+        let _ = w.set_ignore_cursor_events(true);
+    } else if !show && visible {
+        let _ = w.hide();
+    }
+}
+
+pub fn toggle_overlay_hidden(app: &AppHandle) {
+    let was = OVERLAY_HIDDEN.fetch_xor(true, std::sync::atomic::Ordering::Relaxed);
+    pi_core::applog::info(if was { "Overlay shown (hotkey)" } else { "Overlay hidden (hotkey)" });
+    overlay_tick(app);
+}
+
+/// Is StarCitizen.exe the program in front? Reads only the foreground
+/// window's process name, as Task Manager does.
+#[cfg(windows)]
+pub fn game_in_front() -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_null() {
+            return false;
+        }
+        let mut pid: u32 = 0;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        if pid == 0 {
+            return false;
+        }
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return false;
+        }
+        let mut buf = [0u16; 1024];
+        let mut len = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut len) != 0;
+        CloseHandle(h);
+        ok && String::from_utf16_lossy(&buf[..len as usize]).to_ascii_lowercase().ends_with("\\starcitizen.exe")
+    }
+}
+
+#[cfg(not(windows))]
+pub fn game_in_front() -> bool {
+    true
+}
 
 fn engine(app: &AppHandle) -> Arc<Engine> {
     app.state::<Arc<Engine>>().inner().clone()
@@ -55,6 +156,7 @@ pub fn toggle_mini(app: &AppHandle) -> Result<(), String> {
             pi_core::applog::error(&m);
             m
         })?;
+    crate::icon::apply(app);
     // Safety net: show it even if the page never reports in.
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -118,7 +220,15 @@ pub fn set_mini_interactive(app: &AppHandle, on: bool) {
 pub fn register_hotkey(app: &AppHandle) -> Result<(), String> {
     let gs = app.global_shortcut();
     let _ = gs.unregister_all();
-    let key = engine(app).settings().mini_hotkey.trim().to_string();
+    let s = engine(app).settings();
+    let ov = s.overlay.hotkey.trim().to_string();
+    if s.overlay.on && !ov.is_empty() {
+        match gs.register(ov.as_str()) {
+            Ok(_) => pi_core::applog::info(&format!("Overlay hotkey: {ov}")),
+            Err(e) => pi_core::applog::warn(&format!("Couldn't use the overlay hotkey \"{ov}\": {e}")),
+        }
+    }
+    let key = s.mini_hotkey.trim().to_string();
     if key.is_empty() {
         return Ok(());
     }
@@ -132,6 +242,7 @@ pub fn register_hotkey(app: &AppHandle) -> Result<(), String> {
 }
 
 pub fn apply_settings(app: &AppHandle) -> Result<(), String> {
+    let _ = sync_overlay(app);
     if let Some(w) = app.get_webview_window(MINI) {
         let s = engine(app).settings();
         let _ = w.set_always_on_top(s.mini_on_top);
@@ -142,7 +253,15 @@ pub fn apply_settings(app: &AppHandle) -> Result<(), String> {
 
 pub fn global_shortcut_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri_plugin_global_shortcut::Builder::new()
-        .with_handler(|app, _shortcut, event| {
+        .with_handler(|app, shortcut, event| {
+            let ov = engine(app).settings().overlay.hotkey;
+            let is_overlay = ov.trim().parse::<tauri_plugin_global_shortcut::Shortcut>().map(|k| k.id() == shortcut.id()).unwrap_or(false);
+            if is_overlay {
+                if event.state == ShortcutState::Pressed {
+                    toggle_overlay_hidden(app);
+                }
+                return;
+            }
             if event.state == ShortcutState::Pressed {
                 if let Err(e) = toggle_mini(app) {
                     eprintln!("{e}");
@@ -156,6 +275,7 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
     let menu = MenuBuilder::new(app)
         .text("show", "Open Bastion")
         .text("mini", "Show / hide pop-out")
+        .text("overlay", "Show / hide overlay")
         .separator()
         .text("quit", "Quit")
         .build()?;
@@ -168,6 +288,7 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
             "mini" => {
                 let _ = toggle_mini(app);
             }
+            "overlay" => toggle_overlay_hidden(app),
             "quit" => app.exit(0),
             _ => {}
         })
@@ -375,7 +496,8 @@ static STARTED_MINIMIZED: std::sync::atomic::AtomicBool = std::sync::atomic::Ato
 static READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static ASKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static SPLASH_AT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
-const MIN_SPLASH: std::time::Duration = std::time::Duration::from_millis(2500);
+/// Keep in step with MIN_MS in ui/splash.js.
+const MIN_SPLASH: std::time::Duration = std::time::Duration::from_millis(1500);
 
 /// Open the start-up window. `preview` opens it as a short preview from Settings.
 pub fn open_splash(app: &AppHandle, style: &str, preview: bool) -> tauri::Result<()> {
@@ -393,6 +515,7 @@ pub fn open_splash(app: &AppHandle, style: &str, preview: bool) -> tauri::Result
         .center()
         .focused(true)
         .build()?;
+    crate::icon::apply(app);
     if !preview {
         *SPLASH_AT.lock().unwrap() = Some(std::time::Instant::now());
     }

@@ -35,6 +35,8 @@ pub struct Settings {
     pub mini_no_focus: bool,
     /// The look: default, terminal, teal, industrial or mfd.
     pub theme: String,
+    /// The app icon (taskbar, tray, windows, shortcuts) takes the theme's colours.
+    pub icon_follows_theme: bool,
     /// The start-up screen: shield, boot, checklist, preflight or off.
     pub splash: String,
     /// The first-start welcome (theme and start-up screen) has been seen.
@@ -48,6 +50,14 @@ pub struct Settings {
     pub admin_mode: bool,
     /// Ask "Admin or Public view?" on the start-up screen (the admin only).
     pub admin_ask: bool,
+    /// Updates from GitHub releases: download new versions by themselves.
+    pub update_auto_download: bool,
+    /// Install a downloaded update when Bastion closes (never mid-game).
+    pub update_install_on_close: bool,
+    /// "stable" or "beta" (beta also gets every stable release).
+    pub update_channel: String,
+    /// The in-game overlay (Bastion's own see-through window over the game).
+    pub overlay: Overlay,
 }
 
 /// The start-up screens; anything else falls back to the first.
@@ -75,11 +85,16 @@ impl Default for Settings {
             mini_on_top: true,
             mini_no_focus: true,
             theme: "default".into(),
+            icon_follows_theme: true,
             splash: "shield".into(),
             welcome_done: false,
             channel_mode: "auto".into(),
             admin_mode: true,
             admin_ask: true,
+            update_auto_download: true,
+            update_install_on_close: true,
+            update_channel: "stable".into(),
+            overlay: Overlay::default(),
         }
     }
 }
@@ -95,5 +110,105 @@ impl Settings {
 
     pub fn game_exe(&self) -> PathBuf {
         PathBuf::from(self.sc_path.trim()).join("Bin64").join("StarCitizen.exe")
+    }
+}
+
+/// The in-game overlay: a see-through, click-through window on top of the
+/// game. It only shows what Bastion already knows; it never touches the game.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Overlay {
+    pub on: bool,
+    /// The default pop-up style: "card", "compact" or "banner".
+    pub style: String,
+    /// Where cards and pills show: "top-left", "top-right", "bottom-left", "bottom-right".
+    pub corner: String,
+    /// Where banners show: "top" or "bottom" (centre).
+    pub banner_at: String,
+    pub seconds: u32,
+    /// "small", "medium" or "large"
+    pub size: String,
+    /// 40 to 100 (%)
+    pub opacity: u32,
+    pub hotkey: String,
+    pub session_bar: bool,
+    /// Where the session bar sits: "auto" (a bottom corner away from the
+    /// pop-ups), a corner, or "top-center" / "bottom-center".
+    pub bar_at: String,
+    /// Hide it when Star Citizen isn't the window in front.
+    pub game_front_only: bool,
+    /// aUEC pop-ups only for amounts at least this big.
+    pub money_min: i64,
+    /// Each kind of pop-up: "default" (the style above), "card", "compact", "banner" or "off".
+    pub events: std::collections::BTreeMap<String, String>,
+}
+
+pub const OVERLAY_EVENTS: [(&str, &str); 9] = [
+    ("blueprint", "default"),
+    ("wanted", "banner"),
+    ("set_done", "banner"),
+    ("money", "compact"),
+    ("refinery", "default"),
+    ("kills", "off"),
+    ("armistice", "off"),
+    ("quantum", "off"),
+    ("hourly", "off"),
+];
+
+impl Default for Overlay {
+    fn default() -> Self {
+        Self {
+            on: false,
+            style: "card".into(),
+            corner: "top-right".into(),
+            banner_at: "top".into(),
+            seconds: 6,
+            size: "medium".into(),
+            opacity: 90,
+            hotkey: "Ctrl+Shift+O".into(),
+            session_bar: true,
+            bar_at: "auto".into(),
+            game_front_only: true,
+            money_min: 1000,
+            events: OVERLAY_EVENTS.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+        }
+    }
+}
+
+impl Overlay {
+    /// Fill in kinds of pop-up added after the settings were saved, and keep values in range.
+    pub fn tidy(&mut self) {
+        for (k, v) in OVERLAY_EVENTS {
+            self.events.entry(k.to_string()).or_insert_with(|| v.to_string());
+        }
+        self.events.retain(|k, _| OVERLAY_EVENTS.iter().any(|(x, _)| x == k));
+        self.seconds = self.seconds.clamp(2, 30);
+        self.opacity = self.opacity.clamp(40, 100);
+        self.money_min = self.money_min.max(0);
+        if !["card", "compact", "banner"].contains(&self.style.as_str()) { self.style = "card".into(); }
+        if !["top-left", "top-right", "bottom-left", "bottom-right"].contains(&self.corner.as_str()) { self.corner = "top-right".into(); }
+        if !["top", "bottom"].contains(&self.banner_at.as_str()) { self.banner_at = "top".into(); }
+        if !["small", "medium", "large"].contains(&self.size.as_str()) { self.size = "medium".into(); }
+        if !["auto", "top-left", "top-right", "bottom-left", "bottom-right", "top-center", "bottom-center"].contains(&self.bar_at.as_str()) { self.bar_at = "auto".into(); }
+    }
+}
+
+#[cfg(test)]
+mod overlay_tests {
+    use super::*;
+    #[test]
+    fn old_settings_get_overlay_defaults_and_bad_values_are_fixed() {
+        let s: Settings = serde_json::from_str("{}").unwrap();
+        assert!(!s.overlay.on);
+        assert_eq!(s.overlay.events["wanted"], "banner");
+        assert_eq!(s.overlay.bar_at, "auto");
+        let mut o: Overlay = serde_json::from_str(r#"{"bar_at": "sideways", "seconds": 99, "corner": "middle", "events": {"blueprint": "card", "gone": "x"}}"#).unwrap();
+        o.tidy();
+        assert_eq!(o.seconds, 30);
+        assert_eq!(o.corner, "top-right");
+        assert_eq!(o.bar_at, "auto");
+        assert_eq!(o.events["blueprint"], "card");
+        assert!(!o.events.contains_key("gone"));
+        assert_eq!(o.events.len(), OVERLAY_EVENTS.len());
     }
 }

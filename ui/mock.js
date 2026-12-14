@@ -6,6 +6,29 @@
   // Start-up screen choice and the first-start welcome (add ?welcome to the address to see it).
   // Installs: add ?channel=PTU to the address to pretend you're playing PTU.
   const mockChan = { channel: (new URLSearchParams(location.search).get("channel") || "LIVE").toUpperCase(), mode: "auto" };
+  // Play time: a few months of sessions, made up.
+  const mockEst = { LIVE: [0, ""], PTU: [0, ""] };
+  function mockPlay(channel) {
+    const ptu = channel === "PTU";
+    const now = Date.now(), recent = [];
+    let t = now - 54 * 60e3, seed = ptu ? 7 : 3;
+    const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+    for (let i = 0; i < (ptu ? 9 : 100); i++) {
+      const mins = i === 0 ? 54 : Math.round(25 + rnd() * 260);
+      recent.push({ start: new Date(t).toISOString(), end: new Date(t + mins * 60e3).toISOString(), minutes: mins, source: i ? "log" : "live" });
+      t -= (12 + rnd() * 40) * 3600e3;
+    }
+    const total = ptu ? recent.reduce((a, s) => a + s.minutes, 0) : 18734 + 54;
+    const sum = (days) => recent.filter((s) => new Date(s.start) > now - days * 86400e3).reduce((a, s) => a + s.minutes, 0);
+    const longest = recent.reduce((a, s) => (s.minutes > a.minutes ? s : a), recent[0]);
+    const [est, since0] = mockEst[channel || "LIVE"] || [0, ""];
+    return { channel: channel || "LIVE", channels: ["LIVE", "PTU"], total_minutes: total + est, counted_minutes: total, estimate_minutes: est, playing_since: since0, sessions: ptu ? recent.length : 148, since: ptu ? recent[recent.length - 1].start : "2025-03-04T19:12:00Z",
+      week_minutes: sum(7), month_minutes: sum(30), average_minutes: Math.round(total / (ptu ? recent.length : 148)), longest, recent, live_start: ptu ? null : recent[0].start };
+  }
+  const mockRelease = { configured: true, status: new URLSearchParams(location.search).get("update") || "current", current: "0.3.0", version: "0.3.1", notes: "- Fixes", progress: null, error: null, checked_at: Date.now() / 1000 - 300, repo: "GameplayPatriot/Bastion" };
+  if (mockRelease.status === "off") mockRelease.configured = false;
+  const emitRelease = () => releaseListeners.forEach((cb) => cb({ payload: { ...mockRelease } }));
+  const releaseListeners = [];
   const mockLook = { splash: "shield", welcome_done: !new URLSearchParams(location.search).has("welcome") };
   // Admin mode: ?edition=public opens in the public view, ?visitor pretends
   // someone else is logged in (no switch at all), ?ask asks at start-up.
@@ -38,6 +61,11 @@
     { id: "k2", at: iso(44 * 60e3), killer: "PatriotPilot", victim: "Rogue_Kestrel", weapon: "BEHR P4AR", damage_type: "Bullet", zone: "HDMS-Edmond", kind: "kill", killer_npc: false, victim_npc: false, source: "gamelog" },
     { id: "k3", at: iso(43 * 60e3), killer: "Nyx_Raider", victim: "PatriotPilot", weapon: "KSAR Devastator", damage_type: "Bullet", zone: "HDMS-Edmond", kind: "death", killer_npc: false, victim_npc: false, source: "gamelog" },
     { id: "k5", at: iso(8 * 60e3), killer: "PatriotPilot", victim: "PatriotPilot", weapon: "", damage_type: "", zone: "Stanton › microTech › Port Tressler", kind: "backspace", killer_npc: false, victim_npc: false, source: "telemetry", guessed: true },
+    { id: "k6", at: iso(30 * 60e3), killer: "AvlerActual", victim: "PatriotPilot", weapon: "RSI Meteor", damage_type: "SelfDestruct", zone: "Destroyed", kind: "ship_lost", killer_npc: false, victim_npc: false, source: "gamelog" },
+    { id: "k7", at: iso(29.9 * 60e3), killer: "AvlerActual", victim: "PatriotPilot", weapon: "RSI Meteor", damage_type: "SelfDestruct", zone: "In RSI Meteor", kind: "death", killer_npc: false, victim_npc: false, source: "gamelog" },
+    { id: "k8", at: iso(14 * 60e3), killer: "PatriotPilot", victim: "ANVL Arrow", weapon: "", damage_type: "Combat", zone: "Disabled", kind: "ship_kill", killer_npc: false, victim_npc: false, source: "gamelog" },
+    { id: "k9", at: iso(11 * 60e3), killer: "", victim: "PatriotPilot", weapon: "", damage_type: "Downed, then revived", zone: "", kind: "revived", killer_npc: false, victim_npc: false, source: "gamelog" },
+    { id: "k10", at: iso(5 * 60e3), killer: "Unknown", victim: "PatriotPilot", weapon: "", damage_type: "Downed, respawned after 25 s", zone: "On foot", kind: "death", killer_npc: false, victim_npc: false, source: "gamelog" },
     { id: "k4", at: iso(20 * 60e3), killer: "PatriotPilot", victim: "PU_Human_Enemy_GroundCombat_NPC_2001", weapon: "GMNI S38", damage_type: "Bullet", zone: "Security Post Kareah", kind: "kill", killer_npc: false, victim_npc: true, source: "gamelog" },
   ];
   const fleet = {
@@ -47,7 +75,9 @@
     ],
     seen: [{ name: "Anvil Arrow", last_seen: iso(3 * 3600e3), times: 2 }],
   };
-  const settings = {
+  const settings = { update_auto_download: true, update_install_on_close: true, update_channel: "stable",
+    overlay: { on: mq.has("overlay"), style: "card", corner: "top-right", banner_at: "top", seconds: 6, size: "medium", opacity: 90, hotkey: "Ctrl+Shift+O", session_bar: true, bar_at: "auto", game_front_only: true, money_min: 1000,
+      events: { blueprint: "default", wanted: "banner", set_done: "banner", money: "compact", refinery: "default", kills: "off", armistice: "off", quantum: "off", hourly: "off" } },
     sc_path: "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE", game_log_path: "", grpc_addr: "http://127.0.0.1:2942",
     schema_path: "", handle: "", uex_token: "", telemetry_enabled: true, gamelog_enabled: true, org_name: "Patriot Industries", game_version: "",
   };
@@ -91,9 +121,17 @@
   };
 
   let updStart = 0;
-  const mockBpOwned = {};
 const mockCargoLocal = {};
-const mockBpReceived = [];
+const mockBpOwned = {};
+const mockBpReceived = ["Morozov-SH Arms", "Helix II Mining Laser"];
+const mockBpWanted = { "bp-arrow": true, "bp-adp-a": true, "bp-shield": true, "bp-arbor": true, "bp-moro-l": true };
+const mockBpMarks = { "bp-moro-hb": { by: "you", at: Date.now() / 1000 - 86400 * 2 } };
+Object.assign(mockBpOwned, { "bp-moro-hb": true, "bp-adp-h": true, "bp-adp-c": true });
+const mockBpUnmatched = [{ name: "Morozov-SH-I Helmet Ash", at: "2026-12-12T21:40:00Z" }];
+const mockBpImports = [];
+// Contracts that can give each blueprint (made-up but shaped like the Wiki's).
+const mockBpMissions = { "bp-arrow": ["Eliminate Specific Target", "Recover Item"], "bp-adp-a": ["Recover Item", "Guard Location From Rivals"],
+  "bp-shield": ["Tactical Strike Group Needed", "Recover Item"], "bp-arbor": ["Mining Survey Contract"], "bp-moro-l": ["Guard Location From Rivals", "Recover Item"] };
 const mockBlueprints = [
   ["bp-p4ar", "P4-AR Rifle", "Personal Weapon", true, [["Iron", 0.4], ["Copper", 0.2], ["Tungsten", 0.1]], 300],
   ["bp-s38", "S-38 Pistol", "Personal Weapon", true, [["Iron", 0.2], ["Copper", 0.1]], 180],
@@ -107,6 +145,18 @@ const mockBlueprints = [
   ["bp-shield", "Bulwark Shield Generator", "Shield Generator", false, [["Laranite", 0.8], ["Titanium", 0.5]], 1500],
   ["bp-orepod", "Ore Pod", "Container", true, [["Aluminum", 0.6]], 240],
   ["bp-undersuit", "Novikov Undersuit", "Undersuit", false, [["Aluminum", 0.2]], 200],
+  ["bp-moro-a", "Morozov-SH Arms", "Armor", false, [["Aluminum", 0.4], ["Corundum", 0.2]], 480],
+  ["bp-moro-l", "Morozov-SH Legs", "Armor", false, [["Aluminum", 0.5], ["Corundum", 0.2]], 480],
+  ["bp-moro-hb", "Morozov-SH Helmet", "Armor", false, [["Aluminum", 0.3], ["Corundum", 0.2]], 420],
+  ["bp-adp-h", "ADP Helmet", "Armor", false, [["Titanium", 0.3]], 360],
+  ["bp-adp-c", "ADP Core", "Armor", false, [["Titanium", 0.5]], 480],
+  ["bp-adp-a", "ADP Arms", "Armor", false, [["Titanium", 0.3]], 360],
+  ["bp-adp-l", "ADP Legs", "Armor", false, [["Titanium", 0.3]], 360],
+  ["bp-helix", "Helix II Mining Laser", "Mining Laser", false, [["Laranite", 0.6], ["Copper", 0.3]], 900],
+  ["bp-arbor", "Arbor MH2 Mining Laser", "Mining Laser", false, [["Laranite", 0.4]], 600],
+  ["bp-medpen", "MedPen (Hemozal)", "Medical", true, [["Aluminum", 0.02]], 30],
+  ["bp-multi", "Pyro RYT Multi-Tool", "Tool", false, [["Iron", 0.2]], 240],
+  ["bp-jacket", "Field Recon Jacket", "Clothing", false, [["Aluminum", 0.1]], 120],
 ].map(([uuid, name, type, def, ing, secs], i) => ({
   uuid, name, type, grade: "B", default: def, output_uuid: "00000000-0000-0000-0000-00000000000" + i, class: null,
   craft_time_seconds: secs, craft_time_label: secs >= 60 ? Math.round(secs / 60) + "m" : secs + "s", missions: def ? 0 : 3,
@@ -124,12 +174,66 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     { id: "seed-corundum-1", method: "Pyrometric Chromalysis", material: "Corundum (Raw)", id_commodity: null, terminal: "HUR-L2", id_terminal: null, bonus: null, quality: null,
       quantity: 1377, yield: 625, cost: 537, minutes: 17 + 23 / 60, note: "Two lots: quality 504 (911 to 414) and 793 (466 to 211); 122 inert not refined" }];
   const handlers = {
-    blueprints: () => ({ fetched_at: Date.now() / 1000, running: false, error: "", received: mockBpReceived.length, unmatched: [],
+    blueprints: () => ({ fetched_at: Date.now() / 1000, running: false, error: "", received: mockBpReceived.length, unmatched: mq.has("caught") ? [] : mockBpUnmatched,
+      logs_since: mq.has("caught") ? null : "2026-10-02T18:11:00Z",
       items: mockBlueprints.map((b) => {
         const log = mockBpReceived.includes(b.name);
         const own = mockBpOwned[b.uuid] ?? (log || b.default);
-        return { ...b, owned: own, owned_by: mockBpOwned[b.uuid] != null ? "you" : log ? "log" : b.default ? "default" : "", received_at: log ? "2026-12-09T19:03:25Z" : undefined };
+        const m = mockBpMarks[b.uuid];
+        return { ...b, owned: own, owned_by: mockBpOwned[b.uuid] != null ? (m && m.by === "import" ? "import" : "you") : log ? "log" : b.default ? "default" : "",
+          received_at: log ? (b.name.startsWith("Helix") ? "2026-12-11T19:20:00Z" : "2026-12-12T20:02:00Z") : undefined,
+          wanted: !own && !!mockBpWanted[b.uuid], marked_at: own && m ? m.at : undefined };
       }) }),
+    set_overlay: ({ overlay }) => { settings.overlay = { ...overlay }; emit({ kind: "overlay_changed" }); return settings.overlay; },
+    overlay_test: ({ style }) => { emit({ kind: "overlay_test", style }); },
+    overlay_in_front: () => true,
+    set_blueprint_wanted: ({ uuid, wanted }) => { if (wanted) mockBpWanted[uuid] = true; else delete mockBpWanted[uuid]; },
+    blueprint_import_preview: ({ text }) => {
+      const out = { add: [], already: [], check: [], unknown: [] };
+      const norm = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      const names = [...new Set(String(text).split(/[\n,;]/).map((s) => s.trim()).filter(Boolean))];
+      const items = handlers.blueprints().items;
+      for (const input of names) {
+        const b = items.find((x) => norm(x.name) === norm(input));
+        if (b) { (b.owned ? out.already : out.add).push({ input, uuid: b.uuid, name: b.name, type: b.type }); continue; }
+        const near = items.filter((x) => norm(x.name).includes(norm(input).split(" ")[0]) && norm(input).length > 2).slice(0, 4);
+        if (near.length) out.check.push({ input, suggestions: near.map((x) => ({ uuid: x.uuid, name: x.name })) });
+        else out.unknown.push(input);
+      }
+      return out;
+    },
+    blueprint_import: ({ uuids }) => {
+      const id = "import-" + Math.round(Date.now() / 1000);
+      let n = 0;
+      for (const u of uuids) if (!handlers.blueprints().items.find((x) => x.uuid === u)?.owned) { mockBpOwned[u] = true; mockBpMarks[u] = { by: "import", at: Date.now() / 1000, batch: id }; n++; }
+      mockBpImports.push({ id, at: Date.now() / 1000, count: n });
+      emit({ kind: "blueprints_changed" });
+      return id;
+    },
+    blueprint_import_undo: ({ id }) => {
+      let n = 0;
+      for (const [u, m] of Object.entries(mockBpMarks)) if (m.batch === id) { delete mockBpOwned[u]; delete mockBpMarks[u]; n++; }
+      emit({ kind: "blueprints_changed" });
+      return n;
+    },
+    blueprint_resolve: ({ name, uuid }) => {
+      const i = mockBpUnmatched.findIndex((u) => u.name === name);
+      if (i >= 0) mockBpUnmatched.splice(i, 1);
+      if (uuid) { const b = mockBlueprints.find((x) => x.uuid === uuid); if (b) mockBpReceived.push(b.name); }
+    },
+    blueprint_history: () => {
+      const items = handlers.blueprints().items;
+      const ev = items.filter((b) => b.received_at).map((b) => ({ at: b.received_at, uuid: b.uuid, name: b.name, type: b.type, source: "log" }));
+      const seen = new Set();
+      for (const [u, m] of Object.entries(mockBpMarks)) {
+        const b = items.find((x) => x.uuid === u);
+        if (!b || !b.owned) continue;
+        if (m.by === "import") { if (!seen.has(m.batch)) { seen.add(m.batch); const n = (mockBpImports.find((x) => x.id === m.batch) || {}).count || 1; ev.push({ at: new Date(m.at * 1000).toISOString(), name: `${n} blueprint${n === 1 ? "" : "s"}`, source: "import", batch: m.batch }); } }
+        else if (!b.received_at) ev.push({ at: new Date(m.at * 1000).toISOString(), uuid: u, name: b.name, type: b.type, source: "you" });
+      }
+      ev.sort((a, b) => (a.at < b.at ? 1 : -1));
+      return { events: ev, unmatched: mq.has("caught") ? [] : mockBpUnmatched, logs_since: "2026-10-02T18:11:00Z" };
+    },
     scan_blueprint_logs: () => { const added = mockBpReceived.includes("Spectre") ? [] : ["Spectre"]; if (added.length) mockBpReceived.push("Spectre"); return { logs: 39, found: ["Spectre"], added }; },
     blueprint_detail: ({ uuid }) => {
       const b = mockBlueprints.find((x) => x.uuid === uuid);
@@ -148,7 +252,8 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
           aspects: slots.map((s) => ({ key: s.key, name: s.name, required_count: 1, selection_group: null, initial_quality: 500, slider_min: 1, slider_max: 1000,
             has_modifiers: s.mods.length > 0, is_selected: true, modifiers: s.mods, input: { kind: "resource", name: s.ing.name, quantity_scu: s.ing.quantity_scu, min_quality: 1 } })),
           aspect_groups: slots.map((s, n) => ({ key: "__aspect_" + n, name: s.name, display_name: s.name, required_count: 1, option_count: 1, is_choice_group: false, aspect_indexes: [n] })) },
-        unlocking_missions_grouped: b.default ? [] : [{ label: "Guaranteed", chance: 1, missions: [{ title: "Tactical Strike Group Needed", reward_scope: "Assassination", count: 1 }] }] };
+        unlocking_missions_grouped: b.default ? [] : (mockBpMissions[uuid] || ["Tactical Strike Group Needed"]).map((title, n) => ({ label: title, chance: n ? 0.12 : 0.25,
+          missions: [{ title, reward_scope: n ? "Delivery" : "Assassination", count: 1, star_system: n ? "Pyro" : "Stanton" }] })) };
     },
     blueprint_item: ({ uuid }) => {
       const b = mockBlueprints.find((x) => x.output_uuid === uuid);
@@ -167,8 +272,17 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     set_admin_mode: ({ on }) => { if (!mockAdmin.allowed) throw "Admin mode is only for the org admin"; mockAdmin.on = on; },
     set_admin_ask: ({ on }) => { mockAdmin.ask = on; },
     startup_question: () => mockAdmin.asking,
+    // Updates from GitHub: ?update=ready / available / off / current to try each state.
+    release_status: () => mockRelease,
+    release_check: () => { mockRelease.status = "current"; mockRelease.checked_at = Date.now() / 1000; return mockRelease; },
+    release_download: () => { mockRelease.status = "downloading"; mockRelease.progress = 0; const t = setInterval(() => { mockRelease.progress += 20; if (mockRelease.progress >= 100) { mockRelease.status = "ready"; clearInterval(t); } emitRelease(); }, 300); },
+    release_install: () => { mockRelease.status = "installing"; emitRelease(); },
+    open_releases_page: () => {},
+    play_time: ({ channel }) => mockPlay(channel),
+    rescan_play_time: ({ channel }) => mockPlay(channel),
+    set_play_estimate: ({ channel, minutes, since }) => { mockEst[channel || "LIVE"] = [minutes, since.trim()]; },
     choose_mode: ({ admin, remember }) => { mockAdmin.on = admin; if (remember) mockAdmin.ask = false; mockAdmin.asking = false; },
-    set_blueprint_owned: ({ uuid, owned }) => { mockBpOwned[uuid] = owned; },
+    set_blueprint_owned: ({ uuid, owned }) => { mockBpOwned[uuid] = owned; if (owned) mockBpMarks[uuid] = { by: "you", at: Date.now() / 1000 }; else delete mockBpMarks[uuid]; },
     cargo_layouts: () => ({ admin: true, layouts: Object.fromEntries(Object.entries(mockCargoLocal).map(([k, v]) => [k, { source: "draft", layout: { v: 2, ...v } }])) }),
     cargo_ship: ({ name }) => {
       const k = String(name).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join(" ");
@@ -194,7 +308,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
         { uuid: "00000000-0000-0000-0000-000000000078", name: "Morozov-SH Core", manufacturer: "RRS", kind: "Char_Armor_Torso" },
       ].filter((x) => words.length && words.every((w) => (x.name + " " + x.manufacturer).toLowerCase().includes(w)));
     },
-    app_version: () => "0.2.24 (demo)",
+    app_version: () => "0.2.28 (demo)",
     // Demo pictures: a labelled box standing in for the wiki picture.
     catalog_status: () => ({ running: false, items: 2140, fetched_at: Date.now() / 1000 - 3600, cached: 2300 }),
     picture_file: ({ url }) => handlers.picture({ url }),
@@ -242,7 +356,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       game: { version: "4.10.201.48085", patch: "4.10.0", branch: "sc-alpha-4.10.0", build: "13220821", channel: "LIVE" },
       snapshot, handle: "PatriotPilot", channel: mockChan.channel, channel_mode: mockChan.mode, history_channels: ["LIVE", "PTU"],
       installs: [{ channel: "LIVE", dir: "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE", playing: mockChan.channel === "LIVE" }, { channel: "PTU", dir: "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\PTU", playing: mockChan.channel === "PTU" }],
-      splash: mockLook.splash, welcome_done: mockLook.welcome_done, edition: mockAdmin.allowed && mockAdmin.on ? "admin" : "public", admin_allowed: mockAdmin.allowed, admin_mode: mockAdmin.on, admin_ask: mockAdmin.ask, session_net: 14200, session: { started_at: new Date(Date.now() - 54 * 60e3).toISOString(), places: ["Lorville", "Everus Harbor", "Port Tressler", "Seraphim Station"], blueprints: ["Spectre"] },
+      splash: mockLook.splash, welcome_done: mockLook.welcome_done, edition: mockAdmin.allowed && mockAdmin.on ? "admin" : "public", admin_allowed: mockAdmin.allowed, admin_mode: mockAdmin.on, admin_ask: mockAdmin.ask, session_net: 14200, get play_total_minutes() { return 18734 + 54 + mockEst.LIVE[0]; }, get play_estimated() { return mockEst.LIVE[0] > 0; }, session: { live: !mq.has("ended"), last_at: new Date(Date.now() - (mq.has("ended") ? 9 * 3600e3 : 0)).toISOString(), started_at: new Date(Date.now() - (mq.has("ended") ? 11.5 * 3600e3 : 54 * 60e3)).toISOString(), places: ["Lorville", "Everus Harbor", "Port Tressler", "Seraphim Station"], blueprints: ["Spectre"] },
       gear: [
         { slot: "Headwear", items: [{ name: "Kiba Mask Greed", class: "qrt_mask_01_01_04", count: 1, manufacturer: "Alejo Brothers", source: "wiki" }] },
         { slot: "Eyewear", items: [{ name: "R6P Glasses", class: "r6p_glasses_01_01_01", count: 1, manufacturer: "", source: "guess" }] },
@@ -258,35 +372,52 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     setup_schema: () => ({ files_found: 212, files_saved: ["sc/game/telemetry/v1/telemetry.proto"], service: "sc.game.telemetry.v1.GameTelemetryService", method: "TelemetryStream" }),
     enable_game_telemetry: () => ["Demo mode: nothing was changed."],
     // The other install's history: a few made-up PTU entries.
-    get_kills: (a) => (a && a.channel && a.channel !== mockChan.channel ? (a.channel === "PTU" ? kills.slice(0, 2) : kills) : kills), clear_kills: () => kills.splice(0),
+    get_kills: (a) => (a && a.channel && a.channel !== mockChan.channel ? (a.channel === "PTU" ? kills.slice(0, 2) : kills) : kills), clear_kills: () => kills.splice(0), scan_death_logs: () => ({ logs: 46, added: 0 }),
     get_transactions: (a) => (a && a.channel && a.channel !== mockChan.channel
       ? (a.channel === "PTU" ? [{ id: "p1", at: iso(3600e3), delta: 15000000, balance: 15000000, location: "Area18 (PTU)", vehicle: null, note: "PTU starting money" }, { id: "p2", at: iso(1800e3), delta: -2400000, balance: 12600000, location: "Area18 (PTU)", vehicle: null, note: "" }] : txs)
       : txs), clear_transactions: () => txs.splice(0),
     annotate_transaction: () => null,
     get_fleet: () => fleet,
-    get_inventory: () => ({
-      game_version: "4.10.201.48085", branch: "sc-alpha-4.10.0", pending_version: null, home: "loc:2147648880",
-      known_locations: [{ key: "loc:2147648880", title: "Port Tressler" }],
-      inventories: [
-        { key: "lost:1", kind: "lost", title: "Lost on death", subtitle: "Nyx › Delamar › Levski", home: false, tracked: 2, game_count: null, updated_at: iso(4 * 60e3),
-          items: [{ class: "cds_helmet_01", name: "CBH-3 Helmet Executive", manufacturer: "Clark Defense Systems", source: "wiki", count: 1, manual: false, bought: 0 },
-                  { class: "crlf_medpen_01", name: "MedPen (Hemozal)", manufacturer: "CureLife", source: "wiki", count: 1, manual: false, bought: 0 }] },
-        { key: "loc:2147648880", kind: "location", title: "Port Tressler", subtitle: "Stanton › microTech", home: true, tracked: 4, game_count: 17, updated_at: iso(0),
-          items: [
-            { class: "rrs_specialist_heavy_helmet_05_01_01", name: "Morozov-SH-I Helmet Gideon", manufacturer: "Roussimoff Rehabilitation Systems", source: "wiki", count: 1, manual: false },
-            { class: "behr_rifle_ballistic_03_mag", name: "CQ7 Rifle Magazine (40 Cap)", manufacturer: "Behring Applied Technology", source: "wiki", count: 2, manual: false },
-            { class: null, name: "Pembroke Armor Set", manufacturer: "", source: "manual", count: 1, manual: true }] },
-        { key: "loc:2147600001", kind: "location", title: "Area18", subtitle: "Stanton › ArcCorp", home: false, tracked: 2, game_count: null, updated_at: iso(0),
-          items: [{ class: "ksar_rifle_energy_01", name: "Karna Rifle", manufacturer: "Kastak Arms", source: "wiki", count: 1, manual: false, bought: 1 },
-                  { class: "crlf_medpen_01", name: "ParaMed Medical Device", manufacturer: "CureLife", source: "wiki", count: 1, manual: false }] },
-        { key: "box:976728617725", kind: "container", title: "Backpack", subtitle: "Morozov-CH Backpack Gideon", home: false, tracked: 1, game_count: null, updated_at: iso(0),
-          items: [{ class: "food_burrito_01_beef_a", name: "Burrito Beef", manufacturer: "", source: "guess", count: 1, manual: false }] }],
-      history: [
-        { at: iso(4 * 60e3), kind: "lost", name: "2 items", count: 2, from: null, to: "Lost on death" },
-        { at: iso(30e3), kind: "bought", name: "Karna Rifle", count: 1, from: null, to: "Area18" },
-        { at: iso(60e3), kind: "equipped", name: "Morozov-SH-I Helmet Gideon", count: 1, from: "Port Tressler", to: null },
-        { at: iso(70e3), kind: "stored", name: "Morozov-SH-I Helmet Gideon", count: 1, from: null, to: "Port Tressler" },
-        { at: iso(90e3), kind: "moved", name: "Morozov-SH-I Helmet Gideon", count: 1, from: "Port Tressler", to: "Backpack" }] }),
+    get_inventory: () => {
+      const it = (cls, name, maker, type, count, agoMin, extra) => ({ class: cls, name, manufacturer: maker, source: "wiki", count, manual: false, bought: 0, type, image: "", last: iso(agoMin * 60e3), ...extra });
+      const inv = (key, kind, title, subtitle, items, extra) => ({ key, kind, title, subtitle, home: false, items, tracked: items.reduce((a, i) => a + i.count, 0), game_count: null, updated_at: iso(0), ...extra });
+      return {
+        game_version: "4.10.201.48085", branch: "sc-alpha-4.10.0", pending_version: null, home: "loc:2147648880",
+        known_locations: [{ key: "loc:2147648880", title: "Port Tressler" }],
+        inventories: [
+          inv("lost:1", "lost", "Lost on death", "Nyx › Delamar › Levski", [
+            it("cds_helmet_01", "CBH-3 Helmet Executive", "Clark Defense Systems", "armor", 1, 4),
+            it("crlf_consumable_healing_01", "MedPen (Hemozal)", "CureLife", "consumables", 1, 4)], { updated_at: iso(4 * 60e3) }),
+          inv("loc:2147648880", "location", "Port Tressler", "Stanton › microTech", [
+            it("behr_rifle_ballistic_01", "P8-AR Rifle", "Behring Applied Technology", "weapons", 2, 120),
+            it("klwe_pistol_energy_01", "Arclight Pistol", "Klaus & Werner", "weapons", 1, 1500),
+            it("rrs_specialist_heavy_helmet_05_01_01", "Morozov-SH-I Helmet Gideon", "Roussimoff Rehabilitation Systems", "armor", 1, 120),
+            it("rrs_specialist_heavy_core_05_01_01", "Morozov-SH Core", "Roussimoff Rehabilitation Systems", "armor", 2, 1500),
+            it("crlf_medgun_01", "MedGun", "CureLife", "tools", 1, 120),
+            it("grin_multitool_01", "Multi-Tool", "Greycat Industrial", "tools", 2, 1500, { bought: 2 }),
+            it("behr_rifle_ballistic_01_mag", "P8-AR Magazine (45)", "Behring Applied Technology", "ammo", 12, 120),
+            it("crlf_consumable_healing_01", "MedPen (Hemozal)", "CureLife", "consumables", 9, 120),
+            { class: null, name: "Pembroke Armor Set", manufacturer: "", source: "manual", count: 1, manual: true, type: "armor", image: "", last: iso(3 * 86400e3) }],
+            { home: true, game_count: 41 }),
+          inv("loc:2147600002", "location", "Everus Harbor", "Stanton › Hurston", [
+            it("klwe_pistol_energy_01", "Arclight Pistol", "Klaus & Werner", "weapons", 1, 4300),
+            it("klwe_sniper_energy_01", "Arrowhead Sniper Rifle", "Klaus & Werner", "weapons", 1, 4300),
+            it("crlf_paramed_01", "ParaMed Medical Device", "CureLife", "tools", 1, 4300)], { game_count: 9 }),
+          inv("loc:2147600001", "location", "Area18", "Stanton › ArcCorp", [
+            it("ksar_rifle_energy_01", "Karna Rifle", "Kastak Arms", "weapons", 1, 0.5, { bought: 1 })]),
+          inv("box:976728617725", "container", "Backpack", "Morozov-CH Backpack Gideon", [
+            it("behr_rifle_ballistic_01", "P8-AR Rifle", "Behring Applied Technology", "weapons", 1, 120),
+            it("behr_rifle_ballistic_01_mag", "P8-AR Magazine (45)", "Behring Applied Technology", "ammo", 4, 120),
+            it("crlf_consumable_healing_01", "MedPen (Hemozal)", "CureLife", "consumables", 3, 120),
+            { class: "food_burrito_01_beef_a", name: "Burrito Beef", manufacturer: "", source: "guess", count: 1, manual: false, type: "consumables", image: "", last: iso(200 * 60e3) }])],
+        history: [
+          { at: iso(4 * 60e3), kind: "lost", name: "2 items", count: 2, from: null, to: "Lost on death" },
+          { at: iso(30e3), kind: "bought", name: "Karna Rifle", count: 1, from: null, to: "Area18" },
+          { at: iso(60e3), kind: "equipped", name: "Morozov-SH-I Helmet Gideon", count: 1, from: "Port Tressler", to: null },
+          { at: iso(70e3), kind: "stored", name: "Morozov-SH-I Helmet Gideon", count: 1, from: null, to: "Port Tressler" },
+          { at: iso(90e3), kind: "moved", name: "Morozov-SH-I Helmet Gideon", count: 1, from: "Port Tressler", to: "Backpack" }] };
+    },
+    keybinds: () => ({"channel": "LIVE", "folder": "C:\\\\Program Files\\\\Roberts Space Industries\\\\StarCitizen\\\\LIVE", "errors": [], "defaults": {"source": "Star Citizen Wiki, “Guide:Controls”", "url": "https://starcitizen.tools/Guide:Controls", "license": "CC BY-SA 4.0", "as_of": "2026-07-13", "device": "keyboard", "binds": [{"mode": "On foot", "group": "On foot › Movement", "label": "Move forward", "keys": ["W"], "how": null, "cat": "move", "menu": "On Foot - All", "menu_sure": true}, {"mode": "On foot", "group": "On foot › Movement", "label": "Move backward", "keys": ["S"], "how": null, "cat": "move", "menu": "On Foot - All", "menu_sure": true}, {"mode": "On foot", "group": "On foot › Movement", "label": "Strafe left", "keys": ["A"], "how": null, "cat": "move", "menu": "On Foot - All", "menu_sure": true}, {"mode": "On foot", "group": "On foot › Movement", "label": "Strafe right", "keys": ["D"], "how": null, "cat": "move", "menu": "On Foot - All", "menu_sure": true}, {"mode": "On foot", "group": "On foot › Movement", "label": "Jump", "keys": ["Space"], "how": null, "cat": "move", "menu": "On Foot - All", "menu_sure": true}, {"mode": "On foot", "group": "On foot › Movement", "label": "Run", "keys": ["Left Shift"], "how": "Hold", "cat": "move", "menu": "On Foot - All", "menu_sure": true}, {"mode": "On foot", "group": "On foot › Movement", "label": "Lean left", "keys": ["Q"], "how": null, "cat": "move", "menu": "On Foot - All", "menu_sure": true}, {"mode": "On foot", "group": "On foot › Movement", "label": "Lean right", "keys": ["E"], "how": null, "cat": "move", "menu": "On Foot - All", "menu_sure": true}, {"mode": "On foot", "group": "On foot › Movement", "label": "Crouch", "keys": ["Left Ctrl"], "how": "Toggle", "cat": "move", "menu": "On Foot - All", "menu_sure": true}, {"mode": "On foot", "group": "On foot › Movement", "label": "Prone", "keys": ["X"], "how": "Toggle", "cat": "move", "menu": "On Foot - All", "menu_sure": true}, {"mode": "On foot", "group": "On foot › Interaction & equipment", "label": "Interact", "keys": ["F"], "how": null, "cat": "ui", "menu": "On Foot - All", "menu_sure": true}, {"mode": "On foot", "group": "On foot › Interaction & equipment", "label": "Wipe helmet visor", "keys": ["Left Alt", "X"], "how": null, "cat": "ui", "menu": "On Foot - All", "menu_sure": true}, {"mode": "On foot", "group": "On foot › Interaction & equipment", "label": "Suit light", "keys": ["T"], "how": "Toggle", "cat": "ui", "menu": "On Foot - All", "menu_sure": true}, {"mode": "On foot", "group": "On foot › Weapons", "label": "Equip sidearm", "keys": ["1"], "how": null, "cat": "combat", "menu": "On Foot - All", "menu_sure": true}, {"mode": "On foot", "group": "On foot › Weapons", "label": "Equip primary weapon", "keys": ["2"], "how": null, "cat": "combat", "menu": "On Foot - All", "menu_sure": true}, {"mode": "On foot", "group": "On foot › Weapons", "label": "Equip secondary weapon", "keys": ["3"], "how": null, "cat": "combat", "menu": "On Foot - All", "menu_sure": true}, {"mode": "On foot", "group": "On foot › Weapons", "label": "Equip gadget", "keys": ["4"], "how": null, "cat": "combat", "menu": "On Foot - All", "menu_sure": true}, {"mode": "On foot", "group": "On foot › Weapons", "label": "Equip melee", "keys": ["5"], "how": null, "cat": "combat", "menu": "On Foot - All", "menu_sure": true}, {"mode": "On foot", "group": "On foot › Weapons", "label": "Unarmed combat", "keys": ["0"], "how": null, "cat": "combat", "menu": "On Foot - All", "menu_sure": true}, {"mode": "On foot", "group": "On foot › Weapons", "label": "Reload weapon", "keys": ["R"], "how": null, "cat": "combat", "menu": "On Foot - All", "menu_sure": true}, {"mode": "On foot", "group": "On foot › Weapons", "label": "Holster weapon / utility", "keys": ["R"], "how": "Hold", "cat": "combat", "menu": "On Foot - All", "menu_sure": true}, {"mode": "On foot", "group": "On foot › Weapons", "label": "Equip grenade", "keys": ["G"], "how": null, "cat": "combat", "menu": "On Foot - All", "menu_sure": true}, {"mode": "On foot", "group": "On foot › Weapons", "label": "Equip medpen", "keys": ["C"], "how": null, "cat": "combat", "menu": "On Foot - All", "menu_sure": true}, {"mode": "EVA", "group": "EVA › Movement", "label": "Fly forward", "keys": ["W"], "how": null, "cat": "move", "menu": "E.V.A - All", "menu_sure": true}, {"mode": "EVA", "group": "EVA › Movement", "label": "Fly backward", "keys": ["S"], "how": null, "cat": "move", "menu": "E.V.A - All", "menu_sure": true}, {"mode": "EVA", "group": "EVA › Movement", "label": "Strafe left", "keys": ["A"], "how": null, "cat": "move", "menu": "E.V.A - All", "menu_sure": true}, {"mode": "EVA", "group": "EVA › Movement", "label": "Strafe right", "keys": ["D"], "how": null, "cat": "move", "menu": "E.V.A - All", "menu_sure": true}, {"mode": "EVA", "group": "EVA › Movement", "label": "Roll left", "keys": ["Q"], "how": null, "cat": "move", "menu": "E.V.A - All", "menu_sure": true}, {"mode": "EVA", "group": "EVA › Movement", "label": "Roll right", "keys": ["E"], "how": null, "cat": "move", "menu": "E.V.A - All", "menu_sure": true}, {"mode": "Interface", "group": "Interface › mobiGlas", "label": "mobiGlas", "keys": ["F1"], "how": "Toggle", "cat": "ui", "menu": "Interaction - All", "menu_sure": false}, {"mode": "Interface", "group": "Interface › mobiGlas", "label": "Starmap", "keys": ["F2"], "how": "Toggle", "cat": "ui", "menu": "Interaction - All", "menu_sure": false}, {"mode": "Interface", "group": "Interface › mobiGlas", "label": "Contacts", "keys": ["F11"], "how": "Toggle", "cat": "ui", "menu": "Interaction - All", "menu_sure": false}, {"mode": "Interface", "group": "Interface › Camera", "label": "Cycle camera", "keys": ["F4"], "how": null, "cat": "ui", "menu": "Camera - Advanced Camera Controls", "menu_sure": false}, {"mode": "Interface", "group": "Interface › Camera", "label": "Look around", "keys": ["Z"], "how": "Toggle", "cat": "ui", "menu": "Camera - Advanced Camera Controls", "menu_sure": false}, {"mode": "Interface", "group": "Interface › Camera", "label": "Move camera right", "keys": ["F4", "→"], "how": "Hold F4", "cat": "ui", "menu": "Camera - Advanced Camera Controls", "menu_sure": false}, {"mode": "Interface", "group": "Interface › Camera", "label": "Move camera left", "keys": ["F4", "←"], "how": "Hold F4", "cat": "ui", "menu": "Camera - Advanced Camera Controls", "menu_sure": false}, {"mode": "Interface", "group": "Interface › Camera", "label": "Move camera forward", "keys": ["F4", "↑"], "how": "Hold F4", "cat": "ui", "menu": "Camera - Advanced Camera Controls", "menu_sure": false}, {"mode": "Interface", "group": "Interface › Camera", "label": "Move camera backward", "keys": ["F4", "↓"], "how": "Hold F4", "cat": "ui", "menu": "Camera - Advanced Camera Controls", "menu_sure": false}, {"mode": "Interface", "group": "Interface › Camera", "label": "Move camera up", "keys": ["F4", "Page Up"], "how": "Hold F4", "cat": "ui", "menu": "Camera - Advanced Camera Controls", "menu_sure": false}, {"mode": "Interface", "group": "Interface › Camera", "label": "Move camera down", "keys": ["F4", "Page Down"], "how": "Hold F4", "cat": "ui", "menu": "Camera - Advanced Camera Controls", "menu_sure": false}, {"mode": "Interface", "group": "Interface › Camera", "label": "Save camera position", "keys": ["F4", "Numpad 1–9"], "how": "Hold both", "cat": "ui", "menu": "Camera - Advanced Camera Controls", "menu_sure": false}, {"mode": "Interface", "group": "Interface › Camera", "label": "Load camera position", "keys": ["F4", "Numpad 1–9"], "how": "Hold F4", "cat": "ui", "menu": "Camera - Advanced Camera Controls", "menu_sure": false}, {"mode": "Interface", "group": "Interface › Camera", "label": "Reset camera position", "keys": ["F4", "Numpad ×"], "how": "Hold F4", "cat": "ui", "menu": "Camera - Advanced Camera Controls", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Movement", "label": "Throttle up", "keys": ["W"], "how": null, "cat": "move", "menu": "Flight - Movement", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Movement", "label": "Throttle down", "keys": ["S"], "how": null, "cat": "move", "menu": "Flight - Movement", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Movement", "label": "Boost", "keys": ["Left Shift"], "how": null, "cat": "move", "menu": "Flight - Movement", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Movement", "label": "Space brake", "keys": ["X"], "how": null, "cat": "move", "menu": "Flight - Movement", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Movement", "label": "Strafe left", "keys": ["A"], "how": null, "cat": "move", "menu": "Flight - Movement", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Movement", "label": "Strafe right", "keys": ["D"], "how": null, "cat": "move", "menu": "Flight - Movement", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Movement", "label": "Roll left", "keys": ["Q"], "how": null, "cat": "move", "menu": "Flight - Movement", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Movement", "label": "Roll right", "keys": ["E"], "how": null, "cat": "move", "menu": "Flight - Movement", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Movement", "label": "Cruise control", "keys": ["C"], "how": "Toggle", "cat": "move", "menu": "Flight - Movement", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Movement", "label": "(De)coupled mode", "keys": ["Left Alt", "C"], "how": "Toggle", "cat": "move", "menu": "Flight - Movement", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Movement", "label": "Speed limiter", "keys": ["Wheel up/down"], "how": null, "cat": "move", "menu": "Flight - Movement", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Movement", "label": "Lock pitch / yaw movement", "keys": ["Right Shift"], "how": "Toggle", "cat": "move", "menu": "Flight - Movement", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Ship", "label": "Flight ready", "keys": ["R"], "how": null, "cat": "sys", "menu": "Vehicles - Seats and Operator Modes", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Ship", "label": "Exit seat", "keys": ["Y"], "how": "Hold", "cat": "sys", "menu": "Vehicles - Seats and Operator Modes", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Ship", "label": "Look around", "keys": ["Z"], "how": "Toggle", "cat": "sys", "menu": "Vehicles - Seats and Operator Modes", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Quantum travel", "label": "Toggle quantum travel mode", "keys": ["B"], "how": "Toggle", "cat": "qt", "menu": "Flight - Quantum Travel", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Quantum travel", "label": "Activate quantum travel", "keys": ["B"], "how": "Hold", "cat": "qt", "menu": "Flight - Quantum Travel", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Landing", "label": "Landing mode (landing gear)", "keys": ["N"], "how": "Toggle", "cat": "land", "menu": "Flight - Movement", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Landing", "label": "Request landing / take off", "keys": ["Left Alt", "N"], "how": null, "cat": "land", "menu": "Flight - Movement", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Landing", "label": "Auto land", "keys": ["Left Ctrl"], "how": "Hold", "cat": "land", "menu": "Flight - Movement", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Weapons", "label": "Fire weapon group 1 / launch missiles", "keys": ["Left click"], "how": null, "cat": "combat", "menu": "Vehicles - Weapons", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Weapons", "label": "Fire weapon group 2 / cycle missile type", "keys": ["Right click"], "how": null, "cat": "combat", "menu": "Vehicles - Weapons", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Weapons", "label": "Cycle gimbal assist", "keys": ["G"], "how": "Cycle", "cat": "combat", "menu": "Vehicles - Weapons", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Weapons", "label": "Missile operator mode", "keys": ["Middle click"], "how": "Toggle", "cat": "combat", "menu": "Vehicles - Weapons", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Weapons", "label": "Increase number of armed missiles", "keys": ["G"], "how": "Cycle", "cat": "combat", "menu": "Vehicles - Weapons", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Weapons", "label": "Reset number of armed missiles", "keys": ["Left Alt", "G"], "how": null, "cat": "combat", "menu": "Vehicles - Weapons", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Shields & countermeasures", "label": "Deploy noise", "keys": ["J"], "how": null, "cat": "sys", "menu": "Flight - Defensive", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Shields & countermeasures", "label": "Deploy decoy", "keys": ["H"], "how": "Hold", "cat": "sys", "menu": "Flight - Defensive", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Shields & countermeasures", "label": "Raise shield level front", "keys": ["Numpad 8"], "how": null, "cat": "sys", "menu": "Flight - Defensive", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Shields & countermeasures", "label": "Raise shield level back", "keys": ["Numpad 2"], "how": null, "cat": "sys", "menu": "Flight - Defensive", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Shields & countermeasures", "label": "Raise shield level left", "keys": ["Numpad 4"], "how": null, "cat": "sys", "menu": "Flight - Defensive", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Shields & countermeasures", "label": "Raise shield level right", "keys": ["Numpad 6"], "how": null, "cat": "sys", "menu": "Flight - Defensive", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Shields & countermeasures", "label": "Raise shield level top", "keys": ["Numpad 7"], "how": null, "cat": "sys", "menu": "Flight - Defensive", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Shields & countermeasures", "label": "Raise shield level bottom", "keys": ["Numpad 1"], "how": null, "cat": "sys", "menu": "Flight - Defensive", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Shields & countermeasures", "label": "Reset shield levels", "keys": ["Numpad 5"], "how": null, "cat": "sys", "menu": "Flight - Defensive", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Power", "label": "Power: all", "keys": ["U"], "how": "Toggle", "cat": "sys", "menu": "Flight - Power", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Power", "label": "Power: thrusters", "keys": ["I"], "how": "Toggle", "cat": "sys", "menu": "Flight - Power", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Power", "label": "Power: shields", "keys": ["O"], "how": "Toggle", "cat": "sys", "menu": "Flight - Power", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Power", "label": "Power: weapons", "keys": ["P"], "how": "Toggle", "cat": "sys", "menu": "Flight - Power", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Power", "label": "Raise power to weapons", "keys": ["F5"], "how": null, "cat": "sys", "menu": "Flight - Power", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Power", "label": "Raise power to thrusters", "keys": ["F6"], "how": null, "cat": "sys", "menu": "Flight - Power", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Power", "label": "Raise power to shields", "keys": ["F7"], "how": null, "cat": "sys", "menu": "Flight - Power", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Power", "label": "Reset power distribution", "keys": ["F8"], "how": null, "cat": "sys", "menu": "Flight - Power", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Targeting", "label": "Lock target", "keys": ["F8"], "how": null, "cat": "combat", "menu": "Vehicles - Target Cycling", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Targeting", "label": "Unlock target", "keys": ["F8"], "how": null, "cat": "combat", "menu": "Vehicles - Target Cycling", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Targeting", "label": "Lock pin index 1", "keys": ["1"], "how": null, "cat": "combat", "menu": "Vehicles - Target Cycling", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Targeting", "label": "Lock pin index 2", "keys": ["2"], "how": null, "cat": "combat", "menu": "Vehicles - Target Cycling", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Targeting", "label": "Lock pin index 3", "keys": ["3"], "how": null, "cat": "combat", "menu": "Vehicles - Target Cycling", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Targeting", "label": "Pin index 1", "keys": ["Left Alt", "1"], "how": null, "cat": "combat", "menu": "Vehicles - Target Cycling", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Targeting", "label": "Pin index 2", "keys": ["Left Alt", "2"], "how": null, "cat": "combat", "menu": "Vehicles - Target Cycling", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Targeting", "label": "Pin index 3", "keys": ["Left Alt", "3"], "how": null, "cat": "combat", "menu": "Vehicles - Target Cycling", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Targeting", "label": "Cycle attackers", "keys": ["4"], "how": "Cycle", "cat": "combat", "menu": "Vehicles - Target Cycling", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Targeting", "label": "Cycle hostiles", "keys": ["5"], "how": "Cycle", "cat": "combat", "menu": "Vehicles - Target Cycling", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Targeting", "label": "Cycle friendlies", "keys": ["6"], "how": "Cycle", "cat": "combat", "menu": "Vehicles - Target Cycling", "menu_sure": true}, {"mode": "Flight", "group": "Flight › Scanning", "label": "Activate scanning mode", "keys": ["V"], "how": null, "cat": "scan", "menu": "Flight - Targeting (and Scanning)", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Scanning", "label": "Scanning ping", "keys": ["V"], "how": "Hold", "cat": "scan", "menu": "Flight - Targeting (and Scanning)", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Scanning", "label": "Activate scanning", "keys": ["Left click"], "how": null, "cat": "scan", "menu": "Flight - Targeting (and Scanning)", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Scanning", "label": "Increase scanning angle", "keys": ["Wheel up"], "how": null, "cat": "scan", "menu": "Flight - Targeting (and Scanning)", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Scanning", "label": "Decrease scanning angle", "keys": ["Wheel down"], "how": null, "cat": "scan", "menu": "Flight - Targeting (and Scanning)", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Scanning", "label": "Increase ping angle", "keys": [], "how": null, "cat": "scan", "menu": "Flight - Targeting (and Scanning)", "menu_sure": false}, {"mode": "Flight", "group": "Flight › Scanning", "label": "Decrease ping angle", "keys": [], "how": null, "cat": "scan", "menu": "Flight - Targeting (and Scanning)", "menu_sure": false}, {"mode": "Mining & salvage", "group": "Mining & salvage › Mining", "label": "Mining mode", "keys": ["M"], "how": null, "cat": "scan", "menu": "Flight - Mining", "menu_sure": false}, {"mode": "Mining & salvage", "group": "Mining & salvage › Mining", "label": "Fire mining laser", "keys": ["Left click"], "how": null, "cat": "scan", "menu": "Flight - Mining", "menu_sure": false}, {"mode": "Mining & salvage", "group": "Mining & salvage › Mining", "label": "Switch mining laser", "keys": ["Right click"], "how": null, "cat": "scan", "menu": "Flight - Mining", "menu_sure": false}, {"mode": "Mining & salvage", "group": "Mining & salvage › Mining", "label": "Increase mining laser power", "keys": ["Left Alt", "Wheel up"], "how": null, "cat": "scan", "menu": "Flight - Mining", "menu_sure": false}, {"mode": "Mining & salvage", "group": "Mining & salvage › Mining", "label": "Decrease mining laser power", "keys": ["Left Alt", "Wheel down"], "how": null, "cat": "scan", "menu": "Flight - Mining", "menu_sure": false}, {"mode": "Mining & salvage", "group": "Mining & salvage › Mining", "label": "Cycle mining laser gimbal", "keys": ["G"], "how": null, "cat": "scan", "menu": "Flight - Mining", "menu_sure": false}, {"mode": "Mining & salvage", "group": "Mining & salvage › Mining", "label": "Mining consumable slot 1", "keys": ["Left Alt", "1"], "how": null, "cat": "scan", "menu": "Flight - Mining", "menu_sure": false}, {"mode": "Mining & salvage", "group": "Mining & salvage › Mining", "label": "Mining consumable slot 2", "keys": ["Left Alt", "2"], "how": null, "cat": "scan", "menu": "Flight - Mining", "menu_sure": false}, {"mode": "Mining & salvage", "group": "Mining & salvage › Mining", "label": "Mining consumable slot 3", "keys": ["Left Alt", "3"], "how": null, "cat": "scan", "menu": "Flight - Mining", "menu_sure": false}, {"mode": "Mining & salvage", "group": "Mining & salvage › Mining", "label": "Jettison cargo", "keys": ["Left Alt", "J"], "how": null, "cat": "scan", "menu": "Flight - Mining", "menu_sure": false}, {"mode": "Mining & salvage", "group": "Mining & salvage › Salvage", "label": "Salvage mode", "keys": ["M"], "how": null, "cat": "scan", "menu": "Flight - Salvage", "menu_sure": false}, {"mode": "Mining & salvage", "group": "Mining & salvage › Salvage", "label": "Salvage gimbal", "keys": ["G"], "how": null, "cat": "scan", "menu": "Flight - Salvage", "menu_sure": false}, {"mode": "Mining & salvage", "group": "Mining & salvage › Salvage", "label": "Cycle salvage modifiers", "keys": ["Right click"], "how": null, "cat": "scan", "menu": "Flight - Salvage", "menu_sure": false}, {"mode": "Mining & salvage", "group": "Mining & salvage › Salvage", "label": "Relative beam spacing", "keys": ["Left Alt", "Wheel up/down"], "how": null, "cat": "scan", "menu": "Flight - Salvage", "menu_sure": false}, {"mode": "Mining & salvage", "group": "Mining & salvage › Salvage", "label": "Salvage beam axis toggle", "keys": ["Left Alt", "Right click"], "how": null, "cat": "scan", "menu": "Flight - Salvage", "menu_sure": false}, {"mode": "Mining & salvage", "group": "Mining & salvage › Salvage", "label": "Increase beam spacing", "keys": [], "how": null, "cat": "scan", "menu": "Flight - Salvage", "menu_sure": false}, {"mode": "Vehicles", "group": "Vehicles › Driving", "label": "Drive forward", "keys": ["W"], "how": null, "cat": "move", "menu": "Ground Vehicle - Movement", "menu_sure": false}, {"mode": "Vehicles", "group": "Vehicles › Driving", "label": "Drive backward", "keys": ["S"], "how": null, "cat": "move", "menu": "Ground Vehicle - Movement", "menu_sure": false}, {"mode": "Vehicles", "group": "Vehicles › Driving", "label": "Turn left", "keys": ["A"], "how": null, "cat": "move", "menu": "Ground Vehicle - Movement", "menu_sure": false}, {"mode": "Vehicles", "group": "Vehicles › Driving", "label": "Turn right", "keys": ["D"], "how": null, "cat": "move", "menu": "Ground Vehicle - Movement", "menu_sure": false}, {"mode": "Vehicles", "group": "Vehicles › Driving", "label": "Brake", "keys": ["X"], "how": null, "cat": "move", "menu": "Ground Vehicle - Movement", "menu_sure": false}, {"mode": "Vehicles", "group": "Vehicles › Driving", "label": "Boost", "keys": ["Left Shift"], "how": null, "cat": "move", "menu": "Ground Vehicle - Movement", "menu_sure": false}, {"mode": "Vehicles", "group": "Vehicles › Driving", "label": "Exit seat", "keys": ["Y"], "how": "Hold", "cat": "move", "menu": "Ground Vehicle - Movement", "menu_sure": false}], "menu_note": "In-game section names as of 4.x. CIG renames them now and then; the game's keybindings search always finds the action by name."}, "layouts": [{"path": "…\\\\actionmaps.xml", "name": "Your keybindings", "modified": "2026-12-13T20:14:00Z", "devices": [{"kind": "keyboard", "instance": 1, "product": "Keyboard", "name": "Keyboard", "side": null}, {"kind": "joystick", "instance": 1, "product": "VKB-Sim Gladiator EVO R", "name": "VKB Gladiator EVO R", "side": "right"}, {"kind": "joystick", "instance": 2, "product": "VKB-Sim Gladiator EVO L", "name": "VKB Gladiator EVO L", "side": "left"}], "binds": [{"map": "spaceship_movement", "menu": "Flight - Movement", "menu_sure": true, "group": "Flight › Movement", "mode": "Flight", "action": "v_toggle_landing_system", "label": "Landing mode (landing gear)", "input": "js2_button4", "device": "joystick", "instance": 2, "keys": ["Button 4"], "unbound": false, "how": "Tap"}, {"map": "spaceship_movement", "menu": "Flight - Movement", "menu_sure": true, "group": "Flight › Movement", "mode": "Flight", "action": "v_strafe_up", "label": "Strafe up", "input": "js2_hat2_up", "device": "joystick", "instance": 2, "keys": ["Hat 2 ↑"], "unbound": false, "how": null}, {"map": "spaceship_movement", "menu": "Flight - Movement", "menu_sure": true, "group": "Flight › Movement", "mode": "Flight", "action": "v_space_brake", "label": "Space brake", "input": "js2_button3", "device": "joystick", "instance": 2, "keys": ["Button 3"], "unbound": false, "how": "Hold"}, {"map": "spaceship_quantum", "menu": "Flight - Quantum Travel", "menu_sure": true, "group": "Flight › Quantum", "mode": "Flight", "action": "v_toggle_qdrive_engagement", "label": "Activate quantum travel", "input": "js2_hat1_up", "device": "joystick", "instance": 2, "keys": ["Hat 1 ↑"], "unbound": false, "how": "Hold"}, {"map": "spaceship_movement", "menu": "Flight - Movement", "menu_sure": true, "group": "Flight › Movement", "mode": "Flight", "action": "v_strafe_lateral", "label": "Strafe left / right", "input": "js2_x", "device": "joystick", "instance": 2, "keys": ["X axis"], "unbound": false, "how": null}, {"map": "spaceship_weapons", "menu": "Vehicles - Weapons", "menu_sure": true, "group": "Flight › Weapons", "mode": "Flight", "action": "v_attack1_group1", "label": "Fire weapon group 1 / launch missiles", "input": "js1_button1", "device": "joystick", "instance": 1, "keys": ["Button 1"], "unbound": false, "how": null}, {"map": "spaceship_weapons", "menu": "Vehicles - Weapons", "menu_sure": true, "group": "Flight › Weapons", "mode": "Flight", "action": "v_attack1_group2", "label": "Fire weapon group 2 / cycle missile type", "input": "js1_button2", "device": "joystick", "instance": 1, "keys": ["Button 2"], "unbound": false, "how": null}, {"map": "spaceship_movement", "menu": "Flight - Movement", "menu_sure": true, "group": "Flight › Movement", "mode": "Flight", "action": "v_afterburner", "label": "Boost", "input": "js1_button3", "device": "joystick", "instance": 1, "keys": ["Button 3"], "unbound": false, "how": "Hold"}, {"map": "spaceship_movement", "menu": "Flight - Movement", "menu_sure": true, "group": "Flight › Movement", "mode": "Flight", "action": "v_roll", "label": "Roll", "input": "js1_x", "device": "joystick", "instance": 1, "keys": ["X axis"], "unbound": false, "how": null}, {"map": "spaceship_movement", "menu": "Flight - Movement", "menu_sure": true, "group": "Flight › Movement", "mode": "Flight", "action": "v_yaw", "label": "Yaw", "input": "js1_rotz", "device": "joystick", "instance": 1, "keys": ["Twist"], "unbound": false, "how": null}, {"map": "spaceship_targeting", "menu": "Vehicles - Target Cycling", "menu_sure": true, "group": "Flight › Targeting", "mode": "Flight", "action": "v_target_cycle_hostile_fwd", "label": "Cycle hostiles", "input": "js1_hat1_right", "device": "joystick", "instance": 1, "keys": ["Hat 1 →"], "unbound": false, "how": null}, {"map": "spaceship_general", "menu": "Vehicles - Seats and Operator Modes", "menu_sure": false, "group": "Flight › General", "mode": "Flight", "action": "v_toggle_landing_system", "label": "Landing mode (landing gear)", "input": "kb1_lalt+n", "device": "keyboard", "instance": 1, "keys": ["Left Alt", "N"], "unbound": false, "how": null}, {"map": "spaceship_power", "menu": "Flight - Power", "menu_sure": false, "group": "Flight › Power", "mode": "Flight", "action": "v_power_toggle", "label": "Power: all", "input": "kb1_ ", "device": "keyboard", "instance": 1, "keys": [], "unbound": true, "how": null}, {"map": "player", "menu": "On Foot - All", "menu_sure": true, "group": "On foot › General", "mode": "On foot", "action": "pc_select_medpen", "label": "Equip medpen", "input": "kb1_v", "device": "keyboard", "instance": 1, "keys": ["V"], "unbound": false, "how": null}]}, {"path": "…\\\\layout_HOSAS_exported.xml", "name": "HOSAS", "modified": "2026-11-02T18:00:00Z", "devices": [], "binds": [{"map": "spaceship_movement", "menu": "Flight - Movement", "menu_sure": true, "group": "Flight › Movement", "mode": "Flight", "action": "v_toggle_landing_system", "label": "Landing mode (landing gear)", "input": "js2_button4", "device": "joystick", "instance": 2, "keys": ["Button 4"], "unbound": false, "how": "Tap"}, {"map": "spaceship_movement", "menu": "Flight - Movement", "menu_sure": true, "group": "Flight › Movement", "mode": "Flight", "action": "v_strafe_up", "label": "Strafe up", "input": "js2_hat2_up", "device": "joystick", "instance": 2, "keys": ["Hat 2 ↑"], "unbound": false, "how": null}, {"map": "spaceship_movement", "menu": "Flight - Movement", "menu_sure": true, "group": "Flight › Movement", "mode": "Flight", "action": "v_space_brake", "label": "Space brake", "input": "js2_button3", "device": "joystick", "instance": 2, "keys": ["Button 3"], "unbound": false, "how": "Hold"}, {"map": "spaceship_quantum", "menu": "Flight - Quantum Travel", "menu_sure": true, "group": "Flight › Quantum", "mode": "Flight", "action": "v_toggle_qdrive_engagement", "label": "Activate quantum travel", "input": "js2_hat1_up", "device": "joystick", "instance": 2, "keys": ["Hat 1 ↑"], "unbound": false, "how": "Hold"}]}]}),
     inventory_manual: () => null, dismiss_lost: () => null, toggle_mini: () => null, export_diagnostics: () => "C:\\Users\\you\\Desktop\\bastion-diagnostics-20261211-0840.zip", open_logs_folder: () => null, mini_ready: () => null, mini_interactive: () => null, show_main: () => null, inventory_remove: () => null, set_home: () => null, resolve_patch: () => null,
     set_kill_kind: ({ id, kind }) => ({ ...kills.find((k) => k.id === id), kind, guessed: false }),
     rename_item: () => null,
@@ -294,7 +425,18 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     import_renames: () => 0,
     add_ship: ({ ship }) => ({ ...ship, id: "f" + Math.random(), added_at: new Date().toISOString() }),
     remove_ship: () => null,
-    uex: ({ resource }) => UEX[resource] || [],
+    uex: ({ resource, params }) => {
+      if (resource !== "commodities_prices") return UEX[resource] || [];
+      const id = +(params?.id_commodity || 1);
+      const f = 1 + (id % 7) / 10;
+      const rows = [
+        { ...term("TDD - Area 18", "Area18", "ArcCorp"), star_system_name: "Stanton", price_sell: Math.round(2742 * f), scu_sell: 1800 },
+        { ...term("Admin - Baijini Point", "Baijini Point", "ArcCorp"), star_system_name: "Stanton", price_sell: Math.round(2698 * f * (id % 2 ? 1.04 : 0.97)), scu_sell: 640 },
+        { ...term("ArcCorp Mining Area 045", "ArcCorp Mining Area 045", "Wala"), star_system_name: "Stanton", price_buy: Math.round(2310 * f), scu_buy: 950 },
+        { ...term("Admin - Ruin Station", "Ruin Station", "Pyro VI"), star_system_name: "Pyro", price_sell: Math.round(2900 * f * (id % 3 ? 1 : 1.1)), scu_sell: 300 },
+      ];
+      return id === 3 ? rows.slice(0, 1).concat(rows.slice(2)) : rows;
+    },
   };
 
   window.MockBackend = {
@@ -302,7 +444,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       const h = handlers[cmd];
       setTimeout(() => (h ? res(h(args || {})) : rej("Unknown command " + cmd)), 60);
     }),
-    listen: async (_name, cb) => { listeners.push(cb); },
+    listen: async (name, cb) => { (name === "release" ? releaseListeners : listeners).push(cb); },
   };
 
   // A balance change a few seconds in, to show live updates.

@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use tauri::{Emitter, Manager, State};
 
+mod releases;
+mod icon;
 mod windows;
 
 type Eng<'a> = State<'a, Arc<Engine>>;
@@ -149,9 +151,45 @@ fn set_blueprint_owned(uuid: String, owned: bool, engine: Eng) -> Res<()> {
 }
 
 #[tauri::command]
+fn set_blueprint_wanted(uuid: String, wanted: bool, engine: Eng) -> Res<()> {
+    engine.set_blueprint_wanted(&uuid, wanted).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn blueprint_import_preview(text: String, engine: Eng) -> Value {
+    engine.blueprint_import_preview(&text)
+}
+
+#[tauri::command]
+fn blueprint_import(uuids: Vec<String>, engine: Eng) -> Res<String> {
+    engine.blueprint_import(&uuids).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn blueprint_import_undo(id: String, engine: Eng) -> Res<usize> {
+    engine.blueprint_import_undo(&id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn blueprint_resolve(name: String, uuid: Option<String>, engine: Eng) -> Res<()> {
+    engine.blueprint_resolve(&name, uuid.as_deref()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn blueprint_history(engine: Eng) -> Value {
+    engine.blueprint_history()
+}
+
+#[tauri::command]
 async fn scan_blueprint_logs(engine: Eng<'_>) -> Res<Value> {
     let e = engine.inner().clone();
     tauri::async_runtime::spawn_blocking(move || e.scan_blueprint_logs()).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn scan_death_logs(engine: Eng<'_>) -> Res<Value> {
+    let e = engine.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || e.scan_death_logs()).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -264,6 +302,12 @@ async fn get_inventory(engine: Eng<'_>) -> Res<Value> {
 }
 
 #[tauri::command]
+async fn keybinds(engine: Eng<'_>) -> Res<Value> {
+    let e = engine.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || e.keybinds()).await.map_err(err)
+}
+
+#[tauri::command]
 fn inventory_manual(engine: Eng, key: String, name: String, delta: i64) -> Res<()> {
     engine.inventory_manual(&key, &name, delta).map_err(err)
 }
@@ -332,8 +376,81 @@ fn finish_welcome(engine: Eng) -> Res<()> {
 }
 
 #[tauri::command]
-fn set_theme(engine: Eng, theme: String) -> Res<String> {
-    engine.set_theme(&theme).map_err(err)
+fn set_theme(app: tauri::AppHandle, engine: Eng, theme: String) -> Res<String> {
+    let t = engine.set_theme(&theme).map_err(err)?;
+    icon::apply_everywhere(&app);
+    Ok(t)
+}
+
+/// Play time for an install (LIVE by default): totals and recent sessions.
+#[tauri::command]
+fn play_time(engine: Eng, channel: Option<String>) -> serde_json::Value {
+    engine.play_time(channel.as_deref())
+}
+
+/// Read the saved game logs again, then return play time.
+#[tauri::command]
+async fn rescan_play_time(engine: Eng<'_>, channel: Option<String>) -> Res<serde_json::Value> {
+    let e = engine.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        e.scan_play_logs();
+        e.play_time(channel.as_deref())
+    })
+    .await
+    .map_err(err)
+}
+
+/// The player's estimate of time before the saved logs (0 clears it).
+#[tauri::command]
+fn set_play_estimate(engine: Eng, channel: Option<String>, minutes: u64, since: String) -> Res<()> {
+    engine.set_play_estimate(channel.as_deref(), minutes, &since).map_err(err)
+}
+
+/// Updates from GitHub releases: where things stand (for the Updates card and banner).
+#[tauri::command]
+fn release_status(app: tauri::AppHandle) -> Value {
+    releases::snapshot(&app)
+}
+
+/// Look for a new version now; downloads it straight away if that's turned on.
+#[tauri::command]
+async fn release_check(app: tauri::AppHandle, engine: Eng<'_>) -> Res<Value> {
+    let s = engine.settings();
+    let v = releases::check(&app, &s.update_channel).await;
+    if v["status"] == "available" && s.update_auto_download {
+        let a = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = releases::download(&a).await;
+        });
+    }
+    Ok(v)
+}
+
+#[tauri::command]
+async fn release_download(app: tauri::AppHandle) -> Res<()> {
+    releases::download(&app).await
+}
+
+/// Open Bastion's releases page on GitHub in the browser (a fixed address).
+#[tauri::command]
+fn open_releases_page() -> Res<()> {
+    let url = format!("https://github.com/{}/releases", releases::REPO);
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer").arg(&url).spawn().map(|_| ()).map_err(err)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = url;
+        Err("Only on Windows".into())
+    }
+}
+
+/// Restart to update: close Bastion, run the installer, reopen.
+#[tauri::command]
+fn release_install(app: tauri::AppHandle, engine: Eng) -> Res<()> {
+    engine.stop_services();
+    releases::install(&app, true)
 }
 
 /// Admin mode on/off: only offered when the game says the org admin is logged in.
@@ -369,12 +486,36 @@ fn get_settings(engine: Eng) -> Settings {
 
 #[tauri::command]
 async fn save_settings(app: tauri::AppHandle, engine: Eng<'_>, settings: Settings) -> Res<()> {
+    let before = engine.settings();
     engine.save_settings(settings).map_err(err)?;
+    let after = engine.settings();
+    if before.icon_follows_theme != after.icon_follows_theme || before.theme != after.theme {
+        icon::apply_everywhere(&app);
+    }
     windows::apply_settings(&app)
 }
 
 // Window commands are async: creating or changing windows from a synchronous
 // command can deadlock on Windows.
+#[tauri::command]
+async fn set_overlay(app: tauri::AppHandle, engine: Eng<'_>, overlay: pi_core::settings::Overlay) -> Res<pi_core::settings::Overlay> {
+    let o = engine.set_overlay(overlay).map_err(err)?;
+    windows::sync_overlay(&app)?;
+    let _ = windows::register_hotkey(&app);
+    windows::overlay_tick(&app);
+    Ok(o)
+}
+
+#[tauri::command]
+fn overlay_test(style: String, engine: Eng) {
+    engine.overlay_test(&style);
+}
+
+#[tauri::command]
+fn overlay_in_front() -> bool {
+    windows::game_in_front()
+}
+
 #[tauri::command]
 async fn toggle_mini(app: tauri::AppHandle) -> Res<()> {
     windows::toggle_mini(&app)
@@ -504,6 +645,15 @@ fn claim_app_id() {
     }
 }
 
+async fn tokio_sleep_secs(s: u64) {
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(s));
+        let _ = tx.send(());
+    });
+    let _ = tauri::async_runtime::spawn_blocking(move || rx.recv()).await;
+}
+
 pub fn run() {
     #[cfg(windows)]
     claim_app_id();
@@ -516,8 +666,12 @@ pub fn run() {
                         | tauri_plugin_window_state::StateFlags::POSITION
                         | tauri_plugin_window_state::StateFlags::MAXIMIZED,
                 )
+                // The overlay always covers the main screen; don't remember it.
+                .with_denylist(&[windows::OVERLAY])
                 .build(),
         )
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(releases::Releases::default())
         .on_window_event(windows::on_window_event)
         // Saved wiki pictures, served straight from disk: piimg://localhost/<file>
         .register_asynchronous_uri_scheme_protocol("piimg", |ctx, request, responder| {
@@ -556,6 +710,25 @@ pub fn run() {
                 let _ = std::fs::remove_file(dir.join("scan-helper.ps1"));
                 let _ = std::fs::remove_dir_all(dir.join("scan"));
             }
+            {
+                // Look for updates a little after start-up, then every 6 hours.
+                let app = app.handle().clone();
+                let engine = engine.clone();
+                tauri::async_runtime::spawn(async move {
+                    if !releases::configured() {
+                        return;
+                    }
+                    tokio_sleep_secs(25).await;
+                    loop {
+                        let s = engine.settings();
+                        let v = releases::check(&app, &s.update_channel).await;
+                        if v["status"] == "available" && s.update_auto_download {
+                            let _ = releases::download(&app).await;
+                        }
+                        tokio_sleep_secs(releases::CHECK_EVERY_SECS).await;
+                    }
+                });
+            }
             tauri::async_runtime::spawn(async move {
                 engine.start_services();
                 engine.start_channel_watch();
@@ -573,6 +746,21 @@ pub fn run() {
             }
             if let Err(e) = windows::create_tray(app.handle()) {
                 eprintln!("Tray icon unavailable: {e}");
+            }
+            // The app icon in the theme's colours (shortcuts in the background).
+            icon::apply_everywhere(app.handle());
+            // The overlay: opened if it's on, and shown or hidden every second
+            // depending on which window is in front.
+            {
+                let h = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio_sleep_secs(3).await;
+                    let _ = windows::sync_overlay(&h);
+                    loop {
+                        windows::overlay_tick(&h);
+                        tokio_sleep_secs(1).await;
+                    }
+                });
             }
             // The main window starts hidden: show the start-up screen (or the main
             // window), unless started with Windows (then it stays in the tray).
@@ -602,9 +790,16 @@ pub fn run() {
             blueprints,
             blueprint_detail,
             set_blueprint_owned,
+            set_blueprint_wanted,
+            blueprint_import_preview,
+            blueprint_import,
+            blueprint_import_undo,
+            blueprint_resolve,
+            blueprint_history,
             blueprint_item,
             refresh_blueprints,
             scan_blueprint_logs,
+            scan_death_logs,
             cargo_layouts,
             cargo_ship,
             cargo_save_layout,
@@ -616,10 +811,14 @@ pub fn run() {
             export_diagnostics,
             open_logs_folder,
             toggle_mini,
+            set_overlay,
+            overlay_test,
+            overlay_in_front,
             mini_interactive,
             mini_ready,
             show_main,
             get_inventory,
+            keybinds,
             inventory_manual,
             inventory_remove,
             set_home,
@@ -636,6 +835,14 @@ pub fn run() {
             get_settings,
             set_theme,
             set_admin_mode,
+            release_status,
+            release_check,
+            release_download,
+            release_install,
+            open_releases_page,
+            play_time,
+            set_play_estimate,
+            rescan_play_time,
             set_admin_ask,
             startup_question,
             choose_mode,
@@ -658,8 +865,18 @@ pub fn run() {
             remove_ship,
             uex,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running the app");
+        .build(tauri::generate_context!())
+        .expect("error while running the app")
+        .run(|app, event| {
+            // A downloaded update installs when Bastion closes (if that's on),
+            // without reopening it afterwards.
+            if let tauri::RunEvent::Exit = event {
+                let on = app.try_state::<Arc<Engine>>().map(|e| e.settings().update_install_on_close).unwrap_or(false);
+                if on && releases::ready(app) {
+                    let _ = releases::install(app, false);
+                }
+            }
+        });
 }
 
 #[cfg(test)]
@@ -672,6 +889,20 @@ mod app_id_tests {
         let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         assert_eq!(conf["identifier"].as_str(), Some(super::APP_USER_MODEL_ID));
         assert_eq!(conf["productName"].as_str(), Some(super::APP_NAME));
+    }
+
+    #[test]
+    fn updater_config_loads_and_points_at_the_public_repo() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        // The plugin reads this at start-up; if it didn't parse, Bastion wouldn't open.
+        let up: Result<tauri_plugin_updater::Config, _> = serde_json::from_value(conf["plugins"]["updater"].clone());
+        assert!(up.is_ok(), "{:?}", up.err());
+        assert_eq!(crate::releases::endpoint("stable"), "https://github.com/GameplayPatriot/Bastion/releases/latest/download/latest.json");
+        assert_eq!(crate::releases::endpoint("beta"), "https://github.com/GameplayPatriot/Bastion/releases/download/beta-channel/latest.json");
+        // Local builds don't make signed update files; only the release workflow does.
+        assert!(conf["bundle"].get("createUpdaterArtifacts").is_none());
+        let rel: serde_json::Value = serde_json::from_str(include_str!("../tauri.release.conf.json")).unwrap();
+        assert_eq!(rel["bundle"]["createUpdaterArtifacts"], true);
     }
 
     #[test]

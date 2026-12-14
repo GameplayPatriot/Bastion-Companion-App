@@ -1,0 +1,81 @@
+/* The in-game overlay: a see-through window over the game. Nothing here takes
+   clicks; the window itself lets every click through to the game. */
+@font-face { font-family: "Bastion Wordmark"; src: url("fonts/barlow-semi-condensed-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: block; }
+:root {
+  --panel: rgba(9, 16, 31, 0.9);
+  --edge: rgba(80, 110, 160, 0.45);
+  --text: #e6ecf5;
+  --muted: #9aabc8;
+  --green: #3ccf8e;
+  --red: #ff6b7a;
+  --blue: #6aa4ff;
+  --amber: #f0b341;
+  --font: "Bahnschrift", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --mono: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  --s: 1; /* size: .85 small, 1 medium, 1.2 large */
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; pointer-events: none; user-select: none; }
+body { font-family: var(--font); color: var(--text); font-size: calc(14px * var(--s)); }
+body.preview { background: #04060b radial-gradient(circle at 22% 118%, #1b2a3a 0 55%, transparent 55.2%); }
+
+.ov-stack { position: fixed; display: flex; gap: calc(10px * var(--s)); width: calc(370px * var(--s)); }
+.ov-stack.top-right { top: 24px; right: 24px; flex-direction: column; align-items: flex-end; }
+.ov-stack.top-left { top: 24px; left: 24px; flex-direction: column; align-items: flex-start; }
+.ov-stack.bottom-right { bottom: 24px; right: 24px; flex-direction: column-reverse; align-items: flex-end; }
+.ov-stack.bottom-left { bottom: 24px; left: 24px; flex-direction: column-reverse; align-items: flex-start; }
+.ov-banner-slot { position: fixed; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.ov-banner-slot.top { top: 28px; }
+.ov-banner-slot.bottom { bottom: 90px; }
+
+.ov-card, .ov-pill, .ov-banner, .ov-bar { background: var(--panel); border: 1px solid var(--edge); box-shadow: 0 10px 30px rgba(0, 0, 0, .45); }
+.ov-in { animation: ov-in .28s cubic-bezier(.2, .9, .3, 1.2) both; }
+.ov-out { animation: ov-out .35s ease-in both; }
+.ov-old { opacity: .55; }
+@keyframes ov-in { from { opacity: 0; transform: translateY(-8px) scale(.97); } }
+@keyframes ov-out { to { opacity: 0; transform: translateY(-6px); } }
+.bottom-left .ov-in, .bottom-right .ov-in { animation-name: ov-in-up; }
+@keyframes ov-in-up { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+
+.ov-card { width: 100%; display: flex; gap: calc(12px * var(--s)); padding: calc(12px * var(--s)) calc(14px * var(--s)) calc(14px * var(--s)); border-radius: 8px; position: relative; overflow: hidden; }
+.ov-ico { width: calc(38px * var(--s)); height: calc(38px * var(--s)); flex: none; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent); overflow: hidden; }
+.ov-ico img { width: 100%; height: 100%; object-fit: contain; }
+.ov-body { flex: 1; min-width: 0; }
+.ov-brand { display: flex; align-items: center; gap: 6px; font-size: calc(11px * var(--s)); letter-spacing: .1em; color: var(--muted); }
+.ov-brand .grow { flex: 1; }
+.ov-title { font-weight: 700; font-size: calc(15px * var(--s)); margin-top: 2px; }
+.ov-sub { font-size: calc(12.5px * var(--s)); color: var(--muted); }
+.ov-tags { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
+.ov-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 4px; font-size: calc(11.5px * var(--s)); color: var(--amber); background: rgba(240, 179, 65, .12); border: 1px solid rgba(240, 179, 65, .5); }
+.ov-tag.good { color: var(--green); background: rgba(60, 207, 142, .12); border-color: rgba(60, 207, 142, .5); }
+.ov-timer { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--c); width: 100%; transform-origin: left; animation: ov-timer linear forwards; }
+@keyframes ov-timer { to { transform: scaleX(0); } }
+
+.ov-pill { display: inline-flex; align-items: center; gap: 10px; padding: calc(8px * var(--s)) calc(14px * var(--s)) calc(8px * var(--s)) calc(10px * var(--s)); border-radius: 99px; max-width: 100%; }
+.ov-pill .ov-pi { color: var(--c); display: flex; flex: none; }
+.ov-pill b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-pill span { color: var(--muted); font-size: calc(13px * var(--s)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.ov-banner { width: calc(620px * var(--s)); display: flex; align-items: center; gap: 16px; padding: calc(14px * var(--s)) calc(18px * var(--s)); border-radius: 10px; border-color: color-mix(in srgb, var(--c) 55%, transparent); position: relative; overflow: hidden; }
+.ov-banner .ov-ico { width: calc(52px * var(--s)); height: calc(52px * var(--s)); border-radius: 10px; }
+.ov-kicker { font-size: calc(11px * var(--s)); letter-spacing: .14em; color: var(--c); text-transform: uppercase; }
+.ov-big { font-family: "Bastion Wordmark", var(--font); font-weight: 700; font-size: calc(24px * var(--s)); letter-spacing: .03em; text-transform: uppercase; line-height: 1.1; }
+
+.ov-bar { position: fixed; display: flex; align-items: center; gap: 14px; padding: calc(8px * var(--s)) calc(14px * var(--s)); border-radius: 99px; font-size: calc(13px * var(--s)); }
+.ov-bar.bottom-left { left: 24px; bottom: 24px; }
+.ov-bar.bottom-right { right: 24px; bottom: 24px; }
+.ov-bar.top-left { left: 24px; top: 24px; }
+.ov-bar.top-right { right: 24px; top: 24px; }
+.ov-bar.top-center { top: 24px; left: 50%; transform: translateX(-50%); }
+.ov-bar.bottom-center { bottom: 24px; left: 50%; transform: translateX(-50%); }
+/* Pop-ups sharing a spot with the session bar start just past it. */
+.ov-stack.top-left.past-bar, .ov-stack.top-right.past-bar { top: calc(24px + 46px * var(--s)); }
+.ov-stack.bottom-left.past-bar, .ov-stack.bottom-right.past-bar { bottom: calc(24px + 46px * var(--s)); }
+.ov-banner-slot.top.past-bar { top: calc(28px + 46px * var(--s)); }
+.ov-banner-slot.bottom.past-bar { bottom: calc(90px + 46px * var(--s)); }
+.ov-bar .it { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ov-bar .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.ov-bar .money { font-family: var(--mono); color: var(--green); }
+.ov-bar .money.neg { color: var(--red); }
+.ov-bar .muted { color: var(--muted); }
+.ov-bar .safe { color: var(--green); }

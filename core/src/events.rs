@@ -18,11 +18,17 @@ pub enum CoreEvent {
     /// The blueprint list finished downloading, or owned blueprints changed.
     BlueprintsChanged,
     /// Game.log says you just received a blueprint.
-    BlueprintReceived { name: String },
+    /// `wanted`: it was on your wanted list. `set`: the set it belongs to,
+    /// with how many of it you now own ("Morozov-SH", 4, 4 = complete).
+    BlueprintReceived { name: String, wanted: bool, set: Option<(String, usize, usize)>, mission: String },
     /// Finished catching up on the log backlog: the UI reloads everything once.
     Resync,
     /// Now following another install (LIVE, PTU, …).
     ChannelChanged { channel: String, from: String },
+    /// The overlay's settings changed (the overlay window redraws).
+    OverlayChanged,
+    /// Ask the overlay to show a sample pop-up in this style.
+    OverlayTest { style: String },
     /// The theme changed (so the pop-out switches too).
     ThemeChanged { theme: String },
 }

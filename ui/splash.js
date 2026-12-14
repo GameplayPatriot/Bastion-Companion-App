@@ -10,6 +10,11 @@
   const preview = q.get("preview") === "1";
   const root = document.getElementById("splash");
   const tip = BastionSplash.TIPS[Math.floor(Math.random() * BastionSplash.TIPS.length)];
+  // The screen plays for at least this long (MIN_SPLASH in windows.rs), its
+  // bar filling over that time; the admin's question waits until it's done.
+  const MIN_MS = 1500;
+  const started = performance.now();
+  const played = () => Math.min(1, (performance.now() - started) / MIN_MS);
   let version = "";
   invoke("app_version").then((v) => { version = v || ""; }).catch(() => {});
 
@@ -33,7 +38,7 @@
     ];
     const done = steps.filter((x) => x.state === "done" || x.state === "skip" || x.state === "fail").length;
     const cur = steps.find((x) => x.state === "now");
-    return { version, edition: s.edition, org: s.org_name, steps, pct: Math.max(8, (done / steps.length) * 100),
+    return { version, edition: s.edition, org: s.org_name, steps, pct: Math.max(8, Math.min(((done + 1) / steps.length) * 100, played() * 100)),
       current: cur ? (cur.label === "Opening Bastion" ? "Opening Bastion…" : `${cur.label}: ${cur.sub}`) : "Ready", tip };
   }
   const paint = (d) => { root.innerHTML = BastionSplash.render(style, d); };
@@ -61,7 +66,7 @@
   // The org admin: ask "Admin or Public view?" before opening the main window.
   let asked = false;
   const ask = (s) => {
-    if (asked) return;
+    if (asked || played() < 1) return;
     asked = true;
     invoke("startup_question").then((yes) => {
       if (!yes) return;
@@ -79,7 +84,7 @@
       if (s.theme) document.documentElement.dataset.theme = s.theme;
       paint(data(s));
     } catch {}
-    setTimeout(poll, 250);
+    setTimeout(poll, played() < 1 ? 60 : 250);
   };
   paint(data({}));
   poll();
