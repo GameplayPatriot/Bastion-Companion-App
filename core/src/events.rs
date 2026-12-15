@@ -126,4 +126,49 @@ pub struct Transaction {
     pub location: String,
     pub vehicle: Option<String>,
     pub note: String,
+    /// What it was, as far as Bastion can tell: "shop", "services" (repair,
+    /// refuel or rearm: the game doesn't say which), "claim" (insurance
+    /// claim), "contract" (taking a contract that costs money, like salvage
+    /// rights), "manual" (added by you, not seen in the game) or "" (unknown).
+    #[serde(default)]
+    pub kind: String,
+}
+
+
+/// The event as the windows get it. `kind` says what the event is, but kill
+/// records and transactions have a `kind` of their own, which would clash
+/// (the window saw a transaction's "services" and a death's "death" instead
+/// of "transaction" and "kill"), so theirs goes in `record_kind`.
+pub fn to_window_json(ev: &CoreEvent) -> serde_json::Value {
+    let with = |tag: &str, v: serde_json::Value| {
+        let mut v = v;
+        if let Some(o) = v.as_object_mut() {
+            let own = o.remove("kind").unwrap_or(serde_json::Value::String(String::new()));
+            o.insert("record_kind".into(), own);
+            o.insert("kind".into(), serde_json::Value::String(tag.into()));
+        }
+        v
+    };
+    match ev {
+        CoreEvent::Kill(r) => with("kill", serde_json::to_value(r).unwrap_or_default()),
+        CoreEvent::Transaction(t) => with("transaction", serde_json::to_value(t).unwrap_or_default()),
+        _ => serde_json::to_value(ev).unwrap_or_default(),
+    }
+}
+
+#[cfg(test)]
+mod window_json_tests {
+    use super::*;
+    #[test]
+    fn records_keep_their_own_kind_apart() {
+        let t = Transaction { id: "a".into(), at: "b".into(), delta: -5, balance: 1, location: "".into(), vehicle: None, note: "".into(), kind: "services".into() };
+        let v = to_window_json(&CoreEvent::Transaction(t));
+        assert_eq!((v["kind"].as_str(), v["record_kind"].as_str(), v["delta"].as_i64()), (Some("transaction"), Some("services"), Some(-5)));
+        let s = serde_json::to_string(&v).unwrap();
+        assert_eq!(s.matches("\"kind\"").count(), 1, "{s}");
+        let k = KillRecord { id: "k".into(), at: "".into(), killer: "".into(), victim: "Me".into(), weapon: "".into(), damage_type: "".into(), zone: "".into(), kind: "death".into(), killer_npc: false, victim_npc: false, source: "gamelog".into(), guessed: false };
+        let v = to_window_json(&CoreEvent::Kill(k));
+        assert_eq!((v["kind"].as_str(), v["record_kind"].as_str()), (Some("kill"), Some("death")));
+        assert_eq!(to_window_json(&CoreEvent::Resync)["kind"], "resync");
+    }
 }

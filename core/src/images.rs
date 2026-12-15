@@ -42,6 +42,28 @@ pub fn file_name(url: &str) -> String {
     format!("{:016x}{ext}", h.finish())
 }
 
+/// The wiki's smaller copy of a picture, as the app's lists ask for it:
+/// ".../thumb/a/ab/Name.webp/640px-Name.webp" -> ".../160px-Name.webp".
+pub fn small_url(url: &str, px: u32) -> String {
+    if !url.contains("/thumb/") {
+        return url.to_string();
+    }
+    let (path, q) = match url.split_once('?') {
+        Some((p, q)) => (p, Some(q)),
+        None => (url, None),
+    };
+    let Some((dir, file)) = path.rsplit_once('/') else { return url.to_string() };
+    let Some((size, rest)) = file.split_once("px-") else { return url.to_string() };
+    if size.is_empty() || !size.chars().all(|c| c.is_ascii_digit()) {
+        return url.to_string();
+    }
+    let small = format!("{dir}/{px}px-{rest}");
+    match q {
+        Some(q) => format!("{small}?{q}"),
+        None => small,
+    }
+}
+
 pub struct Images {
     dir: PathBuf,
     http: reqwest::Client,
@@ -143,6 +165,16 @@ impl Images {
         Ok(b.to_vec())
     }
 
+    /// Is this picture saved already?
+    pub fn has(&self, url: &str) -> bool {
+        std::fs::metadata(self.dir.join(file_name(url.trim()))).map(|m| m.len() > 0).unwrap_or(false)
+    }
+
+    /// Number of saved pictures.
+    pub fn count(&self) -> usize {
+        std::fs::read_dir(&self.dir).map(|d| d.flatten().filter(|e| e.path().extension().map(|x| x != "part").unwrap_or(false)).count()).unwrap_or(0)
+    }
+
     /// Space used by saved pictures, in bytes.
     pub fn size(&self) -> u64 {
         std::fs::read_dir(&self.dir)
@@ -192,5 +224,17 @@ mod tests {
         assert_eq!(im.read_saved(&format!("/{name}")).unwrap().1, "image/png");
         assert!(im.read_saved("../secret.png").is_none() && im.read_saved("abc.png").is_none());
         assert_eq!(im.clear(), 1);
+    }
+}
+
+#[cfg(test)]
+mod small_tests {
+    #[test]
+    fn small_copies() {
+        assert_eq!(
+            super::small_url("https://media.starcitizen.tools/thumb/a/ab/P4-AR.webp/640px-P4-AR.webp", 160),
+            "https://media.starcitizen.tools/thumb/a/ab/P4-AR.webp/160px-P4-AR.webp"
+        );
+        assert_eq!(super::small_url("https://media.starcitizen.tools/a/ab/P4-AR.webp", 160), "https://media.starcitizen.tools/a/ab/P4-AR.webp");
     }
 }

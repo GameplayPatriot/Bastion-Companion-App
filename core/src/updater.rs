@@ -60,7 +60,9 @@ pub fn newest_zip(dir: &Path) -> Option<(String, PathBuf)> {
             continue;
         }
         if let Ok(v) = zip_version(&entry.path()) {
-            if best.as_ref().map(|(bv, _)| version_gt(&v, bv)).unwrap_or(true) {
+            // Same version twice (a fixed build of the same number): the newer file wins.
+            let newer_file = |bp: &PathBuf| modified(&entry.path()) > modified(bp);
+            if best.as_ref().map(|(bv, bp)| version_gt(&v, bv) || (v == *bv && newer_file(bp))).unwrap_or(true) {
                 best = Some((v, entry.path()));
             }
         }
@@ -92,10 +94,17 @@ pub fn downloads_dir() -> Option<PathBuf> {
     dirs::download_dir().or_else(|| dirs::home_dir().map(|h| h.join("Downloads")))
 }
 
+fn modified(p: &Path) -> Option<std::time::SystemTime> {
+    std::fs::metadata(p).and_then(|m| m.modified()).ok()
+}
+
 pub fn check(current: &str, setting: &str, data_dir: &Path) -> UpdateCheck {
     let project = find_project_dir(setting, data_dir);
     let found = downloads_dir().and_then(|d| newest_zip(&d));
-    let newer = found.filter(|(v, _)| version_gt(v, current));
+    // A newer version, or a test build of this same version saved after this
+    // copy of Bastion was built.
+    let built = std::env::current_exe().ok().and_then(|e| modified(&e));
+    let newer = found.filter(|(v, p)| version_gt(v, current) || (v.as_str() == current && built.is_some() && modified(p) > built));
     let problem = if newer.is_some() && project.is_none() {
         Some("Can't find the project folder. Set it under Settings → Updates (the folder with update.bat in it).".into())
     } else {

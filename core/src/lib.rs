@@ -12,6 +12,7 @@ pub mod channels;
 pub mod playtime;
 pub mod diagnostics;
 pub mod engine;
+pub mod bugreport;
 pub mod events;
 pub mod gamelog;
 pub mod images;

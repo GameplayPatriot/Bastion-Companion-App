@@ -39,6 +39,7 @@ impl Ledger {
             } else {
                 String::new()
             },
+            kind: String::new(),
         };
         self.entries.push(tx.clone());
         if self.entries.len() > MAX_ENTRIES {
@@ -46,6 +47,40 @@ impl Ledger {
             self.entries.drain(..extra);
         }
         Some(tx)
+    }
+
+    /// Label an entry and say what kind it is (see `Transaction::kind`).
+    pub fn label(&mut self, id: &str, note: &str, kind: &str) -> Option<Transaction> {
+        let e = self.entries.iter_mut().find(|e| e.id == id)?;
+        e.note = note.to_string();
+        e.kind = kind.to_string();
+        Some(e.clone())
+    }
+
+    /// A transaction you add yourself, for one Bastion missed. It never
+    /// changes the balance Bastion tracks.
+    pub fn add_manual(&mut self, delta: i64, note: &str, location: &str, at: &str) -> Transaction {
+        let tx = Transaction {
+            id: new_id(),
+            at: at.to_string(),
+            delta,
+            balance: 0,
+            location: location.to_string(),
+            vehicle: None,
+            note: note.to_string(),
+            kind: "manual".into(),
+        };
+        // Keep the list in time order.
+        let pos = self.entries.iter().position(|e| e.at.as_str() > at).unwrap_or(self.entries.len());
+        self.entries.insert(pos, tx.clone());
+        tx
+    }
+
+    /// Remove an entry you added yourself (ones from the game stay).
+    pub fn remove_manual(&mut self, id: &str) -> bool {
+        let before = self.entries.len();
+        self.entries.retain(|e| !(e.id == id && e.kind == "manual"));
+        self.entries.len() != before
     }
 
     pub fn annotate(&mut self, id: &str, note: &str) -> bool {
@@ -74,5 +109,22 @@ mod tests {
         assert_eq!(t.delta, 5000);
         assert_eq!(l.entries.len(), 2);
         assert!(l.annotate(&t.id, "Sold Laranite"));
+    }
+
+    #[test]
+    fn manual_entries_dont_touch_the_balance() {
+        let mut l = Ledger::default();
+        l.observe(1000, "Lorville", None);
+        l.observe(900, "Lorville", None);
+        let m = l.add_manual(-500, "Paid an escort", "Area18", "2000-01-01T00:00:00Z");
+        assert_eq!(l.entries[0].id, m.id, "kept in time order");
+        assert_eq!(l.last_balance, Some(900));
+        assert!(l.observe(900, "Lorville", None).is_none());
+        let first = l.entries[1].id.clone();
+        assert!(!l.remove_manual(&first), "game entries can't be removed");
+        assert!(l.remove_manual(&m.id));
+        assert_eq!(l.entries.len(), 1);
+        let t = l.label(&first, "Ship services at Lorville", "services").unwrap();
+        assert_eq!(t.kind, "services");
     }
 }

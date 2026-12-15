@@ -75,6 +75,8 @@ struct DeathTrack {
     my_ids: std::collections::HashSet<String>,
     /// Time of a "downed" notice not yet followed by a respawn.
     pending_down: Option<String>,
+    /// That "downed" came at full health (telemetry): a backspace, not a death.
+    down_at_full_health: bool,
     last_spawn: Option<String>,
     last_eject: Option<String>,
     /// Recent ship destruction lines: (time, ship ID, killer, reason).
@@ -155,6 +157,63 @@ struct CatalogState {
     running: bool,
 }
 
+/// Progress of "Download all pictures".
+#[derive(Default, Clone, serde::Serialize)]
+struct PicJob {
+    running: bool,
+    waiting_for_list: bool,
+    total: usize,
+    done: usize,
+    failed: usize,
+    bytes: u64,
+    cancelled: bool,
+}
+
+/// Context for labelling balance changes that have no shop line.
+#[derive(Default)]
+struct MoneyContext {
+    /// The landing zone (station, city) you're at: its game number, "" or "0" when not landed.
+    landing: String,
+    /// Landing zone number -> the place it is (learned when the game names it).
+    landing_places: std::collections::HashMap<String, Vec<String>>,
+    /// When a ship terminal (retrieve or claim) was last opened.
+    ship_terminal: Option<std::time::Instant>,
+    /// The last contract accepted: (when, its name). Some cost money to take.
+    contract: Option<(std::time::Instant, String)>,
+    /// The last ship sent to your pad or hangar: (when, vehicle id).
+    last_spawn: Option<(std::time::Instant, String)>,
+    /// Charges labelled as claims, waiting for a ship to come out (which
+    /// confirms them and gives the ship's name) or not (they weren't claims).
+    pending_claims: Vec<PendingClaim>,
+}
+
+struct PendingClaim {
+    when: std::time::Instant,
+    tx: String,
+    /// The ship that came out, once one has.
+    vehicle: Option<String>,
+    /// What it is if no ship comes out (the ship terminal also opens for
+    /// repairs and refuelling): (note, kind).
+    fallback: Option<(String, &'static str)>,
+    /// Big enough to be a claim even if no ship comes out.
+    big: bool,
+}
+
+impl MoneyContext {
+    fn landed(&self) -> bool {
+        !self.landing.is_empty() && self.landing != "0"
+    }
+}
+
+/// A charge at the ship terminal this big is taken as an insurance claim even
+/// if no ship comes out (repairs, refuels and rearms there are usually far smaller).
+const CLAIM_MIN: i64 = 5_000;
+
+/// "RSI_Meteor" -> "RSI Meteor" when the name list doesn't know the class.
+fn ship_class_words(class: &str) -> String {
+    class.replace('_', " ")
+}
+
 pub struct Engine {
     store: Store,
     settings: RwLock<Settings>,
@@ -175,6 +234,12 @@ pub struct Engine {
     hist: RwLock<Store>,
     installs: Mutex<Vec<crate::channels::Install>>,
     pending_shop: Mutex<Option<(std::time::Instant, String)>>,
+    /// Where you're landed and what's going on there, for labelling money
+    /// the game doesn't explain (ship services, insurance claims).
+    money_ctx: Mutex<MoneyContext>,
+    /// "Download all pictures": progress, and a flag to stop it.
+    pics_job: Mutex<PicJob>,
+    pics_cancel: std::sync::atomic::AtomicBool,
     /// Equipped gear: attachment port (or "worn:<slot>") -> (slot, class, log time).
     gear: Mutex<BTreeMap<String, (String, String, String)>>,
     names: crate::names::Names,
@@ -214,7 +279,13 @@ impl Engine {
     pub fn new(data_dir: impl Into<PathBuf>, sink: impl Fn(CoreEvent) + Send + Sync + 'static) -> Result<Arc<Self>> {
         let store = Store::new(data_dir)?;
         applog::init(&store.dir().join("logs"));
-        let settings: Settings = store.load(SETTINGS);
+        let mut settings: Settings = store.load(SETTINGS);
+        // Fill in and upgrade overlay settings saved by older versions.
+        let before = settings.overlay.upgraded;
+        settings.overlay.tidy();
+        if settings.overlay.upgraded != before {
+            let _ = store.save(SETTINGS, &settings);
+        }
         let installs = crate::channels::detect(std::path::Path::new(settings.sc_path.trim()));
         let channel = initial_channel(&settings, &installs);
         let hist = history_store(&store, &channel)?;
@@ -235,6 +306,9 @@ impl Engine {
             installs: Mutex::new(installs),
             settings: RwLock::new(settings),
             pending_shop: Mutex::new(None),
+            money_ctx: Mutex::new(MoneyContext::default()),
+            pics_job: Mutex::new(PicJob::default()),
+            pics_cancel: std::sync::atomic::AtomicBool::new(false),
             item_names: Mutex::new(std::collections::HashMap::new()),
             gear: Mutex::new(BTreeMap::new()),
             names: crate::names::Names::new(store.clone()),
@@ -813,6 +887,7 @@ impl Engine {
 
     /// Recompute the snapshot, update the ledger/fleet and notify the UI.
     fn publish(&self) {
+        self.settle_claim_guess();
         let snap = self.compose();
         let prev = self.snapshot.lock().unwrap().clone();
 
@@ -821,10 +896,19 @@ impl Engine {
                 let loc = snap.location.join(" › ");
                 let tx = self.ledger.lock().unwrap().observe(balance, &loc, snap.vehicle.as_deref());
                 if let Some(mut tx) = tx {
+                    if tx.note.is_empty() && tx.delta < 0 {
+                        if let Some((note, kind)) = self.guess_money(&tx, &snap.location) {
+                            if let Some(t) = self.ledger.lock().unwrap().label(&tx.id, &note, kind) {
+                                tx = t;
+                            }
+                        }
+                    }
                     if let Some((when, desc)) = self.pending_shop.lock().unwrap().take() {
                         if when.elapsed() < Duration::from_secs(30) {
-                            tx.note = desc;
-                            self.ledger.lock().unwrap().annotate(&tx.id, &tx.note);
+                            if let Some(t) = self.ledger.lock().unwrap().label(&tx.id, &desc, "shop") {
+                                tx = t;
+                            }
+                            self.money_ctx.lock().unwrap().pending_claims.retain(|p| p.tx != tx.id);
                         }
                     }
                     self.save_ledger();
@@ -1024,6 +1108,13 @@ impl Engine {
                     if near(&d.last_spawn, 60) || near(&d.last_eject, 60) || near(&d.pending_down, DOWN_TO_RESPAWN_SECS) {
                         None
                     } else {
+                        // Since 4.4 a backspace shows as "downed" too. Telemetry
+                        // tells them apart: a backspace comes at full health.
+                        let h = if self.is_replaying() { None } else { self.health_before_secs(2) };
+                        d.down_at_full_health = h.map(|h| h >= 95.0).unwrap_or(false);
+                        if !self.is_replaying() {
+                            applog::info(&format!("Downed (health just before: {})", h.map(|h| format!("{h:.0}%")).unwrap_or_else(|| "unknown".into())));
+                        }
                         d.pending_down.replace(at)
                     }
                 };
@@ -1032,13 +1123,14 @@ impl Engine {
                 }
             }
             LogEvent::Spawned { at } => {
-                let (died, revived) = {
+                let (died, revived, backspace) = {
                     let mut d = self.deaths.lock().unwrap();
                     d.last_spawn = Some(at.clone());
+                    let bs = std::mem::take(&mut d.down_at_full_health);
                     match d.pending_down.clone() {
-                        Some(p) if secs_between(&p, &at).map(|s| (0..=DOWN_TO_RESPAWN_SECS).contains(&s)).unwrap_or(false) => (d.pending_down.take(), None),
-                        Some(_) => (None, d.pending_down.take()),
-                        None => (None, None),
+                        Some(p) if secs_between(&p, &at).map(|s| (0..=DOWN_TO_RESPAWN_SECS).contains(&s)).unwrap_or(false) => (d.pending_down.take(), None, bs),
+                        Some(_) => (None, d.pending_down.take(), false),
+                        None => (None, None, false),
                     }
                 };
                 if let Some(p) = revived {
@@ -1046,12 +1138,96 @@ impl Engine {
                 }
                 if let Some(p) = died {
                     let after = secs_between(&p, &at).unwrap_or(0);
-                    self.log_death(&p, &at, "Unknown", "", &format!("Downed, respawned after {after} s"), "On foot");
+                    if backspace {
+                        self.log_backspace(&p);
+                    } else {
+                        self.log_death(&p, &at, "Unknown", "", &format!("Downed, respawned after {after} s"), "On foot");
+                    }
                 }
             }
             LogEvent::PlayerId { handle, id } => {
                 if self.is_my_name(&handle) {
                     self.deaths.lock().unwrap().my_ids.insert(id);
+                }
+            }
+            LogEvent::Landing { at, player, landing } => {
+                if !self.is_me(&player) {
+                    return;
+                }
+                let known = {
+                    let mut c = self.money_ctx.lock().unwrap();
+                    c.landing = landing.clone();
+                    c.landing_places.get(&landing).cloned()
+                };
+                // Landed back somewhere the game named earlier (it only names a
+                // place the first time): put the place back.
+                if let Some(h) = known {
+                    let changed = {
+                        let mut l = self.log_loc.lock().unwrap();
+                        if l.hierarchy != h {
+                            l.hierarchy = h;
+                            l.at = Some(at);
+                            true
+                        } else {
+                            false
+                        }
+                    };
+                    if changed {
+                        self.publish();
+                    }
+                }
+            }
+            LogEvent::ContractAccepted { name, .. } => {
+                if self.is_replaying() {
+                    return;
+                }
+                // The charge may have come just before the notice: relabel it.
+                let recent = {
+                    let l = self.ledger.lock().unwrap();
+                    l.entries.last().filter(|t| t.delta < 0 && ["", "services", "claim"].contains(&t.kind.as_str()) && is_recent(&t.at, 3)).map(|t| t.id.clone())
+                };
+                match recent {
+                    Some(id) => {
+                        self.money_ctx.lock().unwrap().pending_claims.retain(|p| p.tx != id);
+                        let t = self.ledger.lock().unwrap().label(&id, &format!("Contract: {name}"), "contract");
+                        if let Some(t) = t {
+                            self.save_ledger();
+                            self.emit(CoreEvent::Transaction(t));
+                        }
+                    }
+                    None => self.money_ctx.lock().unwrap().contract = Some((std::time::Instant::now(), name)),
+                }
+            }
+            LogEvent::ShipTerminal { .. } => {
+                if !self.is_replaying() {
+                    self.money_ctx.lock().unwrap().ship_terminal = Some(std::time::Instant::now());
+                }
+            }
+            LogEvent::ShipSpawned { vehicle_id, .. } => {
+                if self.is_replaying() {
+                    return;
+                }
+                let mut c = self.money_ctx.lock().unwrap();
+                c.last_spawn = Some((std::time::Instant::now(), vehicle_id.clone()));
+                // The newest claim still waiting for a ship gets this one.
+                if let Some(p) = c.pending_claims.iter_mut().rev().find(|p| p.vehicle.is_none() && p.when.elapsed() < Duration::from_secs(300)) {
+                    p.vehicle = Some(vehicle_id);
+                }
+            }
+            LogEvent::VehicleSeen { vehicle_id, class } => {
+                let hit = {
+                    let mut c = self.money_ctx.lock().unwrap();
+                    let i = c.pending_claims.iter().position(|p| p.vehicle.as_deref() == Some(vehicle_id.as_str()) && p.when.elapsed() < Duration::from_secs(1800));
+                    i.map(|i| c.pending_claims.remove(i).tx)
+                };
+                if let Some(id) = hit {
+                    let r = self.names.resolve(&class);
+                    let name = if r.source == "guess" || crate::names::is_bad_name(&r.name) { ship_class_words(&class) } else { r.name };
+                    let t = self.ledger.lock().unwrap().label(&id, &format!("Insurance claim · {name}"), "claim");
+                    if let Some(t) = t {
+                        self.save_ledger();
+                        self.emit(CoreEvent::Transaction(t));
+                    }
                 }
             }
             LogEvent::Respawn { at, player, player_id, reason } => {
@@ -1181,6 +1357,13 @@ impl Engine {
                 *self.last_loc_request.lock().unwrap() = Some((code.clone(), at.clone()));
                 let place = crate::places::resolve(&code);
                 self.session.lock().unwrap().visit(&at, place.hierarchy().last());
+                {
+                    let mut c = self.money_ctx.lock().unwrap();
+                    if c.landed() && place.hierarchy().len() > 2 {
+                        let id = c.landing.clone();
+                        c.landing_places.insert(id, place.hierarchy());
+                    }
+                }
                 {
                     let mut l = self.log_loc.lock().unwrap();
                     l.hierarchy = place.hierarchy();
@@ -1435,12 +1618,15 @@ impl Engine {
                 // If the balance already changed in the last 30s, label that entry.
                 let recent = {
                     let l = self.ledger.lock().unwrap();
-                    l.entries.last().filter(|t| t.note.is_empty() && is_recent(&t.at, 30)).cloned()
+                    l.entries.last().filter(|t| (t.note.is_empty() || t.kind == "services" || t.kind == "claim") && is_recent(&t.at, 30)).cloned()
                 };
                 match recent {
-                    Some(mut t) => {
-                        t.note = desc;
-                        self.ledger.lock().unwrap().annotate(&t.id, &t.note);
+                    Some(t) => {
+                        // A shop line explains it better than a guess.
+                        let t = self.ledger.lock().unwrap().label(&t.id, &desc, "shop").unwrap_or(t);
+                        {
+                            self.money_ctx.lock().unwrap().pending_claims.retain(|p| p.tx != t.id);
+                        }
                         self.save_ledger();
                         self.emit(CoreEvent::Transaction(t));
                     }
@@ -1492,6 +1678,46 @@ impl Engine {
     /// A death found in Game.log. If telemetry already recorded it (as a
     /// guess, with no names), that record is corrected instead of adding a
     /// second one. `from`..`to` is when it happened (downed to respawn).
+    /// Health (percent) from telemetry at least `secs` seconds ago, if known.
+    fn health_before_secs(&self, secs: u64) -> Option<f64> {
+        let now = std::time::Instant::now();
+        let q = self.health.lock().unwrap();
+        q.iter().rev().find(|(t, _)| now.duration_since(*t) >= Duration::from_secs(secs)).map(|(_, h)| *h)
+    }
+
+    /// A backspace seen in Game.log (downed at full health, then respawned).
+    /// If telemetry already recorded it, that record stands.
+    fn log_backspace(&self, at: &str) {
+        let near = {
+            let kills = self.kills.lock().unwrap();
+            kills.iter().rev().take(20).any(|k| {
+                ["death", "backspace", "suicide"].contains(&k.kind.as_str())
+                    && match (log_time(&k.at), log_time(at)) {
+                        (Some(a), Some(b)) => (a - b).num_seconds().abs() <= 30,
+                        _ => false,
+                    }
+            })
+        };
+        if near {
+            return;
+        }
+        let me = self.handle().unwrap_or_else(|| "You".into());
+        self.push_kill(KillRecord {
+            id: new_id(),
+            at: at.to_string(),
+            killer: me.clone(),
+            victim: me,
+            weapon: String::new(),
+            damage_type: "Backspace (downed at full health)".into(),
+            zone: self.snapshot.lock().unwrap().location.join(" › "),
+            kind: "backspace".into(),
+            killer_npc: false,
+            victim_npc: false,
+            source: "gamelog".into(),
+            guessed: false,
+        });
+    }
+
     fn log_death(&self, from: &str, to: &str, killer: &str, weapon: &str, cause: &str, zone: &str) {
         let me = self.handle().unwrap_or_else(|| "You".into());
         let (lo, hi) = (log_time(from).map(|t| t - chrono::Duration::seconds(30)), log_time(to).map(|t| t + chrono::Duration::seconds(30)));
@@ -1506,6 +1732,18 @@ impl Engine {
                     }
             });
             hit.map(|k| {
+                // Telemetry saw a backspace (full health, not downed first) and
+                // Game.log knows nothing more: since 4.4 a backspace also shows as
+                // "downed", but at the same moment, not seconds before. Then it
+                // stays a backspace. Downed well before means a real death.
+                let same_moment = match (log_time(&k.at), log_time(from)) {
+                    (Some(a), Some(b)) => (a - b).num_seconds().abs() <= 3,
+                    _ => false,
+                };
+                if k.kind == "backspace" && same_moment && (killer.is_empty() || killer == "Unknown") {
+                    k.guessed = false;
+                    return k.clone();
+                }
                 k.at = from.to_string();
                 k.kind = "death".into();
                 k.guessed = false;
@@ -1576,6 +1814,66 @@ impl Engine {
         self.emit(CoreEvent::Kill(rec));
     }
 
+    /// What a balance drop with no shop line probably was: an insurance claim
+    /// (a ship terminal was just used) or ship services (repair, refuel or
+    /// rearm: you're landed and nothing else explains it). The game logs
+    /// neither, so this is worked out from what was going on.
+    fn guess_money(&self, tx: &Transaction, location: &[String]) -> Option<(String, &'static str)> {
+        let mut c = self.money_ctx.lock().unwrap();
+        // Accepting a contract that costs money (salvage rights and the like):
+        // the charge comes within a second of the "Contract Accepted" notice.
+        if let Some((_, name)) = c.contract.as_ref().filter(|(t, _)| t.elapsed() < Duration::from_secs(10)) {
+            let note = format!("Contract: {name}");
+            c.contract = None;
+            return Some((note, "contract"));
+        }
+        let services = if c.landed() {
+            let place = c.landing_places.get(&c.landing).and_then(|h| h.last().cloned()).or_else(|| location.last().cloned());
+            Some((match place {
+                Some(p) => format!("Ship services at {p}"),
+                None => "Ship services".into(),
+            }, "services"))
+        } else {
+            None
+        };
+        // The ship terminal opens for claims, but also for repairs and
+        // refuelling: it's a claim only if a ship then comes out (checked in
+        // `settle_claim_guess`).
+        if c.ship_terminal.map(|t| t.elapsed() < Duration::from_secs(120)).unwrap_or(false) {
+            let ship = c.last_spawn.as_ref().filter(|(t, _)| t.elapsed() < Duration::from_secs(60)).map(|(_, v)| v.clone());
+            c.pending_claims.push(PendingClaim { when: std::time::Instant::now(), tx: tx.id.clone(), vehicle: ship, fallback: services.clone(), big: tx.delta <= -CLAIM_MIN });
+            // Old ones confirmed long ago but never named: drop them.
+            c.pending_claims.retain(|p| p.when.elapsed() < Duration::from_secs(1800));
+            return Some(("Insurance claim".into(), "claim"));
+        }
+        services
+    }
+
+    /// A balance drop labelled as a claim with no ship coming out within a
+    /// minute wasn't a claim: label it as what it otherwise looked like.
+    pub fn settle_claim_guess(&self) {
+        let undo: Vec<(String, Option<(String, &'static str)>)> = {
+            let mut c = self.money_ctx.lock().unwrap();
+            let (gone, keep): (Vec<PendingClaim>, Vec<PendingClaim>) =
+                c.pending_claims.drain(..).partition(|p| p.vehicle.is_none() && p.when.elapsed() > Duration::from_secs(60));
+            // A claimed ship doesn't always come out straight away (you can
+            // retrieve it later), so a big charge stays a claim; small ones were
+            // repairs or refuelling at the same terminal.
+            let (gone, still): (Vec<PendingClaim>, Vec<PendingClaim>) = gone.into_iter().partition(|p| !p.big);
+            drop(still);
+            c.pending_claims = keep;
+            gone.into_iter().map(|p| (p.tx, p.fallback)).collect()
+        };
+        for (id, fallback) in undo {
+            let (note, kind) = fallback.unwrap_or((String::new(), ""));
+            let t = self.ledger.lock().unwrap().label(&id, &note, kind);
+            if let Some(t) = t {
+                self.save_ledger();
+                self.emit(CoreEvent::Transaction(t));
+            }
+        }
+    }
+
     fn save_ledger(&self) {
         let _ = self.hist().save(LEDGER, &*self.ledger.lock().unwrap());
     }
@@ -1583,7 +1881,7 @@ impl Engine {
     // --- API used by the UI ---------------------------------------------------
 
     /// Zip up logs, settings (token removed), a summary and the end of
-    /// Game.log onto the Desktop. Returns the zip's path.
+    /// Game.log into Downloads. Returns the zip's path.
     pub fn export_diagnostics(&self, app_version: &str) -> Result<std::path::PathBuf> {
         let settings = self.settings();
         let mut sj = serde_json::to_value(&settings)?;
@@ -1610,8 +1908,10 @@ impl Engine {
             "game_branch": gv.1,
             "game_build": gv.2,
         });
-        let dir = dirs::desktop_dir()
-            .or_else(crate::updater::downloads_dir)
+        // Downloads, not the Desktop: OneDrive often takes over the Desktop
+        // folder, and files saved there end up somewhere people can't find.
+        let dir = crate::updater::downloads_dir()
+            .or_else(dirs::desktop_dir)
             .unwrap_or_else(|| self.store.dir().to_path_buf());
         let out = dir.join(format!("bastion-diagnostics-{}.zip", chrono::Local::now().format("%Y%m%d-%H%M")));
         let path = crate::diagnostics::export(
@@ -1626,6 +1926,59 @@ impl Engine {
             &out,
         )?;
         applog::info(&format!("Diagnostics exported to {}", path.display()));
+        Ok(path)
+    }
+
+    fn bug_report_inputs(&self, app_version: &str, what: &str) -> crate::bugreport::Inputs<'_> {
+        let s = self.settings();
+        let mut sj = serde_json::to_value(&s).unwrap_or_default();
+        for k in ["uex_token", "handle", "org_name", "sc_path", "game_log_path", "schema_path", "project_path"] {
+            if sj.get(k).and_then(|v| v.as_str()).map(|v| !v.trim().is_empty()).unwrap_or(false) {
+                sj[k] = json!("(removed)");
+            }
+        }
+        let mut ids: Vec<String> = self.deaths.lock().unwrap().my_ids.iter().cloned().collect();
+        ids.sort();
+        let me = self.handle().or_else(|| self.log_handle.lock().unwrap().clone());
+        crate::bugreport::Inputs {
+            data_dir: self.store.dir(),
+            game_log: self.game_log(),
+            app_version: app_version.into(),
+            game_version: self.game_version.lock().unwrap().0.clone(),
+            settings_json: sj,
+            what_happened: what.to_string(),
+            me,
+            my_ids: ids,
+            org: Some(s.org_name.clone()).filter(|o| !o.trim().is_empty()),
+        }
+    }
+
+    /// What a bug report would hold, cleaned, for checking before it's saved:
+    /// the last part of Game.log, and how many names and numbers were taken out.
+    pub fn bug_report_preview(&self, app_version: &str) -> Value {
+        let inputs = self.bug_report_inputs(app_version, "");
+        let c = crate::bugreport::clean_logs(&inputs);
+        let lines: Vec<&str> = c.game_log.lines().collect();
+        let tail = lines[lines.len().saturating_sub(400)..].join("\n");
+        json!({
+            "game_log": tail,
+            "game_log_lines": lines.len(),
+            "app_logs": c.app_logs.iter().map(|(n, _)| n).collect::<Vec<_>>(),
+            "replaced": c.replaced,
+        })
+    }
+
+    /// Save a bug report zip in Downloads. Returns its path.
+    pub fn export_bug_report(&self, app_version: &str, what: &str) -> Result<std::path::PathBuf> {
+        let inputs = self.bug_report_inputs(app_version, what);
+        // Downloads, not the Desktop: OneDrive often takes over the Desktop
+        // folder, and files saved there end up somewhere people can't find.
+        let dir = crate::updater::downloads_dir()
+            .or_else(dirs::desktop_dir)
+            .unwrap_or_else(|| self.store.dir().to_path_buf());
+        let out = dir.join(format!("Bastion-bug-report-{}.zip", chrono::Local::now().format("%Y-%m-%d-%H%M")));
+        let path = crate::bugreport::export(&inputs, &out)?;
+        applog::info("Bug report saved");
         Ok(path)
     }
 
@@ -1782,6 +2135,51 @@ impl Engine {
     pub fn annotate_transaction(&self, id: &str, note: &str) -> Result<()> {
         if !self.ledger.lock().unwrap().annotate(id, note) {
             return Err(anyhow!("Transaction not found"));
+        }
+        self.save_ledger();
+        Ok(())
+    }
+
+    /// Add a transaction Bastion missed. It's marked as added by you and
+    /// doesn't change the balance Bastion tracks.
+    pub fn add_transaction(&self, delta: i64, note: &str, location: &str, at: Option<&str>) -> Result<Transaction> {
+        if delta == 0 {
+            return Err(anyhow!("Enter an amount"));
+        }
+        let at = at
+            .and_then(|a| chrono::DateTime::parse_from_rfc3339(a).ok())
+            .map(|d| d.with_timezone(&chrono::Utc).to_rfc3339())
+            .unwrap_or_else(|| chrono::Utc::now().to_rfc3339());
+        let t = self.ledger.lock().unwrap().add_manual(delta, note.trim(), location.trim(), &at);
+        self.save_ledger();
+        applog::info(&format!("Transaction added by hand: {:+}", delta));
+        self.emit(CoreEvent::Transaction(t.clone()));
+        Ok(t)
+    }
+
+    /// Change what kind a transaction is (when Bastion's guess was wrong).
+    pub fn set_transaction_kind(&self, id: &str, kind: &str) -> Result<Transaction> {
+        if !["", "shop", "services", "claim", "contract"].contains(&kind) {
+            return Err(anyhow!("Unknown kind"));
+        }
+        let t = {
+            let mut l = self.ledger.lock().unwrap();
+            let e = l.entries.iter_mut().find(|e| e.id == id).ok_or_else(|| anyhow!("Transaction not found"))?;
+            if e.kind == "manual" {
+                return Err(anyhow!("Entries you added stay marked as added by you"));
+            }
+            e.kind = kind.to_string();
+            e.clone()
+        };
+        self.money_ctx.lock().unwrap().pending_claims.retain(|p| p.tx != id);
+        self.save_ledger();
+        Ok(t)
+    }
+
+    /// Remove a transaction you added yourself.
+    pub fn remove_transaction(&self, id: &str) -> Result<()> {
+        if !self.ledger.lock().unwrap().remove_manual(id) {
+            return Err(anyhow!("Only transactions you added yourself can be removed"));
         }
         self.save_ledger();
         Ok(())
@@ -2037,6 +2435,9 @@ impl Engine {
 
     /// Is the game running? When it stops, the session is saved to play time.
     pub fn check_running(&self) {
+        // Also on this timer: claims that no ship came out for (so they're
+        // fixed even if the game sends nothing new).
+        self.settle_claim_guess();
         let running = crate::playtime::game_running(&self.game_log());
         let was = self.game_running.swap(running, std::sync::atomic::Ordering::Relaxed);
         let live = self.session_live();
@@ -2291,7 +2692,7 @@ impl Engine {
         if !self.is_admin() {
             anyhow::bail!("Only the admin can export cargo layouts");
         }
-        let dir = dirs::desktop_dir().or_else(crate::updater::downloads_dir).unwrap_or_else(|| self.store.dir().to_path_buf());
+        let dir = crate::updater::downloads_dir().or_else(dirs::desktop_dir).unwrap_or_else(|| self.store.dir().to_path_buf());
         let out = dir.join(format!("bastion-cargo-layouts-{}.json", chrono::Local::now().format("%Y%m%d-%H%M")));
         std::fs::write(&out, serde_json::to_string_pretty(&self.cargo.export())?)?;
         applog::info(&format!("Cargo layouts exported to {}", out.display()));
@@ -2702,6 +3103,125 @@ impl Engine {
         self.images.clear()
     }
 
+    /// Every picture address the app shows: each item and ship picture, and
+    /// its small copy that lists use.
+    fn all_picture_urls(&self) -> Vec<String> {
+        let mut v = Vec::new();
+        for u in self.names.picture_urls() {
+            if !crate::images::allowed(&u) {
+                continue;
+            }
+            let small = crate::images::small_url(&u, 160);
+            if small != u {
+                v.push(small);
+            }
+            v.push(u);
+        }
+        v.sort();
+        v.dedup();
+        v
+    }
+
+    /// Before "Download all pictures": how many there are to get and roughly
+    /// how much space they'll take.
+    pub fn pictures_plan(&self) -> Value {
+        let all = self.all_picture_urls();
+        let missing = all.iter().filter(|u| !self.images.has(u)).count();
+        let (have_n, have_b) = (self.images.count(), self.images.size());
+        // Average size of what's saved so far; else a typical wiki picture.
+        let avg = if have_n >= 20 { have_b / have_n as u64 } else { 70_000 };
+        let c = self.catalog.lock().unwrap().clone();
+        json!({
+            "total": all.len(),
+            "missing": missing,
+            "estimate_bytes": avg * missing as u64,
+            "saved_bytes": have_b,
+            "catalog_ready": c.fetched_at > 0 || c.items > 0,
+            "catalog_running": c.running,
+            "job": self.pics_job.lock().unwrap().clone(),
+        })
+    }
+
+    /// Download every item and ship picture so they show without internet.
+    /// Four at a time, skipping ones already saved; can be cancelled.
+    pub fn download_all_pictures(self: &Arc<Self>) -> Result<()> {
+        let Ok(rt) = tokio::runtime::Handle::try_current().or_else(|_| self.rt.lock().unwrap().clone().ok_or(())) else {
+            return Err(anyhow!("Bastion isn't ready yet"));
+        };
+        {
+            let mut j = self.pics_job.lock().unwrap();
+            if j.running {
+                return Ok(());
+            }
+            *j = PicJob { running: true, ..Default::default() };
+        }
+        self.pics_cancel.store(false, std::sync::atomic::Ordering::Relaxed);
+        let me = Arc::clone(self);
+        rt.spawn(async move {
+            // The item list comes first (it's what says which pictures there are).
+            for _ in 0..600 {
+                if !me.catalog.lock().unwrap().running {
+                    break;
+                }
+                me.pics_job.lock().unwrap().waiting_for_list = true;
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+            let todo: Vec<String> = me.all_picture_urls().into_iter().filter(|u| !me.images.has(u)).collect();
+            {
+                let mut j = me.pics_job.lock().unwrap();
+                j.waiting_for_list = false;
+                j.total = todo.len();
+            }
+            applog::info(&format!("Downloading all pictures: {} to get", todo.len()));
+            let sem = Arc::new(tokio::sync::Semaphore::new(4));
+            let mut set = tokio::task::JoinSet::new();
+            for url in todo {
+                if me.pics_cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                    break;
+                }
+                let permit = sem.clone().acquire_owned().await.unwrap();
+                let me2 = Arc::clone(&me);
+                set.spawn(async move {
+                    let ok = me2.images.ensure(&url).await.is_some();
+                    let bytes = if ok { std::fs::metadata(me2.images.dir().join(crate::images::file_name(&url))).map(|m| m.len()).unwrap_or(0) } else { 0 };
+                    {
+                        let mut j = me2.pics_job.lock().unwrap();
+                        j.done += 1;
+                        j.bytes += bytes;
+                        if !ok {
+                            j.failed += 1;
+                        }
+                    }
+                    drop(permit);
+                    // Be gentle with the wiki.
+                    tokio::time::sleep(Duration::from_millis(120)).await;
+                });
+                while set.len() > 16 {
+                    let _ = set.join_next().await;
+                }
+            }
+            while set.join_next().await.is_some() {}
+            let j = {
+                let mut j = me.pics_job.lock().unwrap();
+                j.running = false;
+                j.cancelled = me.pics_cancel.load(std::sync::atomic::Ordering::Relaxed);
+                j.clone()
+            };
+            applog::info(&format!(
+                "Pictures: {} downloaded ({:.1} MB), {} failed{}",
+                j.done - j.failed,
+                j.bytes as f64 / 1048576.0,
+                j.failed,
+                if j.cancelled { ", cancelled" } else { "" }
+            ));
+        });
+        Ok(())
+    }
+
+    pub fn cancel_picture_download(&self) {
+        self.pics_cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
     pub fn add_ship(&self, ship: OwnedShip) -> Result<OwnedShip> {
         let mut f = self.fleet.lock().unwrap();
         let s = f.add(ship);
@@ -2924,6 +3444,71 @@ mod session_tests {
         // Someone else logs in on this PC: back to public, switch gone.
         *e.log_handle.lock().unwrap() = Some("SomeoneElse".into());
         assert!(!e.admin_allowed() && !e.is_admin());
+    }
+
+    #[test]
+    fn labels_ship_services_and_insurance_claims_from_a_real_session() {
+        // The lines and balances of a real session (15 Dec 2026): respawn at
+        // Levski, insurance claim on a Meteor, two rounds of refuel and
+        // rearm, a repair, and flying out to Delamar and back between them.
+        let dir = tempfile::tempdir().unwrap();
+        let e = Arc::new(Engine::new(dir.path(), |_| {}).unwrap());
+        let log = |l: &str| e.on_log_event(crate::gamelog::parse_line(l).expect(l));
+        let bal = |b: i64| e.on_telemetry(json!({"actor": {"state": {"uecBalance": b.to_string()}}}));
+        bal(3_860_694);
+        log("<2026-12-15T15:53:40.603Z> [Notice] <Update Inventory Location> Player [GameplayPatriot] is changing location. Landing [0] -> [3723364946]. Location [0] -> [4075597421]. Pending [0] [Team_CoreGameplayFeatures][Inventory]");
+        log("<2026-12-15T15:53:41.215Z> [Notice] <RequestLocationInventory> Player[GameplayPatriot] requested inventory for Location[Nyx_Levski] [Team_CoreGameplayFeatures][Inventory]");
+        log("<2026-12-15T15:57:57.271Z> [Notice] <OnRequestFetchVehicles> Fetching player vehicle list [Team_GameServices][ASOP][Entitlement][Insurance]");
+        bal(3_842_731);
+        log("<2026-12-15T15:58:11.181Z> [Notice] <CEntityComponentShipListProvider::SetVehicleSpawningInformations> SetVehicleSpawningInformations - VehicleEntityId: [984651790585], LandingArea: GameplayPatriot's");
+        log("<2026-12-15T15:59:15.707Z> [Notice] <Failed to get starmap route data!> [ItemNavigation][CL][28296] | NOT AUTH | RSI_Meteor_984651790585[984651790585]|CSCItemNavigation::GetStarmapRouteSegmentData|No Route loaded! [Team_CGP4][QuantumTravel]");
+        // Leaves Levski (Armistice and landing zone), then comes back.
+        e.on_log_event(LogEvent::Armistice { at: "2026-12-15T16:00:01.924Z".into(), inside: false });
+        log("<2026-12-15T16:00:03.394Z> [Notice] <Update Inventory Location> Player [GameplayPatriot] is changing location. Landing [3723364946] -> [0]. Location [3723364946] -> [2627827560]. Pending [0] [Team_CoreGameplayFeatures][Inventory]");
+        e.money_ctx.lock().unwrap().ship_terminal = None; // two minutes later
+        log("<2026-12-15T16:01:19.332Z> [Notice] <Update Inventory Location> Player [GameplayPatriot] is changing location. Landing [3723364946] -> [3723364946]. Location [2627827560] -> [3723364946]. Pending [0] [Team_CoreGameplayFeatures][Inventory]");
+        bal(3_842_627);
+        bal(3_842_622);
+        let t = e.transactions();
+        assert_eq!(t.len(), 3);
+        assert_eq!((t[0].delta, t[0].kind.as_str(), t[0].note.as_str()), (-17_963, "claim", "Insurance claim · RSI Meteor"));
+        assert_eq!((t[1].delta, t[1].kind.as_str()), (-104, "services"));
+        assert_eq!(t[1].note, "Ship services at Levski");
+        assert!(t[1].location.ends_with("Levski"), "back at Levski, not just Delamar: {}", t[1].location);
+        assert_eq!(t[2].kind, "services");
+        // The ship terminal also opens for repairs and refuelling: with no
+        // ship coming out, it wasn't a claim after all.
+        e.money_ctx.lock().unwrap().last_spawn = None; // the Meteor came out 12 minutes ago
+        log("<2026-12-15T17:14:08.824Z> [Notice] <OnRequestFetchVehicles> Fetching player vehicle list [Team_GameServices][ASOP][Entitlement][Insurance]");
+        bal(3_842_619); // -3
+        bal(3_842_538); // -81, seconds later: both are checked
+        assert_eq!(e.transactions().last().unwrap().kind, "claim");
+        {
+            let mut c = e.money_ctx.lock().unwrap();
+            for p in c.pending_claims.iter_mut().filter(|p| p.vehicle.is_none()) {
+                p.when = std::time::Instant::now().checked_sub(Duration::from_secs(61)).unwrap();
+            }
+            c.ship_terminal = None;
+        }
+        bal(3_842_538); // any update settles it
+        e.publish();
+        let t = e.transactions();
+        let last = t.last().unwrap();
+        assert_eq!((last.delta, last.kind.as_str(), last.note.as_str()), (-81, "services", "Ship services at Levski"));
+        let before = &t[t.len() - 2];
+        assert_eq!((before.delta, before.kind.as_str()), (-3, "services"), "the first of the two is fixed too");
+        // Taking a salvage rights contract costs money: labelled with its name.
+        if let Some(t) = e.ledger.lock().unwrap().entries.last_mut() {
+            t.at = (chrono::Utc::now() - chrono::Duration::seconds(60)).to_rfc3339(); // the last charge was a while ago
+        }
+        log(r#"<2026-12-15T17:43:40.182Z> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Accepted:  Claim #64382: Origin 315p Salvage Rights: " [3] to queue. New queue size: 1, MissionId: [3aa461eb-b50d-4e80-8348-d7d99d54ae6f], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#);
+        bal(3_842_388);
+        let t = e.transactions();
+        assert_eq!((t.last().unwrap().delta, t.last().unwrap().kind.as_str(), t.last().unwrap().note.as_str()), (-150, "contract", "Contract: Claim #64382: Origin 315p Salvage Rights"));
+        // Out in space: a balance drop isn't guessed at.
+        log("<2026-12-15T16:02:49.372Z> [Notice] <Update Inventory Location> Player [GameplayPatriot] is changing location. Landing [3723364946] -> [0]. Location [3723364946] -> [2627827560]. Pending [0] [Team_CoreGameplayFeatures][Inventory]");
+        bal(3_842_600);
+        assert_eq!(e.transactions().last().unwrap().kind, "");
     }
 
     #[test]
@@ -3163,6 +3748,54 @@ mod death_tests {
         assert_eq!(k.len(), 1);
         assert_eq!((k[0].id.as_str(), k[0].kind.as_str(), k[0].guessed, k[0].source.as_str()), ("t1", "death", false, "gamelog"));
         assert_eq!(k[0].at, "2026-12-13T23:17:48.077Z");
+    }
+
+    #[test]
+    fn downed_at_full_health_is_a_backspace() {
+        // From a real log (15 Dec 2026, 19:31): a backspace with no telemetry
+        // death event, only "downed" then the respawn. Health was full.
+        let dir = tempfile::tempdir().unwrap();
+        let e = Arc::new(Engine::new(dir.path(), |_| {}).unwrap());
+        feed(&e, &[LOGIN, MY_ID]);
+        let old = std::time::Instant::now().checked_sub(Duration::from_secs(5)).unwrap();
+        e.health.lock().unwrap().push_back((old, 100.0));
+        feed(&e, &[
+            r#"<2026-12-15T19:31:26.034Z> [Notice] <SHUDEvent_OnNotification> Added notification "Standby, Local Emergency Services Are En Route: " [56] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#,
+            "<2026-12-15T19:31:44.760Z> [CSessionManager::OnClientSpawned] Spawned!",
+        ]);
+        let k = e.kills();
+        assert_eq!(k.len(), 1);
+        assert_eq!(k[0].kind, "backspace");
+        // Hurt first, then downed: a death.
+        e.health.lock().unwrap().push_back((std::time::Instant::now().checked_sub(Duration::from_secs(3)).unwrap(), 40.0));
+        feed(&e, &[
+            r#"<2026-12-15T19:40:00.000Z> [Notice] <SHUDEvent_OnNotification> Added notification "Standby, Local Emergency Services Are En Route: " [57] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#,
+            "<2026-12-15T19:40:30.000Z> [CSessionManager::OnClientSpawned] Spawned!",
+        ]);
+        let k = e.kills();
+        assert_eq!(k.len(), 2);
+        assert_eq!(k[1].kind, "death");
+    }
+
+    #[test]
+    fn a_backspace_stays_a_backspace() {
+        // From a real log (15 Dec 2026): backspace at full health. Telemetry
+        // and Game.log's "downed" come in the same second, then the respawn.
+        let dir = tempfile::tempdir().unwrap();
+        let e = Arc::new(Engine::new(dir.path(), |_| {}).unwrap());
+        feed(&e, &[LOGIN, MY_ID]);
+        e.push_kill(KillRecord {
+            id: "t2".into(), at: "2026-12-15T19:22:40Z".into(), killer: "GameplayPatriot".into(), victim: "GameplayPatriot".into(),
+            weapon: String::new(), damage_type: String::new(), zone: String::new(), kind: "backspace".into(),
+            killer_npc: false, victim_npc: false, source: "telemetry".into(), guessed: true,
+        });
+        feed(&e, &[
+            r#"<2026-12-15T19:22:40.786Z> [Notice] <SHUDEvent_OnNotification> Added notification "Standby, Local Emergency Services Are En Route: " [50] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#,
+            "<2026-12-15T19:22:59.573Z> [CSessionManager::OnClientSpawned] Spawned!",
+        ]);
+        let k = e.kills();
+        assert_eq!(k.len(), 1);
+        assert_eq!((k[0].id.as_str(), k[0].kind.as_str(), k[0].guessed), ("t2", "backspace", false));
     }
 
     #[test]

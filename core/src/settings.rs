@@ -141,9 +141,13 @@ pub struct Overlay {
     pub money_min: i64,
     /// Each kind of pop-up: "default" (the style above), "card", "compact", "banner" or "off".
     pub events: std::collections::BTreeMap<String, String>,
+    /// Settings upgrades already done (1: the old Ctrl+Shift+O default, which
+    /// other apps' overlays also use, moved to Alt+Shift+O).
+    #[serde(default)]
+    pub upgraded: u32,
 }
 
-pub const OVERLAY_EVENTS: [(&str, &str); 9] = [
+pub const OVERLAY_EVENTS: [(&str, &str); 10] = [
     ("blueprint", "default"),
     ("wanted", "banner"),
     ("set_done", "banner"),
@@ -153,6 +157,7 @@ pub const OVERLAY_EVENTS: [(&str, &str); 9] = [
     ("armistice", "off"),
     ("quantum", "off"),
     ("hourly", "off"),
+    ("update", "card"),
 ];
 
 impl Default for Overlay {
@@ -165,12 +170,13 @@ impl Default for Overlay {
             seconds: 6,
             size: "medium".into(),
             opacity: 90,
-            hotkey: "Ctrl+Shift+O".into(),
+            hotkey: "Alt+Shift+O".into(),
             session_bar: true,
             bar_at: "auto".into(),
             game_front_only: true,
             money_min: 1000,
             events: OVERLAY_EVENTS.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+            upgraded: 1,
         }
     }
 }
@@ -178,6 +184,12 @@ impl Default for Overlay {
 impl Overlay {
     /// Fill in kinds of pop-up added after the settings were saved, and keep values in range.
     pub fn tidy(&mut self) {
+        if self.upgraded < 1 {
+            if self.hotkey.trim().eq_ignore_ascii_case("Ctrl+Shift+O") {
+                self.hotkey = "Alt+Shift+O".into();
+            }
+            self.upgraded = 1;
+        }
         for (k, v) in OVERLAY_EVENTS {
             self.events.entry(k.to_string()).or_insert_with(|| v.to_string());
         }
@@ -210,5 +222,16 @@ mod overlay_tests {
         assert_eq!(o.events["blueprint"], "card");
         assert!(!o.events.contains_key("gone"));
         assert_eq!(o.events.len(), OVERLAY_EVENTS.len());
+    }
+
+    #[test]
+    fn old_default_hotkey_moves_once() {
+        let mut o: Overlay = serde_json::from_str(r#"{"hotkey": "Ctrl+Shift+O"}"#).unwrap();
+        o.tidy();
+        assert_eq!(o.hotkey, "Alt+Shift+O");
+        // Chosen again on purpose later: kept.
+        o.hotkey = "Ctrl+Shift+O".into();
+        o.tidy();
+        assert_eq!(o.hotkey, "Ctrl+Shift+O");
     }
 }
