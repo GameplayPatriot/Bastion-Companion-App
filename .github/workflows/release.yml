@@ -104,8 +104,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $files = @("out/latest.json", "out/Bastion-Setup.exe") + (Get-ChildItem out -Filter *_x64-setup.exe | ForEach-Object { $_.FullName })
-          $flags = if ($env:BETA -eq "true") { @("--prerelease") } else { @("--latest") }
-          gh release create "v$env:VERSION" @files --repo $env:PUBLIC_REPO --title "Bastion $env:VERSION" --notes-file out/notes.md @flags
+          # One flag, passed as itself: "@flags" on a single string splats it
+          # letter by letter, and gh took the "-" as a file to upload.
+          $flag = if ($env:BETA -eq "true") { "--prerelease" } else { "--latest" }
+          gh release create "v$env:VERSION" @files --repo $env:PUBLIC_REPO --title "Bastion $env:VERSION" --notes-file out/notes.md $flag
           if ($LASTEXITCODE -ne 0) { throw "Couldn't create the v$env:VERSION release (see the error above). Nothing else was changed." }
           # Beta users read latest.json from this fixed release; every release refreshes it.
           gh release view beta-channel --repo $env:PUBLIC_REPO *> $null
