@@ -5,8 +5,8 @@
 #   2. builds Setup.exe on Windows and signs the update with your key
 #   3. writes latest.json (what Bastion's updater reads) and the release notes
 #      (from core/data/whats_new.json)
-#   4. publishes both to this repo's Releases (making the vX.Y.Z tag on the
-#      commit it built when run from the button), plus Bastion-Setup.exe, a
+#   4. publishes both to this repo's Releases (making the vX.Y.Z tag when run
+#      from the button), plus Bastion-Setup.exe, a
 #      fixed name the README and download page always link to
 #   5. refreshes the "beta-channel" release that Beta users read
 #   6. copies site/ to this repo's gh-pages branch (the download page)
@@ -105,7 +105,8 @@ jobs:
         run: |
           $files = @("out/latest.json", "out/Bastion-Setup.exe") + (Get-ChildItem out -Filter *_x64-setup.exe | ForEach-Object { $_.FullName })
           $flags = if ($env:BETA -eq "true") { @("--prerelease") } else { @("--latest") }
-          gh release create "v$env:VERSION" @files --repo $env:PUBLIC_REPO --target $env:GITHUB_SHA --title "Bastion $env:VERSION" --notes-file out/notes.md @flags
+          gh release create "v$env:VERSION" @files --repo $env:PUBLIC_REPO --title "Bastion $env:VERSION" --notes-file out/notes.md @flags
+          if ($LASTEXITCODE -ne 0) { throw "Couldn't create the v$env:VERSION release (see the error above). Nothing else was changed." }
           # Beta users read latest.json from this fixed release; every release refreshes it.
           gh release view beta-channel --repo $env:PUBLIC_REPO *> $null
           if ($LASTEXITCODE -ne 0) {
