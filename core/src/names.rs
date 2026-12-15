@@ -593,6 +593,16 @@ impl Names {
     }
 
     /// The wiki picture for a ship, by its name, or "".
+    /// Every item and ship picture address Bastion knows (from the item
+    /// catalog and ships looked up so far), for "Download all pictures".
+    pub fn picture_urls(&self) -> Vec<String> {
+        let mut v: Vec<String> = self.cache.lock().unwrap().values().filter_map(|e| e.item.as_ref()).map(|w| w.image.clone()).filter(|u| !u.is_empty()).collect();
+        v.extend(self.ships.lock().unwrap().values().filter_map(|e| e.image.clone()).filter(|u| !u.is_empty()));
+        v.sort();
+        v.dedup();
+        v
+    }
+
     pub fn ship_image(&self, name: &str) -> String {
         self.ships.lock().unwrap().get(&key(name)).and_then(|e| e.image.clone()).unwrap_or_default()
     }

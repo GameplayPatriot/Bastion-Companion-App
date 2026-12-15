@@ -177,6 +177,12 @@ pub async fn download(app: &AppHandle) -> Result<(), String> {
                 i.status = "ready";
                 i.progress = Some(100.0);
             });
+            // A card on the in-game overlay (it says it installs on close, never mid-game).
+            let _ = app.emit_to(
+                tauri::EventTarget::webview_window(crate::windows::OVERLAY),
+                "core",
+                json!({ "kind": "update_ready", "version": update.version }),
+            );
             Ok(())
         }
         Err(e) => {
@@ -225,7 +231,7 @@ fn friendly(e: &str) -> String {
     if l.contains("signature") {
         "The download didn't match Bastion's signature, so it wasn't installed.".into()
     } else if l.contains("404") || l.contains("not found") {
-        "No releases have been published yet.".into()
+        "The update file wasn't found on GitHub (no release is published yet, or it was removed).".into()
     } else if l.contains("dns") || l.contains("connect") || l.contains("timed out") || l.contains("network") {
         "Couldn't reach GitHub. Check your internet connection.".into()
     } else {

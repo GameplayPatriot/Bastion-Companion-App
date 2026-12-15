@@ -25,7 +25,8 @@
     return { channel: channel || "LIVE", channels: ["LIVE", "PTU"], total_minutes: total + est, counted_minutes: total, estimate_minutes: est, playing_since: since0, sessions: ptu ? recent.length : 148, since: ptu ? recent[recent.length - 1].start : "2025-03-04T19:12:00Z",
       week_minutes: sum(7), month_minutes: sum(30), average_minutes: Math.round(total / (ptu ? recent.length : 148)), longest, recent, live_start: ptu ? null : recent[0].start };
   }
-  const mockRelease = { configured: true, status: new URLSearchParams(location.search).get("update") || "current", current: "0.3.0", version: "0.3.1", notes: "- Fixes", progress: null, error: null, checked_at: Date.now() / 1000 - 300, repo: "GameplayPatriot/Bastion-Companion-App" };
+  const mockRelease = { configured: true, status: new URLSearchParams(location.search).get("update") || "current", current: "0.3.9", version: "0.3.10", notes: "- Fixes", progress: null,
+    error: new URLSearchParams(location.search).get("update") === "error" ? "The update file wasn't found on GitHub (no release is published yet, or it was removed)." : null, checked_at: Date.now() / 1000 - 300, repo: "GameplayPatriot/Bastion-Companion-App" };
   if (mockRelease.status === "off") mockRelease.configured = false;
   const emitRelease = () => releaseListeners.forEach((cb) => cb({ payload: { ...mockRelease } }));
   const releaseListeners = [];
@@ -55,7 +56,14 @@
     { id: "t2", at: iso(70 * 60e3), delta: -3450, balance: 1267000, location: "Stanton › ArcCorp › Area18", vehicle: null, note: "" },
     { id: "t3", at: iso(41 * 60e3), delta: 25000, balance: 1292000, location: "Stanton › Hurston › HDMS-Edmond", vehicle: "Drake Cutlass Black", note: "Bounty: Medium Risk" },
     { id: "t4", at: iso(12 * 60e3), delta: -7350, balance: 1284650, location: "Stanton › Hurston › Lorville", vehicle: null, note: "" },
+    { id: "t5", at: iso(9 * 60e3), delta: -17963, balance: 1266687, location: "Nyx › Delamar › Levski", vehicle: null, note: "Insurance claim · RSI Meteor", kind: "claim" },
+    { id: "t6", at: iso(6 * 60e3), delta: -104, balance: 1266583, location: "Nyx › Delamar › Levski", vehicle: "RSI Meteor", note: "Ship services at Levski", kind: "services" },
+    { id: "t7", at: iso(5.9 * 60e3), delta: -5, balance: 1266578, location: "Nyx › Delamar › Levski", vehicle: "RSI Meteor", note: "Ship services at Levski", kind: "services" },
+    { id: "t8", at: iso(2 * 60e3), delta: -129, balance: 1266449, location: "Nyx › Delamar › Levski", vehicle: "RSI Meteor", note: "Ship services at Levski", kind: "services" },
+    { id: "t9", at: iso(1.9 * 60e3), delta: -103, balance: 1266346, location: "Nyx › Delamar › Levski", vehicle: "RSI Meteor", note: "Ship services at Levski", kind: "services" },
+    { id: "t10", at: iso(1.2 * 60e3), delta: -9, balance: 1266337, location: "Nyx › Delamar › Levski", vehicle: "RSI Meteor", note: "Ship services at Levski", kind: "services" },
   ];
+  const picJob = { running: false, waiting_for_list: false, total: 0, done: 0, failed: 0, bytes: 0, cancelled: false };
   const kills = [
     { id: "k1", at: iso(52 * 60e3), killer: "PatriotPilot", victim: "PU_Pilots_Human_Criminal_123456789", weapon: "KLWE LaserRepeater S3", damage_type: "VehicleDestruction", zone: "Drake Buccaneer", kind: "kill", killer_npc: false, victim_npc: true, source: "gamelog" },
     { id: "k2", at: iso(44 * 60e3), killer: "PatriotPilot", victim: "Rogue_Kestrel", weapon: "BEHR P4AR", damage_type: "Bullet", zone: "HDMS-Edmond", kind: "kill", killer_npc: false, victim_npc: false, source: "gamelog" },
@@ -76,7 +84,7 @@
     seen: [{ name: "Anvil Arrow", last_seen: iso(3 * 3600e3), times: 2 }],
   };
   const settings = { update_auto_download: true, update_install_on_close: true, update_channel: "stable",
-    overlay: { on: mq.has("overlay"), style: "card", corner: "top-right", banner_at: "top", seconds: 6, size: "medium", opacity: 90, hotkey: "Ctrl+Shift+O", session_bar: true, bar_at: "auto", game_front_only: true, money_min: 1000,
+    overlay: { on: mq.has("overlay"), style: "card", corner: "top-right", banner_at: "top", seconds: 6, size: "medium", opacity: 90, hotkey: "Alt+Shift+O", session_bar: true, bar_at: "auto", game_front_only: true, money_min: 1000,
       events: { blueprint: "default", wanted: "banner", set_done: "banner", money: "compact", refinery: "default", kills: "off", armistice: "off", quantum: "off", hourly: "off" } },
     sc_path: "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE", game_log_path: "", grpc_addr: "http://127.0.0.1:2942",
     schema_path: "", handle: "", uex_token: "", telemetry_enabled: true, gamelog_enabled: true, org_name: "Patriot Industries", game_version: "",
@@ -377,6 +385,21 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       ? (a.channel === "PTU" ? [{ id: "p1", at: iso(3600e3), delta: 15000000, balance: 15000000, location: "Area18 (PTU)", vehicle: null, note: "PTU starting money" }, { id: "p2", at: iso(1800e3), delta: -2400000, balance: 12600000, location: "Area18 (PTU)", vehicle: null, note: "" }] : txs)
       : txs), clear_transactions: () => txs.splice(0),
     annotate_transaction: () => null,
+    add_transaction: ({ delta, note, location, at }) => { const t = { id: "m" + Date.now(), at: at || new Date().toISOString(), delta, balance: 0, location, vehicle: null, note, kind: "manual" }; txs.push(t); return t; },
+    set_transaction_kind: ({ id, kind }) => { const t = txs.find((x) => x.id === id); t.kind = kind; return { ...t }; },
+    remove_transaction: ({ id }) => { const i = txs.findIndex((t) => t.id === id && t.kind === "manual"); if (i < 0) throw "Only transactions you added yourself can be removed"; txs.splice(i, 1); return null; },
+    overlay_ping: () => null,
+    overlay_note: () => null,
+    overlay_hotkey_problem: () => (new URLSearchParams(location.search).get("hotkey") === "taken" ? "Ctrl+Shift+O is being used by another program, so it can't show or hide the overlay. Pick another key." : null),
+    bug_report_preview: () => ({ game_log: "<2026-12-15T15:52:20.225Z> [Notice] <RequestLocationInventory> Player[Player] requested inventory for Location[RR_ARC_LEO]\n<2026-12-15T15:53:40.603Z> [Notice] <Update Inventory Location> Player [Player] is changing location. Landing [0] -> [3723364946].\n<2026-12-15T15:57:13.541Z> [Notice] <Vehicle Destroyed> Vehicle 'KRIG_P52_Merlin_981497580674' class 'KRIG_P52_Merlin' (owner player [(removed)], driver [0])\n<2026-12-15T15:58:59.379Z> [Notice] Added notification \"You have joined channel 'RSI Meteor : Player'.\n<2026-12-15T15:59:00.000Z> Loading C:\\Users\\(user)\\AppData\\Local\\Star Citizen", game_log_lines: 3000, app_logs: ["app-2026-12-15.log"], replaced: 92 }),
+    export_bug_report: () => "C:\\Users\\you\\Desktop\\Bastion-bug-report-2026-12-15-1030.zip",
+    pictures_plan: () => ({ total: 6840, missing: picJob.running ? 6840 - picJob.done : 4410, estimate_bytes: 4410 * 61000, saved_bytes: 3_400_000 + picJob.bytes, catalog_ready: true, catalog_running: false, job: { ...picJob } }),
+    download_all_pictures: () => {
+      Object.assign(picJob, { running: true, total: 4410, done: 0, failed: 0, bytes: 0, cancelled: false });
+      const t = setInterval(() => { picJob.done = Math.min(picJob.total, picJob.done + 37); picJob.bytes += 37 * 61000; if (picJob.done >= picJob.total || picJob.cancelled) { picJob.running = false; clearInterval(t); } }, 250);
+      return null;
+    },
+    cancel_picture_download: () => { picJob.cancelled = true; return null; },
     get_fleet: () => fleet,
     get_inventory: () => {
       const it = (cls, name, maker, type, count, agoMin, extra) => ({ class: cls, name, manufacturer: maker, source: "wiki", count, manual: false, bought: 0, type, image: "", last: iso(agoMin * 60e3), ...extra });

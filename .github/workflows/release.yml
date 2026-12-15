@@ -1,9 +1,12 @@
-# Release: push a tag like v0.3.8 (or v0.3.9-beta.1 for a beta) and this
-#   1. runs the tests and checks the tag matches the version in tauri.conf.json
+# Release: Actions > Release > Run workflow on main (or push a tag like v0.3.9,
+# or v0.3.10-beta.1 for a beta). It
+#   1. stops straight away if that version already has a release, checks a
+#      pushed tag matches the version in tauri.conf.json, and runs the tests
 #   2. builds Setup.exe on Windows and signs the update with your key
 #   3. writes latest.json (what Bastion's updater reads) and the release notes
 #      (from core/data/whats_new.json)
-#   4. publishes both to this repo's Releases, plus Bastion-Setup.exe, a
+#   4. publishes both to this repo's Releases (making the vX.Y.Z tag on the
+#      commit it built when run from the button), plus Bastion-Setup.exe, a
 #      fixed name the README and download page always link to
 #   5. refreshes the "beta-channel" release that Beta users read
 #   6. copies site/ to this repo's gh-pages branch (the download page)
@@ -29,27 +32,37 @@ jobs:
   release:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@v5
 
-      - name: Install the Tauri build tool
-        run: cargo install tauri-cli --version "^2" --locked
-
-      - name: Tests
-        run: cargo test --workspace
-
-      - name: Check the version matches the tag
+      - name: Check the version
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $v = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
           if ("${{ github.ref_type }}" -eq "tag") {
             $tag = "${{ github.ref_name }}".TrimStart("v")
             if ($v -ne $tag) { throw "tauri.conf.json says $v but the tag is v$tag. Bump the version first." }
           }
+          gh release view "v$v" --repo $env:PUBLIC_REPO *> $null
+          if ($LASTEXITCODE -eq 0) { throw "Bastion $v already has a release. Bump the version in src-tauri/tauri.conf.json and src-tauri/Cargo.toml first." }
+          $global:LASTEXITCODE = 0
           if ((Get-Content src-tauri/updater-pubkey.txt -Raw).Trim() -eq "") { throw "src-tauri/updater-pubkey.txt is empty: paste the update key's public half into it first." }
           "VERSION=$v" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "BETA=$(if ($v -match '-') { 'true' } else { 'false' })" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "Releasing Bastion $v"
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      # A ready-made Tauri build tool (falls back to building it if there's none).
+      - name: Install the Tauri build tool
+        uses: taiki-e/install-action@v2
+        with:
+          tool: tauri-cli@2
+
+      - name: Tests
+        run: cargo test --workspace
 
       - name: Build and sign Setup.exe
         working-directory: src-tauri
@@ -92,7 +105,7 @@ jobs:
         run: |
           $files = @("out/latest.json", "out/Bastion-Setup.exe") + (Get-ChildItem out -Filter *_x64-setup.exe | ForEach-Object { $_.FullName })
           $flags = if ($env:BETA -eq "true") { @("--prerelease") } else { @("--latest") }
-          gh release create "v$env:VERSION" @files --repo $env:PUBLIC_REPO --title "Bastion $env:VERSION" --notes-file out/notes.md @flags
+          gh release create "v$env:VERSION" @files --repo $env:PUBLIC_REPO --target $env:GITHUB_SHA --title "Bastion $env:VERSION" --notes-file out/notes.md @flags
           # Beta users read latest.json from this fixed release; every release refreshes it.
           gh release view beta-channel --repo $env:PUBLIC_REPO *> $null
           if ($LASTEXITCODE -ne 0) {

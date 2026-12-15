@@ -45,12 +45,22 @@ body {
 
 /* ---------- top bar: brand, sections, search ---------- */
 .topbar {
-  flex: none; display: flex; align-items: center; gap: 8px 22px; flex-wrap: wrap;
+  flex: none; display: flex; align-items: center; gap: 8px 22px; flex-wrap: nowrap; overflow: hidden;
   min-height: 58px; padding: 0 0 0 20px;
   background: var(--bar); border-bottom: 1px solid var(--line);
   user-select: none; -webkit-user-select: none;
 }
 .drag-space { align-self: stretch; min-width: 24px; }
+.topbar > * { flex-shrink: 0; }
+.topbar > .drag-space { flex-shrink: 1; min-width: 12px; }
+/* Too little room (narrow window, wide theme font): give things up in order,
+   so the window buttons always stay on the top line. Set by fitTopbar(). */
+body.tb1 .brand-sub { display: none; }
+body.tb2 .search-btn { min-width: 0; }
+body.tb2 .search-btn .grow, body.tb2 .search-btn kbd { display: none; }
+body.tb3 .topbar { gap: 8px 12px; }
+body.tb3 .sections button { padding: 0 9px; }
+body.tb3 .sections .tag { display: none; }
 /* Window buttons (the Windows title bar is replaced by the top bar) */
 .winctl { display: flex; align-self: stretch; margin-left: 6px; border-left: 1px solid var(--line); }
 .wc { width: 46px; height: auto; align-self: stretch; padding: 0; display: flex; align-items: center; justify-content: center;
@@ -1313,3 +1323,42 @@ main > .inv-host, main > .inv-page { max-width: none; margin: -24px -30px -40px;
 .cg-tag b { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--blue); color: #fff; font-size: 11px; }
 .cg-tag.sel { box-shadow: inset 0 0 0 1px var(--accent); }
 .cg-tag.sel b { background: var(--accent); }
+
+/* Settings › In-game overlay: where cards and the session bar go */
+.ov-place { position: relative; width: 220px; aspect-ratio: 16 / 9; background: var(--bg-deep); border: 1px solid var(--line-2); border-radius: 6px; overflow: hidden; flex: none; }
+.ov-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 5px 0 0; vertical-align: -1px; }
+.ov-key.red { background: var(--red); }
+.ov-key.green { background: var(--green); margin-left: 10px; }
+
+/* Transactions: what kind each one was, grouped ship services, add entry */
+.tx-tag { flex: none; font: 600 10.5px/1 var(--mono); letter-spacing: .04em; text-transform: uppercase; padding: 3px 7px; border-radius: 99px; white-space: nowrap; }
+.tx-tag.pos { background: var(--green-soft); color: var(--green); }
+.tx-tag.blue { background: var(--blue-soft); color: var(--blue); }
+.tx-tag.purple { background: rgba(196, 140, 255, .16); color: #d4b0ff; }
+.tx-tag.amber { background: rgba(240, 179, 65, .16); color: var(--amber); }
+.tx-tag.dashed { border: 1px dashed var(--muted); color: var(--text-2); }
+.tx-open { display: inline-flex; align-items: center; gap: 8px; background: transparent; border: 0; padding: 0; color: var(--text); font: inherit; cursor: pointer; }
+.tx-open .chev { color: var(--muted); }
+tr.tx-sub td { background: var(--bg-2); }
+tr.tx-sub td:first-child { padding-left: 28px; }
+tr.tx-manual td { background: var(--blue-soft); }
+.tx-add { margin-bottom: 16px; }
+.tx-add-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.tx-add-grid .wide { grid-column: span 2; }
+.tx-add-grid input { width: 100%; box-sizing: border-box; }
+.tx-add-grid .lbl { font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+@media (max-width: 1100px) { .tx-add-grid { grid-template-columns: 1fr 1fr; } }
+
+/* Make a bug report */
+.br-win { width: min(980px, 100%); max-height: calc(100vh - 48px); overflow: auto; }
+.br-grid { display: flex; flex-wrap: wrap; gap: 22px; }
+.br-col { flex: 1 1 360px; display: flex; flex-direction: column; gap: 14px; }
+.br-l { display: flex; flex-direction: column; gap: 8px; }
+.br-l textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.br-list { margin: 6px 0 0; padding-left: 18px; color: var(--text-2); line-height: 1.7; }
+.br-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.br-chip { padding: 3px 10px; border-radius: 99px; background: var(--bg-2); border: 1px solid var(--line-2); font-size: 12.5px; color: var(--text-2); }
+.br-pre { margin: 0; height: 320px; overflow: auto; background: var(--bg-deep); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: 11.5px/1.55 var(--mono); color: var(--text-2); white-space: pre-wrap; word-break: break-all; }
+select.tx-kind { appearance: none; -webkit-appearance: none; height: auto; width: auto; min-width: 0; border: 0; cursor: pointer; padding: 3px 8px; }
+select.tx-kind.none { background: transparent; border: 1px dashed var(--line-2); color: var(--muted); }
+select.tx-kind option { background: var(--panel); color: var(--text); text-transform: none; font-family: var(--font); }

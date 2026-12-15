@@ -4,7 +4,7 @@ use pi_core::Engine;
 use std::sync::Arc;
 use tauri::menu::MenuBuilder;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 pub const MINI: &str = "mini";
@@ -13,60 +13,106 @@ pub const OVERLAY: &str = "overlay";
 /// Hidden with the overlay hotkey (until pressed again).
 static OVERLAY_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Open or close the overlay to match settings. It covers the main screen,
-/// lets every click through to the game and never takes focus.
+/// Last heartbeat from the overlay page (seconds since 1970), and when it was
+/// last shown. A page that stops answering while shown is reloaded.
+static OVERLAY_PING: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+static OVERLAY_SHOWN_AT: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+/// Set while the overlay window is being made, so two ticks don't both make one.
+static OVERLAY_MAKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The overlay page stops answering for this long while shown: reload it.
+const OVERLAY_STALE_SECS: i64 = 30;
+
+fn now_secs() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+/// The overlay page says it's alive (every few seconds while it's shown).
+pub fn overlay_ping() {
+    OVERLAY_PING.store(now_secs(), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Make the overlay window if the overlay is on and there isn't one yet. It's
+/// made once and then only shown or hidden: turning the overlay off hides it
+/// (closing and remaking it raced when switched off and on quickly, and the
+/// new window could vanish). It covers the main screen, lets every click
+/// through to the game and never takes focus.
 pub fn sync_overlay(app: &AppHandle) -> Result<(), String> {
+    use std::sync::atomic::Ordering::SeqCst;
     let on = engine(app).settings().overlay.on;
-    let existing = app.get_webview_window(OVERLAY);
-    match (on, existing) {
-        (false, Some(w)) => {
-            let _ = w.destroy();
-            Ok(())
-        }
-        (true, None) => {
-            let w = WebviewWindowBuilder::new(app, OVERLAY, WebviewUrl::App("overlay.html".into()))
-                .title("Bastion overlay")
-                .transparent(true)
-                .decorations(false)
-                .shadow(false)
-                .resizable(false)
-                .always_on_top(true)
-                .skip_taskbar(true)
-                .focused(false)
-                .visible(false)
-                .build()
-                .map_err(|e| {
-                    let m = format!("Couldn't open the overlay: {e}");
-                    pi_core::applog::error(&m);
-                    m
-                })?;
-            if let Ok(Some(m)) = w.primary_monitor() {
-                let _ = w.set_position(*m.position());
-                let _ = w.set_size(*m.size());
-            }
-            let _ = w.set_focusable(false);
-            let _ = w.set_ignore_cursor_events(true);
-            crate::icon::apply(app);
-            pi_core::applog::info("Overlay on");
-            Ok(())
-        }
-        _ => Ok(()),
+    if !on || app.get_webview_window(OVERLAY).is_some() {
+        overlay_tick(app);
+        return Ok(());
+    }
+    if OVERLAY_MAKING.swap(true, SeqCst) {
+        return Ok(());
+    }
+    let made = WebviewWindowBuilder::new(app, OVERLAY, WebviewUrl::App("overlay.html".into()))
+        .title("Bastion overlay")
+        .transparent(true)
+        .decorations(false)
+        .shadow(false)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .visible(false)
+        .build();
+    OVERLAY_MAKING.store(false, SeqCst);
+    let w = made.map_err(|e| {
+        let m = format!("Couldn't open the overlay: {e}");
+        pi_core::applog::error(&m);
+        m
+    })?;
+    place_overlay(&w);
+    let _ = w.set_focusable(false);
+    let _ = w.set_ignore_cursor_events(true);
+    crate::icon::apply(app);
+    pi_core::applog::info("Overlay on");
+    overlay_tick(app);
+    Ok(())
+}
+
+fn place_overlay(w: &tauri::WebviewWindow) {
+    if let Ok(Some(m)) = w.primary_monitor() {
+        let _ = w.set_position(*m.position());
+        let _ = w.set_size(*m.size());
     }
 }
 
 /// Show the overlay only when it's on, not hidden with the hotkey and (if
-/// asked) while Star Citizen is the window in front. Runs every second.
+/// asked) while Star Citizen is the window in front. Runs every second. Also
+/// remakes a missing window and reloads a page that has stopped answering.
 pub fn overlay_tick(app: &AppHandle) {
-    let Some(w) = app.get_webview_window(OVERLAY) else { return };
+    use std::sync::atomic::Ordering::Relaxed;
     let s = engine(app).settings().overlay;
-    let show = !OVERLAY_HIDDEN.load(std::sync::atomic::Ordering::Relaxed) && (!s.game_front_only || game_in_front());
+    let Some(w) = app.get_webview_window(OVERLAY) else {
+        if s.on && !OVERLAY_MAKING.load(Relaxed) {
+            pi_core::applog::warn("Overlay window was missing; opening it again");
+            let _ = sync_overlay(app);
+        }
+        return;
+    };
+    let show = s.on && !OVERLAY_HIDDEN.load(Relaxed) && (!s.game_front_only || game_in_front());
     let visible = w.is_visible().unwrap_or(false);
     if show && !visible {
+        place_overlay(&w);
         let _ = w.show();
         let _ = w.set_always_on_top(true);
         let _ = w.set_ignore_cursor_events(true);
+        OVERLAY_SHOWN_AT.store(now_secs(), Relaxed);
+        // Catch up on anything missed while hidden (settings, session, place).
+        let _ = app.emit_to(tauri::EventTarget::webview_window(OVERLAY), "core", serde_json::json!({ "kind": "resync" }));
     } else if !show && visible {
         let _ = w.hide();
+    } else if show && visible {
+        // Shown, but the page hasn't said it's alive for a while: reload it.
+        let now = now_secs();
+        let since = OVERLAY_PING.load(Relaxed).max(OVERLAY_SHOWN_AT.load(Relaxed));
+        if since > 0 && now - since > OVERLAY_STALE_SECS {
+            pi_core::applog::warn("Overlay stopped updating; reloading it");
+            OVERLAY_SHOWN_AT.store(now, Relaxed);
+            let _ = w.reload();
+        }
     }
 }
 
@@ -221,13 +267,8 @@ pub fn register_hotkey(app: &AppHandle) -> Result<(), String> {
     let gs = app.global_shortcut();
     let _ = gs.unregister_all();
     let s = engine(app).settings();
-    let ov = s.overlay.hotkey.trim().to_string();
-    if s.overlay.on && !ov.is_empty() {
-        match gs.register(ov.as_str()) {
-            Ok(_) => pi_core::applog::info(&format!("Overlay hotkey: {ov}")),
-            Err(e) => pi_core::applog::warn(&format!("Couldn't use the overlay hotkey \"{ov}\": {e}")),
-        }
-    }
+    *OVERLAY_HOTKEY_ERR.lock().unwrap() = None;
+    register_overlay_hotkey(app, 0);
     let key = s.mini_hotkey.trim().to_string();
     if key.is_empty() {
         return Ok(());
@@ -239,6 +280,55 @@ pub fn register_hotkey(app: &AppHandle) -> Result<(), String> {
             pi_core::applog::warn(&m);
             m
         })
+}
+
+/// Why the overlay hotkey couldn't be set up, if it couldn't (for Settings).
+static OVERLAY_HOTKEY_ERR: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+pub fn overlay_hotkey_problem() -> Option<String> {
+    OVERLAY_HOTKEY_ERR.lock().unwrap().clone()
+}
+
+/// Register the overlay hotkey. If something else holds it (often the last
+/// Bastion still closing), try again after 5 and then 30 seconds.
+fn register_overlay_hotkey(app: &AppHandle, attempt: u32) {
+    let s = engine(app).settings();
+    let ov = s.overlay.hotkey.trim().to_string();
+    if !s.overlay.on || ov.is_empty() {
+        *OVERLAY_HOTKEY_ERR.lock().unwrap() = None;
+        return;
+    }
+    let gs = app.global_shortcut();
+    if let Ok(k) = ov.parse::<tauri_plugin_global_shortcut::Shortcut>() {
+        if gs.is_registered(k) {
+            *OVERLAY_HOTKEY_ERR.lock().unwrap() = None;
+            return;
+        }
+    }
+    match gs.register(ov.as_str()) {
+        Ok(_) => {
+            *OVERLAY_HOTKEY_ERR.lock().unwrap() = None;
+            pi_core::applog::info(&format!("Overlay hotkey: {ov}{}", if attempt > 0 { " (on a retry)" } else { "" }));
+        }
+        Err(e) => {
+            let taken = e.to_string().to_ascii_lowercase().contains("already");
+            let msg = if taken {
+                format!("{ov} is being used by another program, so it can't show or hide the overlay. Pick another key.")
+            } else {
+                format!("{ov} isn't a key Bastion can use: {e}")
+            };
+            pi_core::applog::warn(&format!("Couldn't use the overlay hotkey \"{ov}\": {e}"));
+            *OVERLAY_HOTKEY_ERR.lock().unwrap() = Some(msg);
+            let wait = match attempt { 0 => 5, 1 => 30, _ => return };
+            if taken {
+                let h = app.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(wait));
+                    register_overlay_hotkey(&h, attempt + 1);
+                });
+            }
+        }
+    }
 }
 
 pub fn apply_settings(app: &AppHandle) -> Result<(), String> {
@@ -440,6 +530,50 @@ pub fn merge_admin_data(data_dir: &std::path::Path) -> bool {
     mark();
     true
 }
+
+/// Since 0.3.10 the program is bastion-companion.exe (Discord took
+/// bastion.exe for the game of the same name). After updating from an older
+/// version: point shortcuts and taskbar pins at the new file, move "Start with
+/// Windows" over, and delete the old bastion.exe so nothing opens the old version.
+#[cfg(windows)]
+pub fn tidy_renamed_exe() {
+    use std::os::windows::process::CommandExt;
+    std::thread::spawn(|| {
+        let Ok(exe) = std::env::current_exe() else { return };
+        let Some(dir) = exe.parent() else { return };
+        let old = dir.join("bastion.exe");
+        if !old.is_file() || exe.file_name().map(|n| n.eq_ignore_ascii_case("bastion.exe")).unwrap_or(true) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        let q = |p: &std::path::Path| p.display().to_string().replace('\'', "''");
+        let script = format!(
+            r#"$old = '{old}'; $new = '{new}'
+$w = New-Object -ComObject WScript.Shell
+$dirs = @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('StartMenu'), (Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned'))
+foreach ($d in $dirs) {{ if (-not (Test-Path $d)) {{ continue }}
+  Get-ChildItem -Path $d -Filter *.lnk -Recurse -ErrorAction SilentlyContinue | ForEach-Object {{
+    $s = $w.CreateShortcut($_.FullName)
+    if ($s.TargetPath -ieq $old) {{ $s.TargetPath = $new; if ($s.IconLocation -like "$old*") {{ $s.IconLocation = "$new,0" }}; $s.Save() }} }} }}"#,
+            old = q(&old),
+            new = q(&exe),
+        );
+        let _ = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script])
+            .creation_flags(0x0800_0000)
+            .output();
+        if autostart_on() {
+            let _ = set_autostart(true);
+        }
+        match std::fs::remove_file(&old) {
+            Ok(_) => pi_core::applog::info("Renamed to bastion-companion.exe: shortcuts moved over and the old bastion.exe removed"),
+            Err(e) => pi_core::applog::warn(&format!("Couldn't remove the old bastion.exe yet ({e}); trying again next start")),
+        }
+    });
+}
+
+#[cfg(not(windows))]
+pub fn tidy_renamed_exe() {}
 
 /// Remove the Bastion Admin install (program files, shortcuts, Start with
 /// Windows entry). Its data was copied by merge_admin_data first, and the

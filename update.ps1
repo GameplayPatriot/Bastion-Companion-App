@@ -26,7 +26,10 @@ $ErrorActionPreference = "Stop"
 if ($Public) { $Public = $false; $BuildOnly = $true; Write-Host "  There's one Bastion now: building its installer." -ForegroundColor DarkGray }
 $project   = $PSScriptRoot
 $appName   = "Bastion"
-$exeName   = "bastion"
+# "bastion-companion.exe" since 0.3.10: Discord took "bastion.exe" for the
+# game of the same name and showed people as playing it.
+$exeName   = "bastion-companion"
+$prevExeName = "bastion"
 # Bastion Admin (0.2.19-0.2.22): Bastion removes it the first time it starts.
 $adminExeName = "bastion-admin"
 # Names from before the app was renamed to Bastion (still running / installed on older setups).
@@ -219,7 +222,7 @@ try {
         # 1. Wait for the app to close (from the app, it stays open until install)
         Step "Waiting for the app to close"
         $waited = 0
-        while (Get-Process -Name $exeName, $adminExeName, $oldExeName -ErrorAction SilentlyContinue) {
+        while (Get-Process -Name $exeName, $prevExeName, $adminExeName, $oldExeName -ErrorAction SilentlyContinue) {
             if ($waited -eq 20) {
                 Write-Host ""
                 Write-Host "         The app is still open. Close it to continue..." -ForegroundColor Yellow -NoNewline
@@ -331,7 +334,7 @@ try {
         # Tell the app to close itself, then wait for it (up to 10 minutes).
         Report @{ step = 4; state = "installing"; pct = 100 }
         $waited = 0
-        while (Get-Process -Name $exeName, $adminExeName, $oldExeName -ErrorAction SilentlyContinue) {
+        while (Get-Process -Name $exeName, $prevExeName, $adminExeName, $oldExeName -ErrorAction SilentlyContinue) {
             if ($waited -ge 1200) { Fail "Bastion didn't close, so the update couldn't be installed.`nClose it and run update.bat from the project folder." }
             Start-Sleep -Milliseconds 500
             $waited++

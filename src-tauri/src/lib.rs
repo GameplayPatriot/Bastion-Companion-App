@@ -273,6 +273,21 @@ async fn pictures_size(engine: Eng<'_>) -> Res<u64> {
 }
 
 #[tauri::command]
+async fn pictures_plan(engine: Eng<'_>) -> Res<Value> {
+    Ok(engine.pictures_plan())
+}
+
+#[tauri::command]
+async fn download_all_pictures(engine: Eng<'_>) -> Res<()> {
+    engine.inner().clone().download_all_pictures().map_err(err)
+}
+
+#[tauri::command]
+fn cancel_picture_download(engine: Eng) {
+    engine.cancel_picture_download()
+}
+
+#[tauri::command]
 async fn clear_pictures(engine: Eng<'_>) -> Res<usize> {
     Ok(engine.clear_pictures())
 }
@@ -282,6 +297,25 @@ async fn export_diagnostics(app: tauri::AppHandle, engine: Eng<'_>) -> Res<Strin
     let engine = engine.inner().clone();
     let v = app.package_info().version.to_string();
     let path = tauri::async_runtime::spawn_blocking(move || engine.export_diagnostics(&v))
+        .await
+        .map_err(err)?
+        .map_err(err)?;
+    let _ = reveal(&path, true);
+    Ok(path.display().to_string())
+}
+
+#[tauri::command]
+async fn bug_report_preview(app: tauri::AppHandle, engine: Eng<'_>) -> Res<Value> {
+    let engine = engine.inner().clone();
+    let v = app.package_info().version.to_string();
+    tauri::async_runtime::spawn_blocking(move || engine.bug_report_preview(&v)).await.map_err(err)
+}
+
+#[tauri::command]
+async fn export_bug_report(app: tauri::AppHandle, engine: Eng<'_>, what: String) -> Res<String> {
+    let engine = engine.inner().clone();
+    let v = app.package_info().version.to_string();
+    let path = tauri::async_runtime::spawn_blocking(move || engine.export_bug_report(&v, &what))
         .await
         .map_err(err)?
         .map_err(err)?;
@@ -516,6 +550,25 @@ fn overlay_in_front() -> bool {
     windows::game_in_front()
 }
 
+/// The overlay page is alive (sent every few seconds while it's shown).
+#[tauri::command]
+fn overlay_ping() {
+    windows::overlay_ping();
+}
+
+/// A line for Bastion's log from the overlay: what it showed or skipped.
+#[tauri::command]
+fn overlay_note(text: String) {
+    let t: String = text.chars().filter(|c| !c.is_control()).take(200).collect();
+    pi_core::applog::info(&format!("Overlay: {t}"));
+}
+
+/// Why the overlay hotkey isn't working, if it isn't.
+#[tauri::command]
+fn overlay_hotkey_problem() -> Option<String> {
+    windows::overlay_hotkey_problem()
+}
+
 #[tauri::command]
 async fn toggle_mini(app: tauri::AppHandle) -> Res<()> {
     windows::toggle_mini(&app)
@@ -571,6 +624,21 @@ async fn set_channel_mode(engine: Eng<'_>, mode: String) -> Res<String> {
 #[tauri::command]
 fn annotate_transaction(engine: Eng, id: String, note: String) -> Res<()> {
     engine.annotate_transaction(&id, &note).map_err(err)
+}
+
+#[tauri::command]
+fn add_transaction(engine: Eng, delta: i64, note: String, location: String, at: Option<String>) -> Res<pi_core::events::Transaction> {
+    engine.add_transaction(delta, &note, &location, at.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+fn set_transaction_kind(engine: Eng, id: String, kind: String) -> Res<pi_core::events::Transaction> {
+    engine.set_transaction_kind(&id, &kind).map_err(err)
+}
+
+#[tauri::command]
+fn remove_transaction(engine: Eng, id: String) -> Res<()> {
+    engine.remove_transaction(&id).map_err(err)
 }
 
 #[tauri::command]
@@ -698,10 +766,11 @@ pub fn run() {
                 pi_core::applog::info("Brought Bastion Admin's data over");
             }
             windows::remove_admin_install();
+            windows::tidy_renamed_exe();
             install_crash_log(dir.join("crash.log"));
             let handle = app.handle().clone();
             let engine = Engine::new(dir, move |ev| {
-                let _ = handle.emit("core", &ev);
+                let _ = handle.emit("core", pi_core::events::to_window_json(&ev));
             })?;
             app.manage(engine.clone());
             let engine_for_splash = engine.clone();
@@ -808,12 +877,20 @@ pub fn run() {
             wikelo_ships,
             pictures_size,
             clear_pictures,
+            pictures_plan,
+            download_all_pictures,
+            cancel_picture_download,
             export_diagnostics,
+            bug_report_preview,
+            export_bug_report,
             open_logs_folder,
             toggle_mini,
             set_overlay,
             overlay_test,
             overlay_in_front,
+            overlay_ping,
+            overlay_note,
+            overlay_hotkey_problem,
             mini_interactive,
             mini_ready,
             show_main,
@@ -860,6 +937,9 @@ pub fn run() {
             get_transactions,
             annotate_transaction,
             clear_transactions,
+            add_transaction,
+            remove_transaction,
+            set_transaction_kind,
             get_fleet,
             add_ship,
             remove_ship,

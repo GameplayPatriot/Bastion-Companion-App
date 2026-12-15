@@ -167,6 +167,24 @@ function showSection(sec) {
 // logged in and admin mode is on. The tag by the logo switches it (admin only).
 const isPublic = () => document.documentElement.dataset.edition === "public";
 const canAdmin = () => !!S.state?.admin_allowed;
+// Keep the top bar on one line: hide the least useful things first until it fits.
+function fitTopbar() {
+  const bar = document.querySelector(".topbar");
+  if (!bar) return;
+  const b = document.body;
+  b.classList.remove("tb1", "tb2", "tb3");
+  for (const c of ["tb1", "tb2", "tb3"]) {
+    if (bar.scrollWidth <= bar.clientWidth + 1) break;
+    b.classList.add(c);
+  }
+}
+if (typeof ResizeObserver !== "undefined") {
+  const ro = new ResizeObserver(() => fitTopbar());
+  document.addEventListener("DOMContentLoaded", () => { const bar = document.querySelector(".topbar"); if (bar) ro.observe(bar); });
+  if (document.readyState !== "loading") { const bar = document.querySelector(".topbar"); if (bar) ro.observe(bar); }
+}
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitTopbar);
+
 function applyEdition(ed) {
   const e = ed === "admin" ? "admin" : "public";
   document.documentElement.dataset.edition = e;
@@ -183,6 +201,7 @@ function applyEdition(ed) {
   }
   if (!canAdmin()) S.update = null;
   if (pub && SECTION_OF[S.page] === "org") go("dashboard");
+  fitTopbar();
 }
 async function setAdminMode(on) {
   try { await call("set_admin_mode", { on }); } catch (e) { return toast(String(e), "error"); }
@@ -576,19 +595,100 @@ function killItem(k) {
       label ? el("span", { class: "badge " + badgeCls }, label + (k.guessed ? "?" : "")) : el("span")));
 }
 
+// What kind of transaction it was, as a small tag (see Transaction::kind).
+const TX_KINDS = {
+  shop: ["Shop", "pos", "From the shop's line in Game.log"],
+  services: ["Ship services", "blue", "Repair, refuel or rearm. The game doesn't say which, so Bastion worked it out from where you were landed"],
+  claim: ["Claim", "purple", "An insurance claim at a ship terminal"],
+  contract: ["Contract", "amber", "Taking a contract that costs money, like salvage rights"],
+  manual: ["Added by you", "dashed", "You added this one; it doesn't change the balance Bastion tracks"],
+};
+function txTag(t, editable) {
+  const k = TX_KINDS[t.kind];
+  if (!editable || t.kind === "manual") return k ? el("span", { class: "tx-tag " + k[1], title: k[2] }, k[0]) : null;
+  // Pick another kind if Bastion's guess was wrong.
+  return el("select", { class: "tx-tag tx-kind " + (k ? k[1] : "none"), title: (k ? k[2] + ". " : "") + "Wrong? Pick what it was", "aria-label": "What it was",
+    onchange: async (e) => {
+      try { const n = await call("set_transaction_kind", { id: t.id, kind: e.target.value }); Object.assign(t, n); render(); }
+      catch (x) { toast(String(x), "error"); e.target.value = t.kind || ""; }
+    } },
+    [["", "Tag…"], ["shop", "Shop"], ["services", "Ship services"], ["claim", "Claim"], ["contract", "Contract"]].map(([v, l]) => el("option", { value: v, selected: (t.kind || "") === v }, l)));
+}
 function txRow(t, editable) {
-  return el("tr", {},
+  const manual = t.kind === "manual";
+  return el("tr", { class: manual ? "tx-manual" : "" },
     el("td", { class: "muted", style: "white-space:nowrap" }, when(t.at)),
     el("td", { class: "num " + cls(t.delta) }, signed(t.delta)),
-    el("td", { class: "num" }, fmt(t.balance)),
+    el("td", { class: "num" + (manual ? " faint" : "") }, manual ? "—" : fmt(t.balance)),
     el("td", {}, t.location || el("span", { class: "faint" }, "Unknown")),
     editable ? el("td", { class: "muted" }, t.vehicle || "") : null,
     editable
-      ? el("td", { style: "width:26%" }, el("input", {
-          class: "inline", value: t.note, placeholder: "Add a note…",
+      ? el("td", { style: "width:30%" }, el("div", { class: "row", style: "gap:8px;flex-wrap:nowrap" }, txTag(t, true), el("input", {
+          class: "inline", value: t.note, placeholder: "Add a note…", "aria-label": "Note",
           onchange: async (e) => { await call("annotate_transaction", { id: t.id, note: e.target.value }); t.note = e.target.value; },
-        }))
-      : el("td", { class: "muted" }, t.note));
+        }), manual ? el("button", { class: "small ghost", title: "Remove this entry", "aria-label": "Remove this entry", onclick: async () => {
+          try { await call("remove_transaction", { id: t.id }); S.txs = S.txs.filter((x) => x.id !== t.id); render(); } catch (x) { toast(String(x), "error"); }
+        } }, "✕") : null))
+      : el("td", { class: "muted" }, el("div", { class: "row", style: "gap:8px;flex-wrap:nowrap" }, txTag(t), t.note)));
+}
+
+// Several ship services in a row at one place (refuel, rearm, repair…) read
+// as one visit: one row that opens up to show each charge.
+function txRows(list, editable) {
+  const out = [];
+  const rev = list.slice().reverse();
+  for (let i = 0; i < rev.length; ) {
+    const t = rev[i];
+    let j = i + 1;
+    if (t.kind === "services") {
+      while (j < rev.length && rev[j].kind === "services" && rev[j].location === t.location && Math.abs(new Date(rev[j - 1].at) - new Date(rev[j].at)) < 3 * 60e3) j++;
+    }
+    const run = rev.slice(i, j);
+    if (run.length < 2) { out.push(txRow(t, editable)); i = j; continue; }
+    const key = run[run.length - 1].id, open = !!(S.ui.txOpen ||= {})[key];
+    const total = run.reduce((a, x) => a + x.delta, 0);
+    const where = (t.location || "").split(" › ").pop();
+    out.push(el("tr", { class: "tx-group" + (open ? " open" : "") },
+      el("td", { class: "muted", style: "white-space:nowrap" }, when(t.at)),
+      el("td", { class: "num " + cls(total) }, signed(total)),
+      el("td", { class: "num" }, fmt(t.balance)),
+      el("td", {}, t.location || ""),
+      editable ? el("td", { class: "muted" }, t.vehicle || "") : null,
+      el("td", {}, el("button", { class: "tx-open", "aria-expanded": String(open), onclick: () => { S.ui.txOpen[key] = !open; render(); } },
+        el("span", { class: "tx-tag blue" }, "Ship services"), `${run.length} charges${where ? " at " + where : ""}`, el("span", { class: "chev" }, open ? "▾" : "▸")))));
+    if (open) run.forEach((x) => out.push(Object.assign(txRow(x, editable), { className: "tx-sub" })));
+    i = j;
+  }
+  return out;
+}
+
+// Add a transaction Bastion missed.
+function txAddForm(done) {
+  const f = { sign: -1, amount: "", note: "", where: (S.state?.snapshot?.location || []).slice(-1)[0] || "", when: "" };
+  const pad = (n) => String(n).padStart(2, "0");
+  const d = new Date();
+  f.when = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const box = el("div", { class: "card tx-add" });
+  const draw = () => setKids(box,
+    el("h2", {}, "Add entry"),
+    el("div", { class: "sub", style: "margin:-4px 0 12px" }, "For a transaction Bastion missed. It's tagged “Added by you” and doesn't change the balance Bastion tracks."),
+    el("div", { class: "tx-add-grid" },
+      el("div", {}, el("div", { class: "lbl" }, "Money"), seg([["-1", "Out"], ["1", "In"]], String(f.sign), (v) => { f.sign = Number(v); draw(); })),
+      el("label", {}, el("div", { class: "lbl" }, "Amount (aUEC)"), el("input", { type: "number", min: "1", step: "1", value: f.amount, oninput: (e) => { f.amount = e.target.value; } })),
+      el("label", { class: "wide" }, el("div", { class: "lbl" }, "What for"), el("input", { value: f.note, placeholder: "e.g. Paid an escort", oninput: (e) => { f.note = e.target.value; } })),
+      el("label", {}, el("div", { class: "lbl" }, "Where"), el("input", { value: f.where, oninput: (e) => { f.where = e.target.value; } })),
+      el("label", {}, el("div", { class: "lbl" }, "When"), el("input", { type: "datetime-local", value: f.when, oninput: (e) => { f.when = e.target.value; } }))),
+    el("div", { class: "row", style: "justify-content:flex-end;gap:8px;margin-top:12px" },
+      el("button", { class: "ghost", onclick: () => done(null) }, "Cancel"),
+      el("button", { class: "primary", onclick: async () => {
+        const amt = Math.round(Math.abs(Number(f.amount)));
+        if (!amt) return toast("Enter an amount", "error");
+        const at = f.when ? new Date(f.when).toISOString() : null;
+        try { done(await call("add_transaction", { delta: f.sign * amt, note: f.note, location: f.where, at })); }
+        catch (x) { toast(String(x), "error"); }
+      } }, "Add")));
+  draw();
+  return box;
 }
 
 const locParts = (r) => {
@@ -1098,12 +1198,13 @@ PAGES.transactions = () => {
   // so closing and reopening Bastion doesn't hide what you earned in it.
   const sessionStart = S.state?.session?.started_at || S.launchedAt;
   const since = r === "session" ? new Date(sessionStart) : r === "day" ? new Date(Date.now() - 86400e3) : r === "week" ? new Date(Date.now() - 7 * 86400e3) : new Date(0);
-  const list = TXS.filter((t) => new Date(t.at) >= since);
+  const kindF = S.ui.txKind || "all";
+  const list = TXS.filter((t) => new Date(t.at) >= since).filter((t) => kindF === "all" || t.kind === kindF);
   const income = list.filter((t) => t.delta > 0).reduce((a, t) => a + t.delta, 0);
   const spend = list.filter((t) => t.delta < 0).reduce((a, t) => a + t.delta, 0);
 
   const exportCsv = () => {
-    const rows = [["time", "change", "balance", "location", "ship", "note"], ...list.map((t) => [t.at, t.delta, t.balance, t.location, t.vehicle || "", t.note])];
+    const rows = [["time", "change", "balance", "location", "ship", "kind", "note"], ...list.map((t) => [t.at, t.delta, t.kind === "manual" ? "" : t.balance, t.location, t.vehicle || "", (TX_KINDS[t.kind] || [""])[0], t.note])];
     const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
     const a = el("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: "transactions.csv" });
     a.click();
@@ -1115,7 +1216,11 @@ PAGES.transactions = () => {
       histSwitch(),
       seg([["session", "This session"], ["day", "24h"], ["week", "7 days"], ["all", "All"]], r, (v) => { S.ui.txRange = v; render(); }),
       el("button", { onclick: exportCsv, disabled: !list.length }, "Export CSV"),
-      mine ? el("button", { class: "ghost", onclick: async () => { if (confirm(`Delete all ${S.state?.channel || "LIVE"} transaction history?`)) { await call("clear_transactions"); S.txs = []; render(); } } }, "Clear") : null),
+      mine ? el("button", { class: "ghost", onclick: async () => { if (confirm(`Delete all ${S.state?.channel || "LIVE"} transaction history?`)) { await call("clear_transactions"); S.txs = []; render(); } } }, "Clear") : null,
+      mine ? el("button", { class: "primary", onclick: () => { S.ui.txAdding = true; render(); } }, "+ Add entry") : null),
+    mine && S.ui.txAdding ? txAddForm((t) => { S.ui.txAdding = false; if (t) { if (!S.txs.some((x) => x.id === t.id)) S.txs = [...S.txs, t].sort((a, b) => (a.at < b.at ? -1 : 1)); toast("Added", "good"); } render(); }) : null,
+    el("div", { class: "row", style: "margin:0 0 12px;gap:10px;flex-wrap:wrap" },
+      seg([["all", "All"], ["shop", "Shops"], ["services", "Ship services"], ["claim", "Claims"], ["contract", "Contracts"], ["manual", "Added by you"]], kindF, (v) => { S.ui.txKind = v; render(); })),
     el("div", { class: "grid g4", style: "margin-bottom:16px" },
       el("div", { class: "card stat" }, el("span", { class: "label" }, "Income"), el("span", { class: "value pos" }, "+" + fmt(income))),
       el("div", { class: "card stat" }, el("span", { class: "label" }, "Spending"), el("span", { class: "value neg" }, "−" + fmt(-spend))),
@@ -1126,11 +1231,11 @@ PAGES.transactions = () => {
         ? el("div", { class: "table-wrap", style: "max-height:none" },
             el("table", {},
               el("thead", {}, el("tr", {}, el("th", {}, "Time"), el("th", { class: "num" }, "Change"), el("th", { class: "num" }, "Balance"), el("th", {}, "Location"), el("th", {}, "Ship"), el("th", {}, "Note"))),
-              el("tbody", {}, list.slice().reverse().map((t) => txRow(t, mine)))))
+              el("tbody", {}, txRows(list, mine))))
         : el("div", { class: "empty" }, TXS.length
             ? [`No transactions ${r === "session" ? "this game session" : "in this range"}. ${TXS.length} older one${TXS.length === 1 ? " is" : "s are"} saved. `,
                el("button", { class: "small", onclick: () => { S.ui.txRange = "all"; render(); } }, "Show all")]
-            : "No transactions yet. The game doesn't report what you bought, so add notes to keep track.")));
+            : kindF !== "all" ? "None of this kind yet." : "No transactions yet. The game doesn't report what you bought, so add notes to keep track.")));
 };
 
 PAGES.kills = () => {
@@ -3324,6 +3429,7 @@ const THEMES = [
 function applyTheme(id) {
   const t = THEMES.some((x) => x.id === id) ? id : "default";
   document.documentElement.dataset.theme = t;
+  requestAnimationFrame(fitTopbar);
   try { localStorage.setItem("bastion.theme", t); } catch {}
   return t;
 }
@@ -3706,6 +3812,7 @@ function settingsView(s) {
       namesSection(),
       sgroup("Prices", [srow("UEX Corp API token", text("uex_token", "UEX token", "Only if lookups start failing", { type: "password", w: 260 }),
         "Market and ship prices come from uexcorp.space. A free token is under My Apps in your UEX account")]),
+      sgroup("Pictures for offline use", [offlinePicturesRow()], "Saves every item and ship picture so they show without internet. Pictures from the Star Citizen Wiki; they belong to Cloud Imperium Games."),
       sgroup("Saved files", [srow("Wiki pictures and lists", picturesRow(), "Downloaded again when needed")]),
     ] },
     { id: "help", label: "Help & diagnostics", draw: () => [
@@ -3791,14 +3898,60 @@ function autostartSwitch() {
 function diagnosticsSection() {
   const btn = el("button", { class: "primary", onclick: async () => {
     btn.disabled = true; btn.textContent = "Exporting…";
-    try { const path = await call("export_diagnostics"); toast("Saved " + path.split(/[\\/]/).pop() + " to your Desktop", "good"); }
+    try { const path = await call("export_diagnostics"); toast("Saved " + path.split(/[\\/]/).pop() + " to your Downloads folder", "good"); }
     catch (e) { toast(String(e), "error"); }
     finally { btn.disabled = false; btn.textContent = "Export diagnostics"; }
   } }, "Export diagnostics");
+  btn.classList.remove("primary");
   return sgroup("Diagnostics", [
-    srow("Something went wrong?", btn, "A zip on your Desktop with the app's log (last 7 days), update logs, crash info, your settings (UEX token removed) and the end of Game.log. Game.log has your handle and player ID, so share it with people you trust"),
+    srow("Report a bug", el("button", { class: "primary", onclick: openBugReport }, "Make a bug report"), "A small zip for the Patriot Industries Discord bug-reports channel. Your name, other players' names, IDs, IP addresses and your Windows user name are taken out first, and you can check it before it's saved"),
+    srow("Something went wrong?", btn, "A zip in your Downloads folder with the app's log (last 7 days), update logs, crash info, your settings (UEX token removed) and the end of Game.log. Game.log has your handle and player ID, so share it with people you trust"),
     srow("App logs", el("button", { onclick: () => call("open_logs_folder") }, "Open logs folder")),
   ]);
+}
+
+// Make a bug report: what happened, what's in it, what's taken out, a look at
+// the cleaned log, then save the zip (it opens the folder it's in).
+function openBugReport() {
+  document.querySelector(".br-dlg")?.remove();
+  const back = el("div", { class: "welcome-back br-dlg", role: "dialog", "aria-modal": "true", "aria-labelledby": "br-title" });
+  const close = () => { back.remove(); document.removeEventListener("keydown", onKey); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  back.addEventListener("click", (e) => { if (e.target === back) close(); });
+  const card = el("div", { class: "welcome br-win" });
+  back.append(card);
+  document.body.append(back);
+  const what = el("textarea", { rows: "5", placeholder: "e.g. I repaired my ship at Levski and the repair didn't show in Transactions", "aria-label": "What were you doing when it went wrong?" });
+  const pre = el("pre", { class: "br-pre", tabindex: "0", "aria-label": "Cleaned Game.log" }, "Getting the logs ready…");
+  const info = el("div", { class: "sub", style: "margin:0" }, "");
+  const save = el("button", { class: "primary", onclick: async () => {
+    save.disabled = true; save.textContent = "Saving…";
+    try { const path = await call("export_bug_report", { what: what.value }); toast("Saved " + path.split(/[\\/]/).pop() + " to your Downloads folder. Drop it into the bug-reports channel on Discord.", "good"); close(); }
+    catch (e) { toast(String(e), "error"); save.disabled = false; save.textContent = "Save report"; }
+  } }, "Save report");
+  const chip = (t) => el("span", { class: "br-chip" }, t);
+  setKids(card,
+    el("div", { class: "row", style: "gap:10px" }, el("h2", { id: "br-title", class: "grow", style: "margin:0" }, "Make a bug report"), el("button", { class: "ghost small", "aria-label": "Close", onclick: close }, "✕")),
+    el("p", { class: "sub" }, "Saves one small file to drop into the Patriot Industries Discord bug-reports channel. Your name and IDs are taken out first."),
+    el("div", { class: "br-grid" },
+      el("div", { class: "br-col" },
+        el("label", { class: "br-l" }, el("b", {}, "What were you doing when it went wrong?"), what),
+        el("div", {}, el("b", {}, "Included"),
+          el("ul", { class: "br-list" }, el("li", {}, "Bastion's log (last 7 days)"), el("li", {}, "The end of Game.log (last 3,000 lines)"), el("li", {}, "Bastion and game versions"), el("li", {}, "Settings, with tokens, names and folders removed"))),
+        el("div", {}, el("b", {}, "Taken out"), el("div", { class: "br-chips" },
+          chip("Your handle → Player"), chip("Player and account IDs"), chip("Other players → Player2, Player3…"), chip("Windows user name"), chip("IP addresses"), chip("Your org's name"), chip("Emails and login tokens"), chip("UEX token"), chip("Discord IDs")))),
+      el("div", { class: "br-col", style: "min-width:0" },
+        el("div", { class: "row", style: "justify-content:space-between" }, el("b", {}, "Preview"), info),
+        pre,
+        el("div", { class: "sub", style: "margin:0" }, "This is the end of Game.log as it will be saved. Have a scroll before saving."))),
+    el("div", { class: "row", style: "justify-content:flex-end;gap:8px;margin-top:14px" }, el("button", { class: "ghost", onclick: close }, "Cancel"), save));
+  what.focus();
+  call("bug_report_preview").then((p) => {
+    pre.textContent = p.game_log || "(Game.log is empty or wasn't found)";
+    pre.scrollTop = pre.scrollHeight;
+    info.textContent = `${fmt(p.game_log_lines || 0)} lines · ${fmt(p.replaced || 0)} names and numbers taken out`;
+  }).catch((e) => { pre.textContent = "Couldn't read the logs: " + e; });
 }
 
 function aboutSection() {
@@ -3885,6 +4038,53 @@ function miniView() {
 
 
 
+
+// Download all pictures: size first, then progress with Cancel. Runs in the
+// background, so leaving the page doesn't stop it.
+function offlinePicturesRow() {
+  const box = el("div", { class: "set-pad offpics", "aria-live": "polite" });
+  const MB = (b) => (b / 1048576 >= 100 ? Math.round(b / 1048576) : (b / 1048576).toFixed(1)) + " MB";
+  let timer = 0, asking = false;
+  const stop = () => { clearInterval(timer); timer = 0; };
+  async function draw() {
+    if (!box.isConnected && timer) return stop();
+    let p;
+    try { p = await call("pictures_plan"); } catch (e) { return setKids(box, el("div", { class: "set-sub neg" }, String(e))); }
+    const j = p.job || {};
+    if (j.running) {
+      if (!timer) timer = setInterval(draw, 1000);
+      const pct = j.total ? Math.floor((j.done / j.total) * 100) : 0;
+      return setKids(box,
+        el("div", { class: "row", style: "justify-content:space-between" },
+          el("b", {}, j.waiting_for_list ? "Getting the item list first…" : `Downloading… ${fmt(j.done)} of ${fmt(j.total)} pictures`),
+          el("span", { class: "mono" }, `${MB(j.bytes)} · ${pct}%`)),
+        el("div", { class: "vbar-track", style: "margin:10px 0", role: "progressbar", "aria-valuenow": String(pct), "aria-valuemin": "0", "aria-valuemax": "100", "aria-label": "Picture download" },
+          el("i", { style: `width:${pct}%;background:var(--accent-main)` })),
+        el("div", { class: "row", style: "justify-content:space-between" },
+          el("span", { class: "set-sub", style: "margin:0" }, "4 at a time from the Star Citizen Wiki. You can keep using Bastion."),
+          el("button", { onclick: async () => { await call("cancel_picture_download"); toast("Stopping after the pictures already on their way", "info"); } }, "Cancel")));
+    }
+    stop();
+    const last = j.total ? el("div", { class: "set-sub" + (j.failed ? " warn" : " pos"), style: "margin:6px 0 0" },
+      j.cancelled ? `Stopped after ${fmt(j.done - j.failed)} pictures.` : `Done: ${fmt(j.done - j.failed)} pictures saved (${MB(j.bytes)})${j.failed ? `, ${fmt(j.failed)} couldn't be downloaded` : ""}.`) : null;
+    if (asking) {
+      return setKids(box,
+        el("div", {}, p.missing
+          ? [el("b", {}, `${fmt(p.missing)} pictures to download, about ${MB(p.estimate_bytes)}.`), el("div", { class: "set-sub" }, `${fmt(p.total - p.missing)} you already have are skipped.${p.catalog_ready ? "" : " The item list downloads first, so the count may grow."}`)]
+          : el("b", {}, "You already have every picture Bastion knows about.")),
+        el("div", { class: "row", style: "gap:8px;margin-top:10px" },
+          p.missing || !p.catalog_ready ? el("button", { class: "primary", onclick: async () => { asking = false; try { await call("download_all_pictures"); } catch (e) { toast(String(e), "error"); } draw(); } }, "Download") : null,
+          el("button", { class: "ghost", onclick: () => { asking = false; draw(); } }, p.missing ? "Not now" : "OK")));
+    }
+    setKids(box,
+      el("div", { class: "row", style: "justify-content:space-between;gap:12px" },
+        el("span", { class: "set-sub", style: "margin:0" }, `${fmt(p.total - p.missing)} of ${fmt(p.total)} pictures saved · ${MB(p.saved_bytes)}`),
+        el("button", { class: "primary", onclick: () => { asking = true; draw(); } }, "Download all pictures")),
+      last);
+  }
+  draw();
+  return box;
+}
 
 function picturesRow() {
   const info = el("span", { class: "sub", style: "margin:0" }, "Saved pictures: …");
@@ -4055,7 +4255,7 @@ function releaseSection(s, commit) {
     downloading: `Downloading version ${r.version}… ${Math.round(r.progress || 0)}%`,
     ready: `Version ${r.version} is downloaded and ready.`,
     installing: "Installing…",
-    error: r.error || "Something went wrong.",
+    error: `Couldn't check for updates. ${r.error || "Something went wrong."} Bastion tries again every 6 hours${r.checked_at ? " · last tried " + relAgo(r.checked_at) : ""}.`,
   }[r.status] || "";
   const seg = (key, opts) => el("div", { class: "seg", role: "group", "aria-label": "Which versions" }, opts.map(([v, label]) =>
     el("button", { class: s[key] === v ? "on" : "", "aria-pressed": String(s[key] === v), onclick: (e) => {
@@ -4065,7 +4265,7 @@ function releaseSection(s, commit) {
   const sw = (key, label) => switchEl(s[key] !== false, label, (v) => { s[key] = v; commit(label); });
   const action = r.status === "ready" ? el("button", { class: "primary", onclick: releaseInstall }, "Restart to update")
     : r.status === "available" ? el("button", { class: "primary", onclick: () => call("release_download").catch((e) => toast(String(e), "error")) }, "Download")
-    : el("button", { disabled: r.status === "off" || r.status === "checking" || r.status === "downloading", onclick: () => call("release_check").then((v) => { S.release = v; refresh(["settings"]); }).catch((e) => toast(String(e), "error")) }, "Check now");
+    : el("button", { class: r.status === "error" ? "primary" : "", disabled: r.status === "off" || r.status === "checking" || r.status === "downloading", onclick: () => call("release_check").then((v) => { S.release = v; refresh(["settings"]); }).catch((e) => toast(String(e), "error")) }, r.status === "error" ? "Check again" : "Check now");
   return el("div", { id: "release-card" },
     sgroup("", [
       el("div", { class: "set-row" },
@@ -4094,6 +4294,7 @@ const OVERLAY_KINDS = [
   ["armistice", "Entered or left Armistice", ""],
   ["quantum", "Quantum jump arrived", ""],
   ["hourly", "Every hour played", ""],
+  ["update", "A Bastion update is ready", ""],
 ];
 function overlayCard(s) {
   const o = s.overlay = { events: {}, ...(s.overlay || {}) };
@@ -4103,9 +4304,26 @@ function overlayCard(s) {
     t = setTimeout(() => call("set_overlay", { overlay: o }).then((v) => { if (v) Object.assign(o, v); }).catch((e) => toast(String(e), "error")), now ? 0 : 350);
   };
   const box = el("div", { id: "overlay-card" });
+  // Changing where things go shows sample cards in the game for a few seconds.
+  const showPlaces = () => setTimeout(() => call("overlay_test", { style: "positions" }).catch(() => {}), 450);
   const segO = (key, opts, label) => el("div", { class: "seg", role: "group", "aria-label": label }, opts.map(([v, l]) =>
-    el("button", { class: String(o[key]) === String(v) ? "on" : "", "aria-pressed": String(String(o[key]) === String(v)), onclick: () => { o[key] = v; save(true); draw(); } }, l)));
+    el("button", { class: String(o[key]) === String(v) ? "on" : "", "aria-pressed": String(String(o[key]) === String(v)), onclick: () => { o[key] = v; save(true); draw(); if (key === "corner") showPlaces(); } }, l)));
+  const PLACE = { "top-left": "top left", "top-right": "top right", "bottom-left": "bottom left", "bottom-right": "bottom right", "top-center": "top centre", "bottom-center": "bottom centre" };
+  const barPlace = () => (o.bar_at && o.bar_at !== "auto") ? o.bar_at : o.corner === "bottom-left" ? "bottom-right" : "bottom-left";
+  // A small picture of the screen: where cards and the session bar go.
+  const placePreview = () => {
+    const pos = (p) => [p.startsWith("top") ? "top:7%" : "bottom:7%", p.endsWith("left") ? "left:4%" : p.endsWith("right") ? "right:4%" : "left:30%"].join(";");
+    const c = o.corner || "top-right";
+    const box = (h) => el("div", { style: `height:${h}px;background:var(--red-soft);border:1px solid var(--red);border-radius:4px` });
+    return el("div", { class: "ov-place", role: "img", "aria-label": `Preview: cards at ${PLACE[c]}${o.session_bar ? ", session bar at " + PLACE[barPlace()] : ""}` },
+      el("div", { style: `position:absolute;width:34%;display:flex;flex-direction:${c.startsWith("top") ? "column" : "column-reverse"};gap:4px;${pos(c)}` }, box(18), box(13)),
+      o.session_bar ? el("div", { style: `position:absolute;width:40%;height:10px;background:var(--green-soft);border:1px solid var(--green);border-radius:99px;${pos(barPlace())}` }) : null);
+  };
+
   const swO = (key, label) => switchEl(!!o[key], label, (v) => { o[key] = v; save(true); draw(); });
+  const keyProblem = el("div", { class: "set-sub neg", role: "status", hidden: true, style: "padding:0 0 10px" });
+  const checkKey = () => call("overlay_hotkey_problem").then((m) => { keyProblem.hidden = !m; keyProblem.textContent = m || ""; }).catch(() => {});
+  setTimeout(checkKey, 300);
   function draw() {
     const kinds = OVERLAY_KINDS.map(([k, label, extra]) => srow(label,
       el("select", { "aria-label": label, onchange: (e) => { o.events[k] = e.target.value; save(true); } },
@@ -4118,7 +4336,13 @@ function overlayCard(s) {
         o.on ? el("span", {}, el("b", {}, "Set Star Citizen to Borderless Windowed. "), "In Fullscreen the game covers every other window, so the overlay can't show (Graphics › Window Mode).") : null),
       o.on ? sgroup("Look and place", [
         srow("Default style", segO("style", [["card", "Card"], ["compact", "Compact"], ["banner", "Banner"]], "Default style")),
-        srow("Cards and pills show at", segO("corner", [["top-left", "Top left"], ["top-right", "Top right"], ["bottom-left", "Bottom left"], ["bottom-right", "Bottom right"]], "Corner")),
+        srow("Cards and pills show at", segO("corner", [["top-left", "Top left"], ["top-right", "Top right"], ["bottom-left", "Bottom left"], ["bottom-right", "Bottom right"]], "Corner"), "Kills, blueprints, money and update cards. Sample cards show in the game for 5 seconds when you change it"),
+        o.session_bar ? srow("Session bar shows at", el("select", { "aria-label": "Session bar position", onchange: (e) => { o.bar_at = e.target.value; save(true); draw(); showPlaces(); } },
+          [["auto", "Auto: away from the cards"], ["top-left", "Top left"], ["top-center", "Top centre"], ["top-right", "Top right"], ["bottom-left", "Bottom left"], ["bottom-center", "Bottom centre"], ["bottom-right", "Bottom right"]]
+            .map(([v, l]) => el("option", { value: v, selected: (o.bar_at || "auto") === v }, l))),
+          (o.bar_at || "auto") === "auto" ? `A separate setting from the cards. Auto puts it at the ${PLACE[barPlace()]} right now` : "A separate setting from the cards") : null,
+        el("div", { class: "set-row" }, el("div", { class: "set-l" }, el("div", {}, "Preview"), el("div", { class: "set-sub" }, el("span", { class: "ov-key red" }), "Cards ", o.session_bar ? [el("span", { class: "ov-key green" }), "Session bar"] : null)),
+          el("div", { class: "set-c" }, placePreview(), el("button", { onclick: () => call("overlay_test", { style: "positions" }) }, "Show in game"))),
         srow("Banners show at", segO("banner_at", [["top", "Top centre"], ["bottom", "Bottom centre"]], "Banner position")),
         srow("Show each for", segO("seconds", [[4, "4 s"], [6, "6 s"], [10, "10 s"]], "How long")),
         srow("Size", segO("size", [["small", "Small"], ["medium", "Medium"], ["large", "Large"]], "Size")),
@@ -4127,11 +4351,9 @@ function overlayCard(s) {
       ]) : null,
       o.on ? sgroup("Session bar and hotkey", [
         srow("Session bar", swO("session_bar", "Session bar"), "Play time, aUEC this session, where you are, Armistice"),
-        o.session_bar ? srow("Session bar at", el("select", { "aria-label": "Session bar position", onchange: (e) => { o.bar_at = e.target.value; save(true); } },
-          [["auto", "Away from the pop-ups"], ["top-left", "Top left"], ["top-center", "Top centre"], ["top-right", "Top right"], ["bottom-left", "Bottom left"], ["bottom-center", "Bottom centre"], ["bottom-right", "Bottom right"]]
-            .map(([v, l]) => el("option", { value: v, selected: (o.bar_at || "auto") === v }, l)))) : null,
-        srow("Show or hide it", el("input", { value: o.hotkey || "", placeholder: "Ctrl+Shift+O", style: "width:160px", "aria-label": "Overlay hotkey",
-          onchange: (e) => { o.hotkey = e.target.value.trim(); save(true); } }), "A hotkey that works while you play"),
+        srow("Show or hide it", el("input", { value: o.hotkey || "", placeholder: "Alt+Shift+O", style: "width:160px", "aria-label": "Overlay hotkey",
+          onchange: (e) => { o.hotkey = e.target.value.trim(); save(true); setTimeout(checkKey, 800); } }), "A hotkey that works while you play"),
+        keyProblem,
         srow("Only while the game is in front", swO("game_front_only", "Only while the game is in front"), "Hides when you alt-tab away"),
       ]) : null,
       o.on ? sgroup("What it tells you, and how", kinds, "Each one can use any style or be turned off. \"Default style\" follows the style above.") : null,
@@ -4217,14 +4439,16 @@ function onCore(ev) {
       break;
     }
     case "transaction": {
-      const { kind, ...t } = ev;
+      const { kind, record_kind, ...t } = ev;
+      t.kind = record_kind || "";
       const i = S.txs.findIndex((x) => x.id === t.id);
       if (i >= 0) S.txs[i] = t; else S.txs.push(t);
       refresh(["dashboard", "transactions"]);
       break;
     }
     case "kill": {
-      const { kind, ...k } = ev;
+      const { kind, record_kind, ...k } = ev;
+      k.kind = record_kind || "kill";
       // A guessed death corrected from Game.log comes again with the same ID.
       const i = S.kills.findIndex((x) => x.id === k.id);
       if (i >= 0) { S.kills[i] = k; refresh(["dashboard", "kills"]); break; }
@@ -5387,7 +5611,9 @@ PAGES.cargo = () => {
   const shapes = () => raw().map(cgShape);
   const maxBox = () => (CG.edit && CG.draft ? CG.draftMax : null) || cur()?.layout?.max_box || cur()?.ship?.max_box || null;
   const curSize = () => { const mb = maxBox(); return CG.size && mb && CG.size <= mb ? CG.size : mb; };
-  const packFor = (gs) => { const size = curSize(); return size ? cgPack(gs, size, cgMixed() ? cgLimits() : Object.fromEntries(CG_SIZES.filter((n) => n < size).map((n) => [n, 0]))) : null; };
+  // Default: the biggest boxes that fit, then the gaps filled with the next
+  // sizes down. Your own box counts (MAX BOXES) replace that.
+  const packFor = (gs) => { const size = curSize(); return size ? cgPack(gs, size, cgMixed() ? cgLimits() : {}) : null; };
 
   function drawList() {
     const q = CG.query.toLowerCase().trim();
@@ -5676,7 +5902,7 @@ PAGES.cargo = () => {
         el("span", { class: "fab-ic" }, cgLetter(i)),
         el("span", { class: "grow fab-name" }, el("b", {}, (g.name ? g.name.toUpperCase() + " · " : "") + `${g.w} × ${g.l} × ${g.h}`),
           el("small", {}, `${fmtScu(g.w * CG_CELL)} × ${fmtScu(g.l * CG_CELL)} × ${fmtScu(g.h * CG_CELL)} m` + (g.scu !== g.w * g.l * g.h ? " · not a plain box" : "")),
-          pg ? el("small", { class: left ? "warn" : "pos" }, (mixed ? `Holds ${list(pg.counts)} SCU` : `Fits ${pg.counts[size] || 0} × ${size} SCU`) + (left ? ` (${left} SCU ${mixed ? "empty" : "left for smaller boxes"})` : "")) : null),
+          pg ? el("small", { class: left ? "warn" : "pos" }, `Holds ${list(pg.counts)} SCU` + (left ? ` (${left} SCU empty)` : "")) : null),
         el("span", { class: "mono" }, `${g.scu} SCU`));
     });
     const src = d.layout_source;

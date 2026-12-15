@@ -66,6 +66,19 @@ pub enum LogEvent {
     ShipDestroyedShort { at: String, ship_id: String, killer: String, reason: String },
     /// `ScheduleRespawn] player:X id:N reason:OnPlayerDeath` (builds from late 2025 to November 2026)
     Respawn { at: String, player: String, player_id: String, reason: String },
+    /// `<Update Inventory Location> Player [X] is changing location. Landing [A] -> [B].`
+    /// B is the landing zone (station, city) you're now at, or "0" when you've left.
+    Landing { at: String, player: String, landing: String },
+    /// `<OnRequestFetchVehicles> Fetching player vehicle list`: a ship terminal
+    /// (retrieve or claim a ship) was opened.
+    ShipTerminal { at: String },
+    /// `SetVehicleSpawningInformations - VehicleEntityId: [N]`: a ship was sent to your pad or hangar.
+    ShipSpawned { at: String, vehicle_id: String },
+    /// A ship named with its game ID on a navigation line (`| RSI_Meteor_123[123]`).
+    VehicleSeen { vehicle_id: String, class: String },
+    /// `Added notification "Contract Accepted:  Claim #64382: Origin 315p Salvage Rights: "`
+    /// (English game text). Some contracts cost money to take, like salvage rights.
+    ContractAccepted { at: String, name: String },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -179,6 +192,12 @@ static INV_QUERY: Lazy<Regex> =
 static FILE_VERSION: Lazy<Regex> = Lazy::new(|| Regex::new(r"^<[^>]+> FileVersion: (?P<v>[\d.]+)").unwrap());
 static BRANCH: Lazy<Regex> = Lazy::new(|| Regex::new(r"^<[^>]+> Branch: (?P<b>\S+)").unwrap());
 static BUILD: Lazy<Regex> = Lazy::new(|| Regex::new(r"Build\((?P<n>\d+)\)").unwrap());
+static LANDING: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"<Update Inventory Location> Player \[(?P<p>[^\]]+)\] is changing location\. Landing \[\d+\] -> \[(?P<l>\d+)\]").unwrap()
+});
+static SHIP_SPAWN: Lazy<Regex> = Lazy::new(|| Regex::new(r"SetVehicleSpawningInformations - VehicleEntityId: \[(?P<v>\d+)\]").unwrap());
+static NAV_SHIP: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"\| (?P<c>[A-Z][A-Za-z0-9]*_[A-Za-z0-9_]+?)_(?P<id>\d{9,})\[(?P<id2>\d+)\]").unwrap());
 static NUM_SUFFIX: Lazy<Regex> = Lazy::new(|| Regex::new(r"_\d{6,}$").unwrap());
 
 pub fn parse_line(line: &str) -> Option<LogEvent> {
@@ -211,6 +230,26 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
     }
     if line.contains("OnClientSpawned] Spawned!") {
         return Some(LogEvent::Spawned { at: at() });
+    }
+    if line.contains("<Update Inventory Location>") {
+        if let Some(c) = LANDING.captures(line) {
+            return Some(LogEvent::Landing { at: at(), player: c["p"].to_string(), landing: c["l"].to_string() });
+        }
+    }
+    if line.contains("<OnRequestFetchVehicles> Fetching player vehicle list") {
+        return Some(LogEvent::ShipTerminal { at: at() });
+    }
+    if line.contains("SetVehicleSpawningInformations") {
+        if let Some(c) = SHIP_SPAWN.captures(line) {
+            return Some(LogEvent::ShipSpawned { at: at(), vehicle_id: c["v"].to_string() });
+        }
+    }
+    if line.contains("[ItemNavigation]") {
+        if let Some(c) = NAV_SHIP.captures(line) {
+            if c["id"] == c["id2"] {
+                return Some(LogEvent::VehicleSeen { vehicle_id: c["id"].to_string(), class: c["c"].to_string() });
+            }
+        }
     }
     if line.contains("[ActorState] Dead") {
         if let Some(c) = EJECTED.captures(line) {
@@ -328,6 +367,10 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
             .map(|m| m["m"].to_string())
             .filter(|m| m.chars().any(|c| c != '0' && c != '-'))
             .unwrap_or_default();
+        if let Some(rest) = t.strip_prefix("Contract Accepted:") {
+            let name = rest.trim().trim_end_matches(':').trim().to_string();
+            return Some(LogEvent::ContractAccepted { at: at(), name });
+        }
         if let Some(name) = blueprint_from_notification(t) {
             return Some(LogEvent::BlueprintReceived { at: at(), name, mission });
         }
@@ -503,6 +546,40 @@ mod tests {
         let fade = r#"<2026-12-13T23:17:53.098Z> [Notice] <UpdateNotificationItem> Notification "Standby, Local Emergency Services Are En Route: " [37], Action: StartFade [Team_CoreGameplayFeatures][Missions][Comms]"#;
         assert_eq!(parse_line(fade), None);
         assert_eq!(parse_line("<2026-12-13T23:18:13.142Z> [CSessionManager::OnClientSpawned] Spawned!"), Some(LogEvent::Spawned { at: "2026-12-13T23:18:13.142Z".into() }));
+    }
+
+    #[test]
+    fn contract_accepted() {
+        // From a real 4.10.2 log (15 Dec 2026): a salvage rights contract, which cost 150 aUEC.
+        let l = r#"<2026-12-15T17:43:40.182Z> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Accepted:  Claim #64382: Origin 315p Salvage Rights: " [3] to queue. New queue size: 1, MissionId: [3aa461eb-b50d-4e80-8348-d7d99d54ae6f], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#;
+        assert_eq!(parse_line(l), Some(LogEvent::ContractAccepted { at: "2026-12-15T17:43:40.182Z".into(), name: "Claim #64382: Origin 315p Salvage Rights".into() }));
+    }
+
+    #[test]
+    fn landing_ship_terminal_and_spawn_lines() {
+        // From a real 4.10.2 log (15 Dec 2026).
+        assert_eq!(
+            parse_line("<2026-12-15T16:06:43.353Z> [Notice] <Update Inventory Location> Player [GameplayPatriot] is changing location. Landing [3723364946] -> [3723364946]. Location [2627827560] -> [3723364946]. Pending [0] [Team_CoreGameplayFeatures][Inventory]"),
+            Some(LogEvent::Landing { at: "2026-12-15T16:06:43.353Z".into(), player: "GameplayPatriot".into(), landing: "3723364946".into() })
+        );
+        assert_eq!(
+            parse_line("<2026-12-15T16:00:03.394Z> [Notice] <Update Inventory Location> Player [GameplayPatriot] is changing location. Landing [3723364946] -> [0]. Location [3723364946] -> [2627827560]. Pending [0] [Team_CoreGameplayFeatures][Inventory]"),
+            Some(LogEvent::Landing { at: "2026-12-15T16:00:03.394Z".into(), player: "GameplayPatriot".into(), landing: "0".into() })
+        );
+        assert_eq!(
+            parse_line("<2026-12-15T15:57:57.271Z> [Notice] <OnRequestFetchVehicles> Fetching player vehicle list [Team_GameServices][ASOP][Entitlement][Insurance]"),
+            Some(LogEvent::ShipTerminal { at: "2026-12-15T15:57:57.271Z".into() })
+        );
+        assert_eq!(
+            parse_line("<2026-12-15T15:58:11.181Z> [Notice] <CEntityComponentShipListProvider::SetVehicleSpawningInformations> SetVehicleSpawningInformations - VehicleEntityId: [984651790585], LandingArea: GameplayPatriot's"),
+            Some(LogEvent::ShipSpawned { at: "2026-12-15T15:58:11.181Z".into(), vehicle_id: "984651790585".into() })
+        );
+        assert_eq!(
+            parse_line("<2026-12-15T15:59:15.707Z> [Notice] <Failed to get starmap route data!> [ItemNavigation][CL][28296] | NOT AUTH | RSI_Meteor_984651790585[984651790585]|CSCItemNavigation::GetStarmapRouteSegmentData|No Route loaded! [Team_CGP4][QuantumTravel]"),
+            Some(LogEvent::VehicleSeen { vehicle_id: "984651790585".into(), class: "RSI_Meteor".into() })
+        );
+        assert_eq!(parse_line("<2026-12-15T15:55:01.298Z> [Notice] <Local Route Guard - Server Rerouted> [ItemNavigation][CL][28296] | NOT AUTH | DRAK_Ironclad_982145317862[982145317862]|CSCItemNavigation::PostInitialize::<lambda_1>::operator ()|FinalStop=0 [Team_CGP4][QuantumTravel]"),
+            Some(LogEvent::VehicleSeen { vehicle_id: "982145317862".into(), class: "DRAK_Ironclad".into() }));
         let ej = "<2026-12-13T22:17:33.016Z> [Notice] <[ActorState] Dead> [ACTOR STATE][CSCActorControlStateDead::PrePhysicsUpdate] Actor 'GameplayPatriot' [204727352568] ejected from zone 'RSI_Meteor_982400088938' [982400088938] to zone 'SolarSystem_955853568839' [955853568839] due to previous zone being in a destroyed vehicle with detached interior. [Team_ActorFeatures][Actor]";
         assert_eq!(parse_line(ej), Some(LogEvent::Ejected { at: "2026-12-13T22:17:33.016Z".into(), actor: "GameplayPatriot".into(), actor_id: "204727352568".into(), ship: "RSI Meteor".into(), ship_id: "982400088938".into() }));
         let sd = "<2026-12-13T22:17:32.772Z> [Notice] <Vehicle Destroyed> Vehicle 'RSI_Meteor_982400088938' [982400088938] class 'RSI_Meteor' (owner player [204727352568], driver [0]) destroyed: reason [SelfDestruct] level [0] -> [2] flags [2022] killer 'AvlerActual' [205621714439] authority [0] [Team_CGP4][Vehicle]";

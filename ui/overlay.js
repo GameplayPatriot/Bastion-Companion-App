@@ -31,6 +31,7 @@ const ICONS = {
   pin: '<path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0113 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
   quantum: '<circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="4"/><ellipse cx="12" cy="12" rx="4" ry="10"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
 };
 function icon(key, size) {
   const s = document.createElement("span");
@@ -73,10 +74,13 @@ function applySettings() {
 // ---- Pop-ups ----
 // kind: which setting it follows (blueprint, wanted, set_done, money, …).
 // p: { icon, color, title, sub, tags, kicker, pic }
+// What the overlay shows (or skips) goes in Bastion's log, for bug reports.
+const note = (text) => { if (!PREVIEW) call("overlay_note", { text: String(text).slice(0, 200) }).catch(() => {}); };
 function popup(kind, p, forceStyle) {
-  if (!O) return;
+  if (!O) return note(`not ready, skipped ${kind}: ${p.title}`);
   let style = forceStyle || (O.events || {})[kind] || "default";
-  if (style === "off") return;
+  if (style === "off") return note(`${kind} is off, skipped: ${p.title}`);
+  note(`${kind}: ${p.title}${document.hidden ? " (overlay hidden)" : ""}`);
   if (style === "default") style = O.style || "card";
   const c = COLORS[p.color] || COLORS.green;
   const ms = (O.seconds || 6) * 1000;
@@ -163,7 +167,7 @@ function onCore(ev) {
     case "transaction": {
       if (seenTx.has(ev.id)) break;
       seenTx.add(ev.id);
-      if (Math.abs(ev.delta) < (O.money_min || 0)) break;
+      if (Math.abs(ev.delta) < (O.money_min || 0)) { note(`money under the minimum, skipped: ${ev.delta}`); break; }
       const sign = ev.delta >= 0 ? "+" : "−";
       popup("money", { icon: "coin", color: ev.delta >= 0 ? "green" : "red", kicker: ev.delta >= 0 ? "aUEC in" : "aUEC out", title: `${sign}${fmt(Math.abs(ev.delta))} aUEC`,
         sub: [ev.note, ev.location].filter(Boolean).join(" · "), pill: `${sign}${fmt(Math.abs(ev.delta))} aUEC`, pillSub: ev.location || "" });
@@ -171,6 +175,7 @@ function onCore(ev) {
       break;
     }
     case "kill": {
+      ev = { ...ev, kind: ev.record_kind || "kill" };
       const nice = (k) => /SecurityNetwork/i.test(k) ? "Security network" : /^AIModule_Unmanned/i.test(k) ? "Automated defences" : k;
       if (ev.kind === "ship_lost" || ev.kind === "ship_kill") {
         const lost = ev.kind === "ship_lost", state = (ev.zone || "Destroyed").toLowerCase();
@@ -184,11 +189,17 @@ function onCore(ev) {
         popup("kills", { icon: "shield", color: "blue", kicker: "Revived", title: "Back on your feet", sub: "Downed, then revived", pill: "Revived", pillSub: "" });
         break;
       }
+      if (ev.kind === "backspace" || ev.kind === "suicide") {
+        popup("kills", { icon: "target", color: "amber", kicker: "Backspace", title: "You backspaced", sub: "Respawned", pill: "Backspace", pillSub: "respawned" });
+        break;
+      }
       if (ev.kind !== "kill" && ev.kind !== "death") break;
       const kill = ev.kind === "kill";
       const who = kill ? (ev.victim_npc ? "an NPC" : ev.victim) : ev.killer_npc ? "an NPC" : nice(ev.killer);
-      popup("kills", { icon: "target", color: kill ? "green" : "red", kicker: kill ? "Kill" : "Death", title: kill ? `You killed ${who}` : "You were killed",
-        sub: [kill ? "" : who && who !== "Unknown" ? "By " + who : "", ev.weapon, ev.damage_type, ev.zone].filter((x) => x && x !== "On foot").join(" · "), pill: kill ? `Killed ${who}` : "You were killed", pillSub: kill ? ev.weapon : who });
+      // Since 4.4 the game doesn't say who killed you: then it's just "You died".
+      const known = who && who !== "Unknown";
+      popup("kills", { icon: "target", color: kill ? "green" : "red", kicker: kill ? "Kill" : "Death", title: kill ? `You killed ${who}` : known ? "You were killed" : "You died",
+        sub: [kill ? "" : known ? "By " + who : "", ev.weapon, ev.damage_type, ev.zone].filter((x) => x && x !== "On foot").join(" · "), pill: kill ? `Killed ${who}` : known ? "You were killed" : "You died", pillSub: kill ? ev.weapon : known ? who : ev.damage_type });
       break;
     }
     case "telemetry": {
@@ -204,7 +215,11 @@ function onCore(ev) {
       if (state) { state.snapshot = snap; drawBar(); }
       break;
     }
-    case "resync": refreshState(); break;
+    case "resync": loadSettings(); refreshState(); break;
+    case "update_ready":
+      popup("update", { icon: "download", color: "blue", kicker: "Bastion update", title: `Bastion ${ev.version} is ready`,
+        sub: "It installs when you close Bastion. Nothing changes mid-game.", pill: `Bastion ${ev.version} ready`, pillSub: "installs when you close Bastion" });
+      break;
   }
 }
 
@@ -238,20 +253,33 @@ function checkHour() {
 }
 
 // ---- Session bar ----
+let sampleUntil = 0;
 function drawBar() {
   const bar = document.getElementById("bar");
+  if (O && O.session_bar && Date.now() < sampleUntil && !(state && state.session && state.session.live)) {
+    bar.hidden = false;
+    bar.className = "ov-bar " + barPlace();
+    bar.replaceChildren(SHIELD_MARK(), el("span", { class: "it" }, el("span", { class: "dot" }), "Session bar"), el("span", { class: "it muted" }, "shows here"));
+    return;
+  }
   if (!O || !O.session_bar || !state) { bar.hidden = true; return; }
-  bar.hidden = false;
-  bar.className = "ov-bar " + barPlace();
   const m = sessionMinutes();
   const snap = state.snapshot || {};
   const where = (snap.location || []).slice(-1)[0] || "";
-  const net = state.session_net;
-  bar.replaceChildren(SHIELD_MARK(),
+  const net = typeof state.session_net === "number" ? state.session_net : null;
+  // Each piece only when there's something to show (never "null"), and no
+  // bar at all until there's more than a bare clock: in the menus, loading in…
+  const items = [
     m != null ? el("span", { class: "it" }, el("span", { class: "dot" }), m >= 60 ? `${Math.floor(m / 60)}h ${String(Math.floor(m % 60)).padStart(2, "0")}m` : `${Math.floor(m)}m`) : null,
-    net != null ? el("span", { class: "it money" + (net < 0 ? " neg" : "") }, `${net >= 0 ? "+" : "−"}${short(Math.abs(net))} aUEC`) : null,
+    net != null && net !== 0 ? el("span", { class: "it money" + (net < 0 ? " neg" : "") }, `${net >= 0 ? "+" : "−"}${short(Math.abs(net))} aUEC`) : null,
     where ? el("span", { class: "it muted" }, icon("pin", 14), where) : null,
-    snap.armistice ? el("span", { class: "it safe" }, icon("shield", 14), "Armistice") : null);
+    snap.armistice ? el("span", { class: "it safe" }, icon("shield", 14), "Armistice") : null,
+  ].filter(Boolean);
+  const something = (net != null && net !== 0) || where || snap.armistice;
+  if (!something) { bar.hidden = true; return; }
+  bar.hidden = false;
+  bar.className = "ov-bar " + barPlace();
+  bar.replaceChildren(SHIELD_MARK(), ...items);
 }
 async function refreshState() {
   state = (await call("get_state").catch(() => state)) || state;
@@ -261,6 +289,16 @@ async function refreshState() {
 
 // ---- Samples, from Settings ----
 function test(style) {
+  if (style === "positions") {
+    // Where things go: two sample cards in the cards' corner, and the session bar.
+    const ms = 5000;
+    sampleUntil = Date.now() + ms;
+    drawBar();
+    setTimeout(drawBar, ms + 50);
+    popup("sample", { icon: "pin", color: "blue", kicker: "Sample", title: "Cards show here", sub: "Kills, blueprints, money, updates…", pill: "Pills show here", pillSub: "sample" }, O.style === "compact" ? "compact" : "card");
+    setTimeout(() => popup("sample", { icon: "pin", color: "blue", kicker: "Sample", title: "Second card", sub: "Newer cards go on top", pill: "Second pill", pillSub: "sample" }, O.style === "compact" ? "compact" : "card"), 250);
+    return;
+  }
   const pic = PREVIEW ? null : blueprintByName("P4-AR Rifle").then(pictureOf);
   if (style === "banner") popup("set_done", { icon: "armor", color: "green", kicker: "Set complete", title: "Morozov-SH", sub: "Morozov-SH Arms received · all 4 pieces owned", pic }, "banner");
   else popup("wanted", { icon: "star", color: "amber", kicker: "On your wanted list", title: "Blueprint received: Spectre", sub: "Personal Weapon · Grade A", pill: "Blueprint: Spectre", pillSub: "was wanted",
@@ -287,6 +325,11 @@ async function loadSettings() {
   setInterval(() => { checkHour(); drawBar(); }, 20000);
   setInterval(refreshState, 60000);
   checkHour();
+  // Heartbeat: Bastion reloads this page if it stops answering while shown.
+  const ping = () => call("overlay_ping").catch(() => {});
+  ping();
+  setInterval(ping, 5000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { ping(); loadSettings(); refreshState(); } });
   if (PREVIEW) {
     // A few samples so the page can be looked at in a normal browser.
     onCore({ kind: "blueprint_received", name: "Spectre", wanted: true, set: null });
