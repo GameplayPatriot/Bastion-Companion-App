@@ -87,7 +87,9 @@ impl Uex {
         let body: Value = resp.json().await.map_err(|e| anyhow!("Bad response from UEX: {e}"))?;
         match body.get("status").and_then(|s| s.as_str()) {
             Some("ok") => {
-                let data = body.get("data").cloned().unwrap_or(Value::Null);
+                let mut data = body.get("data").cloned().unwrap_or(Value::Null);
+                // UEX sends some names HTML-encoded ("Grey&apos;s Market").
+                unescape_all(&mut data);
                 self.cache.lock().unwrap().insert(url, (Instant::now(), data.clone()));
                 Ok(data)
             }
@@ -100,6 +102,33 @@ impl Uex {
                 body.get("message").and_then(|m| m.as_str()).or(other).unwrap_or("unknown")
             ),
         }
+    }
+}
+
+/// "Grey&apos;s Market" -> "Grey's Market": the few HTML codes UEX uses.
+pub fn unescape_html(s: &str) -> String {
+    if !s.contains('&') {
+        return s.to_string();
+    }
+    let mut out = s.to_string();
+    for (code, ch) in [("&apos;", "'"), ("&#39;", "'"), ("&#039;", "'"), ("&quot;", "\""), ("&#34;", "\""), ("&lt;", "<"), ("&gt;", ">"), ("&nbsp;", " ")] {
+        out = out.replace(code, ch);
+    }
+    // Last, so "&amp;apos;" becomes "&apos;" and not "'".
+    out.replace("&amp;", "&")
+}
+
+/// Unescape every string in a JSON value, in place.
+pub fn unescape_all(v: &mut Value) {
+    match v {
+        Value::String(s) => {
+            if s.contains('&') {
+                *s = unescape_html(s);
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(unescape_all),
+        Value::Object(o) => o.values_mut().for_each(unescape_all),
+        _ => {}
     }
 }
 
@@ -117,6 +146,16 @@ pub fn single_item_name(rows: &[Value]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn html_codes() {
+        assert_eq!(unescape_html("Grey&apos;s Market"), "Grey's Market");
+        assert_eq!(unescape_html("Kruger &amp; Sons"), "Kruger & Sons");
+        assert_eq!(unescape_html("A &amp;apos; B"), "A &apos; B");
+        let mut v = serde_json::json!([{"company_name": "Grey&#39;s Market", "n": 3}]);
+        unescape_all(&mut v);
+        assert_eq!(v[0]["company_name"], "Grey's Market");
+    }
+
     #[test]
     fn urls() {
         assert_eq!(build_url("vehicles", &[]).unwrap(), "https://api.uexcorp.uk/2.0/vehicles");

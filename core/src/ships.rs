@@ -103,6 +103,37 @@ impl Fleet {
         true
     }
 
+    /// Names saved by older versions with the maker's short code
+    /// ("DRAK Vulture") get the maker's name ("Drake Vulture").
+    /// Returns true when anything changed.
+    pub fn tidy_names(&mut self) -> bool {
+        let mut changed = false;
+        for s in &mut self.seen {
+            let n = crate::places::ship_name(&s.name);
+            if n != s.name {
+                s.name = n;
+                changed = true;
+            }
+        }
+        let old = std::mem::take(&mut self.locations);
+        for (key, mut w) in old {
+            let n = crate::places::ship_name(&w.name);
+            let k = ship_key(&n);
+            if n != w.name || k != key {
+                w.name = n;
+                changed = true;
+            }
+            // Keep the newer one if two old names now match.
+            match self.locations.get(&k) {
+                Some(cur) if cur.at >= w.at => {}
+                _ => {
+                    self.locations.insert(k, w);
+                }
+            }
+        }
+        changed
+    }
+
     /// Returns true when the ship hadn't been seen before.
     pub fn saw(&mut self, name: &str) -> bool {
         let now = chrono::Utc::now().to_rfc3339();
@@ -139,5 +170,12 @@ mod location_tests {
         assert!(f.put_location("RSI Meteor", p("Lorville"), "claimed", "2026-12-15T12:10:00Z"));
         assert_eq!(f.locations["rsi meteor"].state, "claimed");
         assert_eq!(ship_key("Drake Cutlass-Black"), "drake cutlass black");
+        // Old names with a maker's code are tidied ("DRAK" -> "Drake").
+        f.saw("DRAK Vulture");
+        f.put_location("DRAK Vulture", p("Levski"), "parked", "2026-12-16T14:00:00Z");
+        assert!(f.tidy_names());
+        assert!(f.seen.iter().any(|s| s.name == "Drake Vulture"));
+        assert_eq!(f.locations["drake vulture"].name, "Drake Vulture");
+        assert!(!f.tidy_names());
     }
 }

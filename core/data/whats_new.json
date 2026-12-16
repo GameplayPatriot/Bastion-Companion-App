@@ -1,4 +1,9 @@
 {
+  "0.3.11-beta.4": [
+    "Database › Shop has a Weapons tab next to Items and Armor, for personal and ship weapons with their ammo and attachments",
+    "Maker names from UEX show properly (\"Grey's Market\", not \"Grey&apos;s Market\") in the Hangar and the ship lookup, including ships you added before",
+    "Transactions: mission rewards are labelled with the mission's name (\"Mission: Retake Boarded Vessel\") and have their own Missions category. Bastion matches the reward to the game's Contract Complete notice, including rewards from earlier in the same game session"
+  ],
   "0.3.11-beta.3": [
     "Hangar shows where each ship is: stored at the place you got out after landing, with you while you fly it, destroyed (claim it), or ready where you claimed it. Ships you haven't flown since installing Bastion show as Not seen yet",
     "Hangar: ships you've flown that aren't in your list appear under Other ships you've flown, with where they are and a button to add them",
