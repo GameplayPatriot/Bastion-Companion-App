@@ -1,4 +1,12 @@
 {
+  "0.3.11-beta.2": [
+    "Kill Feed has a new look: switch between Feed and Fights (events a few minutes apart grouped together, marked Won, Lost or Survived). Click an entry to see everything about it, with your record against that player",
+    "Kill Feed: a side panel shows how you died, the players you've met and the weapons that killed you. Customize picks which view opens, what's shown, whether guessed deaths appear and whether backspaces count as deaths",
+    "Transactions has a new look: switch between Timeline (your money grouped by each stop, with a session panel showing money in, spent and per hour) and Categories (cards that filter the list, a balance chart and a total row)",
+    "Transactions: a Current total strip shows your wallet with the last 24 hours and 7 days beside it, and Customize lets you pick which view opens, what's shown, and hide charges under 500 aUEC. Bastion remembers your choices",
+    "Bastion looks for updates every hour (it was every 6 hours), and straight away when you switch between Stable and Beta",
+    "The Downloads-folder update no longer offers an older version to someone on a beta (it read 0.3.10 as newer than 0.3.11-beta.1)"
+  ],
   "0.3.11-beta.1": [
     "Beta: if you can read this, Bastion updated itself from the Beta channel",
     "Pictures you've saved show straight away on every page, even online (some pages used to download a different size of the same picture first)",

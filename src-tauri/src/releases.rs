@@ -18,7 +18,7 @@ pub const REPO: &str = "GameplayPatriot/Bastion-Companion-App";
 /// The update key's public half (from `cargo tauri signer generate`).
 const PUBKEY: &str = include_str!("../updater-pubkey.txt");
 /// How often to look for a new version.
-pub const CHECK_EVERY_SECS: u64 = 6 * 60 * 60;
+pub const CHECK_EVERY_SECS: u64 = 60 * 60;
 
 pub fn configured() -> bool {
     !PUBKEY.trim().is_empty()

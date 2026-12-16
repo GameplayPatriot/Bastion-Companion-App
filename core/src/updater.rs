@@ -22,17 +22,61 @@ pub struct UpdateCheck {
     pub problem: Option<String>,
 }
 
-/// "0.1.10" > "0.1.9"
+/// "0.1.10" > "0.1.9", and betas the way the updater counts them:
+/// "0.3.11-beta.1" > "0.3.10", "0.3.11" > "0.3.11-beta.2" > "0.3.11-beta.1".
 pub fn version_gt(a: &str, b: &str) -> bool {
-    let parse = |v: &str| -> Vec<u64> { v.trim().trim_start_matches('v').split('.').map(|p| p.parse().unwrap_or(0)).collect() };
-    let (a, b) = (parse(a), parse(b));
+    let split = |v: &str| -> (Vec<u64>, Option<String>) {
+        let v = v.trim().trim_start_matches('v');
+        let (core, pre) = match v.split_once('-') {
+            Some((c, p)) => (c, Some(p.to_string())),
+            None => (v, None),
+        };
+        (core.split('.').map(|p| p.parse().unwrap_or(0)).collect(), pre)
+    };
+    let ((a, ap), (b, bp)) = (split(a), split(b));
     for i in 0..a.len().max(b.len()) {
         let (x, y) = (a.get(i).copied().unwrap_or(0), b.get(i).copied().unwrap_or(0));
         if x != y {
             return x > y;
         }
     }
-    false
+    match (ap, bp) {
+        (None, Some(_)) => true,
+        (Some(_), None) | (None, None) => false,
+        (Some(x), Some(y)) => {
+            // Compare "beta.2" with "beta.10" part by part, numbers as numbers.
+            let (xs, ys): (Vec<&str>, Vec<&str>) = (x.split('.').collect(), y.split('.').collect());
+            for i in 0..xs.len().max(ys.len()) {
+                match (xs.get(i), ys.get(i)) {
+                    (Some(p), Some(q)) if p == q => continue,
+                    (Some(p), Some(q)) => {
+                        return match (p.parse::<u64>(), q.parse::<u64>()) {
+                            (Ok(m), Ok(n)) => m > n,
+                            _ => p > q,
+                        }
+                    }
+                    (Some(_), None) => return true,
+                    _ => return false,
+                }
+            }
+            false
+        }
+    }
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::version_gt;
+    #[test]
+    fn betas_count_right() {
+        assert!(version_gt("0.3.11-beta.1", "0.3.10"));
+        assert!(!version_gt("0.3.10", "0.3.11-beta.1"), "no going back from a beta");
+        assert!(version_gt("0.3.11", "0.3.11-beta.1"));
+        assert!(version_gt("0.3.11-beta.10", "0.3.11-beta.2"));
+        assert!(!version_gt("0.3.11-beta.1", "0.3.11"));
+        assert!(version_gt("0.1.10", "0.1.9"));
+        assert!(!version_gt("0.3.10", "0.3.10"));
+    }
 }
 
 /// Read the app version from src-tauri/tauri.conf.json inside a project zip.

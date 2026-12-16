@@ -73,7 +73,7 @@ The first time Bastion opens, a short tour checks your setup (game folder, handl
 
 ## Updates
 
-Bastion updates itself from this repo's releases (`tauri-plugin-updater`, `src-tauri/src/releases.rs`): it checks 25 seconds after start and then every 6 hours against `https://github.com/GameplayPatriot/Bastion-Companion-App/releases/latest/download/latest.json` (Beta: the `beta-channel` release's `latest.json`), downloads by itself if allowed, and installs on **Restart to update** or when Bastion closes. Updates are signed: the public key is in `src-tauri/updater-pubkey.txt` and the private key is a GitHub secret; an update that doesn't match the key isn't installed.
+Bastion updates itself from this repo's releases (`tauri-plugin-updater`, `src-tauri/src/releases.rs`): it checks 25 seconds after start, every hour after that and straight away when you switch between Stable and Beta, against `https://github.com/GameplayPatriot/Bastion-Companion-App/releases/latest/download/latest.json` (Beta: the `beta-channel` release's `latest.json`), downloads by itself if allowed, and installs on **Restart to update** or when Bastion closes. Updates are signed: the public key is in `src-tauri/updater-pubkey.txt` and the private key is a GitHub secret; an update that doesn't match the key isn't installed.
 
 How to publish a release is in [RELEASING.md](RELEASING.md). In short: push a `v*` tag and `.github/workflows/release.yml` builds and signs Setup.exe, publishes it with `latest.json` to this repo's Releases, and publishes `site/` (the download page) to GitHub Pages for stable versions. The **Build installer** workflow checks every change to main on Windows and keeps an unsigned installer on the run's page.
 
