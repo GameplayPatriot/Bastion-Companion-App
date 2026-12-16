@@ -533,6 +533,16 @@ async fn save_settings(app: tauri::AppHandle, engine: Eng<'_>, settings: Setting
     if before.icon_follows_theme != after.icon_follows_theme || before.theme != after.theme {
         icon::apply_everywhere(&app);
     }
+    // Switched between Stable and Beta: look for that channel's version now.
+    if before.update_channel != after.update_channel && releases::configured() {
+        let (app2, channel, auto) = (app.clone(), after.update_channel.clone(), after.update_auto_download);
+        tauri::async_runtime::spawn(async move {
+            let v = releases::check(&app2, &channel).await;
+            if v["status"] == "available" && auto {
+                let _ = releases::download(&app2).await;
+            }
+        });
+    }
     windows::apply_settings(&app)
 }
 
@@ -787,7 +797,7 @@ pub fn run() {
                 let _ = std::fs::remove_dir_all(dir.join("scan"));
             }
             {
-                // Look for updates a little after start-up, then every 6 hours.
+                // Look for updates a little after start-up, then every hour.
                 let app = app.handle().clone();
                 let engine = engine.clone();
                 tauri::async_runtime::spawn(async move {

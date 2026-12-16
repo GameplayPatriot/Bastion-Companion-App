@@ -634,7 +634,8 @@ function txRow(t, editable) {
 
 // Several ship services in a row at one place (refuel, rearm, repair…) read
 // as one visit: one row that opens up to show each charge.
-function txRows(list, editable) {
+function txRows(list, editable, group = true) {
+  if (!group) return list.slice().reverse().map((t) => txRow(t, editable));
   const out = [];
   const rev = list.slice().reverse();
   for (let i = 0; i < rev.length; ) {
@@ -1205,17 +1206,107 @@ function histNote() {
   return el("div", { class: "banner" }, el("span", { class: "tag" }, v), `Looking up your ${v} history. ${cur === "LIVE" ? "You're playing LIVE." : `You're playing ${cur}.`}`);
 }
 
+// Transactions page options, kept between starts (Customize).
+const TX_OPTS_KEY = "bastion.txView";
+const txOpts = () => Object.assign({ start: "timeline", total: true, chart: true, side: true, group: true, hideSmall: false }, store.get(TX_OPTS_KEY, {}));
+const setTxOpt = (k, v) => { store.set(TX_OPTS_KEY, { ...txOpts(), [k]: v }); render(); };
+const SMALL_TX = 500;
+
+// Category cards. Money in that the game doesn't explain (mission payouts,
+// trades, transfers) stays "Money in" until it's tagged.
+const TX_CATS = [
+  ["all", "All", ""],
+  ["in", "Money in", "pos"],
+  ["claim", "Claims", "purple"],
+  ["contract", "Contracts", "amber"],
+  ["services", "Ship services", "blue"],
+  ["shop", "Shops", "pos"],
+  ["other", "Other spending", "dashed"],
+  ["manual", "Added by you", "dashed"],
+];
+const txCat = (t) => t.kind && t.kind !== "" ? t.kind : t.delta > 0 ? "in" : "other";
+
+// Balance across the shown range, from the balance after each transaction.
+function txChart(list, nowBal) {
+  const pts = list.filter((t) => t.kind !== "manual" && t.balance != null).map((t) => [new Date(t.at).getTime(), t.balance, txCat(t)]).sort((a, b) => a[0] - b[0]);
+  if (nowBal != null && pts.length && Date.now() > pts[pts.length - 1][0]) pts.push([Date.now(), nowBal, null]);
+  if (pts.length < 2) return el("div", { class: "faint", style: "padding:24px 0;text-align:center" }, "Not enough transactions in this range to draw your balance.");
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const X = (x) => (((x - x0) / Math.max(1, x1 - x0)) * 1000).toFixed(1);
+  const Y = (y) => (140 - ((y - y0) / Math.max(1, y1 - y0)) * 120).toFixed(1);
+  const NS = "http://www.w3.org/2000/svg", mk = (n, at) => { const e = document.createElementNS(NS, n); for (const k in at) e.setAttribute(k, at[k]); return e; };
+  const svg = mk("svg", { viewBox: "0 0 1000 150", preserveAspectRatio: "none", class: "tx-chart", role: "img", "aria-label": `Your balance, from ${fmt(pts[0][1])} to ${fmt(pts[pts.length - 1][1])} aUEC` });
+  for (const y of [20, 80, 140]) svg.append(mk("line", { x1: 0, x2: 1000, y1: y, y2: y, stroke: "var(--line-soft)", "stroke-width": 1, "vector-effect": "non-scaling-stroke" }));
+  svg.append(mk("polyline", { points: pts.map((p) => X(p[0]) + "," + Y(p[1])).join(" "), fill: "none", stroke: "var(--accent)", "stroke-width": 2.5, "vector-effect": "non-scaling-stroke", "stroke-linejoin": "round" }));
+  const dot = { in: "var(--green)", claim: "#d4b0ff" };
+  // Dots only where they help: payouts and claims. Circles stretch with the
+  // chart, so draw them in a second, unstretched layer.
+  const wrap = el("div", { class: "tx-chart-wrap" }, svg);
+  for (const p of pts) if (dot[p[2]]) wrap.append(el("i", { class: "tx-dot", style: `left:${X(p[0]) / 10}%;top:${(Y(p[1]) / 150) * 100}%;background:${dot[p[2]]}` }));
+  const d = (x) => new Date(x).toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " " + hhmm(new Date(x).toISOString());
+  return el("div", {}, wrap,
+    el("div", { class: "row mono faint", style: "justify-content:space-between;font-size:11.5px;margin-top:4px" }, el("span", {}, d(x0)), el("span", {}, d(x1))),
+    el("div", { class: "row", style: "gap:16px;font-size:12.5px;margin-top:8px", "aria-hidden": "true" },
+      pts.some((p) => p[2] === "in") ? el("span", { class: "row", style: "gap:6px" }, el("i", { class: "tx-key", style: "background:var(--green)" }), "Money in") : null,
+      pts.some((p) => p[2] === "claim") ? el("span", { class: "row", style: "gap:6px" }, el("i", { class: "tx-key", style: "background:#d4b0ff" }), "Insurance claim") : null));
+}
+
+// Timeline: transactions grouped into visits (same place, no more than 30
+// minutes between charges), newest first.
+function txVisits(list) {
+  const visits = [];
+  for (const t of list) {
+    const v = visits[visits.length - 1], place = t.location || "";
+    if (v && v.place === place && new Date(t.at) - new Date(v.items[v.items.length - 1].at) < 30 * 60e3) v.items.push(t);
+    else visits.push({ place, items: [t] });
+  }
+  return visits.reverse();
+}
+function txTimeline(list, editable, o) {
+  const visits = txVisits(list);
+  if (!visits.length) return null;
+  const open = (S.ui.txVisitOpen ||= {});
+  return el("div", { class: "tx-timeline" }, visits.map((v, i) => {
+    const first = v.items[0], last = v.items[v.items.length - 1], key = first.id;
+    const isOpen = open[key] ?? (i === 0 && v.items.length > 1);
+    const total = v.items.reduce((a, t) => a + t.delta, 0);
+    const ships = [...new Set(v.items.map((t) => t.vehicle).filter(Boolean))].join(", ");
+    const span = v.items.length === 1 ? "1 transaction" : `${hhmm(first.at)} – ${hhmm(last.at)} · ${v.items.length} transactions`;
+    const byCat = {};
+    for (const t of v.items) { const c = txCat(t); (byCat[c] ||= { n: 0, sum: 0 }); byCat[c].n++; byCat[c].sum += t.delta; }
+    const chips = TX_CATS.filter(([k]) => byCat[k]).map(([k, label, c]) => el("span", { class: "tx-tag " + c }, `${byCat[k].n > 1 ? byCat[k].n + " " : ""}${label} ${signed(byCat[k].sum)}`));
+    const place = (v.place || "").split(" › ").pop() || "Unknown place";
+    return el("div", { class: "tx-visit" + (i === 0 ? " now" : "") },
+      el("div", { class: "tx-visit-time mono" }, when(last.at)),
+      el("div", { class: "tx-visit-rail", "aria-hidden": "true" }, el("i", {})),
+      el("div", { class: "tx-visit-card" },
+        el("button", { class: "tx-visit-head", "aria-expanded": String(!!isOpen), onclick: () => { open[key] = !isOpen; render(); } },
+          el("div", {}, el("b", {}, place), el("span", { class: "faint" }, ` · ${span}${ships ? " · " + ships : ""}`)),
+          el("span", { class: "mono " + cls(total), style: "font-weight:700" }, signed(total))),
+        el("div", { class: "row", style: "gap:6px;margin-top:8px" }, chips),
+        isOpen ? el("div", { class: "table-wrap", style: "max-height:none;margin-top:10px" },
+          el("table", {}, el("tbody", {}, txRows(v.items, editable, o.group)))) : null));
+  }));
+}
+
 PAGES.transactions = () => {
   const r = S.ui.txRange;
+  const o = txOpts();
+  const view = (S.ui.txView ||= o.start);
   const TXS = histData("txs"), mine = histView() === (S.state?.channel || "LIVE");
   // "This session" is the game session (started when you launched Star Citizen),
   // so closing and reopening Bastion doesn't hide what you earned in it.
   const sessionStart = S.state?.session?.started_at || S.launchedAt;
   const since = r === "session" ? new Date(sessionStart) : r === "day" ? new Date(Date.now() - 86400e3) : r === "week" ? new Date(Date.now() - 7 * 86400e3) : new Date(0);
   const kindF = S.ui.txKind || "all";
-  const list = TXS.filter((t) => new Date(t.at) >= since).filter((t) => kindF === "all" || t.kind === kindF);
+  const inRange = TXS.filter((t) => new Date(t.at) >= since).filter((t) => !o.hideSmall || Math.abs(t.delta) >= SMALL_TX);
+  const list = inRange.filter((t) => view !== "categories" || kindF === "all" || txCat(t) === kindF);
   const income = list.filter((t) => t.delta > 0).reduce((a, t) => a + t.delta, 0);
   const spend = list.filter((t) => t.delta < 0).reduce((a, t) => a + t.delta, 0);
+  const sumSince = (ms) => TXS.filter((t) => t.kind !== "manual" && Date.now() - new Date(t.at) < ms).reduce((a, t) => a + t.delta, 0);
+  const bal = mine ? S.state?.snapshot?.uec_balance : [...TXS].reverse().find((t) => t.balance != null && t.kind !== "manual")?.balance;
+  const rangeName = { session: "THIS SESSION", day: "LAST 24H", week: "LAST 7 DAYS", all: "ALL TIME" }[r] || "SHOWN";
 
   const exportCsv = () => {
     const rows = [["time", "change", "balance", "location", "ship", "kind", "note"], ...list.map((t) => [t.at, t.delta, t.kind === "manual" ? "" : t.balance, t.location, t.vehicle || "", (TX_KINDS[t.kind] || [""])[0], t.note])];
@@ -1223,58 +1314,219 @@ PAGES.transactions = () => {
     const a = el("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: "transactions.csv" });
     a.click();
   };
+  const check = (k, label) => el("label", { class: "row", style: "gap:8px" }, el("input", { type: "checkbox", checked: !!o[k], onchange: (e) => setTxOpt(k, e.target.checked) }), label);
+  const radio = (v, label) => el("label", { class: "row", style: "gap:8px" }, el("input", { type: "radio", name: "tx-start", checked: o.start === v, onchange: () => { S.ui.txView = v; setTxOpt("start", v); } }), label);
+
+  const empty = el("div", { class: "empty" }, TXS.length
+    ? [`No transactions ${r === "session" ? "this game session" : "in this range"}. ${TXS.length} older one${TXS.length === 1 ? " is" : "s are"} saved. `,
+       r !== "all" ? el("button", { class: "small", onclick: () => { S.ui.txRange = "all"; render(); } }, "Show all") : null]
+    : "No transactions yet. The game doesn't report what you bought, so add notes to keep track.");
+
+  // ---- Categories view ----
+  const categories = () => {
+    const counts = {};
+    for (const t of inRange) { const c = txCat(t); (counts[c] ||= { n: 0, sum: 0 }); counts[c].n++; counts[c].sum += t.delta; }
+    const net = inRange.reduce((a, t) => a + t.delta, 0);
+    const cards = TX_CATS.filter(([k]) => k === "all" || counts[k]).map(([k, label, c]) => {
+      const n = k === "all" ? inRange.length : counts[k].n, sum = k === "all" ? net : counts[k].sum;
+      return el("button", { class: "tx-cat" + (kindF === k ? " on" : ""), "aria-pressed": String(kindF === k), onclick: () => { S.ui.txKind = k; render(); } },
+        el("span", { class: "row", style: "justify-content:space-between;width:100%;flex-wrap:nowrap;gap:8px" }, el("span", { class: "tx-tag " + c }, label), el("span", { class: "faint", style: "font-size:12px" }, `${n} item${n === 1 ? "" : "s"}`)),
+        el("span", { class: "mono tx-cat-sum " + (k === "all" ? "" : cls(sum)) }, (k === "all" ? "Net " : "") + signed(sum)));
+    });
+    return el("div", {},
+      el("div", { class: "tx-cats" }, cards),
+      o.chart ? el("div", { class: "card tx-chart-card", style: "margin-bottom:16px" }, el("div", { class: "label", style: "margin-bottom:6px" }, "Balance · " + rangeName.toLowerCase()), txChart(list, mine && kindF === "all" ? bal : null)) : null,
+      el("div", { class: "card flush" }, list.length
+        ? el("div", { class: "table-wrap", style: "max-height:none" },
+            el("table", {},
+              el("thead", {}, el("tr", {}, el("th", {}, "Time"), el("th", { class: "num" }, "Change"), el("th", { class: "num" }, "Balance"), el("th", {}, "Location"), mine ? el("th", {}, "Ship") : null, el("th", {}, "Note"))),
+              el("tbody", {}, txRows(list, mine, o.group)),
+              el("tfoot", {}, el("tr", { class: "tx-foot" }, el("td", {}, "Total shown"), el("td", { class: "num " + cls(income + spend) }, signed(income + spend)), el("td", { colspan: mine ? 4 : 3, class: "faint" }, `${list.length} transaction${list.length === 1 ? "" : "s"}`)))))
+        : kindF !== "all" ? el("div", { class: "empty" }, "None of this kind in this range.") : empty));
+  };
+
+  // ---- Timeline view ----
+  const timeline = () => {
+    const started = new Date(sessionStart).getTime(), mins = Math.max(1, (Date.now() - started) / 60e3);
+    const sess = TXS.filter((t) => new Date(t.at).getTime() >= started && t.kind !== "manual");
+    const sIn = sess.filter((t) => t.delta > 0).reduce((a, t) => a + t.delta, 0), sOut = sess.filter((t) => t.delta < 0).reduce((a, t) => a + t.delta, 0);
+    const side = o.side ? el("aside", { class: "tx-side" },
+      el("div", { class: "card" },
+        el("div", { class: "label", style: "margin-bottom:10px" }, "This game session"),
+        el("div", { class: "tx-kv" }, el("span", {}, "Played"), el("span", { class: "mono" }, fmtMins(Math.round(mins)))),
+        el("div", { class: "tx-kv" }, el("span", {}, "Money in"), el("span", { class: "mono pos" }, "+" + fmt(sIn))),
+        el("div", { class: "tx-kv" }, el("span", {}, "Spent"), el("span", { class: "mono neg" }, "−" + fmt(-sOut))),
+        el("div", { class: "tx-kv", style: "border-top:1px solid var(--line);padding-top:10px;margin-top:4px;font-weight:600" }, el("span", {}, "Per hour"), el("span", { class: "mono " + cls(sIn + sOut) }, signed(((sIn + sOut) / mins) * 60)))),
+      el("div", { class: "card" },
+        el("div", { class: "label", style: "margin-bottom:10px" }, "Spent on (" + rangeName.toLowerCase() + ")"),
+        TX_CATS.filter(([k]) => k !== "all" && k !== "in").map(([k, label, c]) => {
+          const sum = list.filter((t) => txCat(t) === k && t.delta < 0).reduce((a, t) => a + t.delta, 0);
+          return sum ? el("div", { class: "tx-kv" }, el("span", { class: "tx-tag " + c }, label), el("span", { class: "mono" }, signed(sum))) : null;
+        }))) : null;
+    return el("div", { class: "tx-tl-wrap" }, el("div", { class: "tx-tl-main" }, list.length ? txTimeline(list, mine, o) : el("div", { class: "card flush" }, empty)), side);
+  };
 
   return el("div", {},
     histNote(),
     head("Transactions", "Every change in your aUEC balance, with where you were",
       histSwitch(),
+      seg([["timeline", "Timeline"], ["categories", "Categories"]], view, (v) => { S.ui.txView = v; render(); }),
       seg([["session", "This session"], ["day", "24h"], ["week", "7 days"], ["all", "All"]], r, (v) => { S.ui.txRange = v; render(); }),
+      el("button", { class: S.ui.txCustom ? "on" : "", "aria-expanded": String(!!S.ui.txCustom), onclick: () => { S.ui.txCustom = !S.ui.txCustom; render(); } }, "Customize"),
       el("button", { onclick: exportCsv, disabled: !list.length }, "Export CSV"),
       mine ? el("button", { class: "ghost", onclick: async () => { if (confirm(`Delete all ${S.state?.channel || "LIVE"} transaction history?`)) { await call("clear_transactions"); S.txs = []; render(); } } }, "Clear") : null,
       mine ? el("button", { class: "primary", onclick: () => { S.ui.txAdding = true; render(); } }, "+ Add entry") : null),
+    S.ui.txCustom ? el("div", { class: "card tx-custom" },
+      el("div", {}, el("div", { class: "label" }, "Open on"), radio("timeline", "Timeline"), radio("categories", "Categories")),
+      el("div", {}, el("div", { class: "label" }, "Show"), check("total", "Current total"), check("chart", "Balance chart (Categories)"), check("side", "Session panel (Timeline)")),
+      el("div", {}, el("div", { class: "label" }, "Rows"), check("group", "Group ship-service charges at one stop"), check("hideSmall", `Hide charges under ${fmt(SMALL_TX)} aUEC`))) : null,
     mine && S.ui.txAdding ? txAddForm((t) => { S.ui.txAdding = false; if (t) { if (!S.txs.some((x) => x.id === t.id)) S.txs = [...S.txs, t].sort((a, b) => (a.at < b.at ? -1 : 1)); toast("Added", "good"); } render(); }) : null,
-    el("div", { class: "row", style: "margin:0 0 12px;gap:10px;flex-wrap:wrap" },
-      seg([["all", "All"], ["shop", "Shops"], ["services", "Ship services"], ["claim", "Claims"], ["contract", "Contracts"], ["manual", "Added by you"]], kindF, (v) => { S.ui.txKind = v; render(); })),
-    el("div", { class: "grid g4", style: "margin-bottom:16px" },
-      el("div", { class: "card stat" }, el("span", { class: "label" }, "Income"), el("span", { class: "value pos" }, "+" + fmt(income))),
-      el("div", { class: "card stat" }, el("span", { class: "label" }, "Spending"), el("span", { class: "value neg" }, "−" + fmt(-spend))),
-      el("div", { class: "card stat" }, el("span", { class: "label" }, "Net"), el("span", { class: "value " + cls(income + spend) }, signed(income + spend))),
-      el("div", { class: "card stat" }, el("span", { class: "label" }, "Transactions"), el("span", { class: "value" }, list.length))),
-    el("div", { class: "card flush" },
-      list.length
-        ? el("div", { class: "table-wrap", style: "max-height:none" },
-            el("table", {},
-              el("thead", {}, el("tr", {}, el("th", {}, "Time"), el("th", { class: "num" }, "Change"), el("th", { class: "num" }, "Balance"), el("th", {}, "Location"), el("th", {}, "Ship"), el("th", {}, "Note"))),
-              el("tbody", {}, txRows(list, mine))))
-        : el("div", { class: "empty" }, TXS.length
-            ? [`No transactions ${r === "session" ? "this game session" : "in this range"}. ${TXS.length} older one${TXS.length === 1 ? " is" : "s are"} saved. `,
-               el("button", { class: "small", onclick: () => { S.ui.txRange = "all"; render(); } }, "Show all")]
-            : kindF !== "all" ? "None of this kind yet." : "No transactions yet. The game doesn't report what you bought, so add notes to keep track.")));
+    o.total ? el("div", { class: "card tx-total" },
+      el("div", {}, el("div", { class: "label" }, "Current total"), el("div", { class: "tx-total-big mono" }, fmt(bal), el("span", { class: "unit" }, "aUEC"))),
+      el("div", { class: "tx-total-side" },
+        el("div", {}, el("div", { class: "label" }, "Last 24h"), el("div", { class: "mono " + cls(sumSince(86400e3)) }, signed(sumSince(86400e3)))),
+        el("div", {}, el("div", { class: "label" }, "Last 7 days"), el("div", { class: "mono " + cls(sumSince(7 * 86400e3)) }, signed(sumSince(7 * 86400e3)))),
+        el("div", {}, el("div", { class: "label" }, view === "categories" && kindF !== "all" ? "Shown" : rangeName.toLowerCase()), el("div", { class: "mono " + cls(income + spend) }, signed(income + spend))))) : null,
+    view === "categories" ? categories() : timeline());
 };
 
+// Kill Feed options, kept between starts (Customize).
+const KF_OPTS_KEY = "bastion.killView";
+const kfOpts = () => Object.assign({ start: "feed", stats: true, side: true, detail: true, guessed: true, other: false, note: true }, store.get(KF_OPTS_KEY, {}));
+const setKfOpt = (k, v) => { store.set(KF_OPTS_KEY, { ...kfOpts(), [k]: v }); render(); };
+const KF_KIND = {
+  kill: ["Kill", "pos"], death: ["Death", "neg"], backspace: ["Backspace", "amber"], suicide: ["Backspace", "amber"],
+  revived: ["Revived", "blue"], ship_kill: ["Ship kill", "blue"], ship_lost: ["Ship lost", "neg"], other: ["Other", "dashed"],
+};
+const kfTag = (k) => { const m = KF_KIND[k.kind] || KF_KIND.other; return el("span", { class: "tx-tag " + m[1] }, m[0] + (k.guessed ? "?" : "")); };
+// How a death happened, for the "How you died" panel.
+const kfCause = (k) => isBackspace(k) ? "Backspaces" : k.kind === "ship_lost" ? "Ship destroyed"
+  : !k.killer || k.killer === "Unknown" ? "Unknown" : /SecurityNetwork|^AIModule/i.test(k.killer) || k.killer_npc ? "NPCs and defences" : "Players";
+// The other player in an entry, if there is one (never you, never an NPC).
+const kfPlayer = (k) => {
+  const meName = (S.state?.handle || "").toLowerCase();
+  const n = isDeath(k) || k.kind === "ship_lost" ? (k.killer_npc ? null : k.killer) : k.kind === "kill" ? (k.victim_npc ? null : k.victim) : null;
+  return n && n !== "Unknown" && k.killer !== k.victim && !/SecurityNetwork|^AIModule/i.test(n) && n.toLowerCase() !== meName ? n : null;
+};
+
+// Fights: events no more than 3 minutes apart, newest first.
+function kfFights(list) {
+  const out = [];
+  for (const k of list.slice().sort((a, b) => (a.at < b.at ? -1 : 1))) {
+    const f = out[out.length - 1];
+    if (f && new Date(k.at) - new Date(f.items[f.items.length - 1].at) <= 3 * 60e3) f.items.push(k);
+    else out.push({ items: [k] });
+  }
+  return out.reverse().map((f) => {
+    const lost = f.items.some((k) => isDeath(k) || k.kind === "ship_lost");
+    const won = f.items.some((k) => k.kind === "kill" || k.kind === "ship_kill");
+    return { ...f, outcome: lost ? ["Lost", "neg"] : won ? ["Won", "pos"] : ["Survived", "blue"] };
+  });
+}
+
+function kfDetail(k, all, mine) {
+  if (!k) return el("div", { class: "card kf-detail" }, el("div", { class: "empty", style: "padding:30px 0" }, "Pick an entry to see everything Bastion knows about it."));
+  const facts = [
+    ["Weapon", k.weapon], ["Damage", k.damage_type], [k.kind === "ship_lost" || k.kind === "ship_kill" ? "What happened" : "Where", k.zone],
+    ["Killer", k.kind === "death" || k.kind === "ship_lost" ? (k.killer && k.killer !== "Unknown" ? killerName(k) : "Not in the log") : null],
+    ["Victim", k.kind === "kill" || k.kind === "ship_kill" ? (k.victim_npc ? "NPC" : k.victim) : null],
+    ["Found by", k.source === "telemetry" ? (k.guessed ? "Telemetry (a guess from your health)" : "Telemetry") : "Game.log"],
+  ].filter(([, v]) => v);
+  const canToggle = mine && k.source === "telemetry" && (isDeath(k) || isBackspace(k));
+  const p = kfPlayer(k);
+  const vs = p ? { theyKilled: all.filter((x) => isDeath(x) && x.killer === p).length, youKilled: all.filter((x) => x.kind === "kill" && x.victim === p).length,
+    last: all.filter((x) => x.killer === p || x.victim === p).sort(byNewest)[0] } : null;
+  const head = el("div", { class: "kf-detail-h" }, isBackspace(k) ? "You backspaced" : k.kind === "revived" ? `${k.victim} was downed, then revived`
+    : k.kind === "ship_lost" ? `${k.weapon || "Your ship"} was ${(k.zone || "destroyed").toLowerCase()}` : k.kind === "ship_kill" ? `${k.killer} ${(k.zone || "destroyed").toLowerCase()} a ${k.victim || "ship"}`
+    : isDeath(k) ? (kfPlayer(k) || (k.killer && k.killer !== "Unknown") ? `${killerName(k)} killed you` : "You died") : k.kind === "kill" ? `You killed ${k.victim_npc ? "an NPC" : k.victim}` : `${k.killer} ▸ ${k.victim}`);
+  return el("div", { class: "card kf-detail" },
+    el("div", { class: "row", style: "justify-content:space-between;align-items:flex-start" },
+      el("div", {}, kfTag(k), head, el("div", { class: "faint" }, new Date(k.at).toLocaleString())),
+      canToggle ? el("button", { class: "small", onclick: async () => { const r = await call("set_kill_kind", { id: k.id, kind: isBackspace(k) ? "death" : "backspace" }); Object.assign(k, r); render(); } }, isBackspace(k) ? "Was a death" : "Was a backspace") : null),
+    el("div", { class: "kf-facts" }, facts.map(([a, b]) => el("div", {}, el("div", { class: "label" }, a), el("div", {}, b)))),
+    vs ? el("div", { class: "kf-vs" }, el("div", { class: "label" }, "You and " + p),
+      el("div", { class: "row", style: "gap:28px" },
+        el("div", {}, el("div", { class: "mono pos big2" }, vs.youKilled), el("div", { class: "faint" }, "you killed them")),
+        el("div", {}, el("div", { class: "mono neg big2" }, vs.theyKilled), el("div", { class: "faint" }, "they killed you")),
+        vs.last ? el("div", {}, el("div", { class: "mono big2" }, when(vs.last.at)), el("div", { class: "faint" }, "last met")) : null)) : null);
+}
+
 PAGES.kills = () => {
+  const o = kfOpts();
+  const view = (S.ui.kfView ||= o.start);
   const f = S.ui.killFilter;
   const KILLS = histData("kills"), mine = histView() === (S.state?.channel || "LIVE");
-  const list = KILLS.filter((k) =>
-    f === "kills" ? k.kind === "kill" :
+  const shown = KILLS.filter((k) => (o.guessed || !k.guessed) && (o.other || k.kind !== "other"));
+  const list = shown.filter((k) =>
+    f === "kills" ? k.kind === "kill" || k.kind === "ship_kill" :
     f === "deaths" ? isDeath(k) || isBackspace(k) || k.kind === "revived" :
     f === "ships" ? isShip(k) :
-    f === "players" ? (k.kind === "kill" || isDeath(k)) && !k.killer_npc && !k.victim_npc && k.killer !== "Unknown" :
-    true);
-  const kills = KILLS.filter((k) => k.kind === "kill");
-  const deaths = KILLS.filter(isDeath);
-  const backspaces = KILLS.filter(isBackspace);
-  const withBs = kdIncludesBackspace();
-  const denom = deaths.length + (withBs ? backspaces.length : 0);
+    f === "players" ? !!kfPlayer(k) :
+    true).sort(byNewest);
+  const kills = KILLS.filter((k) => k.kind === "kill"), deaths = KILLS.filter(isDeath), backspaces = KILLS.filter(isBackspace);
+  const shipKills = KILLS.filter((k) => k.kind === "ship_kill").length, lost = KILLS.filter((k) => k.kind === "ship_lost").length, revived = KILLS.filter((k) => k.kind === "revived").length;
+  const withBs = kdIncludesBackspace(), denom = deaths.length + (withBs ? backspaces.length : 0);
+  const sel = S.ui.kfSel && list.find((k) => k.id === S.ui.kfSel);
+  const pick = (k) => { S.ui.kfSel = S.ui.kfSel === k.id ? null : k.id; render(); };
+  const check = (k, label) => el("label", { class: "row", style: "gap:8px" }, el("input", { type: "checkbox", checked: !!o[k], onchange: (e) => setKfOpt(k, e.target.checked) }), label);
+  const radio = (v, label) => el("label", { class: "row", style: "gap:8px" }, el("input", { type: "radio", name: "kf-start", checked: o.start === v, onchange: () => { S.ui.kfView = v; setKfOpt("start", v); } }), label);
+  const row = (k) => { const it = killItem(k); if (o.detail) { it.classList.add("kf-pick"); if (sel === k) it.classList.add("on"); it.tabIndex = 0; it.setAttribute("role", "button"); it.setAttribute("aria-pressed", String(sel === k)); it.onclick = (e) => { if (!e.target.closest("button")) pick(k); }; it.onkeydown = (e) => { if ((e.key === "Enter" || e.key === " ") && e.target === it) { e.preventDefault(); pick(k); } }; } return it; };
+
+  // ---- Side panel ----
+  const causes = {};
+  for (const k of KILLS) if (isDeath(k) || isBackspace(k) || k.kind === "ship_lost") causes[kfCause(k)] = (causes[kfCause(k)] || 0) + 1;
+  const players = {};
+  for (const k of KILLS) {
+    const p = kfPlayer(k);
+    if (!p) continue;
+    const r = (players[p] ||= { you: 0, them: 0, last: k.at });
+    if (isDeath(k)) r.them++; if (k.kind === "kill") r.you++; if (k.at > r.last) r.last = k.at;
+  }
   const weapons = {};
-  kills.forEach((k) => k.weapon && (weapons[k.weapon] = (weapons[k.weapon] || 0) + 1));
-  const top = Object.entries(weapons).sort((a, b) => b[1] - a[1])[0];
+  for (const k of KILLS) if ((isDeath(k) || k.kind === "ship_lost") && k.weapon && k.kind !== "ship_lost") weapons[k.weapon] = (weapons[k.weapon] || 0) + 1;
+  const topW = Object.entries(weapons).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const side = o.side ? el("aside", { class: "tx-side" },
+    el("div", { class: "card" }, el("div", { class: "label", style: "margin-bottom:8px" }, "How you died"),
+      Object.keys(causes).length ? ["Players", "NPCs and defences", "Ship destroyed", "Unknown", "Backspaces"].filter((c) => causes[c]).map((c) => el("div", { class: "tx-kv" + (c === "Backspaces" ? " warn" : "") }, el("span", {}, c), el("span", { class: "mono" }, causes[c])))
+        : el("div", { class: "faint" }, "No deaths yet.")),
+    Object.keys(players).length ? el("div", { class: "card" }, el("div", { class: "label", style: "margin-bottom:8px" }, "Players you've met"),
+      Object.entries(players).sort((a, b) => (a[1].last < b[1].last ? 1 : -1)).slice(0, 6).map(([n, r]) => el("div", { class: "tx-kv" },
+        el("div", {}, el("div", { style: "font-weight:600" }, n), el("div", { class: "faint", style: "font-size:12px" }, "Last met " + when(r.last))),
+        el("span", { class: "mono" }, el("span", { class: "pos" }, r.you), " – ", el("span", { class: "neg" }, r.them)))),
+      el("div", { class: "faint", style: "font-size:12px;margin-top:6px" }, "Your kills – their kills on you")) : null,
+    topW.length ? el("div", { class: "card" }, el("div", { class: "label", style: "margin-bottom:8px" }, "Weapons that killed you"),
+      topW.map(([w, n]) => el("div", {}, el("div", { class: "tx-kv" }, el("span", {}, w), el("span", { class: "mono" }, n)),
+        el("div", { class: "kf-bar" }, el("i", { style: `width:${(n / topW[0][1]) * 100}%` }))))) : null) : null;
+
+  // ---- Feed / Fights ----
+  const empty = el("div", { class: "card flush" }, el("div", { class: "empty" }, KILLS.length ? "Nothing matches this filter." : "Nothing here yet."));
+  const feed = () => list.length ? el("div", { class: "card flush" }, el("div", { class: "feed" }, list.map(row))) : empty;
+  const fights = () => {
+    if (!list.length) return empty;
+    const open = (S.ui.kfOpen ||= {});
+    return el("div", {}, kfFights(list).map((g, i) => {
+      const a = g.items[0], z = g.items[g.items.length - 1], key = a.id, isOpen = open[key] ?? i === 0;
+      const mins = Math.round((new Date(z.at) - new Date(a.at)) / 60e3);
+      const count = (fn) => g.items.filter(fn).length;
+      const score = [[count((k) => k.kind === "kill"), "kill", "kills"], [count((k) => k.kind === "ship_kill"), "ship destroyed", "ships destroyed"], [count(isDeath), "death", "deaths"], [count((k) => k.kind === "ship_lost"), "ship lost", "ships lost"], [count(isBackspace), "backspace", "backspaces"], [count((k) => k.kind === "revived"), "revive", "revives"]]
+        .filter(([n]) => n).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`).join(" · ");
+      return el("div", { class: "card kf-fight" + (i === 0 ? " now" : "") },
+        el("button", { class: "tx-visit-head", "aria-expanded": String(!!isOpen), onclick: () => { open[key] = !isOpen; render(); } },
+          el("div", { class: "row", style: "gap:10px" }, el("span", { class: "tx-tag " + g.outcome[1] }, g.outcome[0]), el("b", {}, when(a.at)), el("span", { class: "faint" }, g.items.length === 1 ? "one event" : mins < 1 ? "under a minute" : `${mins} min`)),
+          el("span", { class: "mono", style: "font-size:13px" }, score)),
+        el("div", { class: "kf-track", "aria-hidden": "true" }, g.items.map((k, j) => el("i", { class: (KF_KIND[k.kind] || KF_KIND.other)[1], style: `left:${g.items.length === 1 ? 50 : (j / (g.items.length - 1)) * 100}%` }))),
+        isOpen ? el("div", { class: "feed", style: "margin:8px -16px -12px" }, g.items.slice().sort(byNewest).map(row)) : null);
+    }));
+  };
+  const main = view === "fights" ? fights() : feed();
 
   return el("div", {},
     histNote(),
-    head("Kill Feed", "Kills, deaths and backspaces",
+    head("Kill Feed", "Deaths, backspaces, revives and ships",
       histSwitch(),
-      seg([["all", "All"], ["kills", "My kills"], ["deaths", "My deaths"], ["ships", "Ships"], ["players", "Players only"]], f, (v) => { S.ui.killFilter = v; render(); }),
+      seg([["feed", "Feed"], ["fights", "Fights"]], view, (v) => { S.ui.kfView = v; render(); }),
+      seg([["all", "All"], ["deaths", "My deaths"], ["ships", "Ships"], ["kills", "My kills"], ["players", "Players"]], f, (v) => { S.ui.killFilter = v; render(); }),
+      el("button", { class: S.ui.kfCustom ? "on" : "", "aria-expanded": String(!!S.ui.kfCustom), onclick: () => { S.ui.kfCustom = !S.ui.kfCustom; render(); } }, "Customize"),
       mine ? el("button", { class: "ghost", title: "Find deaths, revives and ship losses in the logs the game saved from earlier sessions", onclick: async (e) => {
         const b = e.currentTarget; b.disabled = true; b.textContent = "Scanning…";
         try { const r = await call("scan_death_logs"); toast(r.added ? `Found ${r.added} new in ${r.logs} logs.` : `Nothing new in ${r.logs} logs.`, "good"); }
@@ -1282,26 +1534,22 @@ PAGES.kills = () => {
         finally { b.disabled = false; b.textContent = "Scan old logs"; }
       } }, "Scan old logs") : null,
       mine ? el("button", { class: "ghost", onclick: async () => { if (confirm(`Delete ${S.state?.channel || "LIVE"} kill history?`)) { await call("clear_kills"); S.kills = []; render(); } } }, "Clear") : null),
-    el("div", { class: "grid g4", style: "margin-bottom:16px" },
-      el("div", { class: "card stat" }, el("span", { class: "label" }, "Kills"), el("span", { class: "value pos" }, kills.length)),
-      el("div", { class: "card stat" }, el("span", { class: "label" }, "Deaths"), el("span", { class: "value neg" }, deaths.length)),
-      el("div", { class: "card stat" }, el("span", { class: "label" }, "Backspaces"), el("span", { class: "value warn" }, backspaces.length)),
-      el("div", { class: "card stat" },
-        el("span", { class: "label" }, "K/D"),
-        el("span", { class: "value" }, denom ? (kills.length / denom).toFixed(2) : kills.length ? "∞" : "—"),
-        el("label", { class: "check", style: "font-size:12px;color:var(--muted)" },
-          el("input", { type: "checkbox", checked: withBs, onchange: (e) => { store.set("pi.kdBackspace", e.target.checked); render(); } }), "Count backspaces"))),
-    (() => {
-      const lost = KILLS.filter((k) => k.kind === "ship_lost").length, shipKills = KILLS.filter((k) => k.kind === "ship_kill").length, revived = KILLS.filter((k) => k.kind === "revived").length;
-      return lost || shipKills || revived
-        ? el("div", { class: "sub", style: "margin:-6px 0 12px" }, `Ships lost ${lost} · Ships you destroyed or disabled ${shipKills} · Downed and revived ${revived}`)
-        : null;
-    })(),
-    el("div", { class: "banner warn" },
-      "Since patch 4.4 the game doesn't log who killed whom, so kills of people and NPCs can't be counted, and on-foot deaths have no killer. Bastion still finds your deaths (downed, then respawned), deaths in a ship that was destroyed (with who destroyed it), ships you lose and ships you destroy, and times you were revived. On-foot deaths need the game in English. Deaths seen only by telemetry are guessed: use \"Was a death\" / \"Was a backspace\" to fix them."),
-    top ? el("div", { class: "sub", style: "margin:-6px 0 12px" }, `Top weapon: ${top[0]} (${top[1]})`) : null,
-    el("div", { class: "card flush" },
-      list.length ? el("div", { class: "feed" }, list.slice().sort(byNewest).map(killItem)) : el("div", { class: "empty" }, "Nothing here yet.")));
+    S.ui.kfCustom ? el("div", { class: "card tx-custom" },
+      el("div", {}, el("div", { class: "label" }, "Open on"), radio("feed", "Feed"), radio("fights", "Fights")),
+      el("div", {}, el("div", { class: "label" }, "Show"), check("stats", "Stats"), check("side", "Side panel"), check("detail", "Details when you click an entry"), check("note", "Note about what the game logs")),
+      el("div", {}, el("div", { class: "label" }, "Entries"), check("guessed", "Guessed deaths and backspaces (from telemetry)"), check("other", "Other people's deaths the log mentions"),
+        el("label", { class: "row", style: "gap:8px" }, el("input", { type: "checkbox", checked: withBs, onchange: (e) => { store.set("pi.kdBackspace", e.target.checked); render(); } }), "Count backspaces as deaths"))) : null,
+    o.stats ? el("div", { class: "kf-stats" },
+      el("div", { class: "card stat" }, el("span", { class: "label" }, "Deaths"), el("span", { class: "value neg" }, deaths.length), el("span", { class: "faint", style: "font-size:12px" }, `${revived} revive${revived === 1 ? "" : "s"}`)),
+      el("div", { class: "card stat" }, el("span", { class: "label" }, "Backspaces"), el("span", { class: "value warn" }, backspaces.length), el("span", { class: "faint", style: "font-size:12px" }, withBs ? "counted as deaths" : "not counted as deaths")),
+      el("div", { class: "card stat" }, el("span", { class: "label" }, "Ships destroyed"), el("span", { class: "value pos" }, shipKills)),
+      el("div", { class: "card stat" }, el("span", { class: "label" }, "Ships lost"), el("span", { class: "value neg" }, lost)),
+      kills.length ? el("div", { class: "card stat" }, el("span", { class: "label" }, "K/D"), el("span", { class: "value" }, denom ? (kills.length / denom).toFixed(2) : "∞"), el("span", { class: "faint", style: "font-size:12px" }, `${kills.length} kills`)) : null) : null,
+    o.note ? el("div", { class: "banner" },
+      "Since patch 4.4 the game doesn't log who killed whom, so kills of people and NPCs can't be counted, and on-foot deaths have no killer. Bastion still finds your deaths, ships you lose and destroy (with who did it), and revives. Deaths seen only by telemetry are guesses (marked ?): open one to fix it. You can hide this note in Customize.") : null,
+    el("div", { class: "tx-tl-wrap" },
+      el("div", { class: "tx-tl-main" }, main),
+      o.detail || side ? el("div", { class: "tx-side kf-right" }, o.detail ? kfDetail(sel, KILLS, mine) : null, side) : null));
 };
 
 PAGES.inventory = () => {
@@ -4269,7 +4517,7 @@ function releaseSection(s, commit) {
     downloading: `Downloading version ${r.version}… ${Math.round(r.progress || 0)}%`,
     ready: `Version ${r.version} is downloaded and ready.`,
     installing: "Installing…",
-    error: `Couldn't check for updates. ${r.error || "Something went wrong."} Bastion tries again every 6 hours${r.checked_at ? " · last tried " + relAgo(r.checked_at) : ""}.`,
+    error: `Couldn't check for updates. ${r.error || "Something went wrong."} Bastion tries again every hour${r.checked_at ? " · last tried " + relAgo(r.checked_at) : ""}.`,
   }[r.status] || "";
   const seg = (key, opts) => el("div", { class: "seg", role: "group", "aria-label": "Which versions" }, opts.map(([v, label]) =>
     el("button", { class: s[key] === v ? "on" : "", "aria-pressed": String(s[key] === v), onclick: (e) => {
