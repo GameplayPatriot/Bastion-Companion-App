@@ -22,6 +22,8 @@ const SETTINGS: &str = "settings.json";
 const LEDGER: &str = "ledger.json";
 const KILLS: &str = "kills.json";
 const FLEET: &str = "fleet.json";
+/// How long after "Contract Complete" a rise in your balance counts as its reward.
+const MISSION_PAY_SECS: Duration = Duration::from_secs(180);
 const STASH: &str = "stash.json";
 const SCHEMA: &str = "telemetry.protoset";
 const MAX_KILLS: usize = 2000;
@@ -180,6 +182,8 @@ struct MoneyContext {
     ship_terminal: Option<std::time::Instant>,
     /// The last contract accepted: (when, its name). Some cost money to take.
     contract: Option<(std::time::Instant, String)>,
+    /// Contracts just completed, waiting for their reward: (when, name).
+    completed: Vec<(std::time::Instant, String)>,
     /// The last ship sent to your pad or hangar: (when, vehicle id).
     last_spawn: Option<(std::time::Instant, String)>,
     /// Charges labelled as claims, waiting for a ship to come out (which
@@ -924,6 +928,19 @@ impl Engine {
                 let loc = snap.location.join(" › ");
                 let tx = self.ledger.lock().unwrap().observe(balance, &loc, snap.vehicle.as_deref());
                 if let Some(mut tx) = tx {
+                    if tx.note.is_empty() && tx.delta > 0 {
+                        // A reward for a contract you just completed.
+                        let name = {
+                            let mut c = self.money_ctx.lock().unwrap();
+                            c.completed.retain(|(t, _)| t.elapsed() < MISSION_PAY_SECS);
+                            if c.completed.is_empty() { None } else { Some(c.completed.remove(0).1) }
+                        };
+                        if let Some(name) = name {
+                            if let Some(t) = self.ledger.lock().unwrap().label(&tx.id, &format!("Mission: {name}"), "mission") {
+                                tx = t;
+                            }
+                        }
+                    }
                     if tx.note.is_empty() && tx.delta < 0 {
                         if let Some((note, kind)) = self.guess_money(&tx, &snap.location) {
                             if let Some(t) = self.ledger.lock().unwrap().label(&tx.id, &note, kind) {
@@ -1237,6 +1254,35 @@ impl Engine {
                         }
                     }
                     None => self.money_ctx.lock().unwrap().contract = Some((std::time::Instant::now(), name)),
+                }
+            }
+            LogEvent::ContractComplete { at, name, .. } => {
+                // The reward that came with it: a rise in your balance from 15 s
+                // before the notice to 3 minutes after. Matching by the log's
+                // time also labels rewards from earlier in the session when
+                // Bastion re-reads Game.log at startup.
+                let done = chrono::DateTime::parse_from_rfc3339(&at).ok();
+                let recent = done.and_then(|done| {
+                    let l = self.ledger.lock().unwrap();
+                    l.entries.iter().rev().take(200).find(|t| {
+                        t.delta > 0 && t.kind.is_empty() && chrono::DateTime::parse_from_rfc3339(&t.at).map(|w| {
+                            let d = (w - done).num_seconds();
+                            (-15..=MISSION_PAY_SECS.as_secs() as i64).contains(&d)
+                        }).unwrap_or(false)
+                    }).map(|t| t.id.clone())
+                });
+                if recent.is_none() && self.is_replaying() {
+                    return;
+                }
+                match recent {
+                    Some(id) => {
+                        let t = self.ledger.lock().unwrap().label(&id, &format!("Mission: {name}"), "mission");
+                        if let Some(t) = t {
+                            self.save_ledger();
+                            self.emit(CoreEvent::Transaction(t));
+                        }
+                    }
+                    None => self.money_ctx.lock().unwrap().completed.push((std::time::Instant::now(), name)),
                 }
             }
             LogEvent::ShipTerminal { .. } => {
@@ -2220,7 +2266,7 @@ impl Engine {
 
     /// Change what kind a transaction is (when Bastion's guess was wrong).
     pub fn set_transaction_kind(&self, id: &str, kind: &str) -> Result<Transaction> {
-        if !["", "shop", "services", "claim", "contract"].contains(&kind) {
+        if !["", "shop", "services", "claim", "contract", "mission"].contains(&kind) {
             return Err(anyhow!("Unknown kind"));
         }
         let t = {
@@ -3571,9 +3617,21 @@ mod session_tests {
         bal(3_842_388);
         let t = e.transactions();
         assert_eq!((t.last().unwrap().delta, t.last().unwrap().kind.as_str(), t.last().unwrap().note.as_str()), (-150, "contract", "Contract: Claim #64382: Origin 315p Salvage Rights"));
+        // Completing a contract: the reward that follows is labelled with its name.
+        log(&format!(r#"<{}> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Complete: Retake Boarded Vessel: " [21] to queue. New queue size: 1, MissionId: [0cd176a0-307b-4d5a-9809-f093cbc522e4], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#, chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S%.3fZ")));
+        bal(3_892_388);
+        let t = e.transactions();
+        assert_eq!((t.last().unwrap().delta, t.last().unwrap().kind.as_str(), t.last().unwrap().note.as_str()), (50_000, "mission", "Mission: Retake Boarded Vessel"));
+        // Reward first, notice a moment later: still labelled.
+        bal(3_942_388);
+        log(&format!(r#"<{}> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Complete: Retake Boarded Vessel: " [29] to queue. New queue size: 1, MissionId: [d540fec0-c3e1-46b1-ad2c-f7d99944a566], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#, chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S%.3fZ")));
+        assert_eq!(e.transactions().last().unwrap().note, "Mission: Retake Boarded Vessel");
+        // A later rise with no contract completed stays unlabelled.
+        bal(3_952_388);
+        assert_eq!(e.transactions().last().unwrap().kind, "");
         // Out in space: a balance drop isn't guessed at.
         log("<2026-12-15T16:02:49.372Z> [Notice] <Update Inventory Location> Player [GameplayPatriot] is changing location. Landing [3723364946] -> [0]. Location [3723364946] -> [2627827560]. Pending [0] [Team_CoreGameplayFeatures][Inventory]");
-        bal(3_842_600);
+        bal(3_942_000);
         assert_eq!(e.transactions().last().unwrap().kind, "");
     }
 

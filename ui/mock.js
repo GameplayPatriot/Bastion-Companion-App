@@ -56,6 +56,7 @@
     { id: "t2", at: iso(70 * 60e3), delta: -3450, balance: 1267000, location: "Stanton › ArcCorp › Area18", vehicle: null, note: "" },
     { id: "t3", at: iso(41 * 60e3), delta: 25000, balance: 1292000, location: "Stanton › Hurston › HDMS-Edmond", vehicle: "Drake Cutlass Black", note: "Bounty: Medium Risk" },
     { id: "t4", at: iso(12 * 60e3), delta: -7350, balance: 1284650, location: "Stanton › Hurston › Lorville", vehicle: null, note: "" },
+    { id: "t9", at: iso(2 * 60e3), delta: 24750, balance: 1290600, location: "Pyro › Ruin Station", vehicle: "Drake Cutlass Black", note: "Mission: Retake Boarded Vessel", kind: "mission" },
     { id: "t5", at: iso(9 * 60e3), delta: -17963, balance: 1266687, location: "Nyx › Delamar › Levski", vehicle: null, note: "Insurance claim · RSI Meteor", kind: "claim" },
     { id: "t6", at: iso(6 * 60e3), delta: -104, balance: 1266583, location: "Nyx › Delamar › Levski", vehicle: "RSI Meteor", note: "Ship services at Levski", kind: "services" },
     { id: "t7", at: iso(5.9 * 60e3), delta: -5, balance: 1266578, location: "Nyx › Delamar › Levski", vehicle: "RSI Meteor", note: "Ship services at Levski", kind: "services" },
