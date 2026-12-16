@@ -601,6 +601,7 @@ const TX_KINDS = {
   services: ["Ship services", "blue", "Repair, refuel or rearm. The game doesn't say which, so Bastion worked it out from where you were landed"],
   claim: ["Claim", "purple", "An insurance claim at a ship terminal"],
   contract: ["Contract", "amber", "Taking a contract that costs money, like salvage rights"],
+  mission: ["Mission", "pos", "The reward for a contract you completed (from the Contract Complete notice)"],
   manual: ["Added by you", "dashed", "You added this one; it doesn't change the balance Bastion tracks"],
 };
 function txTag(t, editable) {
@@ -612,7 +613,7 @@ function txTag(t, editable) {
       try { const n = await call("set_transaction_kind", { id: t.id, kind: e.target.value }); Object.assign(t, n); render(); }
       catch (x) { toast(String(x), "error"); e.target.value = t.kind || ""; }
     } },
-    [["", "Tag…"], ["shop", "Shop"], ["services", "Ship services"], ["claim", "Claim"], ["contract", "Contract"]].map(([v, l]) => el("option", { value: v, selected: (t.kind || "") === v }, l)));
+    [["", "Tag…"], ["mission", "Mission"], ["shop", "Shop"], ["services", "Ship services"], ["claim", "Claim"], ["contract", "Contract"]].map(([v, l]) => el("option", { value: v, selected: (t.kind || "") === v }, l)));
 }
 function txRow(t, editable) {
   const manual = t.kind === "manual";
@@ -1216,7 +1217,8 @@ const SMALL_TX = 500;
 // trades, transfers) stays "Money in" until it's tagged.
 const TX_CATS = [
   ["all", "All", ""],
-  ["in", "Money in", "pos"],
+  ["mission", "Missions", "pos"],
+  ["in", "Other money in", "pos"],
   ["claim", "Claims", "purple"],
   ["contract", "Contracts", "amber"],
   ["services", "Ship services", "blue"],
@@ -1239,7 +1241,7 @@ function txChart(list, nowBal) {
   const svg = mk("svg", { viewBox: "0 0 1000 150", preserveAspectRatio: "none", class: "tx-chart", role: "img", "aria-label": `Your balance, from ${fmt(pts[0][1])} to ${fmt(pts[pts.length - 1][1])} aUEC` });
   for (const y of [20, 80, 140]) svg.append(mk("line", { x1: 0, x2: 1000, y1: y, y2: y, stroke: "var(--line-soft)", "stroke-width": 1, "vector-effect": "non-scaling-stroke" }));
   svg.append(mk("polyline", { points: pts.map((p) => X(p[0]) + "," + Y(p[1])).join(" "), fill: "none", stroke: "var(--accent)", "stroke-width": 2.5, "vector-effect": "non-scaling-stroke", "stroke-linejoin": "round" }));
-  const dot = { in: "var(--green)", claim: "#d4b0ff" };
+  const dot = { in: "var(--green)", mission: "var(--green)", claim: "#d4b0ff" };
   // Dots only where they help: payouts and claims. Circles stretch with the
   // chart, so draw them in a second, unstretched layer.
   const wrap = el("div", { class: "tx-chart-wrap" }, svg);
@@ -1248,7 +1250,7 @@ function txChart(list, nowBal) {
   return el("div", {}, wrap,
     el("div", { class: "row mono faint", style: "justify-content:space-between;font-size:11.5px;margin-top:4px" }, el("span", {}, d(x0)), el("span", {}, d(x1))),
     el("div", { class: "row", style: "gap:16px;font-size:12.5px;margin-top:8px", "aria-hidden": "true" },
-      pts.some((p) => p[2] === "in") ? el("span", { class: "row", style: "gap:6px" }, el("i", { class: "tx-key", style: "background:var(--green)" }), "Money in") : null,
+      pts.some((p) => p[2] === "in" || p[2] === "mission") ? el("span", { class: "row", style: "gap:6px" }, el("i", { class: "tx-key", style: "background:var(--green)" }), "Money in") : null,
       pts.some((p) => p[2] === "claim") ? el("span", { class: "row", style: "gap:6px" }, el("i", { class: "tx-key", style: "background:#d4b0ff" }), "Insurance claim") : null));
 }
 

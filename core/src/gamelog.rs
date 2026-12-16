@@ -83,6 +83,8 @@ pub enum LogEvent {
     /// `Added notification "Contract Accepted:  Claim #64382: Origin 315p Salvage Rights: "`
     /// (English game text). Some contracts cost money to take, like salvage rights.
     ContractAccepted { at: String, name: String },
+    /// "Contract Complete: Retake Boarded Vessel:" (the reward follows).
+    ContractComplete { at: String, name: String, mission: String },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -380,6 +382,10 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
             .map(|m| m["m"].to_string())
             .filter(|m| m.chars().any(|c| c != '0' && c != '-'))
             .unwrap_or_default();
+        if let Some(rest) = t.strip_prefix("Contract Complete:") {
+            let name = rest.trim().trim_end_matches(':').trim().to_string();
+            return Some(LogEvent::ContractComplete { at: at(), name, mission });
+        }
         if let Some(rest) = t.strip_prefix("Contract Accepted:") {
             let name = rest.trim().trim_end_matches(':').trim().to_string();
             return Some(LogEvent::ContractAccepted { at: at(), name });
@@ -632,6 +638,13 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn parses_contract_complete() {
+        let l = r#"<2026-12-16T13:41:53.184Z> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Complete: Retake Boarded Vessel: " [21] to queue. New queue size: 1, MissionId: [0cd176a0-307b-4d5a-9809-f093cbc522e4], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#;
+        assert_eq!(parse_line(l), Some(LogEvent::ContractComplete {
+            at: "2026-12-16T13:41:53.184Z".into(), name: "Retake Boarded Vessel".into(), mission: "0cd176a0-307b-4d5a-9809-f093cbc522e4".into() }));
+    }
 
     #[test]
     fn parses_freight_elevator() {

@@ -129,7 +129,8 @@ pub struct Transaction {
     /// What it was, as far as Bastion can tell: "shop", "services" (repair,
     /// refuel or rearm: the game doesn't say which), "claim" (insurance
     /// claim), "contract" (taking a contract that costs money, like salvage
-    /// rights), "manual" (added by you, not seen in the game) or "" (unknown).
+    /// rights), "mission" (the reward for a contract you completed),
+    /// "manual" (added by you, not seen in the game) or "" (unknown).
     #[serde(default)]
     pub kind: String,
 }
