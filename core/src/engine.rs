@@ -214,6 +214,21 @@ impl MoneyContext {
 const CLAIM_MIN: i64 = 5_000;
 
 /// "RSI_Meteor" -> "RSI Meteor" when the name list doesn't know the class.
+/// The wiki's smaller copy of a picture ("…/thumb/…/800px-X.jpg" -> "…/320px-X.jpg"),
+/// as the UI's smallPic makes it. None when the address has no sizes.
+fn small_pic(url: &str, px: u32) -> Option<String> {
+    static SIZE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"/\d+px-([^/]+)$").unwrap());
+    if px == 0 || !url.contains("/thumb/") {
+        return None;
+    }
+    let (path, q) = url.split_once('?').map(|(a, b)| (a, Some(b))).unwrap_or((url, None));
+    let small = SIZE.replace(path, format!("/{px}px-$1").as_str()).to_string();
+    if small == path {
+        return None;
+    }
+    Some(match q { Some(q) => format!("{small}?{q}"), None => small })
+}
+
 fn ship_class_words(class: &str) -> String {
     // "DRAK_Vulture_985…" -> "Drake Vulture" (drops the id number)
     crate::places::ship_name(class)
@@ -820,7 +835,6 @@ impl Engine {
             "game_version": if gv.0.is_empty() { st.game_version.clone() } else { Some(gv.0) },
             "branch": gv.1,
             "pending_version": st.pending_version,
-            "freight": st.freight.iter().rev().take(20).collect::<Vec<_>>(),
             "known_locations": st.location_codes.iter().map(|(id, code)| {
                 let p = crate::places::resolve(code);
                 json!({"key": format!("loc:{id}"), "title": p.name})
@@ -1436,21 +1450,14 @@ impl Engine {
                     d.recent_ships.pop_front();
                 }
             }
-            LogEvent::FreightElevator { at, elevator, down } => {
-                let place = self.here(&[]);
-                let new = {
-                    let mut st = self.stash.lock().unwrap();
-                    let new = st.freight_used(&at, place, down, &elevator);
-                    if new {
-                        let _ = self.hist().save(STASH, &*st);
-                    }
-                    new
-                };
-                if new {
-                    self.emit(CoreEvent::InventoryChanged);
-                }
-            }
             LogEvent::GameQuit { at } => {
+                // Logging off at a station with your ship out: it's stored there.
+                let here = self.here(&[]);
+                let changed = self.fleet.lock().unwrap().logged_off(here, &at);
+                if changed {
+                    let _ = self.store.save(FLEET, &*self.fleet.lock().unwrap());
+                    self.emit(CoreEvent::FleetChanged);
+                }
                 {
                     let mut se = self.session.lock().unwrap();
                     se.ended = true;
@@ -2364,6 +2371,18 @@ impl Engine {
     }
 
     /// Picture address of a ship by name, looking it up first if needed ("" if none).
+/// A ship's or item's picture address only if it's already known (no
+    /// lookups), and its saved copy if there is one (small first), for fast
+    /// thumbnails: (address, saved file or ""). `key` is a ship name or "uuid:<id>".
+    pub fn known_thumb(&self, key: &str, px: u32) -> (String, String) {
+        let url = if key.starts_with("uuid:") { self.names.image(key) } else { self.names.ship_image(key) };
+        if url.is_empty() {
+            return (url, String::new());
+        }
+        let saved = small_pic(&url, px).and_then(|s| self.picture_saved(&s)).or_else(|| self.picture_saved(&url)).unwrap_or_default();
+        (url, saved)
+    }
+
     pub async fn ship_image(&self, name: &str) -> String {
         let img = self.names.ship_image(name);
         if !img.is_empty() || !self.names.needs_ship_lookup(name) {
@@ -3964,5 +3983,14 @@ mod death_tests {
         let kinds: Vec<&str> = k.iter().map(|k| k.kind.as_str()).collect();
         assert_eq!(kinds, vec!["death", "death", "revived"], "{k:#?}");
         assert_eq!((k[1].killer.as_str(), k[1].zone.as_str(), k[1].damage_type.as_str()), ("GameplayPatriot", "In DRAK Marauder", "Collision"));
+    }
+}
+
+#[cfg(test)]
+mod small_pic_tests {
+    #[test]
+    fn small_pic_names() {
+        assert_eq!(super::small_pic("https://w/images/thumb/a/ab/Shiv.jpg/800px-Shiv.jpg?x=1", 320).as_deref(), Some("https://w/images/thumb/a/ab/Shiv.jpg/320px-Shiv.jpg?x=1"));
+        assert_eq!(super::small_pic("https://w/images/a/ab/Shiv.jpg", 320), None);
     }
 }

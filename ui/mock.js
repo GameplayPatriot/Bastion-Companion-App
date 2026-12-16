@@ -396,6 +396,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     remove_transaction: ({ id }) => { const i = txs.findIndex((t) => t.id === id && t.kind === "manual"); if (i < 0) throw "Only transactions you added yourself can be removed"; txs.splice(i, 1); return null; },
     overlay_ping: () => null,
     picture_saved: () => null,
+    known_thumbs: ({ keys }) => keys.map(() => ["", ""]),
     overlay_note: () => null,
     overlay_hotkey_problem: () => (new URLSearchParams(location.search).get("hotkey") === "taken" ? "Ctrl+Shift+O is being used by another program, so it can't show or hide the overlay. Pick another key." : null),
     bug_report_preview: () => ({ game_log: "<2026-12-15T15:52:20.225Z> [Notice] <RequestLocationInventory> Player[Player] requested inventory for Location[RR_ARC_LEO]\n<2026-12-15T15:53:40.603Z> [Notice] <Update Inventory Location> Player [Player] is changing location. Landing [0] -> [3723364946].\n<2026-12-15T15:57:13.541Z> [Notice] <Vehicle Destroyed> Vehicle 'KRIG_P52_Merlin_981497580674' class 'KRIG_P52_Merlin' (owner player [(removed)], driver [0])\n<2026-12-15T15:58:59.379Z> [Notice] Added notification \"You have joined channel 'RSI Meteor : Player'.\n<2026-12-15T15:59:00.000Z> Loading C:\\Users\\(user)\\AppData\\Local\\Star Citizen", game_log_lines: 3000, app_logs: ["app-2026-12-15.log"], replaced: 92 }),
@@ -413,10 +414,6 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       const inv = (key, kind, title, subtitle, items, extra) => ({ key, kind, title, subtitle, home: false, items, tracked: items.reduce((a, i) => a + i.count, 0), game_count: null, updated_at: iso(0), ...extra });
       return {
         game_version: "4.10.201.48085", branch: "sc-alpha-4.10.0", pending_version: null, home: "loc:2147648880",
-        freight: [
-          { at: iso(20 * 60e3), place: ["Nyx", "Delamar", "Levski"], direction: "down", elevator: "LoadingPlatformManager_FreightElevator_Util_HangarMedium_Nyx" },
-          { at: iso(95 * 60e3), place: ["Nyx", "Delamar", "Levski"], direction: "up", elevator: "LoadingPlatformManager_FreightElevator_Util_HangarMedium_Nyx" },
-        ],
         known_locations: [{ key: "loc:2147648880", title: "Port Tressler" }],
         inventories: [
           inv("lost:1", "lost", "Lost on death", "Nyx › Delamar › Levski", [

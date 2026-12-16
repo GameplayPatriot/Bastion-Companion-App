@@ -103,6 +103,19 @@ impl Fleet {
         true
     }
 
+    /// Logging off: the ship you were using (in it, or left nearby) counts
+    /// as stored where you were. Returns true when it changed.
+    pub fn logged_off(&mut self, place: Vec<String>, at: &str) -> bool {
+        let last = self.locations.values()
+            .filter(|w| w.state == "in_use" || w.state == "left")
+            .max_by(|a, b| a.at.cmp(&b.at))
+            .map(|w| w.name.clone());
+        match last {
+            Some(name) => self.put_location(&name, place, "parked", at),
+            None => false,
+        }
+    }
+
     /// Names saved by older versions with the maker's short code
     /// ("DRAK Vulture") get the maker's name ("Drake Vulture").
     /// Returns true when anything changed.
@@ -170,6 +183,11 @@ mod location_tests {
         assert!(f.put_location("RSI Meteor", p("Lorville"), "claimed", "2026-12-15T12:10:00Z"));
         assert_eq!(f.locations["rsi meteor"].state, "claimed");
         assert_eq!(ship_key("Drake Cutlass-Black"), "drake cutlass black");
+        // Logging off with a ship out stores it where you were.
+        f.put_location("Anvil Arrow", p("Port Tressler"), "left", "2026-12-15T13:00:00Z");
+        assert!(f.logged_off(p("Port Tressler"), "2026-12-15T13:05:00Z"));
+        assert_eq!(f.locations["anvil arrow"].state, "parked");
+        assert!(!f.logged_off(p("Port Tressler"), "2026-12-15T13:06:00Z"));
         // Old names with a maker's code are tidied ("DRAK" -> "Drake").
         f.saw("DRAK Vulture");
         f.put_location("DRAK Vulture", p("Levski"), "parked", "2026-12-16T14:00:00Z");
