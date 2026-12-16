@@ -195,7 +195,8 @@ async fn full_flow() {
         async move {
             // Up to 30 s: GitHub's shared Windows runners can be slow to start
             // the fake telemetry server. Returns as soon as the event arrives.
-            for _ in 0..300 {
+            // Up to 90 s: GitHub's Windows machines are sometimes very slow.
+            for _ in 0..900 {
                 if pred(&events.lock().unwrap()) {
                     return true;
                 }

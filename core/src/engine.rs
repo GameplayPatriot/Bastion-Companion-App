@@ -2934,6 +2934,11 @@ impl Engine {
     }
 
     /// Make sure a wiki picture is on disk; returns its file name.
+    /// A picture only if it's already saved (never downloads).
+    pub fn picture_saved(&self, url: &str) -> Option<String> {
+        self.images.saved_name(url)
+    }
+
     pub async fn picture_file(&self, url: &str) -> Option<String> {
         self.images.ensure(url).await
     }

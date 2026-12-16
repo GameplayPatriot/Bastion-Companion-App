@@ -1,4 +1,9 @@
 {
+  "0.3.11-beta.1": [
+    "Beta: if you can read this, Bastion updated itself from the Beta channel",
+    "Pictures you've saved show straight away on every page, even online (some pages used to download a different size of the same picture first)",
+    "Blueprints: names from the StarStrings translation mod now match (\"Mil/3/B Sedulity\", \"Ind/0/B BroadSpec-Go\"), and so do short names like \"Arclight\" for the Arclight Pistol"
+  ],
   "0.3.10": [
     "Updates now work end to end. If you're on 0.3.8 or older, install this version by hand once (there's no 0.3.9 release: its test builds became 0.3.10); after that Bastion updates itself (it installs when you close it, never mid-game)",
     "Settings › Updates says clearly when it couldn't check for updates, and why, with a Check again button",

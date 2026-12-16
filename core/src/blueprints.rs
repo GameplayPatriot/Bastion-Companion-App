@@ -146,19 +146,47 @@ fn norm(s: &str) -> String {
     s.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
+/// StarStrings (a community translation mod) puts a type, size and grade in
+/// front of component names: "Mil/3/B Sedulity", "Ind/0/B BroadSpec-Go".
+static STARSTRINGS_PREFIX: once_cell::sync::Lazy<regex::Regex> =
+    once_cell::sync::Lazy::new(|| regex::Regex::new(r"^\s*[A-Za-z]{2,4}/\d{1,2}/[A-Za-z]\s+").unwrap());
+
+/// Words that only say what kind of item it is. StarStrings and the game's own
+/// messages sometimes leave them off ("Arclight" for "Arclight Pistol").
+const TYPE_WORDS: &[&str] = &[
+    "pistol", "rifle", "smg", "lmg", "hmg", "shotgun", "sniper", "laser", "ballistic", "energy", "railgun", "grenade",
+    "launcher", "multi", "tool", "helmet", "armor", "core", "arms", "legs", "backpack", "undersuit", "knife", "gun",
+];
+
 /// Which blueprint (index) a received name means: an exact name match, else
-/// the only blueprint whose name starts with it.
+/// the only blueprint whose name starts with it, else the plain one among
+/// several (its name is the received name plus only type words).
 fn match_received(names: &[String], received: &str) -> Option<usize> {
-    let r = norm(received);
-    if r.is_empty() {
-        return None;
+    let stripped = STARSTRINGS_PREFIX.replace(received, "");
+    for candidate in [received, stripped.as_ref()] {
+        let r = norm(candidate);
+        if r.is_empty() {
+            continue;
+        }
+        if let Some(i) = names.iter().position(|n| norm(n) == r) {
+            return Some(i);
+        }
+        let pre = format!("{r} ");
+        let hits: Vec<usize> = names.iter().enumerate().filter(|(_, n)| norm(n).starts_with(&pre)).map(|(i, _)| i).collect();
+        if hits.len() == 1 {
+            return Some(hits[0]);
+        }
+        // "Arclight" with "Arclight Pistol" and "Arclight \"Venom\" Pistol": the plain one.
+        let plain: Vec<usize> = hits
+            .iter()
+            .copied()
+            .filter(|&i| norm(&names[i])[pre.len()..].split(' ').all(|w| TYPE_WORDS.contains(&w)))
+            .collect();
+        if plain.len() == 1 {
+            return Some(plain[0]);
+        }
     }
-    if let Some(i) = names.iter().position(|n| norm(n) == r) {
-        return Some(i);
-    }
-    let pre = format!("{r} ");
-    let hits: Vec<usize> = names.iter().enumerate().filter(|(_, n)| norm(n).starts_with(&pre)).map(|(i, _)| i).collect();
-    (hits.len() == 1).then(|| hits[0])
+    None
 }
 const MAX_AGE: i64 = 7 * 86400;
 
@@ -723,8 +751,10 @@ mod tests {
         assert_eq!(b.scan_logs(&live.join("Game.log"))["added"].as_array().unwrap().len(), 0);
         b.set_owned("a", false).unwrap();
         assert_eq!(b.list()["items"][0]["owned"], false);
-        // "Karna" is ambiguous (two names start with it): not matched.
-        assert_eq!(match_received(&["Karna Rifle".into(), "Karna Rifle Firestorm".into()], "Karna"), None);
+        // "Karna" with a plain "Karna Rifle" and a "Karna Rifle Firestorm" skin: the plain one.
+        assert_eq!(match_received(&["Karna Rifle".into(), "Karna Rifle Firestorm".into()], "Karna"), Some(0));
+        // Two skins and no plain one: not matched.
+        assert_eq!(match_received(&["Karna Rifle Ember".into(), "Karna Rifle Firestorm".into()], "Karna"), None);
         assert_eq!(match_received(&["Karna Rifle".into(), "Karna Rifle Firestorm".into()], "karna rifle"), Some(0));
     }
 
@@ -767,6 +797,25 @@ mod tests {
         assert_eq!(l["items"][1]["owned"], false);
         assert_eq!(l["items"][2]["owned"], false);
         assert_eq!(l["items"][0]["owned"], true);
+    }
+
+    #[test]
+    fn starstrings_names_match() {
+        let names: Vec<String> = ["Sedulity", "BroadSpec-Go", "QuadraCell MT", "Arclight Pistol", "Arclight \"Venom\" Pistol", "Coda Pistol",
+            "Zenith Laser Sniper Rifle", "BR-2 Shotgun", "BR-2 \"Blackout\" Shotgun", "Demeco LMG", "Vendetta HMG", "Vendetta \"Snow Camo\" HMG"]
+            .iter().map(|s| s.to_string()).collect();
+        let at = |r: &str| match_received(&names, r).map(|i| names[i].as_str());
+        assert_eq!(at("Mil/3/B Sedulity"), Some("Sedulity"));
+        assert_eq!(at("Ind/0/B BroadSpec-Go"), Some("BroadSpec-Go"));
+        assert_eq!(at("Mil/2/A QuadraCell MT"), Some("QuadraCell MT"));
+        assert_eq!(at("Arclight"), Some("Arclight Pistol"));
+        assert_eq!(at("Coda"), Some("Coda Pistol"));
+        assert_eq!(at("Zenith"), Some("Zenith Laser Sniper Rifle"));
+        assert_eq!(at("BR-2"), Some("BR-2 Shotgun"));
+        assert_eq!(at("Demeco"), Some("Demeco LMG"));
+        assert_eq!(at("Vendetta"), Some("Vendetta HMG"));
+        assert_eq!(at("Vendetta \"Snow Camo\" HMG"), Some("Vendetta \"Snow Camo\" HMG"));
+        assert_eq!(at("Mystery Thing"), None);
     }
 
     #[test]

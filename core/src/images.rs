@@ -165,6 +165,16 @@ impl Images {
         Ok(b.to_vec())
     }
 
+    /// The saved file for a picture, without downloading anything.
+    pub fn saved_name(&self, url: &str) -> Option<String> {
+        let url = url.trim();
+        if !allowed(url) {
+            return None;
+        }
+        let name = file_name(url);
+        std::fs::metadata(self.dir.join(&name)).ok().filter(|m| m.len() > 0).map(|_| name)
+    }
+
     /// Is this picture saved already?
     pub fn has(&self, url: &str) -> bool {
         std::fs::metadata(self.dir.join(file_name(url.trim()))).map(|m| m.len() > 0).unwrap_or(false)
