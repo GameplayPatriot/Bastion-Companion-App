@@ -2756,7 +2756,7 @@ dependencies = [
 
 [[package]]
 name = "pi-companion"
-version = "0.3.11-beta.2"
+version = "0.3.11-beta.3"
 dependencies = [
  "pi-core",
  "serde",

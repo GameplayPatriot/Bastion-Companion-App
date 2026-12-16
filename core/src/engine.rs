@@ -794,6 +794,7 @@ impl Engine {
             "game_version": if gv.0.is_empty() { st.game_version.clone() } else { Some(gv.0) },
             "branch": gv.1,
             "pending_version": st.pending_version,
+            "freight": st.freight.iter().rev().take(20).collect::<Vec<_>>(),
             "known_locations": st.location_codes.iter().map(|(id, code)| {
                 let p = crate::places::resolve(code);
                 json!({"key": format!("loc:{id}"), "title": p.name})
@@ -886,6 +887,33 @@ impl Engine {
     }
 
     /// Recompute the snapshot, update the ledger/fleet and notify the UI.
+/// Where you are now, most specific last: the place you landed if the
+    /// game named it, else Game.log's last location, else telemetry's.
+    fn here(&self, telemetry: &[String]) -> Vec<String> {
+        let landed = {
+            let c = self.money_ctx.lock().unwrap();
+            if c.landed() { c.landing_places.get(&c.landing).cloned() } else { None }
+        };
+        landed
+            .or_else(|| Some(self.log_loc.lock().unwrap().hierarchy.clone()).filter(|h| !h.is_empty()))
+            .unwrap_or_else(|| telemetry.to_vec())
+    }
+
+    /// Note where a ship is and tell the Hangar page.
+    fn ship_at(&self, name: &str, place: Vec<String>, state: &str, at: &str) {
+        let changed = self.fleet.lock().unwrap().put_location(name, place, state, at);
+        if changed {
+            let _ = self.store.save(FLEET, &*self.fleet.lock().unwrap());
+            self.emit(CoreEvent::FleetChanged);
+        }
+    }
+
+    /// A ship class from Game.log ("RSI_Meteor_123") as a name.
+    fn ship_name_from_class(&self, class: &str) -> String {
+        let r = self.names.resolve(class);
+        if r.source == "guess" || crate::names::is_bad_name(&r.name) { ship_class_words(class) } else { r.name }
+    }
+
     fn publish(&self) {
         self.settle_claim_guess();
         let snap = self.compose();
@@ -923,6 +951,19 @@ impl Engine {
                 if new {
                     self.emit(CoreEvent::ShipSeen { name: v.clone() });
                 }
+            }
+        }
+        // Where your ships are: getting in means it's with you, getting out
+        // leaves it where you are (stored there if you'd landed).
+        if prev.vehicle != snap.vehicle {
+            let now = chrono::Utc::now().to_rfc3339();
+            let here = self.here(&snap.location);
+            if let Some(old) = &prev.vehicle {
+                let state = if self.money_ctx.lock().unwrap().landed() { "parked" } else { "left" };
+                self.ship_at(old, here.clone(), state, &now);
+            }
+            if let Some(v) = &snap.vehicle {
+                self.ship_at(v, here, "in_use", &now);
             }
         }
 
@@ -1221,8 +1262,9 @@ impl Engine {
                     i.map(|i| c.pending_claims.remove(i).tx)
                 };
                 if let Some(id) = hit {
-                    let r = self.names.resolve(&class);
-                    let name = if r.source == "guess" || crate::names::is_bad_name(&r.name) { ship_class_words(&class) } else { r.name };
+                    let name = self.ship_name_from_class(&class);
+                    let here = self.here(&[]);
+                    self.ship_at(&name, here, "claimed", &chrono::Utc::now().to_rfc3339());
                     let t = self.ledger.lock().unwrap().label(&id, &format!("Insurance claim · {name}"), "claim");
                     if let Some(t) = t {
                         self.save_ledger();
@@ -1296,6 +1338,11 @@ impl Engine {
                 let state = if s.level_to >= 2 { "Destroyed" } else { "Disabled" };
                 let me = self.handle().unwrap_or_else(|| "You".into());
                 let killer = if s.killer.is_empty() || s.killer.eq_ignore_ascii_case("unknown") { "Unknown".to_string() } else { s.killer.clone() };
+                if mine.0 {
+                    let name = self.ship_name_from_class(&s.class);
+                    let here = self.here(&[]);
+                    self.ship_at(&name, here, "destroyed", &s.at);
+                }
                 let rec = match mine {
                     (true, _) => Some(KillRecord {
                         id: new_id(), at: s.at.clone(), killer_npc: is_npc(&killer), killer, victim: me, victim_npc: false,
@@ -1319,6 +1366,20 @@ impl Engine {
                 d.recent_ships.push_back((at, ship_id, killer, reason));
                 while d.recent_ships.len() > 30 {
                     d.recent_ships.pop_front();
+                }
+            }
+            LogEvent::FreightElevator { at, elevator, down } => {
+                let place = self.here(&[]);
+                let new = {
+                    let mut st = self.stash.lock().unwrap();
+                    let new = st.freight_used(&at, place, down, &elevator);
+                    if new {
+                        let _ = self.hist().save(STASH, &*st);
+                    }
+                    new
+                };
+                if new {
+                    self.emit(CoreEvent::InventoryChanged);
                 }
             }
             LogEvent::GameQuit { at } => {

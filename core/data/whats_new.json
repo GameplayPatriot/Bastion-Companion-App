@@ -1,4 +1,9 @@
 {
+  "0.3.11-beta.3": [
+    "Hangar shows where each ship is: stored at the place you got out after landing, with you while you fly it, destroyed (claim it), or ready where you claimed it. Ships you haven't flown since installing Bastion show as Not seen yet",
+    "Hangar: ships you've flown that aren't in your list appear under Other ships you've flown, with where they are and a button to add them",
+    "Inventory (test feature): Bastion notes each time a hangar freight elevator sends things down to storage or brings them up, and where. The game doesn't log what was on it, so new trips are flagged for you to check at the freight terminal"
+  ],
   "0.3.11-beta.2": [
     "Kill Feed has a new look: switch between Feed and Fights (events a few minutes apart grouped together, marked Won, Lost or Survived). Click an entry to see everything about it, with your record against that player",
     "Kill Feed: a side panel shows how you died, the players you've met and the weapons that killed you. Customize picks which view opens, what's shown, whether guessed deaths appear and whether backspaces count as deaths",
