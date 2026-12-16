@@ -115,6 +115,13 @@ async fn picture_file(url: String, engine: Eng<'_>) -> Res<Option<String>> {
     Ok(engine.picture_file(&url).await)
 }
 
+/// A picture only if it's already saved (no download), so pages can show a
+/// saved copy straight away.
+#[tauri::command]
+fn picture_saved(url: String, engine: Eng) -> Option<String> {
+    engine.picture_saved(&url)
+}
+
 #[tauri::command]
 async fn catalog_status(engine: Eng<'_>) -> Res<Value> {
     Ok(engine.catalog_status())
@@ -845,6 +852,7 @@ pub fn run() {
             get_autostart,
             set_autostart,
             picture_file,
+            picture_saved,
             catalog_status,
             ship_image,
             item_image,

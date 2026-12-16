@@ -133,5 +133,8 @@ jobs:
           git -C pages config user.name "Bastion release"
           git -C pages config user.email "actions@users.noreply.github.com"
           git -C pages add -A
+          git -C pages diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) { "The download page is already up to date."; exit 0 }
           git -C pages commit -m "Download page for $env:VERSION"
-          if ($LASTEXITCODE -eq 0) { git -C pages push origin gh-pages }
+          git -C pages push origin gh-pages
+          if ($LASTEXITCODE -ne 0) { throw "Couldn't publish the download page." }

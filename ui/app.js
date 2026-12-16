@@ -1013,10 +1013,24 @@ function smallPic(url, px) {
   const small = path.replace(/\/\d+px-([^/]+)$/, `/${px}px-$1`);
   return small === path ? url : small + (q ? "?" + q : "");
 }
-// Small copy first; the full picture if the small one isn't available.
+// A picture only if it's already saved on this PC (never downloads).
+function savedPicture(url) {
+  return call("picture_saved", { url }).catch(() => null).then((f) => (f ? (f.startsWith("data:") ? f : T.core.convertFileSrc(f, "piimg")) : null));
+}
+// Small copy first; the full picture if the small one isn't available. A copy
+// already saved (small or full) shows straight away: only with neither saved
+// does it download, so saved pictures never wait on the internet.
 function thumbPicture(url, px) {
   const s = smallPic(url, px);
-  return s === url ? picture(url) : picture(s).then((d) => d || picture(url));
+  if (s === url) return picture(url);
+  const key = "thumb:" + s;
+  let p = PICS.get(key);
+  if (!p) {
+    p = savedPicture(s).then((d) => d || savedPicture(url)).then((d) => d || picture(s).then((x) => x || picture(url)));
+    p.then((d) => { if (!d) setTimeout(() => PICS.delete(key), 30000); });
+    PICS.set(key, p);
+  }
+  return p;
 }
 // An <img> that fills in when the picture arrives; `fallback` shows meanwhile / if none.
 function picEl(url, alt, cls, fallback) {
