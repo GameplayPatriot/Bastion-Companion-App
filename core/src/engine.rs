@@ -215,7 +215,8 @@ const CLAIM_MIN: i64 = 5_000;
 
 /// "RSI_Meteor" -> "RSI Meteor" when the name list doesn't know the class.
 fn ship_class_words(class: &str) -> String {
-    class.replace('_', " ")
+    // "DRAK_Vulture_985…" -> "Drake Vulture" (drops the id number)
+    crate::places::ship_name(class)
 }
 
 pub struct Engine {
@@ -297,9 +298,30 @@ impl Engine {
             applog::info(&format!("Following {channel}"));
         }
         Ok(Arc::new(Self {
-            ledger: Mutex::new(hist.load(LEDGER)),
+            ledger: Mutex::new({
+                let mut l: Ledger = hist.load(LEDGER);
+                // Claim notes saved with the maker's code ("Insurance claim · DRAK Vulture").
+                let mut changed = false;
+                for t in l.entries.iter_mut().filter(|t| t.note.starts_with("Insurance claim · ")) {
+                    let n = format!("Insurance claim · {}", crate::places::ship_name(&t.note["Insurance claim · ".len()..]));
+                    if n != t.note {
+                        t.note = n;
+                        changed = true;
+                    }
+                }
+                if changed {
+                    let _ = hist.save(LEDGER, &l);
+                }
+                l
+            }),
             kills: Mutex::new(hist.load(KILLS)),
-            fleet: Mutex::new(store.load(FLEET)),
+            fleet: Mutex::new({
+                let mut f: Fleet = store.load(FLEET);
+                if f.tidy_names() {
+                    let _ = store.save(FLEET, &f);
+                }
+                f
+            }),
             raw: Mutex::new(json!({})),
             tele_snap: Mutex::new(Snapshot::default()),
             snapshot: Mutex::new(Snapshot::default()),
@@ -2300,6 +2322,8 @@ impl Engine {
     /// Your fleet, with a wiki picture address on each ship we have one for.
     pub fn fleet(self: &Arc<Self>) -> Value {
         let mut v = serde_json::to_value(&*self.fleet.lock().unwrap()).unwrap_or(Value::Null);
+        // Ships added from UEX before 0.3.11 kept its HTML codes ("Grey&apos;s Market").
+        crate::uex::unescape_all(&mut v);
         let mut missing = Vec::new();
         for list in ["owned", "seen"] {
             if let Some(a) = v.get_mut(list).and_then(|a| a.as_array_mut()) {

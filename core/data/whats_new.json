@@ -1,5 +1,7 @@
 {
   "0.3.11-beta.4": [
+    "Database › Shop has a Weapons tab next to Items and Armor, for personal and ship weapons with their ammo and attachments",
+    "Maker names from UEX show properly (\"Grey's Market\", not \"Grey&apos;s Market\") in the Hangar and the ship lookup, including ships you added before",
     "Transactions: mission rewards are labelled with the mission's name (\"Mission: Retake Boarded Vessel\") and have their own Missions category. Bastion matches the reward to the game's Contract Complete notice, including rewards from earlier in the same game session"
   ],
   "0.3.11-beta.3": [

@@ -292,6 +292,7 @@ mod tests {
         assert_eq!(ship_name("DRAK_Cutlass_Black_2001462963"), "Drake Cutlass Black");
         assert_eq!(ship_name("Anvil Arrow"), "Anvil Arrow");
         assert_eq!(ship_name("MISC_Prospector 123456"), "MISC Prospector");
+        assert_eq!(ship_name("GLSN_Shiv_9851234567"), "GLSN Shiv");
         assert_eq!(gear_name("rrs_specialist_heavy_core_05_01_01"), "RRS Specialist Heavy Core");
         assert_eq!(gear_name("qrt_mask_01_01_04"), "QRT Mask");
         assert_eq!(gear_name("behr_rifle_ballistic_03_mag"), "BEHR Rifle Ballistic Mag");

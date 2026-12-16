@@ -420,7 +420,8 @@ function openCatalogItem(it) {
   if (!S.db.tabs.some((t) => t.id === id)) {
     S.db.tabs.push({ id, kind: "item", item: { name: it.name, company_name: it.manufacturer, uuid: it.uuid }, name: it.name, cat: it.kind ? it.kind.replace(/([a-z])([A-Z])/g, "$1 $2") : "" });
   }
-  S.db.mode = /armor|clothing|helmet|undersuit/i.test(it.kind || "") ? "armor" : "items";
+  S.db.mode = /armor|clothing|helmet|undersuit/i.test(it.kind || "") ? "armor"
+    : /weapon|gun|magazine|ammo|attachment|missile|grenade|knife/i.test(it.kind || "") ? "weapons" : "items";
   S.db.active = id;
   go(S.db.mode === "ships" ? "dbships" : "shop");
 }
@@ -2226,8 +2227,11 @@ function shipDetail(v) {
 // Database: browse items by category; each item opens in its own tab with its
 // picture, stats and details (Star Citizen Wiki) and prices (UEX Corp).
 // ---------------------------------------------------------------------------
-S.db = { mode: "items", open: {}, cat: { items: null, armor: null }, catLabel: {}, tabs: [], active: "browse", query: "", shipFilter: "all" };
+S.db = { mode: "items", open: {}, cat: { items: null, armor: null, weapons: null }, catLabel: {}, tabs: [], active: "browse", query: "", shipFilter: "all" };
 const isArmorCat = (c) => /armou?r|undersuit/i.test(`${c.section} ${c.name}`);
+// Personal and ship weapons, with their ammo and attachments.
+const isWeaponCat = (c) => /weapon|gun|rifle|pistol|smg|shotgun|sniper|launcher|grenade|knife|melee|magazine|ammo|attachment|optic|barrel|missile|torpedo|turret/i.test(`${c.section} ${c.name}`);
+const catMode = (c) => (isArmorCat(c) ? "armor" : isWeaponCat(c) ? "weapons" : "items");
 const INFO = new Map();
 function itemInfo(uuid) {
   if (!uuid) return Promise.resolve(null);
@@ -2419,7 +2423,7 @@ function dbPage() {
     };
 
     uexCached("categories").then((all) => {
-      const cats = (all || []).filter((c) => c.type === "item" && (mode === "armor") === isArmorCat(c));
+      const cats = (all || []).filter((c) => c.type === "item" && catMode(c) === mode);
       const sections = [...new Set(cats.map((c) => c.section))].sort();
       if (sections.length && !sections.some((x) => D.open[x])) D.open[sections[0]] = true;
       const draw = () => setKids(tree, sections.map((sec) => [
@@ -2558,7 +2562,7 @@ function dbPage() {
     D.mode === "ships"
       ? head("Ships", "Every ship and vehicle: pictures, stats, and where to buy or rent")
       : head("Shop", "Weapons, armor, clothing and gear: what it is and where to buy it",
-          seg([["items", "Items"], ["armor", "Armor"]], D.mode, (v) => { D.mode = v; D.active = "browse"; render(); })),
+          seg([["items", "Items"], ["armor", "Armor"], ["weapons", "Weapons"]], D.mode, (v) => { D.mode = v; D.active = "browse"; render(); })),
     tabsBar,
     body);
 }
