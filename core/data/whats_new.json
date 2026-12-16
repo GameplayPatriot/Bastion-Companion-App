@@ -1,4 +1,10 @@
 {
+  "0.3.11-beta.5": [
+    "Hangar: logging off with a ship out (in it, or left nearby) now counts it as stored where you were",
+    "Pictures you've already saved show straight away while you scroll the ship and item lists, many at once, instead of one after another",
+    "Updates: Bastion now looks for a new version every 15 minutes and whenever you open the Dashboard",
+    "Inventory: the freight elevator test feature from beta.3 is removed (the game doesn't log what's on the elevator, so it couldn't say much)"
+  ],
   "0.3.11-beta.4": [
     "Database › Shop has a Weapons tab next to Items and Armor, for personal and ship weapons with their ammo and attachments",
     "Maker names from UEX show properly (\"Grey's Market\", not \"Grey&apos;s Market\") in the Hangar and the ship lookup, including ships you added before",

@@ -39,10 +39,6 @@ pub enum LogEvent {
     InvDone { at: String, req: u64, player: String, ok: bool },
     /// `<Query Inventory> Request[N] Inventory[PID:Location:LID]`
     InvQuery { at: String, inventory: String },
-    /// A freight elevator in a hangar started moving: `down` = sending
-    /// what's on it to storage, else bringing things up. The log doesn't
-    /// say what was on it.
-    FreightElevator { at: String, elevator: String, down: bool },
     /// Game version from the log header.
     GameVersion { version: String, branch: String, build: String },
     /// `Added notification "Received Blueprint: Spectre: "`
@@ -149,9 +145,6 @@ pub struct DeathLine {
     pub damage_type: String,
 }
 
-static FREIGHT: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"Loading Platform Manager \[(?P<e>[^\]]*FreightElevator[^\]]*)\] Platform state changed to (?P<s>LoweringPlatform|RaisingPlatform)").unwrap()
-});
 static TS: Lazy<Regex> = Lazy::new(|| Regex::new(r"^<(\d{4}-\d\d-\d\dT[^>]+)>").unwrap());
 static DEATH: Lazy<Regex> = Lazy::new(|| {
     Regex::new(
@@ -294,12 +287,6 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
         if let Some(c) = PLAYER_ID.captures(line) {
             return Some(LogEvent::PlayerId { handle: c["h"].to_string(), id: c["id"].to_string() });
         }
-    }
-    if line.contains("OnLoadingPlatformStateChanged") {
-        if let Some(c) = FREIGHT.captures(line) {
-            return Some(LogEvent::FreightElevator { at: at(), elevator: c["e"].to_string(), down: &c["s"] == "LoweringPlatform" });
-        }
-        return None;
     }
     if let Some(c) = INV_ADD.captures(line) {
         return Some(LogEvent::InvRequest(InvRequest {
@@ -644,22 +631,6 @@ mod tests {
         let l = r#"<2026-12-16T13:41:53.184Z> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Complete: Retake Boarded Vessel: " [21] to queue. New queue size: 1, MissionId: [0cd176a0-307b-4d5a-9809-f093cbc522e4], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#;
         assert_eq!(parse_line(l), Some(LogEvent::ContractComplete {
             at: "2026-12-16T13:41:53.184Z".into(), name: "Retake Boarded Vessel".into(), mission: "0cd176a0-307b-4d5a-9809-f093cbc522e4".into() }));
-    }
-
-    #[test]
-    fn parses_freight_elevator() {
-        let up = "<2026-12-15T18:59:06.305Z> [Notice] <CSCLoadingPlatformManager::OnLoadingPlatformStateChanged> [Loading Platform] Loading Platform Manager [LoadingPlatformManager_FreightElevator_Util_HangarMedium_Nyx] Platform state changed to RaisingPlatform [Team_CGP2][Cargo]";
-        match parse_line(up) {
-            Some(LogEvent::FreightElevator { elevator, down, at }) => {
-                assert_eq!(elevator, "LoadingPlatformManager_FreightElevator_Util_HangarMedium_Nyx");
-                assert!(!down);
-                assert_eq!(at, "2026-12-15T18:59:06.305Z");
-            }
-            other => panic!("got {other:?}"),
-        }
-        // Elevators loading in as you arrive, and ship elevators, are ignored.
-        assert!(parse_line("<2026-12-15T15:53:42.637Z> [Notice] <CSCLoadingPlatformManager::OnLoadingPlatformStateChanged> [Loading Platform] Loading Platform Manager [LoadingPlatformManager_FreightElevator_Util_HangarLarge_Nyx] Platform state changed to OpenIdle [Team_CGP2]").is_none());
-        assert!(parse_line("<2026-12-15T17:02:45.289Z> [Notice] <CSCLoadingPlatformManager::OnLoadingPlatformStateChanged> [Loading Platform] Loading Platform Manager [LoadingPlatformManager_ShipElevator_HangarLargeFront_Nyx] Platform state changed to LoweringPlatform [Team_CGP2]").is_none());
     }
 
     #[test]

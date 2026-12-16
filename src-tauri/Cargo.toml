@@ -1,6 +1,6 @@
 [package]
 name = "pi-companion"
-version = "0.3.11-beta.4"
+version = "0.3.11-beta.5"
 description = "Bastion: a Star Citizen companion"
 edition = "2021"
 

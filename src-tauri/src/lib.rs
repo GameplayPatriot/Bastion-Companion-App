@@ -122,6 +122,12 @@ fn picture_saved(url: String, engine: Eng) -> Option<String> {
     engine.picture_saved(&url)
 }
 
+/// Saved thumbnails for many ships or items at once: [[address, saved file], …].
+#[tauri::command]
+fn known_thumbs(keys: Vec<String>, px: u32, engine: Eng) -> Vec<(String, String)> {
+    keys.iter().map(|k| engine.known_thumb(k, px)).collect()
+}
+
 #[tauri::command]
 async fn catalog_status(engine: Eng<'_>) -> Res<Value> {
     Ok(engine.catalog_status())
@@ -797,7 +803,7 @@ pub fn run() {
                 let _ = std::fs::remove_dir_all(dir.join("scan"));
             }
             {
-                // Look for updates a little after start-up, then every hour.
+                // Look for updates a little after start-up, then every 15 minutes.
                 let app = app.handle().clone();
                 let engine = engine.clone();
                 tauri::async_runtime::spawn(async move {
@@ -863,6 +869,7 @@ pub fn run() {
             set_autostart,
             picture_file,
             picture_saved,
+            known_thumbs,
             catalog_status,
             ship_image,
             item_image,

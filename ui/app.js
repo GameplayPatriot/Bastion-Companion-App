@@ -817,7 +817,18 @@ async function openPlayTime(channel = "LIVE") {
 // ---------------------------------------------------------------------------
 const PAGES = {};
 
+// Opening the Dashboard also looks for a new version (at most every 5 minutes).
+// The answer arrives as a "release" event, which shows the update banner.
+function dashboardUpdateCheck() {
+  const st = S.release?.status;
+  if (!T || ["off", "checking", "downloading", "ready"].includes(st)) return;
+  if (Date.now() - (S.dashCheckedAt || 0) < 5 * 60e3) return;
+  S.dashCheckedAt = Date.now();
+  call("release_check").catch(() => {});
+}
+
 PAGES.dashboard = () => {
+  dashboardUpdateCheck();
   const s = S.state.snapshot || {};
   const tel = S.state.statuses?.telemetry;
   const net = S.state.session_net;
@@ -1763,36 +1774,8 @@ function inventoryView(inv) {
       el("td", {}, el("b", {}, h.name), h.count > 1 && h.kind !== "lost" ? ` × ${h.count}` : ""),
       el("td", { class: "muted" }, [h.from, h.to].filter(Boolean).join(" → "))))))) : null;
 
-  // ---- freight elevator trips (the log doesn't say what was on them) ----
-  const freight = (() => {
-    const all = inv.freight || [];
-    if (!all.length || pick?.kind === "lost" || pick?.kind === "container" || pick?.kind === "wearing") return null;
-    const here = pick?.kind === "location" ? all.filter((f) => (f.place || []).some((p) => normName(p) === normName(pick.title))) : all;
-    if (!here.length) return null;
-    let seenAt = store.get("bastion.freightSeen", "");
-    const fresh = here.filter((f) => f.at > seenAt).length;
-    const open = S.ui.freightOpen ?? fresh > 0;
-    return el("div", { class: "card inv-freight" + (fresh ? " fresh" : "") },
-      el("div", { class: "row", style: "justify-content:space-between" },
-        el("button", { class: "tx-visit-head", style: "width:auto", "aria-expanded": String(open), onclick: () => { S.ui.freightOpen = !open; redraw(); } },
-          el("b", {}, "Freight elevator"), el("span", { class: "faint" }, fresh ? ` · ${fresh} new trip${fresh === 1 ? "" : "s"} to check` : ` · ${here.length} recent trip${here.length === 1 ? "" : "s"}`)),
-        fresh ? el("button", { class: "small", onclick: () => { store.set("bastion.freightSeen", here[0].at); S.ui.freightOpen = false; redraw(); } }, "Checked") : null),
-      open ? [
-        el("div", { class: "muted", style: "font-size:13px;margin:6px 0 8px" }, "The game logs when a freight elevator moves, but not what was on it. Open the freight terminal there to check, then add or remove items here by hand if needed."),
-        el("div", { class: "inv-freight-list" }, here.slice(0, 8).map((f) => {
-          const place = (f.place || []).filter(Boolean);
-          const size = (/Hangar(Small|Medium|Large|XL)/i.exec(f.elevator) || [])[1];
-          return el("div", { class: "row" + (f.at > seenAt ? " new" : ""), style: "gap:10px", title: place.join(" › ") },
-            el("span", { class: "tx-tag " + (f.direction === "down" ? "blue" : "amber") }, f.direction === "down" ? "Sent down" : "Brought up"),
-            el("span", {}, place.length ? place[place.length - 1] : "Somewhere unknown"),
-            size ? el("span", { class: "faint" }, `${size} hangar`) : null,
-            el("span", { class: "faint", style: "margin-left:auto" }, when(f.at)));
-        }))] : null);
-  })();
-
   const main = el("div", { class: "inv-main" },
     patch,
-    freight,
     el("div", { class: "inv-head" },
       el("div", { class: "grow" }, el("h1", {}, title), sub ? el("div", { class: "muted" }, sub) : null),
       ...actions),
@@ -2260,13 +2243,13 @@ const thumbSeen = new IntersectionObserver((entries) => {
     if (!e.isIntersecting) continue;
     thumbSeen.unobserve(e.target);
     const box = e.target, uuid = box.dataset.uuid;
-    queueThumb(async () => {
+    fastThumbs(box, "uuid:" + uuid, 160, () => queueThumb(async () => {
       const r = await itemInfo(uuid);
       const d = r && r.image ? await thumbPicture(r.image, 160) : null;
       if (d && box.isConnected) setKids(box, el("img", { src: d, alt: "", draggable: "false", decoding: "async" }));
-    });
+    }));
   }
-}, { rootMargin: "200px" });
+}, { rootMargin: "400px" });
 
 const shipQueue = { busy: false, jobs: [] };
 function queueShipThumb(job) {
@@ -2283,19 +2266,42 @@ function queueShipThumb(job) {
   };
   pump();
 }
+// Thumbnails already saved on this PC show at once, many per call, without
+// waiting in the queues below (those are for pictures still to download).
+const fastThumb = { boxes: [], timer: 0 };
+function fastThumbs(box, key, px, slow) {
+  fastThumb.boxes.push({ box, key, px, slow });
+  if (fastThumb.timer) return;
+  fastThumb.timer = setTimeout(async () => {
+    const batch = fastThumb.boxes.splice(0);
+    fastThumb.timer = 0;
+    const byPx = {};
+    for (const b of batch) (byPx[b.px] ||= []).push(b);
+    for (const [px, list] of Object.entries(byPx)) {
+      const got = await call("known_thumbs", { keys: list.map((b) => b.key), px: Number(px) }).catch(() => null);
+      list.forEach((b, i) => {
+        const f = got?.[i]?.[1];
+        if (f) {
+          if (b.box.isConnected) setKids(b.box, el("img", { src: f.startsWith("data:") ? f : T.core.convertFileSrc(f, "piimg"), alt: "", draggable: "false", decoding: "async" }));
+        } else b.slow();
+      });
+    }
+  }, 16);
+}
+
 const shipThumbSeen = new IntersectionObserver((entries) => {
   for (const e of entries) {
     if (!e.isIntersecting) continue;
     shipThumbSeen.unobserve(e.target);
     const box = e.target, name = box.dataset.ship;
-    queueShipThumb(async () => {
+    fastThumbs(box, name, 320, () => queueShipThumb(async () => {
       if (!box.isConnected) return;
       const url = await call("ship_image", { name }).catch(() => "");
       const d = url ? await thumbPicture(url, 320) : null;
       if (d && box.isConnected) setKids(box, el("img", { src: d, alt: "", draggable: "false" }));
-    });
+    }));
   }
-}, { rootMargin: "150px" });
+}, { rootMargin: "400px" });
 
 // Group paint/color editions under their base item: "P4-AR Rifle Blacklist" and
 // "P4-AR Rifle Boneyard" become one "P4-AR Rifle" tile with editions inside.
@@ -4589,7 +4595,7 @@ function releaseSection(s, commit) {
     downloading: `Downloading version ${r.version}… ${Math.round(r.progress || 0)}%`,
     ready: `Version ${r.version} is downloaded and ready.`,
     installing: "Installing…",
-    error: `Couldn't check for updates. ${r.error || "Something went wrong."} Bastion tries again every hour${r.checked_at ? " · last tried " + relAgo(r.checked_at) : ""}.`,
+    error: `Couldn't check for updates. ${r.error || "Something went wrong."} Bastion tries again every 15 minutes and when you open the Dashboard${r.checked_at ? " · last tried " + relAgo(r.checked_at) : ""}.`,
   }[r.status] || "";
   const seg = (key, opts) => el("div", { class: "seg", role: "group", "aria-label": "Which versions" }, opts.map(([v, label]) =>
     el("button", { class: s[key] === v ? "on" : "", "aria-pressed": String(s[key] === v), onclick: (e) => {
