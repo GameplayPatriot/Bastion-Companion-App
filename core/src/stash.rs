@@ -68,6 +68,68 @@ pub struct Stash {
     pub game_version: Option<String>,
     /// A newer patch was detected; waiting for you to keep or clear.
     pub pending_version: Option<String>,
+    /// Freight elevator trips (newest last). What was on them isn't logged.
+    #[serde(default)]
+    pub freight: Vec<FreightUse>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct FreightUse {
+    pub at: String,
+    /// Where you were, most specific last.
+    pub place: Vec<String>,
+    /// "down" (sent to storage) or "up" (brought up from storage).
+    pub direction: String,
+    /// The elevator's name in the log (small/medium/large/XL hangar).
+    pub elevator: String,
+}
+
+const MAX_FREIGHT: usize = 100;
+
+impl Stash {
+    /// Note a freight elevator trip. Each one is kept once, however many
+    /// times Game.log is re-read. Returns true when it's new.
+    pub fn freight_used(&mut self, at: &str, place: Vec<String>, down: bool, elevator: &str) -> bool {
+        let direction = if down { "down" } else { "up" };
+        if self.freight.iter().any(|f| f.at == at && f.elevator == elevator) {
+            return false;
+        }
+        // The same trip can log twice within a second or two.
+        if let Some(last) = self.freight.last() {
+            if last.elevator == elevator && last.direction == direction && secs_between(&last.at, at).map(|s| s.abs() < 5).unwrap_or(false) {
+                return false;
+            }
+        }
+        self.freight.push(FreightUse { at: at.into(), place, direction: direction.into(), elevator: elevator.into() });
+        self.freight.sort_by(|a, b| a.at.cmp(&b.at));
+        if self.freight.len() > MAX_FREIGHT {
+            let n = self.freight.len() - MAX_FREIGHT;
+            self.freight.drain(..n);
+        }
+        true
+    }
+}
+
+fn secs_between(a: &str, b: &str) -> Option<i64> {
+    let p = |x: &str| chrono::DateTime::parse_from_rfc3339(x).ok();
+    Some((p(b)? - p(a)?).num_seconds())
+}
+
+#[cfg(test)]
+mod freight_tests {
+    use super::*;
+
+    #[test]
+    fn freight_kept_once() {
+        let mut s = Stash::default();
+        let here = vec!["Nyx".to_string(), "Levski".to_string()];
+        assert!(s.freight_used("2026-12-15T18:59:06.305Z", here.clone(), false, "FE_HangarMedium"));
+        assert!(!s.freight_used("2026-12-15T18:59:06.305Z", here.clone(), false, "FE_HangarMedium"));
+        assert!(!s.freight_used("2026-12-15T18:59:07.100Z", here.clone(), false, "FE_HangarMedium"));
+        assert!(s.freight_used("2026-12-15T19:10:00.000Z", here, true, "FE_HangarMedium"));
+        assert_eq!(s.freight.len(), 2);
+        assert_eq!(s.freight[1].direction, "down");
+    }
 }
 
 /// A move ready to apply.

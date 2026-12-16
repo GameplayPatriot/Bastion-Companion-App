@@ -82,6 +82,11 @@
       { id: "f2", name: "MISC Prospector", manufacturer: "MISC", uex_id: 2, ownership: "in-game", note: "Mining", added_at: iso(0) },
     ],
     seen: [{ name: "Anvil Arrow", last_seen: iso(3 * 3600e3), times: 2 }],
+    locations: {
+      "cutlass black": { name: "Cutlass Black", place: ["Stanton", "microTech", "Port Tressler"], state: "in_use", at: iso(5 * 60e3) },
+      "rsi meteor": { name: "RSI Meteor", place: ["Nyx", "Delamar", "Levski"], state: "parked", at: iso(2 * 3600e3) },
+      "anvil arrow": { name: "Anvil Arrow", place: ["Stanton", "Hurston", "Lorville"], state: "destroyed", at: iso(26 * 3600e3) },
+    },
   };
   const settings = { update_auto_download: true, update_install_on_close: true, update_channel: "stable",
     overlay: { on: mq.has("overlay"), style: "card", corner: "top-right", banner_at: "top", seconds: 6, size: "medium", opacity: 90, hotkey: "Alt+Shift+O", session_bar: true, bar_at: "auto", game_front_only: true, money_min: 1000,
@@ -407,6 +412,10 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       const inv = (key, kind, title, subtitle, items, extra) => ({ key, kind, title, subtitle, home: false, items, tracked: items.reduce((a, i) => a + i.count, 0), game_count: null, updated_at: iso(0), ...extra });
       return {
         game_version: "4.10.201.48085", branch: "sc-alpha-4.10.0", pending_version: null, home: "loc:2147648880",
+        freight: [
+          { at: iso(20 * 60e3), place: ["Nyx", "Delamar", "Levski"], direction: "down", elevator: "LoadingPlatformManager_FreightElevator_Util_HangarMedium_Nyx" },
+          { at: iso(95 * 60e3), place: ["Nyx", "Delamar", "Levski"], direction: "up", elevator: "LoadingPlatformManager_FreightElevator_Util_HangarMedium_Nyx" },
+        ],
         known_locations: [{ key: "loc:2147648880", title: "Port Tressler" }],
         inventories: [
           inv("lost:1", "lost", "Lost on death", "Nyx › Delamar › Levski", [

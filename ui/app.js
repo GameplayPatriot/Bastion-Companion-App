@@ -1760,8 +1760,36 @@ function inventoryView(inv) {
       el("td", {}, el("b", {}, h.name), h.count > 1 && h.kind !== "lost" ? ` × ${h.count}` : ""),
       el("td", { class: "muted" }, [h.from, h.to].filter(Boolean).join(" → "))))))) : null;
 
+  // ---- freight elevator trips (the log doesn't say what was on them) ----
+  const freight = (() => {
+    const all = inv.freight || [];
+    if (!all.length || pick?.kind === "lost" || pick?.kind === "container" || pick?.kind === "wearing") return null;
+    const here = pick?.kind === "location" ? all.filter((f) => (f.place || []).some((p) => normName(p) === normName(pick.title))) : all;
+    if (!here.length) return null;
+    let seenAt = store.get("bastion.freightSeen", "");
+    const fresh = here.filter((f) => f.at > seenAt).length;
+    const open = S.ui.freightOpen ?? fresh > 0;
+    return el("div", { class: "card inv-freight" + (fresh ? " fresh" : "") },
+      el("div", { class: "row", style: "justify-content:space-between" },
+        el("button", { class: "tx-visit-head", style: "width:auto", "aria-expanded": String(open), onclick: () => { S.ui.freightOpen = !open; redraw(); } },
+          el("b", {}, "Freight elevator"), el("span", { class: "faint" }, fresh ? ` · ${fresh} new trip${fresh === 1 ? "" : "s"} to check` : ` · ${here.length} recent trip${here.length === 1 ? "" : "s"}`)),
+        fresh ? el("button", { class: "small", onclick: () => { store.set("bastion.freightSeen", here[0].at); S.ui.freightOpen = false; redraw(); } }, "Checked") : null),
+      open ? [
+        el("div", { class: "muted", style: "font-size:13px;margin:6px 0 8px" }, "The game logs when a freight elevator moves, but not what was on it. Open the freight terminal there to check, then add or remove items here by hand if needed."),
+        el("div", { class: "inv-freight-list" }, here.slice(0, 8).map((f) => {
+          const place = (f.place || []).filter(Boolean);
+          const size = (/Hangar(Small|Medium|Large|XL)/i.exec(f.elevator) || [])[1];
+          return el("div", { class: "row" + (f.at > seenAt ? " new" : ""), style: "gap:10px", title: place.join(" › ") },
+            el("span", { class: "tx-tag " + (f.direction === "down" ? "blue" : "amber") }, f.direction === "down" ? "Sent down" : "Brought up"),
+            el("span", {}, place.length ? place[place.length - 1] : "Somewhere unknown"),
+            size ? el("span", { class: "faint" }, `${size} hangar`) : null,
+            el("span", { class: "faint", style: "margin-left:auto" }, when(f.at)));
+        }))] : null);
+  })();
+
   const main = el("div", { class: "inv-main" },
     patch,
+    freight,
     el("div", { class: "inv-head" },
       el("div", { class: "grow" }, el("h1", {}, title), sub ? el("div", { class: "muted" }, sub) : null),
       ...actions),
@@ -2008,6 +2036,33 @@ function cargoEstimate() {
 PAGES.hangar = () => el("div", {}, head("Hangar", "Ships you own"), fleetView());
 PAGES.ships = PAGES.hangar; // old name
 
+// Where Bastion last saw a ship (see Fleet::put_location).
+const SHIP_STATE = {
+  in_use: ["With you", "green"], parked: ["Stored", "blue"], left: ["Left", "amber"],
+  destroyed: ["Destroyed", "red"], claimed: ["Claimed", "blue"],
+};
+function shipWhere(name) {
+  const L = S.fleet?.locations || {}, n = normName(name);
+  if (L[n]) return L[n];
+  // "Drake Cutlass Black" in your hangar, "Cutlass Black" from the game.
+  const k = Object.keys(L).find((k) => n.endsWith(" " + k) || k.endsWith(" " + n));
+  return k ? L[k] : null;
+}
+function shipWhereCell(name) {
+  const w = shipWhere(name);
+  if (!w) return el("span", { class: "faint", title: "Bastion hasn't seen this ship since it was installed. It shows up here the next time you fly it." }, "Not seen yet");
+  const [label, color] = SHIP_STATE[w.state] || ["Seen", ""];
+  const place = (w.place || []).filter(Boolean);
+  const where = place.length ? place[place.length - 1] : "somewhere unknown";
+  const tip = place.length > 1 ? place.join(" › ") : "";
+  const text = w.state === "in_use" ? (place.length ? `Flying, last at ${where}` : "Flying")
+    : w.state === "destroyed" ? (place.length ? `Near ${where}. Claim it at a ship terminal` : "Claim it at a ship terminal")
+    : w.state === "claimed" ? `Ready at ${where}`
+    : w.state === "left" ? `Left near ${where}` : `At ${where}`;
+  return el("div", { title: tip }, el("span", { class: "badge " + color }, label), " ", el("span", {}, text),
+    el("div", { class: "faint", style: "font-size:12px" }, "Last seen " + when(w.at)));
+}
+
 function fleetView() {
   const name = el("input", { placeholder: "Ship name, e.g. Drake Cutlass Black", class: "grow", list: "vehicle-names" });
   const own = el("select", {}, ["pledge", "in-game", "loaner", "other"].map((o) => el("option", { value: o }, o[0].toUpperCase() + o.slice(1))));
@@ -2032,7 +2087,7 @@ function fleetView() {
 
   const owned = S.fleet.owned || [];
   const ownedNames = new Set(owned.map((o) => o.name));
-  const seen = (S.fleet.seen || []).filter((s) => !ownedNames.has(s.name)).sort((a, b) => b.last_seen.localeCompare(a.last_seen));
+  const seen = (S.fleet.seen || []).filter((s) => !ownedNames.has(s.name) && !shipWhere(s.name)).sort((a, b) => b.last_seen.localeCompare(a.last_seen));
 
   return el("div", { class: "grid" },
     el("div", { class: "card" },
@@ -2048,17 +2103,28 @@ function fleetView() {
       el("h2", {}, `Your ships · ${owned.length}`),
       owned.length
         ? el("table", {},
-            el("thead", {}, el("tr", {}, el("th", {}), el("th", {}, "Ship"), el("th", {}, "Manufacturer"), el("th", {}, "Type"), el("th", {}, "Note"), el("th", {}))),
+            el("thead", {}, el("tr", {}, el("th", {}), el("th", {}, "Ship"), el("th", {}, "Where"), el("th", {}, "Type"), el("th", {}, "Note"), el("th", {}))),
             el("tbody", {}, owned.map((o) => el("tr", {},
               el("td", { style: "width:80px" }, o.image ? picEl(smallPic(o.image, 160), o.name, "ship-thumb") : el("div", { class: "ship-thumb" })),
-              el("td", {}, el("b", {}, o.name)),
-              el("td", { class: "muted" }, o.manufacturer),
+              el("td", {}, el("b", {}, o.name), o.manufacturer ? el("div", { class: "faint", style: "font-size:12px" }, o.manufacturer) : null),
+              el("td", {}, shipWhereCell(o.name)),
               el("td", {}, el("span", { class: "badge " + (o.ownership === "pledge" ? "blue" : "") }, o.ownership)),
               el("td", { class: "muted" }, o.note),
               el("td", { class: "num" },
                 el("button", { class: "small ghost", onclick: () => openShipInDatabase(o.name) }, "Details"),
                 el("button", { class: "small ghost", onclick: async () => { await call("remove_ship", { id: o.id }); S.fleet.owned = owned.filter((x) => x.id !== o.id); render(); } }, "Remove"))))))
-        : el("div", { class: "empty" }, "No ships yet.")));
+        : el("div", { class: "empty" }, "No ships yet.")),
+    (() => {
+      // Ships Bastion has seen that aren't in your list: where they are too.
+      const others = Object.values(S.fleet.locations || {}).filter((w) => !owned.some((o) => shipWhere(o.name) === w)).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+      return others.length ? el("div", { class: "card flush" },
+        el("h2", {}, "Other ships you've flown"),
+        el("table", {}, el("tbody", {}, others.slice(0, 15).map((w) => el("tr", {},
+          el("td", {}, el("b", {}, w.name)),
+          el("td", {}, shipWhereCell(w.name)),
+          el("td", { class: "num" }, el("button", { class: "small ghost", onclick: () => add(w.name, "in-game", "") }, "+ Add to hangar"))))))) : null;
+    })(),
+    el("div", { class: "sub", style: "margin:-4px 2px 0" }, "Where: Bastion notes it when you get in or out of a ship, lose one or claim one. The game doesn't list where every ship is stored, so ships you haven't flown since installing Bastion show as Not seen yet."));
 }
 
 // Wait for a promise, but not forever (pictures shouldn't hold up a page).
