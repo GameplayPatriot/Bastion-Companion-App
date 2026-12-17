@@ -19,3 +19,9 @@ drop policy if exists "two-step when turned on" on public.profiles;
 create policy "two-step when turned on" on public.profiles
   as restrictive to authenticated
   using ((select public.two_step_ok()));
+
+-- The server function runs with the server key (service_role). Newer projects
+-- don't give it access to new tables automatically, so "Get my code" failed
+-- with "Couldn't start the check".
+grant select, insert, update, delete on public.rsi_claims to service_role;
+grant select, insert, update, delete on public.profiles to service_role;

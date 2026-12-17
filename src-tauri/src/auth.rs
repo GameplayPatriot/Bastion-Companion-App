@@ -372,6 +372,19 @@ pub fn factors_from(v: &Value) -> Vec<Factor> {
         .unwrap_or_default()
 }
 
+/// The QR code Supabase sends as an image address the page can show. Supabase
+/// sends plain SVG text (older versions sent a data: address already).
+pub fn qr_image(qr: &str) -> Option<String> {
+    let q = qr.trim();
+    if q.starts_with("data:image/svg+xml") {
+        return Some(q.to_string());
+    }
+    if q.starts_with("<svg") || (q.starts_with("<?xml") && q.contains("<svg")) {
+        return Some(format!("data:image/svg+xml;base64,{}", base64::engine::general_purpose::STANDARD.encode(q.as_bytes())));
+    }
+    None
+}
+
 /// The profile fields the page may see, and the ones a player may change.
 const PROFILE_FIELDS: [&str; 6] = ["picture", "name_choice", "letter_color", "bio", "rsi_handle", "rsi_verified_at"];
 const PROFILE_EDITABLE: [&str; 4] = ["picture", "name_choice", "letter_color", "bio"];
@@ -677,10 +690,13 @@ impl Auth {
             .await?;
         let factor_id = v.get("id").and_then(|x| x.as_str()).ok_or("No authenticator id came back")?.to_string();
         let totp = v.get("totp").cloned().unwrap_or(Value::Null);
-        let qr = totp.get("qr_code").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        let qr = qr_image(totp.get("qr_code").and_then(|x| x.as_str()).unwrap_or(""));
         let secret = totp.get("secret").and_then(|x| x.as_str()).unwrap_or("").to_string();
-        if !qr.starts_with("data:image/svg+xml") || secret.is_empty() {
+        let Some(qr) = qr else {
             return Err("The server didn't send a QR code. Try again.".into());
+        };
+        if secret.is_empty() {
+            return Err("The server didn't send the authenticator key. Try again.".into());
         }
         Ok(Enrollment { factor_id, qr, secret })
     }
@@ -962,6 +978,20 @@ mod tests {
         assert!(stray.starts_with("HTTP/1.1 404"));
         assert!(ok.contains("Signed in to Bastion"));
         assert!(!ok.contains("abc123"), "the page never repeats the code");
+    }
+
+    #[test]
+    fn turns_the_qr_code_into_an_image() {
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0h1v1H0z"/></svg>"#;
+        let img = qr_image(svg).unwrap();
+        assert!(img.starts_with("data:image/svg+xml;base64,"));
+        assert_eq!(
+            base64::engine::general_purpose::STANDARD.decode(img.trim_start_matches("data:image/svg+xml;base64,")).unwrap(),
+            svg.as_bytes()
+        );
+        assert_eq!(qr_image("data:image/svg+xml;utf-8,<svg/>").as_deref(), Some("data:image/svg+xml;utf-8,<svg/>"));
+        assert_eq!(qr_image(""), None);
+        assert_eq!(qr_image("https://example.com/qr.png"), None);
     }
 
     #[test]
