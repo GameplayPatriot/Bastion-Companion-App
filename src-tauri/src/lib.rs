@@ -644,6 +644,21 @@ async fn org_call(auth: AuthState<'_>, name: String, args: Value) -> Res<Value> 
     server::org(auth.inner(), &name, args).await
 }
 
+/// Open an event's official link (RSI, the wiki or YouTube only).
+#[tauri::command]
+fn open_event_link(url: String) -> Res<()> {
+    if !auth::event_link_ok(&url) {
+        return Err("Bastion only opens links to RSI, the Star Citizen wiki or YouTube.".into());
+    }
+    auth::open_browser(&url)
+}
+
+/// Calendar, trade board, blocking and reporting (the server checks every rule).
+#[tauri::command]
+async fn social_call(auth: AuthState<'_>, name: String, args: Value) -> Res<Value> {
+    server::social(auth.inner(), &name, args).await
+}
+
 /// Your staff role on Bastion's server ("owner"/"admin"), or nothing.
 #[tauri::command]
 async fn staff_role(auth: AuthState<'_>) -> Res<Option<String>> {
@@ -1147,6 +1162,8 @@ pub fn run() {
             my_bug_reports,
             staff_role,
             org_call,
+            social_call,
+            open_event_link,
             admin_call,
             admin_download_report,
             auth_cancel,

@@ -154,6 +154,8 @@ function readNav() {
   SECTION_OF.ships = "pilot"; // old name for Hangar
   SECTION_OF.profile = "org"; // your profile, opened from your picture
   SECTION_OF.staff = "org"; // the admin dashboard, from the corner menu
+  SECTION_OF.member = "org"; // a member's profile, from Crew
+  SECTION_OF.ops = "org"; // old name for Calendar
 }
 function showSection(sec) {
   if (!sec || !$("#sections")) return;
@@ -314,7 +316,7 @@ function updateStatusBar() {
 // ---------------------------------------------------------------------------
 const PAL = { open: false, items: [], sel: 0, seq: 0, timer: null };
 const PAGE_WORDS = { kills: "kill feed deaths combat", transactions: "money wallet auec", hangar: "ships fleet", inventory: "items stash",
-  market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", refinery: "refine ore yield", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "options setup theme colours colors look terminal teal industrial mfd start-up startup splash loading screen ptu live eptu version channel", crew: "members map location social org", trade: "board buy sell listings social", ops: "events operations sign up social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
+  market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", refinery: "refine ore yield", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "options setup theme colours colors look terminal teal industrial mfd start-up startup splash loading screen ptu live eptu version channel", home: "org home social", crew: "members location social org", trade: "board buy sell listings wts wtb chat pickup social", calendar: "calendar events ops operations free fly patch ptu schedule rsvp social", fleet: "org fleet ships social", stats: "org stats leaderboard social", lfg: "lfg looking for group crew social", orgdir: "orgs org directory recruiting social", friends: "friends social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
 
 function openPalette(text = "") {
   const back = $("#palette");
@@ -3578,252 +3580,6 @@ const socDiscord = (what) => toast(`${what} (opens in Discord when Social Tools 
 const socTabs = (opts, cur, set, label) => el("div", { class: "soc-tabs", role: "tablist", "aria-label": label },
   opts.map(([v, t]) => el("button", { class: "soc-tab" + (v === cur ? " on" : ""), role: "tab", "aria-selected": String(v === cur), onclick: () => { set(v); render(); } }, t)));
 
-// ---------- Crew ----------
-const SOC_PLANETS = { Hurston: [50, 14], Crusader: [86, 50], ArcCorp: [50, 86], microTech: [14, 50] };
-PAGES.crew = () => {
-  const so = SOC(), all = socAll(), q = so.crewQ.toLowerCase();
-  const order = { game: 0, app: 1, off: 2 };
-  const shown = all.filter((m) => (so.crewFilter === "game" ? m.status === "game" : so.crewFilter === "officers" ? m.role === "Leadership" || m.role === "Officer" : true))
-    .filter((m) => !q || (m.name + " " + (socPlace(m) || "") + " " + (m.ship || "")).toLowerCase().includes(q))
-    .sort((a, b) => (b.me ? 1 : 0) - (a.me ? 1 : 0) || order[a.status] - order[b.status] || a.name.localeCompare(b.name));
-  const sel = all.find((m) => m.name === so.sel) || all[0];
-  const visible = (m) => m.status === "game" && m.loc && (!m.me || so.settings.share !== "No one");
-  const inGame = all.filter((m) => m.status === "game").length;
-
-  const row = (m) => el("button", { class: "soc-row" + (m.name === sel.name ? " sel" : ""), onclick: () => { so.sel = m.name; render(); } },
-    el("span", { class: "soc-avwrap" }, socAvatar(m.name), el("i", { class: "soc-dot", style: `background:${SOC_STATUS[m.status][1]}`, title: SOC_STATUS[m.status][0] })),
-    el("span", { class: "soc-rowt" }, el("b", {}, m.name, m.me ? el("span", { class: "faint", style: "font-weight:400" }, " (you)") : null),
-      el("small", { class: "faint" }, m.status === "game" ? (m.loc ? socPlace(m) : "Location hidden") + (m.ship && m.loc ? " · " + m.ship : "") : m.status === "app" ? "Not in game" : "Last seen " + ago(m.seen))));
-
-  // Map: Stanton's planets in a ring and Pyro in its own box; members stack beside their planet.
-  const groups = {};
-  for (const m of all.filter(visible)) {
-    const sys = m.loc[0], planet = m.loc[1] || "";
-    const key = sys === "Pyro" ? "Pyro" : Object.keys(SOC_PLANETS).find((p) => planet.toLowerCase().startsWith(p.toLowerCase())) || "Stanton";
-    (groups[key] ||= []).push(m);
-  }
-  const at = { ...SOC_PLANETS, Pyro: [86, 13], Stanton: [50, 50] };
-  const map = el("div", { class: "soc-map", role: "img", "aria-label": "Map of where crew members are" },
-    el("div", { class: "soc-ring" }),
-    el("div", { class: "soc-sun" }), el("div", { class: "soc-plabel", style: "left:50%;top:56%" }, "STANTON"),
-    el("div", { class: "soc-pyro" }),
-    Object.entries(SOC_PLANETS).map(([n, [x, y]]) => [el("div", { class: "soc-planet", style: `left:${x}%;top:${y}%` }), el("div", { class: "soc-plabel", style: `left:${x}%;top:calc(${y}% - 32px)` }, n.toUpperCase())]),
-    el("div", { class: "soc-planet pyro", style: "left:86%;top:13%" }), el("div", { class: "soc-plabel", style: "left:86%;top:calc(13% - 32px)" }, "PYRO"),
-    Object.entries(groups).map(([k, ms]) => {
-      const [x, y] = at[k], left = x > 60;
-      return el("div", { class: "soc-pins" + (left ? " left" : ""), style: `${left ? "right" : "left"}:calc(${left ? 100 - x : x}% + 16px);top:calc(${y}% - 14px)` },
-        ms.map((m) => el("button", { class: "soc-pin" + (m.name === sel.name ? " sel" : ""), onclick: () => { so.sel = m.name; render(); }, title: `${m.name} · ${socPlace(m)}` },
-          socAvatar(m.name, 24), el("span", {}, socPlace(m)))));
-    }),
-    el("div", { class: "soc-mapnote faint" }, "Not to scale · only members sharing their location are shown"));
-
-  const card = (h, ...kids) => el("div", { class: "card soc-card" }, el("div", { class: "soc-h" }, h), ...kids);
-  const detail = el("aside", { class: "soc-side" },
-    el("div", { class: "row", style: "gap:12px" }, socAvatar(sel.name, 52),
-      el("div", {}, el("div", { class: "soc-name" }, sel.name), el("div", { style: `color:${SOC_STATUS[sel.status][1]};font-size:13px` }, "● " + SOC_STATUS[sel.status][0] + (sel.activity && sel.status === "game" ? " · " + sel.activity : "")))),
-    card("Where", sel.status !== "game" ? el("div", { class: "faint" }, sel.status === "app" ? "Not in game right now" : "Last seen " + ago(sel.seen))
-      : sel.loc && (!sel.me || so.settings.share !== "No one") ? [el("div", { class: "soc-big" }, socPlace(sel)), el("div", { class: "faint" }, sel.loc.slice(0, -1).join(" › ")), el("div", { class: "faint", style: "font-size:12px;margin-top:4px" }, "Updated " + ago(sel.seen))]
-      : el("div", { class: "faint" }, sel.me ? "You aren't sharing your location." : "Not sharing their location")),
-    sel.ship && sel.status === "game" && (!sel.me || so.settings.shareShip) ? card("Flying", el("div", { class: "soc-big" }, sel.ship)) : null,
-    card("From Discord", el("div", {}, sel.discord), el("div", { class: "faint", style: "font-size:12px" }, [sel.role, sel.title, "joined " + new Date(sel.joined).toLocaleDateString([], { month: "short", year: "numeric" })].filter(Boolean).join(" · "))),
-    sel.me ? null : el("div", { class: "soc-btns" },
-      el("button", { class: "primary", onclick: () => socDiscord(`Message ${sel.name}`) }, "Message on Discord"),
-      el("button", { onclick: () => { navigator.clipboard?.writeText(sel.name).catch(() => {}); toast(`Copied ${sel.name}. Use /invite ${sel.name} in game.`, "good"); } }, "Copy handle")),
-    el("div", { class: "faint", style: "font-size:12px;line-height:1.45" }, "Members only see what each person chooses to share: location from Game.log or telemetry, and their current ship."));
-
-  return el("div", {}, previewBanner(),
-    el("div", { class: "soc-grid crew" },
-      el("aside", { class: "soc-list" },
-        el("div", { class: "row", style: "justify-content:space-between" }, el("div", { class: "soc-h", style: "margin:0" }, `${S.state.org_name || "Patriot Industries"} · ${all.length}`), el("span", { class: "faint", style: "font-size:12px" }, `${inGame} in game`)),
-        el("input", { placeholder: "Search members, places, ships", value: so.crewQ, "aria-label": "Search members", oninput: (e) => { so.crewQ = e.target.value; const p = e.target.selectionStart; render(); setTimeout(() => { const i = document.querySelector(".soc-list input"); if (i) { i.focus(); i.setSelectionRange(p, p); } }, 30); } }),
-        socTabs([["all", "All"], ["game", "In game"], ["officers", "Officers"]], so.crewFilter, (v) => (so.crewFilter = v), "Filter members"),
-        el("div", { class: "soc-rows" }, shown.length ? shown.map(row) : el("div", { class: "empty" }, "No one matches."))),
-      el("section", { class: "soc-center" },
-        el("div", { class: "row", style: "justify-content:space-between;flex-wrap:wrap;gap:8px" }, el("h1", { style: "margin:0" }, "Crew map"),
-          el("div", { class: "row", style: "gap:8px" }, el("span", { class: "faint", style: "font-size:13px" }, "Share my location with"),
-            socTabs([["Org", "Org"], ["Officers", "Officers"], ["No one", "No one"]], so.settings.share, (v) => (so.settings.share = v), "Share my location with"))),
-        map),
-      detail));
-};
-
-// ---------- Trade Board ----------
-const SOC_KINDS = ["Commodity", "Weapon", "Armor", "Ship component", "Service", "Misc"];
-PAGES.trade = () => {
-  const so = SOC(), q = so.tradeQ.toLowerCase();
-  const all = so.listings;
-  const shown = all.filter((l) => so.tradeTab === "all" ? true : so.tradeTab === "mine" ? socIsMe(l.by) : l.type === (so.tradeTab === "wts" ? "WTS" : "WTB"))
-    .filter((l) => !so.tradeKind || l.kind === so.tradeKind)
-    .filter((l) => !q || (l.item + " " + l.loc + " " + socWho(l.by) + " " + l.note).toLowerCase().includes(q))
-    .sort((a, b) => new Date(b.at) - new Date(a.at));
-  const vs = (l) => {
-    if (!l.uex || !l.price) return null;
-    const d = ((l.price - l.uex) / l.uex) * 100, good = l.type === "WTS" ? d < 0 : d > 0;
-    return el("span", { class: good ? "pos" : "neg", style: "font-size:11px;margin-left:6px" }, `${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(0)}% vs UEX`);
-  };
-  const price = (l) => !l.price ? "Negotiable" : fmt(l.price) + (l.unit === "SCU" ? " /SCU" : "");
-  const sel = all.find((l) => l.id === so.tradeSel);
-  const rows = shown.map((l) => el("tr", { class: l.id === so.tradeSel ? "sel" : "", style: "cursor:pointer", onclick: () => { so.tradeSel = so.tradeSel === l.id ? null : l.id; render(); } },
-    el("td", {}, el("span", { class: "badge " + (l.type === "WTS" ? "green" : "blue") }, l.type)),
-    el("td", {}, el("b", {}, l.item), el("div", { class: "faint", style: "font-size:12px" }, [l.kind, l.qty > 1 || l.unit ? `${fmt(l.qty)}${l.unit ? " " + l.unit : ""}` : ""].filter(Boolean).join(" · "))),
-    el("td", { class: "num", style: "white-space:nowrap" }, el("span", { class: "mono" }, price(l)), vs(l)),
-    el("td", { class: "muted" }, l.loc),
-    el("td", {}, el("span", { class: "row", style: "gap:8px;flex-wrap:nowrap" }, socAvatar(socWho(l.by), 22), socWho(l.by))),
-    el("td", { class: "faint", style: "white-space:nowrap;font-size:12px;text-align:right" }, ago(l.at), l.discord ? el("div", { style: "color:var(--blue)" }, so.settings.chTrade) : null)));
-
-  // New listing form, with a price check against UEX for commodities.
-  const f = so.form ||= { type: "WTS", item: "", kind: "Commodity", qty: "", price: "", loc: socPlace(socMe()) || "", note: "", discord: true };
-  const check = el("div", { class: "card soc-check" }, el("span", { class: "faint" }, "Type a commodity to compare your price with UEX."));
-  const runCheck = async () => {
-    const name = f.item.trim().toLowerCase(), p = Number(String(f.price).replace(/[^\d.]/g, ""));
-    if (!name) return setKids(check, el("span", { class: "faint" }, "Type a commodity to compare your price with UEX."));
-    const known = all.find((l) => l.item.toLowerCase() === name && l.uex);
-    let avg = known ? known.uex : null;
-    if (!avg) try { const cs = (await uexCached("commodities")) || []; const c = cs.find((x) => String(x.name).toLowerCase() === name); if (c) avg = Number(f.type === "WTS" ? c.price_sell : c.price_buy) || null; } catch {}
-    if (!avg) return setKids(check, el("b", {}, "UEX check"), el("div", { class: "faint" }, "No UEX price for this item."));
-    const d = p ? ((p - avg) / avg) * 100 : null;
-    setKids(check, el("b", {}, "UEX check"), el("div", { class: "faint" }, `Average ${f.type === "WTS" ? "sell" : "buy"}: ${fmt(Math.round(avg))} aUEC`),
-      d == null ? null : el("div", { class: Math.abs(d) < 3 ? "" : (f.type === "WTS") === (d < 0) ? "pos" : "warn" }, `Your price is ${Math.abs(d).toFixed(0)}% ${d < 0 ? "below" : "above"} average`));
-  };
-  const inp = (key, label, attrs = {}) => el("label", { class: "field" }, label, el("input", { value: f[key], ...attrs, oninput: (e) => { f[key] = e.target.value; if (key === "item" || key === "price") runCheck(); } }));
-  const form = el("aside", { class: "soc-side soc-form" },
-    el("div", { class: "row", style: "justify-content:space-between" }, el("b", { style: "font-size:17px" }, "New listing"), el("span", { class: "faint", style: "font-size:12px" }, "Visible to the org")),
-    socTabs([["WTS", "Selling"], ["WTB", "Buying"]], f.type, (v) => (f.type = v), "Listing type"),
-    inp("item", "Item or commodity", { placeholder: "e.g. Laranite" }),
-    el("label", { class: "field" }, "Kind", el("select", { onchange: (e) => (f.kind = e.target.value) }, SOC_KINDS.map((k) => el("option", { value: k, selected: k === f.kind }, k)))),
-    el("div", { class: "soc-two" }, inp("qty", "Quantity", { placeholder: "32", inputmode: "numeric" }), inp("price", "Price each (aUEC)", { placeholder: "3120", inputmode: "numeric" })),
-    check,
-    inp("loc", "Where"),
-    inp("note", "Note", { placeholder: "Pickup only, can deliver for a fee…" }),
-    el("label", { class: "check" }, el("input", { type: "checkbox", checked: f.discord, onchange: (e) => (f.discord = e.target.checked) }), `Also post to ${so.settings.chTrade} on Discord`),
-    el("button", { class: "primary", onclick: () => {
-      if (!f.item.trim()) return toast("Add an item or commodity first.", "error");
-      const known = all.find((l) => l.item.toLowerCase() === f.item.trim().toLowerCase() && l.uex);
-      all.push({ id: Math.random().toString(36).slice(2), type: f.type, item: f.item.trim(), kind: f.kind, qty: Number(String(f.qty).replace(/[^\d]/g, "")) || 1, unit: f.kind === "Commodity" ? "SCU" : "", price: Number(String(f.price).replace(/[^\d]/g, "")) || 0,
-        loc: f.loc.trim() || "Anywhere", by: "@me", at: new Date().toISOString(), discord: f.discord, note: f.note.trim(), uex: known ? known.uex : null });
-      toast(f.discord ? `Listing posted, and shared to ${so.settings.chTrade} (preview)` : "Listing posted (preview)", "good");
-      so.form = null; so.tradeTab = "all"; render();
-    } }, "Post listing"),
-    el("div", { class: "faint", style: "font-size:12px" }, "Buyers message you on Discord. Listings close after 48 hours or when you mark them sold; payment happens in game."));
-  setTimeout(runCheck, 0);
-
-  const detail = sel ? el("div", { class: "card soc-detail" },
-    el("div", { class: "row", style: "justify-content:space-between;align-items:flex-start;gap:12px" },
-      el("div", {}, el("span", { class: "badge " + (sel.type === "WTS" ? "green" : "blue") }, sel.type === "WTS" ? "Selling" : "Buying"), el("div", { class: "soc-big", style: "margin-top:6px" }, sel.item),
-        el("div", { class: "faint" }, [`${fmt(sel.qty)}${sel.unit ? " " + sel.unit : ""}`, price(sel) + (sel.price ? " aUEC" : ""), sel.loc, "posted " + ago(sel.at) + " by " + socWho(sel.by)].join(" · ")),
-        sel.note ? el("div", { style: "margin-top:6px" }, sel.note) : null),
-      el("div", { class: "row", style: "gap:8px;flex-wrap:nowrap" },
-        socIsMe(sel.by)
-          ? [el("button", { onclick: () => { so.listings = all.filter((x) => x.id !== sel.id); so.tradeSel = null; toast("Marked as sold", "good"); render(); } }, "Mark sold"),
-             el("button", { class: "ghost", onclick: () => { so.listings = all.filter((x) => x.id !== sel.id); so.tradeSel = null; render(); } }, "Remove")]
-          : el("button", { class: "primary", onclick: () => socDiscord(`Message ${socWho(sel.by)} about ${sel.item}`) }, "Message on Discord")))) : null;
-
-  return el("div", {}, previewBanner(),
-    el("div", { class: "soc-grid trade" },
-      el("section", { class: "soc-center" },
-        el("div", { class: "row", style: "justify-content:space-between;flex-wrap:wrap;gap:8px" },
-          el("div", {}, el("h1", { style: "margin:0" }, "Trade Board"), el("div", { class: "faint" }, "Buy and sell with your org")),
-          socTabs([["all", `All · ${all.length}`], ["wts", "Selling"], ["wtb", "Buying"], ["mine", `Mine · ${all.filter((l) => socIsMe(l.by)).length}`]], so.tradeTab, (v) => (so.tradeTab = v), "Listings")),
-        el("div", { class: "row", style: "gap:6px;flex-wrap:wrap" },
-          el("input", { placeholder: "Search items, places, people", value: so.tradeQ, style: "flex:1;min-width:200px", "aria-label": "Search listings",
-            oninput: (e) => { so.tradeQ = e.target.value; const p = e.target.selectionStart; render(); setTimeout(() => { const i = document.querySelector(".soc-center input"); if (i) { i.focus(); i.setSelectionRange(p, p); } }, 30); } }),
-          SOC_KINDS.map((k) => el("button", { class: "small" + (so.tradeKind === k ? " primary" : ""), onclick: () => { so.tradeKind = so.tradeKind === k ? "" : k; render(); } }, k))),
-        detail,
-        el("div", { class: "card flush" }, shown.length ? el("table", { class: "soc-table" },
-          el("thead", {}, el("tr", {}, el("th", {}, ""), el("th", {}, "Item"), el("th", { class: "num" }, "Price each"), el("th", {}, "Where"), el("th", {}, "Who"), el("th", { style: "text-align:right" }, "Posted"))),
-          el("tbody", {}, rows)) : el("div", { class: "empty" }, "No listings match."))),
-      form));
-};
-
-// ---------- Ops ----------
-const SOC_OP_ROLES = {
-  Mining: [["Mining lead", "MOLE", 1], ["Miners", "Prospector or MOLE", 3], ["Hauler", "C2 Hercules or bigger", 1], ["Escort", "Any fighter", 1]],
-  Combat: [["Lead", "Any", 1], ["Fighters", "Any fighter", 3], ["Medic", "Cutlass Red or similar", 1]],
-  Hauling: [["Convoy lead", "Any hauler", 1], ["Haulers", "Any hauler", 3], ["Escorts", "Any fighter", 2]],
-  Salvage: [["Salvage lead", "Reclaimer or Vulture", 1], ["Vulture pilots", "Vulture", 2], ["Escort", "Any fighter", 1]],
-  Training: [["Instructor", "Any", 1], ["Trainees", "Any", 6]],
-};
-PAGES.ops = () => {
-  const so = SOC(), me = socMe().name;
-  const ops = so.ops.slice().sort((a, b) => new Date(a.start) - new Date(b.start));
-  const op = ops.find((o) => o.id === so.opSel) || ops[0];
-  const filled = (o) => o.roles.reduce((t, r) => t + Math.min(r.need, r.who.length), 0), need = (o) => o.roles.reduce((t, r) => t + r.need, 0);
-  const mine = (o) => o.roles.some((r) => r.who.includes(me));
-  const when = (iso, long) => new Date(iso).toLocaleString([], long ? { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" } : { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
-  const leave = (o) => o.roles.forEach((r) => (r.who = r.who.filter((w) => w !== me)));
-  const join = (o, r) => { leave(o); r.who.push(me); toast(`Signed up as ${r.name.replace(/s$/, "")} for ${o.title}`, "good"); render(); };
-
-  const list = el("aside", { class: "soc-list" },
-    el("div", { class: "row", style: "justify-content:space-between" }, el("b", { style: "font-size:17px" }, "Upcoming ops"),
-      el("button", { class: "primary small", onclick: () => { so.opNew = true; render(); } }, "+ New op")),
-    ops.map((o) => el("button", { class: "soc-op" + (o.id === op?.id && !so.opNew ? " sel" : ""), onclick: () => { so.opSel = o.id; so.opNew = false; render(); } },
-      el("div", { class: "row", style: "justify-content:space-between" }, el("span", { class: "faint", style: "font-size:12px;letter-spacing:.04em" }, when(o.start).toUpperCase()), el("span", { class: "badge" }, o.type)),
-      el("div", { class: "soc-optitle" }, o.title),
-      el("div", { class: "faint", style: "font-size:12px" }, `${filled(o)} / ${need(o)} signed up`, mine(o) ? el("span", { class: "pos" }, " · you're in") : null))),
-    el("div", { class: "faint", style: "font-size:12px" }, "Times show in your time zone."));
-
-  let main;
-  if (so.opNew) {
-    const n = so.opDraft ||= { title: "", type: "Mining", date: new Date(Date.now() + 86400e3).toISOString().slice(0, 10), time: "20:00", hours: "2", rally: socPlace(socMe()) || "", brief: "", discord: true };
-    const inp = (k, label, attrs = {}) => el("label", { class: "field" }, label, el("input", { value: n[k], ...attrs, oninput: (e) => (n[k] = e.target.value) }));
-    main = el("section", { class: "soc-center" }, el("h1", { style: "margin:0" }, "New op"),
-      el("div", { class: "card", style: "max-width:720px;display:flex;flex-direction:column;gap:10px" },
-        inp("title", "Name", { placeholder: "e.g. Quantanium mining op" }),
-        el("div", { class: "soc-two" },
-          el("label", { class: "field" }, "Type", el("select", { onchange: (e) => { n.type = e.target.value; render(); } }, Object.keys(SOC_OP_ROLES).map((t) => el("option", { value: t, selected: t === n.type }, t)))),
-          inp("rally", "Rally point")),
-        el("div", { class: "soc-two" }, inp("date", "Date", { type: "date" }), inp("time", "Start (your time)", { type: "time" })),
-        el("label", { class: "field" }, "Briefing", el("textarea", { rows: "3", oninput: (e) => (n.brief = e.target.value) }, n.brief)),
-        el("div", {}, el("div", { class: "soc-h" }, "Roles"), SOC_OP_ROLES[n.type].map(([r, sh, c]) => el("div", { class: "faint", style: "font-size:13px" }, `${r} · ${sh} · ${c} slot${c > 1 ? "s" : ""}`))),
-        el("label", { class: "check" }, el("input", { type: "checkbox", checked: n.discord, onchange: (e) => (n.discord = e.target.checked) }), `Post to ${so.settings.chOps} on Discord with sign-up buttons`),
-        el("div", { class: "row", style: "gap:8px" },
-          el("button", { class: "primary", onclick: () => {
-            if (!n.title.trim()) return toast("Give the op a name first.", "error");
-            const start = new Date(`${n.date}T${n.time || "20:00"}`);
-            if (isNaN(start)) return toast("Check the date and time.", "error");
-            const id = "op" + Date.now();
-            so.ops.push({ id, title: n.title.trim(), type: n.type, start: start.toISOString(), hours: Number(n.hours) || 2, rally: n.rally.trim() || "TBD", lead: me, discord: n.discord, fromDiscord: 0, brief: n.brief.trim(),
-              roles: SOC_OP_ROLES[n.type].map(([r, sh, c], i) => ({ name: r, ship: sh, need: c, who: i === 0 ? [me] : [] })) });
-            so.opSel = id; so.opNew = false; so.opDraft = null;
-            toast(n.discord ? `Op created and posted to ${so.settings.chOps} (preview)` : "Op created (preview)", "good"); render();
-          } }, "Create op"),
-          el("button", { class: "ghost", onclick: () => { so.opNew = false; render(); } }, "Cancel"))));
-  } else if (op) {
-    const im = mine(op);
-    const roleRow = (r) => {
-      const open = Math.max(0, r.need - r.who.length), inThis = r.who.includes(me);
-      return el("div", { class: "soc-role" },
-        el("div", {}, el("b", {}, r.name), el("div", { class: "faint", style: "font-size:12px" }, r.ship)),
-        el("div", { class: "row", style: "gap:6px;flex-wrap:wrap" },
-          r.who.map((w) => el("span", { class: "soc-chip" + (w === me ? " me" : "") }, socAvatar(w, 22), w)),
-          Array.from({ length: open }, () => el("span", { class: "soc-chip open" }, "Open"))),
-        inThis ? el("button", { class: "small ghost", onclick: () => { leave(op); toast(`Left ${op.title}`); render(); } }, "Leave")
-          : open ? el("button", { class: "small", onclick: () => join(op, r) }, im ? "Switch here" : "Sign up") : el("span", { class: "faint", style: "font-size:13px" }, "Full"));
-    };
-    const openRoles = op.roles.filter((r) => r.who.length < r.need).length;
-    main = el("section", { class: "soc-center" },
-      el("div", { class: "row", style: "justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px" },
-        el("div", {}, el("div", { class: "faint", style: "font-size:13px;letter-spacing:.04em" }, `${when(op.start, true).toUpperCase()} · ABOUT ${op.hours} HOUR${op.hours === 1 ? "" : "S"}`),
-          el("h1", { style: "margin:2px 0 6px" }, op.title),
-          el("div", { class: "badges", style: "margin:0" }, el("span", { class: "badge" }, op.type), el("span", { class: "badge blue" }, "Rally: " + op.rally), el("span", { class: "badge" }, "Led by " + op.lead),
-            op.discord ? el("span", { class: "badge", style: "color:var(--blue)" }, "Posted to " + so.settings.chOps) : null)),
-        el("div", { class: "row", style: "gap:8px" },
-          el("button", { onclick: () => toast("Calendar invites come with the live version (preview)") }, "Add to calendar"),
-          im ? el("button", { class: "ghost", onclick: () => { leave(op); toast(`Left ${op.title}`); render(); } }, "Leave op")
-            : el("button", { class: "primary", disabled: !openRoles, onclick: () => { const r = op.roles.slice(1).find((x) => x.who.length < x.need) || op.roles.find((x) => x.who.length < x.need); if (r) join(op, r); } }, openRoles ? "I'm in" : "Full"))),
-      el("div", { class: "soc-opgrid" },
-        el("div", { class: "card" }, el("div", { class: "soc-h" }, `Roles · ${filled(op)} of ${need(op)} filled${op.fromDiscord ? ` · ${op.fromDiscord} signed up from Discord` : ""}`), op.roles.map(roleRow)),
-        el("div", { class: "soc-stack" },
-          op.brief ? el("div", { class: "card" }, el("div", { class: "soc-h" }, "Briefing"), el("div", { style: "font-size:13px;line-height:1.55" }, op.brief)) : null,
-          op.estimate ? el("div", { class: "card" }, el("div", { class: "soc-h" }, "Estimate"), el("div", { style: "font-size:13px;line-height:1.55" }, op.estimate)) : null,
-          op.discord ? el("div", { class: "card" }, el("div", { class: "soc-h" }, `In ${so.settings.chOps} on Discord`),
-            el("div", { class: "soc-discord" }, el("b", {}, op.title), el("div", { class: "faint" }, `${when(op.start)} · ${openRoles ? openRoles + " role" + (openRoles === 1 ? "" : "s") + " open" : "Full"}`),
-              el("div", { class: "row", style: "gap:6px;margin-top:8px;flex-wrap:wrap" }, el("span", { class: "soc-dbtn go" }, "I'm in"), el("span", { class: "soc-dbtn" }, "Can't make it"), el("span", { class: "soc-dbtn" }, "Open in Bastion"))),
-            el("div", { class: "faint", style: "font-size:12px;margin-top:8px" }, "Sign-ups from either side show here. Signed-up members get a Discord ping 30 minutes before."))
-            : el("div", { class: "card faint", style: "font-size:13px" }, "Not posted to Discord. Only people who open Bastion will see this op."))));
-  }
-  return el("div", {}, previewBanner(), el("div", { class: "soc-grid ops" }, list, main));
-};
-
 // ---------- Settings ----------
 // ---------------------------------------------------------------------------
 // Social Tools account: Discord sign-in, two-step sign-in, your profile and
@@ -3844,7 +3600,7 @@ function authChanged(s) {
   AUTH.status = s;
   if (!s?.signed_in) { AUTH.avatar = undefined; PROF.data = null; PROF.enroll = null; PROF.rsi = null; }
   else if (!wasIn) AUTH.avatar = undefined;
-  if (!s?.signed_in || s.needs_code || s.level !== AUTH.lastLevel) { STAFF.role = s?.signed_in ? undefined : null; Object.assign(ADM, { ov: null, acc: null, accSel: null, reps: null, repSel: null, log: null, orgs: null }); Object.assign(ORGS, { data: null, err: "", hidden: null, open: "", roster: null }); }
+  if (!s?.signed_in || s.needs_code || s.level !== AUTH.lastLevel) { STAFF.role = s?.signed_in ? undefined : null; Object.assign(ADM, { ov: null, acc: null, accSel: null, reps: null, repSel: null, log: null, orgs: null }); if (typeof AEV !== "undefined") { AEV.list = null; AFL.list = null; TR.list = null; TR.chats = null; TR.chat = null; CAL.list = null; } Object.assign(ORGS, { data: null, err: "", hidden: null, open: "", roster: null }); }
   AUTH.lastLevel = s?.level;
   render();
 }
@@ -4375,8 +4131,9 @@ PAGES.staff = () => {
   }
   const nNew = ADM.ov?.reports_new;
   const nOrgs = ADM.orgs?.requests?.length;
-  const tabs = [["overview", "Overview"], ["accounts", "Accounts"], ["reports", "Bug reports" + (nNew ? ` · ${nNew} new` : "")], ["orgs", "Orgs" + (nOrgs ? ` · ${nOrgs} waiting` : "")], ["log", "Staff log"]];
-  const body = { overview: admOverview, accounts: admAccounts, reports: admReports, orgs: admOrgs, log: admLog }[ADM.tab]();
+  const nFlags = AFL.status === "open" ? AFL.list?.length : null;
+  const tabs = [["overview", "Overview"], ["accounts", "Accounts"], ["reports", "Bug reports" + (nNew ? ` · ${nNew} new` : "")], ["flags", "Player reports" + (nFlags ? ` · ${nFlags}` : "")], ["orgs", "Orgs" + (nOrgs ? ` · ${nOrgs} waiting` : "")], ["events", "Events"], ["log", "Staff log"]];
+  const body = { overview: admOverview, accounts: admAccounts, reports: admReports, flags: admFlags, orgs: admOrgs, events: admEvents, log: admLog }[ADM.tab]();
   if (!ADM.ov && ADM.tab !== "overview" && !ADM.busy) admLoad("overview");
   if (!ADM.orgs && ADM.tab !== "orgs" && !ADM.busy) admLoad("orgs");
   return el("div", { class: "adm" },
@@ -4385,7 +4142,7 @@ PAGES.staff = () => {
       el("span", { class: "badge green" }, "Two-step verified"),
       el("span", { class: "badge" }, STAFF.role === "owner" ? "Owner" : "Staff"),
       el("span", { class: "grow" }),
-      el("button", { class: "small", disabled: !!ADM.busy, onclick: async () => { const k = ADM.tab; ADM.ov = null; await admLoad(k, true); if (k !== "overview") await admLoad("overview", true); if (k !== "orgs") await admLoad("orgs", true); } }, ADM.busy ? "Loading…" : "Refresh")),
+      el("button", { class: "small", disabled: !!ADM.busy, onclick: async () => { const k = ADM.tab; ADM.ov = null; await admLoad(k, true); if (k !== "overview") await admLoad("overview", true); if (k !== "orgs") await admLoad("orgs", true); AEV.list = null; AFL.list = null; render(); } }, ADM.busy ? "Loading…" : "Refresh")),
     el("div", { class: "seg adm-tabs", role: "tablist" }, tabs.map(([k, l]) => el("button", { class: ADM.tab === k ? "on" : "", role: "tab", "aria-selected": String(ADM.tab === k), onclick: () => { ADM.tab = k; render(); } }, l))),
     ADM.err ? el("div", { class: "banner" }, el("span", { class: "tag" }, "Server"), ADM.err, " ", el("button", { class: "small", onclick: () => { ADM.err = ""; admLoad(ADM.tab, true); } }, "Try again")) : null,
     body);
@@ -4602,6 +4359,702 @@ function confirmInline(sid) {
   setTimeout(() => { if (ADM.closeSid === sid) { ADM.closeSid = ""; render(); } }, 4000);
   return false;
 }
+
+// ---------------------------------------------------------------------------
+// Calendar: Star Citizen events (the Bastion team keeps them up to date) and
+// your orgs' events (made by org admins). Times are stored once, in UTC, and
+// shown in each player's own time zone. All-day events keep their dates.
+// ---------------------------------------------------------------------------
+async function sc(name, args = {}) { return api.invoke("social_call", { name, args }); }
+const MY_TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; } })();
+const TZ_NAME = (() => { try { return new Intl.DateTimeFormat([], { timeZoneName: "long" }).formatToParts(new Date()).find((p) => p.type === "timeZoneName")?.value || MY_TZ; } catch { return MY_TZ; } })();
+
+// Minutes a zone is ahead of UTC at a moment.
+function tzOffsetMin(zone, ms) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+    .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return (Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000) / 60000;
+}
+// "2026-12-18" + "11:00" in a zone (UTC, a city zone, or "local") → ISO in UTC.
+function zonedToIso(date, time, zone) {
+  const [y, m, d] = date.split("-").map(Number), [hh, mm] = (time || "00:00").split(":").map(Number);
+  const guess = Date.UTC(y, m - 1, d, hh, mm);
+  if (zone === "UTC") return new Date(guess).toISOString();
+  const z = zone === "local" ? MY_TZ : zone;
+  let t = guess - tzOffsetMin(z, guess) * 60000;
+  t = guess - tzOffsetMin(z, t) * 60000;
+  return new Date(t).toISOString();
+}
+// ISO → { date: "YYYY-MM-DD", time: "HH:MM" } in a zone.
+function isoToZoned(iso, zone) {
+  const z = zone === "local" ? MY_TZ : zone;
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: z, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+    .formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
+}
+const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+// The days (local, or UTC dates for all-day events) an event covers.
+function eventDays(e) {
+  if (e.all_day) return [e.starts_at.slice(0, 10), e.ends_at.slice(0, 10)];
+  const end = new Date(new Date(e.ends_at).getTime() - (e.ends_at === e.starts_at ? 0 : 1));
+  return [isoToZoned(e.starts_at, "local").date, isoToZoned(end.toISOString(), "local").date];
+}
+const fmtDay = (iso, utc) => new Date(iso).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", ...(utc ? { timeZone: "UTC" } : {}) });
+const fmtTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+function eventWhen(e) {
+  if (e.all_day) {
+    const a = e.starts_at.slice(0, 10), b = e.ends_at.slice(0, 10);
+    return (a === b ? fmtDay(e.starts_at, true) : `${fmtDay(e.starts_at, true)} – ${fmtDay(e.ends_at, true)}`) + " · all day";
+  }
+  const [a, b] = eventDays(e);
+  if (e.starts_at === e.ends_at) return `${fmtDay(e.starts_at)} · ${fmtTime(e.starts_at)}`;
+  return a === b ? `${fmtDay(e.starts_at)} · ${fmtTime(e.starts_at)} – ${fmtTime(e.ends_at)}` : `${fmtDay(e.starts_at)}, ${fmtTime(e.starts_at)} – ${fmtDay(e.ends_at)}, ${fmtTime(e.ends_at)}`;
+}
+const STATUS_NAME = { confirmed: "Confirmed", expected: "Expected", moved: "Moved", cancelled: "Cancelled" };
+const statusChip = (s) => el("span", { class: "ev-chip " + s }, STATUS_NAME[s] || s);
+const evColor = (e) => (e.scope === "sc" ? "var(--blue)" : socColor(e.sid || ""));
+
+// Reminders live on this PC: { id: { at, title } }. Bastion nudges you 30
+// minutes before, and tells you if a reminded event moves.
+const REM = (() => { try { return JSON.parse(localStorage.getItem("bastion.reminders") || "{}"); } catch { return {}; } })();
+const remSave = () => { try { localStorage.setItem("bastion.reminders", JSON.stringify(REM)); } catch {} };
+function remToggle(e) {
+  if (REM[e.id]) delete REM[e.id]; else REM[e.id] = { at: e.starts_at, title: e.title, fired: false };
+  remSave(); render();
+}
+function remCheckMoves(list) {
+  for (const e of list) {
+    const r = REM[e.id];
+    if (r && r.at !== e.starts_at) { toast(`${e.title} moved: now ${eventWhen(e)}`, "good"); r.at = e.starts_at; r.fired = false; remSave(); }
+    if (r && e.status === "cancelled" && !r.cancelled) { toast(`${e.title} was cancelled`, "error"); r.cancelled = true; remSave(); }
+  }
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, r] of Object.entries(REM)) {
+    const t = new Date(r.at).getTime();
+    if (!r.fired && !r.cancelled && t - now <= 30 * 60e3 && t > now) { r.fired = true; remSave(); toast(`${r.title} starts at ${fmtTime(r.at)}`, "good"); }
+    if (t < now - 7 * 864e5) { delete REM[id]; remSave(); }
+  }
+}, 60e3);
+
+const CAL = { month: (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); })(), list: null, key: "", loading: false, err: "", sel: null, hide: {}, edit: null };
+
+function calRange() {
+  const first = CAL.month, start = new Date(first); start.setDate(1 - first.getDay());
+  const last = new Date(first.getFullYear(), first.getMonth() + 1, 0);
+  const weeks = Math.ceil((first.getDay() + last.getDate()) / 7);
+  const end = new Date(start); end.setDate(start.getDate() + weeks * 7);
+  return { start, end, weeks };
+}
+async function calLoad(force) {
+  const { start, end } = calRange(), key = dayKey(start) + (AUTH.status?.signed_in ? "+" : "");
+  if (CAL.loading || (!force && CAL.key === key && CAL.list)) return;
+  CAL.loading = true; CAL.key = key;
+  try {
+    CAL.list = await sc("events_list", { p_from: new Date(start.getTime() - 864e5).toISOString(), p_to: new Date(end.getTime() + 864e5).toISOString() });
+    CAL.err = ""; remCheckMoves(CAL.list);
+  } catch (e) { CAL.err = String(e); CAL.list = CAL.list || []; }
+  CAL.loading = false; render();
+}
+const calMove = (n) => { CAL.month = new Date(CAL.month.getFullYear(), CAL.month.getMonth() + n, 1); CAL.list = null; render(); };
+
+PAGES.calendar = () => {
+  if (!CAL.list && !CAL.loading) calLoad();
+  if (AUTH.status?.signed_in && !AUTH.status.needs_code && !ORGS.data && !ORGS.loading && !ORGS.err) orgsLoad();
+  const list = (CAL.list || []).filter((e) => !CAL.hide[e.scope === "sc" ? "sc" : e.sid]);
+  const { start, weeks } = calRange(), today = dayKey(new Date());
+  const sources = [["sc", "Star Citizen", "var(--blue)"], ...[...new Map((CAL.list || []).filter((e) => e.scope === "org").map((e) => [e.sid, e.org || e.sid])).entries()].map(([s, n]) => [s, n, socColor(s)])];
+  const adminOf = (ORGS.data?.orgs || []).filter((o) => o.active && o.role === "admin");
+
+  const cells = [];
+  for (let i = 0; i < weeks * 7; i++) {
+    const d = new Date(start); d.setDate(start.getDate() + i);
+    const k = dayKey(d), inMonth = d.getMonth() === CAL.month.getMonth();
+    const evs = list.filter((e) => { const [a, b] = eventDays(e); return k >= a && k <= b; });
+    cells.push(el("div", { class: "cal-cell" + (inMonth ? "" : " out") },
+      el("div", { class: "cal-num" + (k === today ? " today" : "") }, String(d.getDate())),
+      evs.slice(0, 3).map((e) => el("button", { class: "cal-ev" + (CAL.sel === e.id ? " on" : "") + (e.status === "moved" ? " moved" : "") + (e.status === "cancelled" ? " cancelled" : ""),
+        style: `--c:${evColor(e)}`, title: `${e.title} · ${eventWhen(e)}`, onclick: () => { CAL.sel = e.id; CAL.edit = null; render(); } }, e.title)),
+      evs.length > 3 ? el("div", { class: "faint", style: "font-size:11.5px;padding-left:4px" }, `+${evs.length - 3} more`) : null));
+  }
+  const now = new Date().toISOString();
+  const upcoming = list.filter((e) => e.ends_at >= now && e.status !== "cancelled").slice(0, 6);
+  const sel = (CAL.list || []).find((e) => e.id === CAL.sel) || upcoming[0] || null;
+
+  return el("div", { class: "cal" },
+    el("div", { class: "row", style: "gap:14px;flex-wrap:wrap" },
+      el("div", { class: "grow" }, el("div", { class: "faint", style: "font-size:12px;letter-spacing:.1em" }, "SOCIAL TOOLS › CALENDAR"),
+        el("h1", { style: "margin:2px 0 0" }, CAL.month.toLocaleDateString([], { month: "long", year: "numeric" }))),
+      el("div", { class: "row", style: "gap:6px" },
+        el("button", { "aria-label": "Previous month", onclick: () => calMove(-1) }, "‹"),
+        el("button", { onclick: () => { const d = new Date(); CAL.month = new Date(d.getFullYear(), d.getMonth(), 1); CAL.list = null; render(); } }, "Today"),
+        el("button", { "aria-label": "Next month", onclick: () => calMove(1) }, "›")),
+      el("div", { class: "row", role: "group", "aria-label": "Show", style: "gap:6px;flex-wrap:wrap" }, sources.map(([k, n, c]) => el("button", { class: "cal-filter" + (CAL.hide[k] ? "" : " on"), style: `--c:${c}`, "aria-pressed": String(!CAL.hide[k]),
+        onclick: () => { CAL.hide[k] = !CAL.hide[k]; render(); } }, el("i"), n))),
+      adminOf.length ? el("button", { class: "primary", onclick: () => { CAL.edit = calBlank(adminOf[0].sid); CAL.sel = null; render(); } }, "+ Org event") : null),
+    CAL.err ? el("div", { class: "banner" }, el("span", { class: "tag" }, "Server"), CAL.err) : null,
+    !AUTH.status?.signed_in ? el("div", { class: "banner" }, "Showing Star Citizen events. Sign in and check your orgs (your profile) to see your org's events too.") : null,
+    el("div", { class: "cal-wrap" },
+      el("div", { class: "card cal-month" },
+        el("div", { class: "cal-head" }, ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => el("div", {}, d))),
+        el("div", { class: "cal-grid" }, cells)),
+      el("aside", { class: "cal-side" },
+        CAL.edit ? calEditor(adminOf) : sel ? calDetail(sel) : el("div", { class: "card faint" }, CAL.loading ? "Loading…" : "Nothing on this month."),
+        el("div", { class: "card" }, el("div", { class: "soc-h" }, "Coming up"),
+          upcoming.length ? upcoming.map((e) => el("button", { class: "cal-up", onclick: () => { CAL.sel = e.id; CAL.edit = null; render(); } },
+            el("i", { style: `background:${evColor(e)}` }),
+            el("span", { class: "grow" }, el("b", {}, e.title), el("small", { class: "faint" }, (e.starts_at <= now ? "On now · " : "") + eventWhen(e))),
+            e.status !== "confirmed" ? statusChip(e.status) : null)) : el("div", { class: "faint" }, "Nothing coming up.")),
+        el("div", { class: "faint", style: "font-size:12px;line-height:1.5" }, `Times are in your time zone (${TZ_NAME}). Star Citizen dates are kept up to date by the Bastion team and can move; moved ones get a Moved tag. Org events come from your org's admins.`))));
+};
+PAGES.ops = PAGES.calendar;
+
+function calDetail(e) {
+  const isOrg = e.scope === "org";
+  const was = e.was_starts_at && e.was_starts_at !== e.starts_at ? `Moved: it was ${e.all_day ? fmtDay(e.was_starts_at, true) : fmtDay(e.was_starts_at) + ", " + fmtTime(e.was_starts_at)}.` : "";
+  const rsvp = async (a) => { try { await sc("event_rsvp", { p_id: e.id, p_answer: e.mine === a ? "" : a }); await calLoad(true); } catch (x) { toast(String(x), "error"); } };
+  return el("div", { class: "card cal-detail" },
+    el("div", { class: "row", style: "gap:8px;flex-wrap:wrap;justify-content:flex-start" },
+      el("span", { class: "ev-kind", style: `--c:${evColor(e)}` }, (isOrg ? (e.org || e.sid) : "Star Citizen") + (e.kind ? " · " + e.kind : "")), statusChip(e.status)),
+    el("div", { class: "ev-title" }, e.title),
+    el("div", {}, el("b", {}, eventWhen(e)), el("div", { class: "faint", style: "font-size:12.5px" }, e.all_day ? "Same dates for everyone" : "Your time (" + TZ_NAME + ")")),
+    was ? el("div", { class: "cal-moved" }, was) : null,
+    e.note ? el("div", { class: "cal-moved info" }, e.note) : null,
+    e.about ? el("p", { style: "margin:0;line-height:1.5" }, e.about) : null,
+    e.rally ? el("div", { class: "faint" }, "Meet at " + e.rally) : null,
+    isOrg ? el("div", { class: "faint" }, `Hosted by ${e.host || "an org admin"} · ${e.going || 0} going${e.maybe ? " · " + e.maybe + " maybe" : ""}`) : null,
+    isOrg ? el("div", { class: "row", role: "group", "aria-label": "Are you going?", style: "gap:6px;justify-content:flex-start;flex-wrap:wrap" },
+      [["going", "Going"], ["maybe", "Maybe"], ["no", "Can't make it"]].map(([k, l]) => el("button", { class: "small" + (e.mine === k ? " on-green" : ""), "aria-pressed": String(e.mine === k), onclick: () => rsvp(k) }, l))) : null,
+    el("div", { class: "row", style: "gap:8px;justify-content:flex-start;flex-wrap:wrap" },
+      e.status !== "cancelled" && e.ends_at > new Date().toISOString() ? el("button", { class: REM[e.id] ? "on-green" : "", "aria-pressed": String(!!REM[e.id]), onclick: () => remToggle(e) }, REM[e.id] ? "✓ Reminder · 30 min before" : "Remind me") : null,
+      e.link ? el("button", { onclick: () => api.invoke("open_event_link", { url: e.link }).catch((x) => toast(String(x), "error")) }, "Official post ↗") : null,
+      isOrg && e.can_edit ? el("button", { onclick: () => { CAL.edit = calDraft(e); render(); } }, "Edit") : null,
+      isOrg && !e.can_edit ? el("button", { class: "ghost small", onclick: () => flagAsk("event", e.id, null, e.title) }, "Report") : null),
+    el("div", { class: "faint", style: "font-size:11.5px" }, e.updated_by ? `Updated by ${e.updated_by} ${ago(e.updated_at)}` : ""));
+}
+
+// The org event editor (org admins). Times are typed in your own time zone.
+function calBlank(sid) {
+  const d = new Date(); d.setDate(d.getDate() + 1);
+  const k = dayKey(d);
+  return { sid, title: "", kind: "Org op", status: "confirmed", all_day: false, sd: k, st: "20:00", ed: k, et: "22:00", rally: "", about: "", note: "" };
+}
+function calDraft(e) {
+  const a = e.all_day ? { date: e.starts_at.slice(0, 10), time: "" } : isoToZoned(e.starts_at, "local");
+  const b = e.all_day ? { date: e.ends_at.slice(0, 10), time: "" } : isoToZoned(e.ends_at, "local");
+  return { id: e.id, sid: e.sid, title: e.title, kind: e.kind, status: e.status, all_day: e.all_day, sd: a.date, st: a.time, ed: b.date, et: b.time, rally: e.rally, about: e.about, note: e.note };
+}
+function eventPayload(d, zone) {
+  const starts = d.all_day ? `${d.sd}T00:00:00Z` : zonedToIso(d.sd, d.st, zone);
+  const ends = d.all_day ? `${d.ed || d.sd}T23:59:59Z` : zonedToIso(d.ed || d.sd, d.et || d.st, zone);
+  return { ...(d.id ? { id: d.id } : {}), title: d.title, kind: d.kind, status: d.status, all_day: !!d.all_day, starts_at: starts, ends_at: ends, about: d.about || "", note: d.note || "", rally: d.rally || "", link: d.link || "" };
+}
+function calEditor(adminOf) {
+  const d = CAL.edit;
+  const f = (k, label, attrs = {}) => el("label", { class: "fl" }, label, el("input", { value: d[k] ?? "", oninput: (e) => (d[k] = e.target.value), ...attrs }));
+  const save = async () => {
+    if (!d.title.trim()) { toast("Give it a title", "error"); return; }
+    try { const r = await sc("org_event_save", { p_sid: d.sid, p: eventPayload(d, "local") }); CAL.edit = null; CAL.sel = r.id; toast("Saved. Your org sees it now.", "good"); await calLoad(true); }
+    catch (x) { toast(String(x), "error"); }
+  };
+  const del = async () => {
+    if (!CAL.delSure) { CAL.delSure = true; render(); setTimeout(() => { CAL.delSure = false; render(); }, 4000); return; }
+    try { await sc("org_event_delete", { p_id: d.id }); CAL.edit = null; CAL.sel = null; CAL.delSure = false; toast("Deleted", "good"); await calLoad(true); } catch (x) { toast(String(x), "error"); }
+  };
+  return el("div", { class: "card cal-edit" },
+    el("div", { class: "row" }, el("div", { class: "soc-h grow", style: "margin:0" }, d.id ? "Edit org event" : "New org event"), el("button", { class: "ghost small", "aria-label": "Close", onclick: () => { CAL.edit = null; render(); } }, "✕")),
+    adminOf.length > 1 && !d.id ? el("label", { class: "fl" }, "Org", el("select", { onchange: (e) => (d.sid = e.target.value) }, adminOf.map((o) => el("option", { value: o.sid, selected: o.sid === d.sid }, o.name)))) : null,
+    f("title", "Title", { maxlength: "100", placeholder: "e.g. Mining night" }),
+    el("label", { class: "fl" }, "Type", el("select", { onchange: (e) => (d.kind = e.target.value) }, ["Org op", "Org meeting", "Training", "Social", "Other"].map((k) => el("option", { selected: k === d.kind }, k)))),
+    el("label", { class: "row", style: "gap:8px;justify-content:flex-start" }, el("input", { type: "checkbox", checked: !!d.all_day, onchange: (e) => { d.all_day = e.target.checked; render(); } }), "All day"),
+    el("div", { class: "cal-2" }, f("sd", "Starts", { type: "date" }), d.all_day ? null : f("st", "at", { type: "time" }), f("ed", "Ends", { type: "date" }), d.all_day ? null : f("et", "at", { type: "time" })),
+    el("div", { class: "faint", style: "font-size:12px" }, d.all_day ? "Same dates for every member." : `In your time (${TZ_NAME}). Members see it in theirs.`),
+    d.id ? el("label", { class: "fl" }, "Status", el("select", { onchange: (e) => (d.status = e.target.value) }, Object.entries(STATUS_NAME).map(([k, l]) => el("option", { value: k, selected: k === d.status }, l)))) : null,
+    f("rally", "Meet at", { maxlength: "80", placeholder: "e.g. Lorville, Teasa Spaceport" }),
+    el("label", { class: "fl" }, "About", el("textarea", { rows: "3", maxlength: "600", oninput: (e) => (d.about = e.target.value) }, d.about || "")),
+    el("div", { class: "row", style: "gap:8px;justify-content:flex-start" }, el("button", { class: "primary", onclick: save }, "Save"),
+      d.id ? el("button", { class: "danger", onclick: del }, CAL.delSure ? "Sure? Delete" : "Delete") : null));
+}
+
+// ---------------------------------------------------------------------------
+// Reporting and blocking (calendar, trade board)
+// ---------------------------------------------------------------------------
+function flagAsk(kind, ref, user, what) {
+  document.querySelector(".flag-dlg")?.remove();
+  const back = el("div", { class: "welcome-back flag-dlg", role: "dialog", "aria-modal": "true", "aria-labelledby": "flag-t" });
+  const close = () => back.remove();
+  const reason = el("textarea", { rows: "3", maxlength: "300", placeholder: "What's wrong? e.g. scam, abuse, spam", "aria-label": "What's wrong?" });
+  back.addEventListener("click", (e) => { if (e.target === back) close(); });
+  back.append(el("div", { class: "welcome", style: "max-width:460px" },
+    el("h2", { id: "flag-t", style: "margin:0 0 6px" }, "Report"),
+    el("div", { class: "faint", style: "margin-bottom:10px" }, `${what}. The Bastion team sees a copy of this one ${kind === "message" ? "message" : kind}, not the rest of any chat.`),
+    reason,
+    el("div", { class: "row", style: "gap:8px;justify-content:flex-end;margin-top:12px" }, el("button", { class: "ghost", onclick: close }, "Cancel"),
+      el("button", { class: "primary", onclick: async () => {
+        try { await sc("flag_submit", { p_kind: kind, p_ref: ref, p_user: user, p_reason: reason.value }); toast("Reported. Thanks.", "good"); close(); } catch (x) { toast(String(x), "error"); }
+      } }, "Send report"))));
+  document.body.append(back);
+  reason.focus();
+}
+async function blockPlayer(id, name, on = true) {
+  try { await sc("block_player", { p_user: id, p_on: on }); toast(on ? `Blocked ${name}. You won't see their posts, and neither of you can message the other.` : `Unblocked ${name}`, "good"); TR.list = null; TR.chats = null; render(); }
+  catch (x) { toast(String(x), "error"); }
+}
+
+// ---------------------------------------------------------------------------
+// Trade Board: WTS / WTB posts for everyone or for one org. Each buyer gets a
+// private chat with the poster, so pickup spots stay between the two of them.
+// Posting and messaging need a verified RSI handle. Chats are deleted 7 days
+// after a post closes; posts close by themselves after 7 days.
+// ---------------------------------------------------------------------------
+const TR = { tab: "all", kind: "", q: "", list: null, mine: null, chats: null, key: "", loading: false, err: "", sel: null, chat: null, msgs: null, draft: "", form: null, poll: 0 };
+const TRADE_CATS = ["Commodity", "Weapon", "Armor", "Ship component", "Ship", "Service", "Misc"];
+const tradePrice = (p) => p.price == null ? "Make an offer" : `${fmt(p.price)} aUEC${p.unit && p.qty > 1 ? " / " + p.unit : ""}`;
+const tradeQty = (p) => p.unit ? `${fmt(p.qty)} ${p.unit}` : p.qty > 1 ? `×${fmt(p.qty)}` : "";
+
+async function trLoad(force) {
+  const key = TR.tab + "|" + TR.kind + "|" + TR.q;
+  if (TR.loading || (!force && TR.key === key && TR.list)) return;
+  TR.loading = true; TR.key = key;
+  try {
+    if (TR.tab === "mine") TR.list = await sc("trade_mine");
+    else if (TR.tab !== "chats") TR.list = await sc("trade_list", { p_scope: TR.tab === "all" ? "all" : TR.tab, p_kind: TR.kind, p_q: TR.q });
+    TR.chats = await sc("trade_chats_list");
+    TR.err = "";
+  } catch (e) { TR.err = String(e); TR.list = TR.list || []; }
+  TR.loading = false; render();
+}
+async function trOpenChat(id) {
+  TR.chat = id; TR.msgs = null; TR.draft = ""; render();
+  try { TR.msgs = await sc("trade_messages_list", { p_chat: id }); } catch (e) { toast(String(e), "error"); TR.chat = null; }
+  render();
+  const box = document.querySelector(".tr-msgs"); if (box) box.scrollTop = box.scrollHeight;
+}
+// While a chat is open, check for new messages every 10 seconds.
+setInterval(async () => {
+  if (S.page !== "trade" || !TR.chat || document.hidden) return;
+  try {
+    const m = await sc("trade_messages_list", { p_chat: TR.chat });
+    if (JSON.stringify(m.messages) !== JSON.stringify(TR.msgs?.messages)) { TR.msgs = m; render(); const box = document.querySelector(".tr-msgs"); if (box) box.scrollTop = box.scrollHeight; }
+  } catch {}
+}, 10e3);
+
+function tradeGate() {
+  const a = AUTH.status;
+  if (!a?.signed_in || a.waiting) return signInCard();
+  if (a.needs_code) return codeCard();
+  return null;
+}
+
+PAGES.trade = () => {
+  const gate = tradeGate();
+  if (gate) return el("div", { class: "tr" }, el("h1", {}, "Trade Board"), el("div", { style: "max-width:560px" }, gate));
+  if (!TR.list && !TR.loading && !TR.err) trLoad();
+  if (!ORGS.data && !ORGS.loading && !ORGS.err) orgsLoad();
+  const myOrgs = (ORGS.data?.orgs || []).filter((o) => o.active);
+  const unread = (TR.chats || []).filter((c) => c.unread).length;
+  const tabs = [["all", "Everyone"], ...myOrgs.map((o) => [o.sid, o.name]), ["mine", "My posts"], ["chats", "Chats" + (unread ? ` · ${unread}` : "")]];
+  const setTab = (v) => { TR.tab = v; TR.list = null; TR.sel = null; render(); };
+  const verified = !!verifiedHandle() || PROF.data === null;
+  if (PROF.data === null && !PROF.loading) profileLoad();
+
+  const post = (p) => el("button", { class: "tr-post" + (TR.sel?.id === p.id ? " on" : ""), onclick: () => { TR.sel = p; TR.chat = p.my_chat || null; TR.msgs = null; if (p.my_chat) trOpenChat(p.my_chat); else render(); } },
+    el("span", { class: "tr-kind " + p.kind }, p.kind.toUpperCase()),
+    el("span", { class: "tr-main" }, el("b", {}, p.item, " ", el("span", { class: "faint", style: "font-weight:400" }, tradeQty(p))),
+      el("small", { class: "faint" }, [p.location || "Anywhere", p.category, p.org_sid ? p.org_sid + " only" : null].filter(Boolean).join(" · "))),
+    el("span", { class: "tr-price" }, tradePrice(p)),
+    el("span", { class: "tr-who" }, el("span", {}, p.mine ? "You" : p.seller, p.verified ? el("span", { class: "pos", title: "RSI handle verified" }, " ✓") : null),
+      el("small", { class: "faint" }, [p.seller_org?.sid, ago(p.created_at)].filter(Boolean).join(" · "))));
+
+  const body = TR.tab === "chats" ? trChatsList() : el("div", { class: "card tr-list", style: "padding:0" },
+    TR.list?.length ? TR.list.map(post) : el("div", { class: "faint", style: "padding:16px" }, TR.loading ? "Loading…" : TR.tab === "mine" ? "You haven't posted yet." : "No posts here yet. Be the first."));
+
+  return el("div", { class: "tr" },
+    el("div", { class: "row", style: "gap:12px;flex-wrap:wrap" },
+      el("div", { class: "grow" }, el("h1", { style: "margin:0" }, "Trade Board"), el("div", { class: "faint" }, "Buy and sell with Bastion players. Sort out pickup in a private chat with each person.")),
+      el("button", { class: "primary", disabled: !verified, title: verified ? "" : "Verify your RSI handle first", onclick: () => { TR.form = { kind: "wts", item: "", category: "Commodity", qty: 1, unit: "SCU", price: "", location: "", note: "", org_sid: "" }; TR.sel = null; render(); } }, "+ New post")),
+    !verified ? el("div", { class: "banner" }, "Verify your RSI handle to post or message. ", el("button", { class: "small", onclick: () => go("profile") }, "Open my profile")) : null,
+    TR.err ? el("div", { class: "banner" }, el("span", { class: "tag" }, "Server"), TR.err, " ", el("button", { class: "small", onclick: () => { TR.err = ""; trLoad(true); } }, "Try again")) : null,
+    el("div", { class: "row", style: "gap:10px;flex-wrap:wrap;justify-content:flex-start" },
+      el("div", { class: "seg", role: "tablist" }, tabs.map(([v, l]) => el("button", { class: TR.tab === v ? "on" : "", role: "tab", "aria-selected": String(TR.tab === v), onclick: () => setTab(v) }, l))),
+      TR.tab === "chats" || TR.tab === "mine" ? null : seg([["", "All"], ["wts", "Selling"], ["wtb", "Buying"]], TR.kind, (v) => { TR.kind = v; TR.list = null; render(); }),
+      TR.tab === "chats" || TR.tab === "mine" ? null : el("input", { type: "search", placeholder: "Search items or places", value: TR.q, "aria-label": "Search posts", style: "width:240px",
+        oninput: (e) => { TR.q = e.target.value; clearTimeout(TR.t); TR.t = setTimeout(() => { TR.list = null; render(); }, 350); } }),
+      el("button", { class: "ghost small", onclick: () => trLoad(true) }, "Refresh")),
+    el("div", { class: "tr-wrap" }, body, el("aside", { class: "tr-side" }, TR.form ? trForm(myOrgs) : TR.sel ? trDetail(TR.sel) : TR.chat ? trChat() : el("div", { class: "card faint" }, "Pick a post to see it and message the seller."),
+      el("div", { class: "faint", style: "font-size:12px;line-height:1.5" }, "Never share your password or pay before you see the goods. Posts close after 7 days; chats are deleted 7 days after a post closes. Report anything shady."))));
+};
+
+function trDetail(p) {
+  const close = async () => { try { await sc("trade_close", { p_id: p.id }); toast("Post closed", "good"); TR.sel = null; trLoad(true); } catch (x) { toast(String(x), "error"); } };
+  const message = async () => { try { const id = await sc("trade_open_chat", { p_post: p.id }); p.my_chat = id; trOpenChat(id); } catch (x) { toast(String(x), "error"); } };
+  return el("div", { class: "card tr-detail" },
+    el("div", { class: "row", style: "gap:8px;justify-content:flex-start" }, el("span", { class: "tr-kind " + p.kind }, p.kind === "wts" ? "SELLING" : "BUYING"), el("span", { class: "faint" }, p.category), p.org_sid ? el("span", { class: "badge" }, p.org_sid + " only") : null),
+    el("div", { class: "ev-title" }, p.item),
+    el("div", { class: "adm-kv" }, el("span", { class: "faint" }, "Amount"), el("span", {}, tradeQty(p) || "1")),
+    el("div", { class: "adm-kv" }, el("span", { class: "faint" }, "Price"), el("span", {}, tradePrice(p))),
+    el("div", { class: "adm-kv" }, el("span", { class: "faint" }, "Where"), el("span", {}, p.location || "Anywhere")),
+    el("div", { class: "adm-kv" }, el("span", { class: "faint" }, p.kind === "wts" ? "Seller" : "Buyer"), el("span", {}, p.mine ? "You" : p.seller, p.verified ? el("span", { class: "pos" }, " ✓ RSI verified") : null, p.seller_org ? el("small", { class: "faint" }, " · " + p.seller_org.name) : null)),
+    el("div", { class: "adm-kv" }, el("span", { class: "faint" }, "Posted"), el("span", {}, ago(p.created_at) + " · closes " + new Date(p.expires_at).toLocaleDateString([], { month: "short", day: "numeric" }))),
+    p.note ? el("p", { style: "margin:6px 0 0;line-height:1.5" }, p.note) : null,
+    p.mine ? el("div", { class: "row", style: "gap:8px;justify-content:flex-start;margin-top:8px" },
+        el("button", { onclick: () => { TR.tab = "chats"; TR.sel = null; render(); } }, `Chats (${p.chats || 0})`), p.status === "open" ? el("button", { class: "danger", onclick: close }, "Close post") : el("span", { class: "faint" }, "Closed"))
+      : el("div", { class: "row", style: "gap:8px;justify-content:flex-start;margin-top:8px;flex-wrap:wrap" },
+        el("button", { class: "primary", onclick: message }, p.my_chat ? "Open chat" : `Message ${p.kind === "wts" ? "seller" : "buyer"}`),
+        el("button", { class: "ghost small", onclick: () => flagAsk("post", p.id, null, `${p.item} from ${p.seller}`) }, "Report"),
+        el("button", { class: "ghost small", onclick: () => blockPlayer(p.seller_id, p.seller) }, "Block " + p.seller)),
+    TR.chat && TR.chat === p.my_chat ? trChat() : null);
+}
+
+function trChatsList() {
+  const list = TR.chats || [];
+  return el("div", { class: "card tr-list", style: "padding:0" }, list.length ? list.map((c) => el("button", { class: "tr-post" + (TR.chat === c.id ? " on" : ""), onclick: () => { TR.sel = null; trOpenChat(c.id); } },
+    el("span", { class: "tr-kind " + c.kind }, c.i_sell ? "YOURS" : c.kind.toUpperCase()),
+    el("span", { class: "tr-main" }, el("b", {}, c.with, c.unread ? el("span", { class: "tr-dot", "aria-label": "New message" }) : null), el("small", { class: "faint" }, c.item + (c.post_status === "closed" ? " · closed" : ""))),
+    el("span", { class: "tr-last faint" }, c.last || "No messages yet"),
+    el("small", { class: "faint" }, ago(c.last_at)))) : el("div", { class: "faint", style: "padding:16px" }, "No chats yet. Message someone from a post."));
+}
+
+function trChat() {
+  const m = TR.msgs;
+  if (!m) return el("div", { class: "card faint" }, "Opening chat…");
+  const send = async () => {
+    const body = TR.draft.trim(); if (!body) return;
+    try { await sc("trade_send", { p_chat: TR.chat, p_body: body }); TR.draft = ""; await trOpenChat(TR.chat); } catch (x) { toast(String(x), "error"); }
+  };
+  const input = el("textarea", { rows: "2", maxlength: "500", placeholder: m.blocked ? "You can't message this player" : "e.g. Meet at Port Tressler, hangar 04, 9 PM?", disabled: m.blocked, "aria-label": "Message",
+    oninput: (e) => (TR.draft = e.target.value), onkeydown: (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } } }, TR.draft);
+  return el("div", { class: "card tr-chat" },
+    el("div", { class: "row" }, el("div", { class: "grow" }, el("b", {}, m.with), el("div", { class: "faint", style: "font-size:12px" }, `${m.post.kind === "wts" ? "Selling" : "Buying"} ${m.post.item}${m.post.status === "closed" ? " · closed" : ""}`)),
+      el("button", { class: "ghost small", "aria-label": "Close chat", onclick: () => { TR.chat = null; TR.msgs = null; render(); } }, "✕")),
+    el("div", { class: "tr-msgs", tabindex: "0", "aria-label": "Messages" }, m.messages.length ? m.messages.map((x) => el("div", { class: "tr-msg" + (x.mine ? " mine" : "") },
+      el("div", { class: "tr-bubble" }, x.body),
+      el("small", { class: "faint" }, hhmm(x.at), x.mine ? null : el("button", { class: "tr-rep", onclick: () => flagAsk("message", x.id, null, `A message from ${m.with}`) }, "Report"))))
+      : el("div", { class: "faint", style: "padding:12px" }, "Say hi and sort out where to meet. Only the two of you see this.")),
+    el("div", { class: "tr-send" }, input, el("button", { class: "primary", disabled: m.blocked, onclick: send }, "Send")),
+    el("div", { class: "row", style: "gap:8px;justify-content:flex-start" },
+      el("button", { class: "ghost small", onclick: () => blockPlayer(m.with_id, m.with, !m.blocked) }, m.blocked ? "Blocked" : "Block " + m.with)));
+}
+
+function trForm(myOrgs) {
+  const f = TR.form;
+  const inp = (k, label, attrs = {}) => el("label", { class: "fl" }, label, el("input", { value: f[k] ?? "", oninput: (e) => (f[k] = e.target.value), ...attrs }));
+  const submit = async () => {
+    if (!f.item.trim()) { toast("Say what you're trading", "error"); return; }
+    const price = String(f.price).replace(/[^0-9]/g, "");
+    try {
+      const p = await sc("trade_post", { p: { kind: f.kind, item: f.item, category: f.category, qty: Math.max(1, parseInt(f.qty) || 1), unit: f.category === "Commodity" ? f.unit : "", price: price === "" ? null : Number(price), location: f.location, note: f.note, org_sid: f.org_sid || null } });
+      toast("Posted", "good"); TR.form = null; TR.tab = "mine"; TR.list = null; TR.sel = p; render();
+    } catch (x) { toast(String(x), "error"); }
+  };
+  return el("div", { class: "card tr-form" },
+    el("div", { class: "row" }, el("div", { class: "soc-h grow", style: "margin:0" }, "New post"), el("button", { class: "ghost small", "aria-label": "Close", onclick: () => { TR.form = null; render(); } }, "✕")),
+    seg([["wts", "Selling"], ["wtb", "Buying"]], f.kind, (v) => { f.kind = v; render(); }),
+    inp("item", "What", { maxlength: "80", placeholder: "e.g. Laranite, FS-9 LMG, escort for a run" }),
+    el("label", { class: "fl" }, "Kind", el("select", { onchange: (e) => { f.category = e.target.value; render(); } }, TRADE_CATS.map((c) => el("option", { selected: c === f.category }, c)))),
+    el("div", { class: "cal-2" }, inp("qty", "How many", { type: "number", min: "1" }),
+      f.category === "Commodity" ? el("label", { class: "fl" }, "Unit", el("select", { onchange: (e) => (f.unit = e.target.value) }, ["SCU", "cSCU"].map((u) => el("option", { selected: u === f.unit }, u)))) : null),
+    inp("price", f.category === "Commodity" ? "Price per unit (aUEC, blank = offers)" : "Price (aUEC, blank = offers)", { inputmode: "numeric" }),
+    inp("location", "Where", { maxlength: "80", placeholder: "e.g. Port Tressler (exact spot in chat)" }),
+    el("label", { class: "fl" }, "Note", el("textarea", { rows: "2", maxlength: "300", oninput: (e) => (f.note = e.target.value) }, f.note)),
+    el("label", { class: "fl" }, "Who sees it", el("select", { onchange: (e) => (f.org_sid = e.target.value) },
+      el("option", { value: "" }, "Everyone on Bastion"), myOrgs.map((o) => el("option", { value: o.sid, selected: o.sid === f.org_sid }, o.name + " only")))),
+    el("div", { class: "faint", style: "font-size:12px" }, "Keep exact pickup spots for the chat. Up to 5 posts a day; posts close after 7 days."),
+    el("button", { class: "primary", onclick: submit }, "Post"));
+}
+
+// ---------------------------------------------------------------------------
+// Admin dashboard: Events (Star Citizen dates) and Reports (from players)
+// ---------------------------------------------------------------------------
+const AEV = { view: "upcoming", list: null, d: null, tz: "America/Los_Angeles", sure: false };
+async function aevLoad() { try { AEV.list = await adm("admin_events", { p_view: AEV.view }); } catch (e) { ADM.err = String(e); AEV.list = []; } render(); }
+function aevDraft(e) {
+  const z = AEV.tz;
+  if (!e) { const k = dayKey(new Date()); return { title: "", kind: "In-game event", status: "expected", all_day: true, sd: k, st: "", ed: k, et: "", link: "", note: "", about: "" }; }
+  const a = e.all_day ? { date: e.starts_at.slice(0, 10), time: "" } : isoToZoned(e.starts_at, z), b = e.all_day ? { date: e.ends_at.slice(0, 10), time: "" } : isoToZoned(e.ends_at, z);
+  return { id: e.id, title: e.title, kind: e.kind, status: e.status, all_day: e.all_day, sd: a.date, st: a.time, ed: b.date, et: b.time, link: e.link, note: e.note, about: e.about, orig: e };
+}
+function admEvents() {
+  if (!AEV.list) { aevLoad(); return el("div", { class: "faint" }, "Loading…"); }
+  const d = AEV.d;
+  const f = (k, label, attrs = {}) => el("label", { class: "fl" }, label, el("input", { value: d[k] ?? "", oninput: (e) => { d[k] = e.target.value; if (["sd", "st", "ed", "et"].includes(k)) render(); }, ...attrs }));
+  const save = async () => {
+    if (!d.title.trim()) { toast("Give it a title", "error"); return; }
+    if (d.link && !/^https:\/\/(www\.)?(robertsspaceindustries\.com|support\.robertsspaceindustries\.com|starcitizen\.tools|youtube\.com|youtu\.be)(\/|$)/.test(d.link)) { toast("Bastion only opens links to RSI, the wiki or YouTube", "error"); return; }
+    try { const r = await adm("admin_event_save", { p: eventPayload(d, AEV.tz) }); AEV.d = aevDraft(r); AEV.list = null; ADM.log = null; CAL.list = null; toast("Saved. Players see it now.", "good"); }
+    catch (x) { toast(String(x), "error"); }
+  };
+  const del = async () => {
+    if (!AEV.sure) { AEV.sure = true; render(); setTimeout(() => { AEV.sure = false; render(); }, 4000); return; }
+    try { await adm("admin_event_delete", { p_id: d.id }); AEV.d = null; AEV.sure = false; AEV.list = null; ADM.log = null; CAL.list = null; toast("Deleted", "good"); } catch (x) { toast(String(x), "error"); }
+  };
+  let moved = "", preview = "";
+  if (d) {
+    try {
+      const p = eventPayload(d, AEV.tz);
+      preview = eventWhen({ ...p, all_day: d.all_day });
+      if (d.orig && p.starts_at !== d.orig.starts_at) moved = `Date changed from ${eventWhen(d.orig)}. Save as Moved so players see the old date, and anyone with a reminder is told.`;
+    } catch { preview = "Check the dates"; }
+  }
+  const zones = [["UTC", "UTC"], ["America/Los_Angeles", "Pacific (RSI posts)"], ["local", `Your time (${TZ_NAME})`]];
+  return el("div", { class: "adm-split" },
+    el("div", { class: "adm-stack" },
+      el("div", { class: "row", style: "gap:10px;justify-content:flex-start" },
+        seg([["upcoming", "Upcoming"], ["past", "Past"], ["all", "All"]], AEV.view, (v) => { AEV.view = v; AEV.list = null; render(); }),
+        el("span", { class: "grow faint" }, `${AEV.list.length} event${AEV.list.length === 1 ? "" : "s"}`),
+        el("button", { class: "primary", onclick: () => { AEV.d = aevDraft(null); render(); } }, "+ New event")),
+      el("div", { class: "card", style: "padding:0" }, el("div", { class: "table-wrap" }, el("table", {},
+        el("thead", {}, el("tr", {}, ["Event", "Status", "Starts (in your time)", "Updated"].map((h) => el("th", {}, h)))),
+        el("tbody", {}, AEV.list.length ? AEV.list.map((e) => el("tr", { class: "adm-row" + (d?.id === e.id ? " on" : ""), tabindex: "0", onclick: () => { AEV.d = aevDraft(e); render(); }, onkeydown: (x) => { if (x.key === "Enter") { AEV.d = aevDraft(e); render(); } } },
+          el("td", {}, el("b", {}, e.title), el("div", { class: "faint", style: "font-size:12px" }, e.kind)), el("td", {}, statusChip(e.status)),
+          el("td", { style: "font-size:13px" }, eventWhen(e)), el("td", { class: "faint" }, e.updated_by ? `${ago(e.updated_at)} · ${e.updated_by}` : ago(e.updated_at))))
+          : el("tr", {}, el("td", { colspan: "4", class: "faint" }, "No events. Add the next patch, Free Fly or in-game event.")))))),
+      el("div", { class: "faint adm-note" }, "Star Citizen events everyone sees, with or without an account. Org events are added by each org's admins, not here. Every change goes in the staff log.")),
+    d ? el("div", { class: "card adm-panel cal-edit" },
+      el("div", { class: "row" }, el("div", { class: "soc-h grow", style: "margin:0" }, d.id ? "Edit event" : "New event"), el("button", { class: "ghost small", "aria-label": "Close", onclick: () => { AEV.d = null; render(); } }, "✕")),
+      f("title", "Title", { maxlength: "100" }),
+      el("div", { class: "cal-2" },
+        el("label", { class: "fl" }, "Type", el("select", { onchange: (e) => (d.kind = e.target.value) }, ["Patch", "PTU", "Free Fly", "In-game event", "Sale", "Maintenance", "Convention", "Studio news"].map((k) => el("option", { selected: k === d.kind }, k)))),
+        el("label", { class: "fl" }, "Typing times in", el("select", { onchange: (e) => { const keep = eventPayload(d, AEV.tz); AEV.tz = e.target.value; if (!d.all_day) { const a = isoToZoned(keep.starts_at, AEV.tz), b = isoToZoned(keep.ends_at, AEV.tz); Object.assign(d, { sd: a.date, st: a.time, ed: b.date, et: b.time }); } render(); } },
+          zones.map(([v, l]) => el("option", { value: v, selected: v === AEV.tz }, l))))),
+      el("div", { class: "fl" }, "Status", seg(Object.entries(STATUS_NAME), d.status, (v) => { d.status = v; render(); })),
+      el("label", { class: "row", style: "gap:8px;justify-content:flex-start" }, el("input", { type: "checkbox", checked: !!d.all_day, onchange: (e) => { d.all_day = e.target.checked; if (!d.all_day && !d.st) { d.st = "17:00"; d.et = "17:00"; } render(); } }), "All day (no set time)"),
+      el("div", { class: "cal-2" }, f("sd", "Starts", { type: "date" }), d.all_day ? null : f("st", "at", { type: "time" }), f("ed", "Ends", { type: "date" }), d.all_day ? null : f("et", "at", { type: "time" })),
+      f("link", "Official link", { placeholder: "https://robertsspaceindustries.com/comm-link/…" }),
+      f("note", "Note to players", { maxlength: "300", placeholder: "e.g. Date from the latest Inside Star Citizen" }),
+      el("label", { class: "fl" }, "About", el("textarea", { rows: "2", maxlength: "600", oninput: (e) => (d.about = e.target.value) }, d.about || "")),
+      moved ? el("div", { class: "cal-moved" }, moved, " ", d.status !== "moved" ? el("button", { class: "small", onclick: () => { d.status = "moved"; render(); } }, "Mark as Moved") : null) : null,
+      el("div", { class: "tr-prev" }, el("div", { class: "faint", style: "font-size:11px;letter-spacing:.1em" }, "YOU'LL SEE"), el("b", {}, d.title || "Untitled"), " ", statusChip(d.status), el("div", { class: "faint" }, preview + (d.all_day ? "" : ". Everyone sees their own time."))),
+      el("div", { class: "row", style: "gap:8px;justify-content:flex-start" }, el("button", { class: "primary", onclick: save }, "Save"),
+        d.id ? el("button", { onclick: () => { AEV.d = { ...d, id: undefined, orig: null, title: d.title + " (copy)" }; render(); } }, "Duplicate") : null,
+        el("span", { class: "grow" }), d.id ? el("button", { class: "danger", onclick: del }, AEV.sure ? "Sure? Delete" : "Delete") : null))
+      : el("div", { class: "card faint" }, "Pick an event to change its dates, or add a new one."));
+}
+
+const AFL = { status: "open", list: null, note: {} };
+function admFlags() {
+  if (!AFL.list) { adm("admin_flags", { p_status: AFL.status }).then((l) => { AFL.list = l; render(); }).catch((e) => { ADM.err = String(e); AFL.list = []; render(); }); return el("div", { class: "faint" }, "Loading…"); }
+  const done = async (f, remove) => {
+    try { await adm("admin_flag_done", { p_id: f.id, p_remove: remove, p_outcome: AFL.note[f.id] || (remove ? "Removed" : "No action") }); toast(remove ? "Removed and closed" : "Closed", "good"); AFL.list = null; ADM.log = null; ADM.ov = null; render(); }
+    catch (x) { toast(String(x), "error"); }
+  };
+  const kindName = { post: "Trade post", message: "Chat message", event: "Org event", player: "Player" };
+  return el("div", { class: "adm-stack" },
+    seg([["open", "Open"], ["done", "Closed"], ["all", "All"]], AFL.status, (v) => { AFL.status = v; AFL.list = null; render(); }),
+    AFL.list.length ? AFL.list.map((f) => el("div", { class: "card adm-flag" },
+      el("div", { class: "row", style: "gap:8px;justify-content:flex-start;flex-wrap:wrap" }, el("span", { class: "badge" }, kindName[f.kind] || f.kind), el("b", {}, f.target || "?"),
+        el("span", { class: "faint" }, `${f.target_reports} report${f.target_reports === 1 ? "" : "s"} about them · reported by ${f.reporter || "?"} · ${ago(f.created_at)}`),
+        f.target_suspended ? el("span", { class: "badge red" }, "Suspended") : null),
+      el("div", { class: "adm-details", style: "margin-top:8px" }, f.snapshot || "(nothing to show)"),
+      el("div", { style: "margin-top:6px" }, el("span", { class: "faint" }, "Why: "), f.reason),
+      f.status === "open" ? el("div", { class: "row", style: "gap:8px;justify-content:flex-start;margin-top:10px;flex-wrap:wrap" },
+        el("input", { type: "text", maxlength: "300", placeholder: "Note (kept in the staff log)", value: AFL.note[f.id] || "", oninput: (e) => (AFL.note[f.id] = e.target.value), style: "flex:1;min-width:200px" }),
+        f.still_there ? el("button", { class: "danger", onclick: () => done(f, true) }, "Remove it") : null,
+        el("button", { onclick: () => done(f, false) }, "Close, no action"),
+        f.target_id ? el("button", { class: "ghost", onclick: () => { ADM.tab = "accounts"; admOpenAccount(f.target_id); } }, "Open account") : null)
+        : el("div", { class: "faint", style: "margin-top:6px" }, "Closed" + (f.outcome ? ": " + f.outcome : ""))))
+      : el("div", { class: "card faint" }, AFL.status === "open" ? "No open reports." : "Nothing here."),
+    el("div", { class: "faint adm-note" }, "Staff see a copy of the one post, message or event that was reported, never the rest of a private chat. To suspend someone, open their account."));
+}
+
+// ---------------------------------------------------------------------------
+// Social Tools: the redesigned org tabs. Calendar and Trade Board are live;
+// Crew, Fleet, Stats, LFG, Orgs and Friends show test data until their
+// server side is built (each says so).
+// ---------------------------------------------------------------------------
+const previewNote = (what) => el("div", { class: "banner" }, el("span", { class: "tag" }, "Preview"), `${what} shows test data for now. Nothing is shared with anyone yet.`);
+const socTile = (label, value, sub, live) => el("div", { class: "card adm-tile" }, el("div", { class: "adm-k" }, label, live ? null : el("span", { class: "soc-prev" }, "preview")), el("div", { class: "adm-v" }, value), el("div", { class: "adm-s" }, sub));
+const socMainOrg = () => (ORGS.data?.orgs || []).find((o) => o.active && o.main) || (ORGS.data?.orgs || []).find((o) => o.active) || null;
+const SOC_SHIPS = {
+  RangerMoss: ["Crusader C2 Hercules", "Drake Caterpillar", "Argo RAFT"], Vex_Ironside: ["Anvil F7C-M Super Hornet", "Anvil Valkyrie"], NovaHex: ["Argo MOLE", "MISC Prospector"],
+  Kestrel_Rae: ["Drake Cutlass Red", "MISC Prospector"], Cmdr_Hale: ["Anvil Carrack", "RSI Constellation Andromeda", "Anvil Pisces"], Dusty_Mule: ["Drake Vulture", "Aegis Reclaimer"],
+  Ironclad77: ["Aegis Avenger Titan"], Quill: ["Drake Cutlass Red"], Pike_Larsen: ["Aegis Redeemer", "Anvil Arrow"], Orla_Finch: ["Drake Caterpillar", "Crusader C2 Hercules"], Sable_Wren: ["Origin 350r"], Tarkin_Bell: ["Anvil Pisces"],
+};
+const SHIP_ROLE = (n) => /MOLE|Prospector/.test(n) ? "Mining" : /Vulture|Reclaimer/.test(n) ? "Salvage" : /Hercules|Caterpillar|RAFT|Hull/.test(n) ? "Cargo" : /Red/.test(n) ? "Medical" : /Carrack|Andromeda/.test(n) ? "Multi-role" : /350r/.test(n) ? "Racing" : /Valkyrie/.test(n) ? "Dropship" : "Combat";
+
+// ---------- Org home ----------
+PAGES.home = () => {
+  const so = SOC(), all = socAll(), org = socMainOrg();
+  if (AUTH.status?.signed_in && !AUTH.status.needs_code && !ORGS.data && !ORGS.loading && !ORGS.err) orgsLoad();
+  if (!CAL.list && !CAL.loading) calLoad();
+  const inGame = all.filter((m) => m.status === "game"), now = new Date().toISOString(), week = new Date(Date.now() + 7 * 864e5).toISOString();
+  const orgEvents = (CAL.list || []).filter((e) => e.scope === "org" && e.ends_at >= now && e.starts_at <= week && e.status !== "cancelled");
+  const scEvents = (CAL.list || []).filter((e) => e.scope === "sc" && e.ends_at >= now && e.status !== "cancelled").slice(0, 3);
+  const next = orgEvents[0];
+  return el("div", { class: "soc-page" },
+    el("div", { class: "row", style: "gap:12px;flex-wrap:wrap" },
+      el("div", { class: "grow" }, el("h1", { style: "margin:0" }, org?.name || S.state.org_name || "Your org"),
+        el("div", { class: "faint" }, org ? `${fmt(org.members)} member${org.members === 1 ? "" : "s"} in Bastion · ${org.sid}` : "Check your orgs on your profile to bring your org's events in.")),
+      el("button", { onclick: () => { go("trade"); TR.form = { kind: "wts", item: "", category: "Commodity", qty: 1, unit: "SCU", price: "", location: "", note: "", org_sid: org?.sid || "" }; render(); } }, "Post a listing"),
+      org?.role === "admin" ? el("button", { class: "primary", onclick: () => { go("calendar"); CAL.edit = calBlank(org.sid); render(); } }, "+ New event") : null),
+    el("div", { class: "adm-tiles" },
+      socTile("In game now", String(inGame.length), `${all.filter((m) => m.status === "app").length} more have Bastion open`),
+      socTile("Next org event", next ? next.title : "None", next ? eventWhen(next) + ` · ${next.going || 0} going` : "Org admins add them on the Calendar", true),
+      socTile("Org events this week", String(orgEvents.length), "from your org's calendar", true),
+      socTile("Earnings this week", "4.8M", "aUEC from 8 members who share stats")),
+    el("div", { class: "adm-two" },
+      el("div", { class: "card" }, el("div", { class: "row" }, el("div", { class: "soc-h grow" }, "Who's on", el("span", { class: "soc-prev" }, "preview")), el("button", { class: "ghost small", onclick: () => go("crew") }, "Open Crew")),
+        inGame.slice(0, 7).map((m) => el("button", { class: "soc-who", onclick: () => { so.sel = m.name; go("member"); } }, socAvatar(m.name, 30),
+          el("span", { class: "grow" }, el("b", {}, m.name), el("small", { class: "faint" }, [socPlace(m) || "Location hidden", m.ship].filter(Boolean).join(" · "))), el("small", { class: "faint" }, m.activity || "")))),
+      el("div", { class: "adm-stack" },
+        el("div", { class: "card" }, el("div", { class: "row" }, el("div", { class: "soc-h grow" }, "This week"), el("button", { class: "ghost small", onclick: () => go("calendar") }, "Calendar")),
+          orgEvents.length ? orgEvents.map((e) => el("button", { class: "cal-up", onclick: () => { CAL.sel = e.id; go("calendar"); } }, el("i", { style: `background:${evColor(e)}` }),
+            el("span", { class: "grow" }, el("b", {}, e.title), el("small", { class: "faint" }, eventWhen(e) + ` · ${e.going || 0} going`)), e.mine === "going" ? el("span", { class: "badge green" }, "You're in") : null))
+            : el("div", { class: "faint" }, "No org events this week.")),
+        el("div", { class: "card" }, el("div", { class: "soc-h" }, "Star Citizen"),
+          scEvents.length ? scEvents.map((e) => el("button", { class: "cal-up", onclick: () => { CAL.sel = e.id; go("calendar"); } }, el("i", { style: "background:var(--blue)" }),
+            el("span", { class: "grow" }, el("b", {}, e.title), el("small", { class: "faint" }, (e.starts_at <= now ? "On now · " : "") + eventWhen(e))), e.status !== "confirmed" ? statusChip(e.status) : null))
+            : el("div", { class: "faint" }, "Nothing announced.")))));
+};
+
+// ---------- Crew (no map) ----------
+const CREW_VIEW = (() => { try { return JSON.parse(localStorage.getItem("bastion.crewView") || "{}"); } catch { return {}; } })();
+const crewView = () => ({ as: "cards", group: "status", offline: true, ships: true, ...CREW_VIEW });
+const crewSet = (k, v) => { CREW_VIEW[k] = v; try { localStorage.setItem("bastion.crewView", JSON.stringify(CREW_VIEW)); } catch {} render(); };
+PAGES.crew = () => {
+  const so = SOC(), v = crewView(), q = so.crewQ.toLowerCase();
+  const all = socAll().filter((m) => v.offline || m.status !== "off").filter((m) => !q || (m.name + " " + (socPlace(m) || "") + " " + (m.ship || "") + " " + m.role).toLowerCase().includes(q));
+  const groups = v.group === "role" ? SOC_ROLES.map((r) => [r, all.filter((m) => m.role === r)]) : [["In game", all.filter((m) => m.status === "game")], ["Bastion open", all.filter((m) => m.status === "app")], ["Offline", all.filter((m) => m.status === "off")]];
+  const line = (m) => m.status === "game" ? [socPlace(m) || "Location hidden", v.ships && m.ship ? m.ship : null].filter(Boolean).join(" · ") : m.status === "app" ? "Not in game" : "Last seen " + ago(m.seen);
+  const open = (m) => { so.sel = m.name; go("member"); };
+  const card = (m) => el("button", { class: "crew-card", onclick: () => open(m) },
+    el("span", { class: "soc-avwrap" }, socAvatar(m.name, 40), el("i", { class: "soc-dot", style: `background:${SOC_STATUS[m.status][1]}` })),
+    el("span", { class: "grow", style: "min-width:0" }, el("b", {}, m.name, m.me ? el("span", { class: "faint", style: "font-weight:400" }, " (you)") : null),
+      el("small", { class: "faint" }, [m.role, m.title].filter(Boolean).join(" · ")), el("small", {}, line(m)), m.status === "game" && m.activity ? el("small", { class: "faint" }, m.activity) : null));
+  const row = (m) => el("tr", { class: "adm-row", tabindex: "0", onclick: () => open(m), onkeydown: (e) => { if (e.key === "Enter") open(m); } },
+    el("td", {}, el("span", { class: "row", style: "gap:8px;justify-content:flex-start" }, socAvatar(m.name, 24), el("b", {}, m.name))), el("td", {}, m.role), el("td", {}, line(m)), el("td", { class: "faint" }, m.activity || ""));
+  return el("div", { class: "soc-page" }, previewNote("Crew"),
+    el("div", { class: "row", style: "gap:10px;flex-wrap:wrap" },
+      el("div", { class: "grow" }, el("h1", { style: "margin:0" }, "Crew"), el("div", { class: "faint" }, `${socAll().length} members · only what each person chooses to share`)),
+      el("input", { type: "search", placeholder: "Search members, places, ships", value: so.crewQ, "aria-label": "Search members", style: "width:260px",
+        oninput: (e) => { so.crewQ = e.target.value; clearTimeout(so.t); so.t = setTimeout(render, 250); } }),
+      el("button", { "aria-expanded": String(!!so.crewCustom), onclick: () => { so.crewCustom = !so.crewCustom; render(); } }, "Customize")),
+    so.crewCustom ? el("div", { class: "card row", style: "gap:18px;flex-wrap:wrap;justify-content:flex-start" },
+      el("span", { class: "row", style: "gap:8px" }, el("span", { class: "faint" }, "Show as"), seg([["cards", "Cards"], ["list", "List"]], v.as, (x) => crewSet("as", x))),
+      el("span", { class: "row", style: "gap:8px" }, el("span", { class: "faint" }, "Group by"), seg([["status", "Status"], ["role", "Role"]], v.group, (x) => crewSet("group", x))),
+      el("label", { class: "row", style: "gap:6px" }, el("input", { type: "checkbox", checked: v.offline, onchange: (e) => crewSet("offline", e.target.checked) }), "Show offline members"),
+      el("label", { class: "row", style: "gap:6px" }, el("input", { type: "checkbox", checked: v.ships, onchange: (e) => crewSet("ships", e.target.checked) }), "Show what they're flying"),
+      el("span", { class: "faint", style: "font-size:12px" }, "Remembered on this PC.")) : null,
+    groups.filter(([, ms]) => ms.length).map(([g, ms]) => el("section", {}, el("div", { class: "soc-h" }, `${g} · ${ms.length}`),
+      v.as === "cards" ? el("div", { class: "crew-grid" }, ms.map(card))
+        : el("div", { class: "card", style: "padding:0" }, el("table", {}, el("thead", {}, el("tr", {}, ["Name", "Role", "Where", "Doing"].map((h) => el("th", {}, h)))), el("tbody", {}, ms.map(row)))))),
+    el("div", { class: "faint", style: "font-size:12px" }, "Location and ship come from each member's own Game.log or telemetry, and only if they share them in Social Tools › Settings."));
+};
+
+// ---------- Member profile ----------
+PAGES.member = () => {
+  const so = SOC(), m = socAll().find((x) => x.name === so.sel) || socMe();
+  const ships = m.me ? ["Drake Cutlass Black"] : SOC_SHIPS[m.name] || [];
+  const posts = so.listings.filter((l) => socWho(l.by) === m.name).slice(0, 3);
+  return el("div", { class: "soc-page" }, previewNote("Member profiles"),
+    el("button", { class: "ghost small", style: "align-self:flex-start", onclick: () => go("crew") }, "‹ Back to Crew"),
+    el("div", { class: "card row", style: "gap:16px;justify-content:flex-start;flex-wrap:wrap" }, socAvatar(m.name, 64),
+      el("div", { class: "grow" }, el("div", { class: "row", style: "gap:8px;justify-content:flex-start" }, el("h1", { style: "margin:0" }, m.name), el("span", { class: "badge" }, m.role), el("span", { class: "badge green" }, "RSI handle verified")),
+        el("div", { class: "faint" }, [m.title, "joined " + new Date(m.joined).toLocaleDateString([], { month: "long", year: "numeric" }), "Discord " + m.discord].filter(Boolean).join(" · ")),
+        el("div", { style: `color:${SOC_STATUS[m.status][1]}` }, "● " + (m.status === "game" ? `In game${m.activity ? " · " + m.activity : ""}${socPlace(m) ? " at " + socPlace(m) : ""}${m.ship ? " in a " + m.ship : ""}` : SOC_STATUS[m.status][0]))),
+      m.me ? null : el("div", { class: "row", style: "gap:8px" }, el("button", { onclick: () => go("calendar") }, "Invite to an event"), el("button", { class: "primary", onclick: () => socDiscord(`Message ${m.name}`) }, "Message"))),
+    el("div", { class: "adm-tiles" }, socTile("Events joined", "23", "led 6 of them"), socTile("Hours this month", "41", "from Bastion's session log"), socTile("Missions done", "118", "this month"), socTile("Earned this month", "2.1M", `shared by ${m.name}`)),
+    el("div", { class: "adm-two" },
+      el("div", { class: "card" }, el("div", { class: "soc-h" }, `Ships · ${ships.length}`), ships.length ? ships.map((s) => el("div", { class: "adm-kv" }, el("span", {}, s), el("span", { class: "faint" }, SHIP_ROLE(s)))) : el("div", { class: "faint" }, "Not shared")),
+      el("div", { class: "card" }, el("div", { class: "soc-h" }, "On the trade board"), posts.length ? posts.map((l) => el("div", { class: "adm-kv" }, el("span", {}, el("span", { class: "tr-kind " + l.type.toLowerCase() }, l.type), " ", l.item), el("span", { class: "faint" }, fmt(l.price)))) : el("div", { class: "faint" }, "Nothing posted"))));
+};
+
+// ---------- Fleet ----------
+PAGES.fleet = () => {
+  const so = SOC(), q = (so.fleetQ || "").toLowerCase();
+  const by = new Map();
+  for (const m of socAll()) for (const s of (m.me ? ["Drake Cutlass Black"] : SOC_SHIPS[m.name] || [])) { const r = by.get(s) || { name: s, role: SHIP_ROLE(s), owners: [], out: 0 }; r.owners.push(m.name); if (m.ship === s && m.status === "game") r.out++; by.set(s, r); }
+  const rows = [...by.values()].filter((r) => !q || (r.name + " " + r.role).toLowerCase().includes(q)).sort((a, b) => b.owners.length - a.owners.length || a.name.localeCompare(b.name));
+  const total = [...by.values()].reduce((t, r) => t + r.owners.length, 0);
+  return el("div", { class: "soc-page" }, previewNote("Org fleet"),
+    el("div", { class: "row", style: "gap:10px;flex-wrap:wrap" }, el("div", { class: "grow" }, el("h1", { style: "margin:0" }, "Org fleet"), el("div", { class: "faint" }, "Every ship members share from their Hangar")),
+      el("input", { type: "search", placeholder: "Find a ship or role", value: so.fleetQ || "", "aria-label": "Find a ship", style: "width:240px", oninput: (e) => { so.fleetQ = e.target.value; clearTimeout(so.t); so.t = setTimeout(render, 250); } })),
+    el("div", { class: "adm-tiles" }, socTile("Ships", String(total), `${by.size} different models`), socTile("Out right now", String(rows.reduce((t, r) => t + r.out, 0)), "being flown by members"),
+      socTile("Roles covered", String(new Set([...by.values()].map((r) => r.role)).size), "mining, cargo, salvage and more"), socTile("Gaps", "Refining", "no refinery ship shared yet")),
+    el("div", { class: "card", style: "padding:0" }, el("div", { class: "table-wrap" }, el("table", {},
+      el("thead", {}, el("tr", {}, ["Ship", "Role", "Count", "Owned by", "Now"].map((h) => el("th", {}, h)))),
+      el("tbody", {}, rows.map((r) => el("tr", {}, el("td", {}, el("b", {}, r.name)), el("td", {}, r.role), el("td", { class: "num" }, String(r.owners.length)),
+        el("td", {}, r.owners.slice(0, 3).join(", ") + (r.owners.length > 3 ? ` +${r.owners.length - 3}` : "")), el("td", { class: r.out ? "pos" : "faint" }, r.out ? `${r.out} out` : "Stored"))))))),
+    el("div", { class: "faint", style: "font-size:12px" }, "Ships stay in each person's own Hangar. Nothing here changes anything in game."));
+};
+
+// ---------- Stats ----------
+PAGES.stats = () => {
+  const so = SOC(), metric = so.statMetric || "earned";
+  const names = SOC().members.slice(0, 8).map((m) => m.name);
+  const val = (n, i) => ({ earned: 4100000 - i * 410000, hours: 62 - i * 6, missions: 140 - i * 13, scu: 9200 - i * 880 })[metric];
+  const unit = { earned: " aUEC", hours: " h", missions: "", scu: " SCU" }[metric];
+  return el("div", { class: "soc-page" }, previewNote("Org stats"),
+    el("div", {}, el("h1", { style: "margin:0" }, "Org stats"), el("div", { class: "faint" }, "From members who chose to share stats · this week")),
+    el("div", { class: "adm-tiles" }, socTile("Earned", "4.8M", "aUEC"), socTile("Hours played", "312", "across the org"), socTile("Missions", "604", "completed"), socTile("Hauled", "41,800", "SCU")),
+    el("div", { class: "adm-two" },
+      el("div", { class: "card" }, el("div", { class: "row" }, el("div", { class: "soc-h grow" }, "Leaderboard"), seg([["earned", "Earned"], ["hours", "Hours"], ["missions", "Missions"], ["scu", "Hauled"]], metric, (v) => { so.statMetric = v; render(); })),
+        names.map((n, i) => el("div", { class: "soc-who" }, el("b", { class: "mono", style: "width:24px" }, String(i + 1)), socAvatar(n, 26), el("span", { class: "grow" }, n), el("b", { class: "mono" }, fmt(val(n, i)) + unit)))),
+      el("div", { class: "card" }, el("div", { class: "soc-h" }, "Your sharing"),
+        ["Count me in org stats", "Show me on leaderboards", "Share my aUEC amounts (not just rank)"].map((l, i) => el("label", { class: "row", style: "gap:8px;justify-content:flex-start;padding:6px 0" }, el("input", { type: "checkbox", checked: i < 2 }), l)),
+        el("div", { class: "faint", style: "font-size:12px;margin-top:6px" }, "Totals come from your own Transactions and Kill Feed."))));
+};
+
+// ---------- LFG ----------
+PAGES.lfg = () => {
+  const so = SOC();
+  so.lfg ||= [
+    { who: "Vex_Ironside", act: "Bunkers / FPS", title: "Two bunkers on Daymar, need 2 more", when: "Now", spots: 2, of: 4 },
+    { who: "NovaHex", act: "Mining", title: "Quant run, have a MOLE seat open", when: "Now", spots: 1, of: 3 },
+    { who: "Orla_Finch", act: "Hauling", title: "Escort wanted for a Pyro run", when: "In 1 hour", spots: 2, of: 2 },
+    { who: "Sable_Wren", act: "Racing", title: "Practice laps at Old Vanderval", when: "Tonight 9 PM", spots: 5, of: 6 },
+  ];
+  return el("div", { class: "soc-page" }, previewNote("Looking for group"),
+    el("div", {}, el("h1", { style: "margin:0" }, "Looking for group"), el("div", { class: "faint" }, "Find crew for right now. Meet-up spots are only shown to people the host accepts.")),
+    el("div", { class: "adm-two" },
+      el("div", { class: "card", style: "padding:0" }, so.lfg.map((g) => el("div", { class: "tr-post" }, el("span", { class: "tr-kind wtb" }, g.act.toUpperCase().slice(0, 8)),
+        el("span", { class: "tr-main" }, el("b", {}, g.title), el("small", { class: "faint" }, `${g.who} · ${g.when}`)), el("span", { class: "faint" }, `${g.spots} of ${g.of} open`),
+        el("button", { class: "small primary", onclick: () => toast(`Asked to join ${g.who}'s group (preview)`, "good") }, "Ask to join")))),
+      el("div", { class: "card cal-edit" }, el("div", { class: "soc-h" }, "Post a group"),
+        el("label", { class: "fl" }, "What are you doing?", el("input", { placeholder: "e.g. Bunker run on Daymar" })),
+        el("label", { class: "fl" }, "Activity", el("select", {}, ["Combat", "Mining", "Salvage", "Hauling", "Bunkers / FPS", "Racing", "Just flying"].map((a) => el("option", {}, a)))),
+        el("label", { class: "fl" }, "Spots", el("input", { type: "number", min: "1", value: "2" })),
+        el("div", { class: "faint", style: "font-size:12px" }, "Only RSI-verified players can join. Groups close after 3 hours or when they fill."),
+        el("button", { class: "primary", onclick: () => toast("Posting groups comes with the LFG update", "good") }, "Post group"))));
+};
+
+// ---------- Org directory ----------
+PAGES.orgdir = () => {
+  const so = SOC();
+  const orgs = [
+    { tag: "PATRIOT", name: "Patriot Industries", size: "15 members", tz: "Americas evenings", rec: "Recruiting", blurb: "Industry, hauling and the odd bunker. Relaxed, organised ops." },
+    { tag: "HAULERS", name: "Galactic Haulers Guild", size: "240 members", tz: "Any time zone", rec: "Recruiting", blurb: "Cargo runs, trade loops and convoy escorts." },
+    { tag: "SCUK", name: "Star Citizen UK", size: "199 members", tz: "Europe evenings", rec: "Recruiting", blurb: "UK-based community org, all play styles." },
+    { tag: "AAA", name: "A³", size: "53 members", tz: "Oceania", rec: "Closed", blurb: "Small combat org focused on Pyro." },
+  ];
+  const sel = orgs.find((o) => o.tag === so.orgSel) || orgs[0];
+  return el("div", { class: "soc-page" }, previewNote("The org directory"),
+    el("div", {}, el("h1", { style: "margin:0" }, "Org directory"), el("div", { class: "faint" }, "Orgs that use Bastion and chose to be listed")),
+    el("div", { class: "adm-split" },
+      el("div", { class: "card", style: "padding:0" }, orgs.map((o) => el("button", { class: "tr-post" + (o.tag === sel.tag ? " on" : ""), onclick: () => { so.orgSel = o.tag; render(); } },
+        el("span", { class: "mono faint", style: "width:80px" }, o.tag), el("span", { class: "tr-main" }, el("b", {}, o.name), el("small", { class: "faint" }, `${o.size} · ${o.tz}`)),
+        el("span", { class: "badge " + (o.rec === "Recruiting" ? "green" : "") }, o.rec)))),
+      el("div", { class: "card cal-detail" }, el("span", { class: "mono faint" }, sel.tag), el("div", { class: "ev-title" }, sel.name), el("span", { class: "badge " + (sel.rec === "Recruiting" ? "green" : "") }, sel.rec),
+        el("p", { style: "margin:0" }, sel.blurb), el("div", { class: "adm-kv" }, el("span", { class: "faint" }, "Members"), el("span", {}, sel.size)), el("div", { class: "adm-kv" }, el("span", { class: "faint" }, "Plays"), el("span", {}, sel.tz)),
+        el("div", { class: "row", style: "gap:8px;justify-content:flex-start" }, el("button", { class: "primary", disabled: sel.rec !== "Recruiting", onclick: () => toast("Applying comes with the org directory update", "good") }, "Apply to join")),
+        el("div", { class: "faint", style: "font-size:12px" }, "Applying sends your public profile to the org's recruiters."))));
+};
+
+// ---------- Friends ----------
+PAGES.friends = () => {
+  const so = SOC(), friends = so.members.slice(0, 5);
+  return el("div", { class: "soc-page" }, previewNote("Friends"),
+    el("div", {}, el("h1", { style: "margin:0" }, "Friends"), el("div", { class: "faint" }, "A small crew of your own, for people outside your org")),
+    el("div", { class: "adm-two" },
+      el("div", { class: "adm-stack" },
+        el("div", { class: "card row", style: "gap:8px" }, el("input", { placeholder: "RSI handle", "aria-label": "Add a friend by RSI handle", style: "flex:1" }), el("button", { class: "primary", onclick: () => toast("Friend requests come with the Friends update", "good") }, "Send request")),
+        el("div", { class: "card" }, el("div", { class: "soc-h" }, "Requests · 1"), el("div", { class: "soc-who" }, socAvatar("Wren_Atlas", 30), el("span", { class: "grow" }, el("b", {}, "Wren_Atlas"), el("small", { class: "faint" }, "RSI verified")), el("button", { class: "small primary" }, "Accept"), el("button", { class: "small ghost" }, "Ignore"))),
+        el("div", { class: "card" }, el("div", { class: "soc-h" }, `Friends · ${friends.length}`), friends.map((m) => el("div", { class: "soc-who" }, socAvatar(m.name, 30), el("span", { class: "grow" }, el("b", {}, m.name), el("small", { class: "faint" }, SOC_STATUS[m.status][0])))))),
+      el("div", { class: "card" }, el("div", { class: "soc-h" }, "Who sees what"),
+        [["Your picture, name and RSI badge", "Everyone"], ["Your ships", "Friends and org"], ["Where you are right now", "Org, if you share it"], ["What you're flying now", "Org, if you share it"], ["Your aUEC", "No one"]].map(([a, b]) => el("div", { class: "adm-kv" }, el("span", {}, a), el("span", { class: "faint" }, b))),
+        el("div", { class: "faint", style: "font-size:12px;margin-top:8px" }, "Live location, current ship and aUEC are never public."))));
+};
 
 PAGES.socialsettings = () => {
   const so = SOC(), st = so.settings, me = socMe(), s = S.state.snapshot || {};

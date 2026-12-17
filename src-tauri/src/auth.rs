@@ -298,9 +298,22 @@ async fn bind() -> Result<(TcpListener, u16), String> {
 /// Where RSI players edit their Short Bio (for the handle check).
 pub const RSI_PROFILE_EDIT: &str = "https://robertsspaceindustries.com/account/profile";
 
+/// Calendar links Bastion will open: official Star Citizen pages and the wiki only.
+pub fn event_link_ok(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else { return false };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("").to_ascii_lowercase();
+    if host.contains('@') || host.contains(':') || url.chars().any(|c| c.is_whitespace() || c == '"' || c == '<' || c == '>') {
+        return false;
+    }
+    ["robertsspaceindustries.com", "support.robertsspaceindustries.com", "starcitizen.tools", "www.youtube.com", "youtube.com", "youtu.be"]
+        .iter()
+        .any(|h| host == *h)
+}
+
 pub fn open_browser(url: &str) -> Result<(), String> {
-    // Only ever Bastion's own sign-in address or RSI's profile page.
-    if !(url.starts_with(&format!("{SUPABASE_URL}/")) || url == RSI_PROFILE_EDIT) {
+    // Only ever Bastion's own sign-in address, RSI's profile page, or an
+    // official calendar link.
+    if !(url.starts_with(&format!("{SUPABASE_URL}/")) || url == RSI_PROFILE_EDIT || event_link_ok(url)) {
         return Err("Refused to open an unexpected address.".into());
     }
     // Windows: ask the shell to open it in the default browser. (Handing it to
@@ -998,6 +1011,17 @@ mod tests {
         assert!(stray.starts_with("HTTP/1.1 404"));
         assert!(ok.contains("Signed in to Bastion"));
         assert!(!ok.contains("abc123"), "the page never repeats the code");
+    }
+
+    #[test]
+    fn only_official_calendar_links_open() {
+        assert!(event_link_ok("https://robertsspaceindustries.com/comm-link/transmission/1"));
+        assert!(event_link_ok("https://starcitizen.tools/Luminalia"));
+        assert!(!event_link_ok("http://robertsspaceindustries.com/"));
+        assert!(!event_link_ok("https://robertsspaceindustries.com.evil.net/"));
+        assert!(!event_link_ok("https://evil.net/?robertsspaceindustries.com"));
+        assert!(!event_link_ok("https://robertsspaceindustries.com@evil.net/"));
+        assert!(!event_link_ok("javascript:alert(1)"));
     }
 
     #[test]

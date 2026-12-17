@@ -1,4 +1,11 @@
 {
+  "0.4.0-beta.8": [
+    "Calendar: Star Citizen events (kept up to date by the Bastion team) and your org's events, in your own time zone. Reminders 30 minutes before, and a heads-up if an event moves",
+    "Org admins can add org events; members answer Going, Maybe or Can't make it",
+    "Trade Board is live: sell or buy with everyone on Bastion or just your org, and sort out pickup in a private chat with each person",
+    "Report and block on the Trade Board. Posting and messaging need a verified RSI handle",
+    "Social Tools redesign: Home, Crew without the map, member profiles, Fleet, Stats, LFG, Orgs and Friends (these show test data until their turn)"
+  ],
   "0.4.0-beta.7": [
     "Orgs on your profile: once your RSI handle is verified, Bastion reads your main org and affiliations from your public RSI profile",
     "Ask to set up your org in Bastion. Once it's approved you're its first admin, and you can make other members admins",

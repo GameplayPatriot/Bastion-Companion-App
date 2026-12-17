@@ -41,6 +41,33 @@
     { id: 1031, created_at: ago(120), title: "Kill feed stays empty after server jump", details: "Same as before.", status: "fixed", app_version: "0.4.0-beta.4", channel: "beta", windows: "Windows 11 (26100)", handle: null, has_file: true, file_size: 380000, note: "Fixed in 0.4.0-beta.5" },
   ];
   const mockLog = [{ at: ago(26), staff_name: "GameplayPatriot", action: "Report status", target: "#1031 → fixed" }, { at: ago(27), staff_name: "GameplayPatriot", action: "Downloaded report", target: "#1031" }];
+  // Calendar and trade board (demo data).
+  const dISO = (days, h, m = 0) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.toISOString(); };
+  const dDay = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); };
+  const ev = (o) => ({ scope: "sc", sid: null, org: null, kind: "", status: "confirmed", all_day: false, was_starts_at: null, about: "", note: "", rally: "", link: "", host: null, updated_at: new Date(Date.now() - 2 * 3600e3).toISOString(), updated_by: "GameplayPatriot", going: null, maybe: null, mine: null, can_edit: false, ...o });
+  const mockEvents = [
+    ev({ id: 1, title: "Luminalia", kind: "In-game event", all_day: true, starts_at: dDay(-16) + "T00:00:00Z", ends_at: dDay(14) + "T23:59:59Z", about: "The holiday event in the verse.", link: "https://robertsspaceindustries.com/comm-link" }),
+    ev({ id: 2, title: "Free Fly week", kind: "Free Fly", status: "moved", starts_at: dISO(1, 11), ends_at: dISO(7, 11), was_starts_at: dISO(-1, 11), about: "Anyone can play for free and try a rotating set of ships.", note: "New dates from the latest announcement", link: "https://robertsspaceindustries.com/comm-link" }),
+    ev({ id: 3, title: "Server maintenance", kind: "Maintenance", status: "expected", starts_at: dISO(2, 6), ends_at: dISO(2, 8) }),
+    ev({ id: 4, title: "Next patch to LIVE", kind: "Patch", status: "expected", all_day: true, starts_at: dDay(5) + "T00:00:00Z", ends_at: dDay(5) + "T23:59:59Z", note: "Expected only. Moves when the official date is out" }),
+    ev({ id: 5, scope: "org", sid: "PATRIOT", org: "Patriot Industries", title: "Mining night", kind: "Org op", starts_at: dISO(1, 20), ends_at: dISO(1, 23), rally: "Lorville, Teasa Spaceport", about: "Bring a Prospector or hop on a MOLE.", host: "GameplayPatriot", going: 9, maybe: 3, mine: "going", can_edit: true }),
+    ev({ id: 6, scope: "org", sid: "PATRIOT", org: "Patriot Industries", title: "Org meeting", kind: "Org meeting", starts_at: dISO(3, 19), ends_at: dISO(3, 20), about: "Plans for the new year. On Discord voice.", host: "Vexa_Hauls", going: 14, maybe: 2, can_edit: true }),
+    ev({ id: 7, scope: "org", sid: "HAULERS", org: "Galactic Haulers Guild", title: "Guild trade run", kind: "Org op", starts_at: dISO(10, 18), ends_at: dISO(10, 21), host: "Haulers Guild", going: 21, maybe: 0 }),
+  ];
+  const tp = (o) => ({ category: "Commodity", qty: 1, unit: "", price: null, location: "", note: "", org_sid: null, status: "open", created_at: new Date(Date.now() - (o.age || 1) * 3600e3).toISOString(), expires_at: new Date(Date.now() + 6 * 864e5).toISOString(), verified: true, mine: false, chats: null, my_chat: null, seller_org: null, ...o });
+  const mockPosts = [
+    tp({ id: 11, kind: "wts", item: "Gold", qty: 24, unit: "SCU", price: 6050, location: "Port Tressler", seller: "Orla_Finch", seller_id: "u2", seller_org: { sid: "HAULERS", name: "Galactic Haulers Guild" }, age: 0.3, note: "Pickup only" }),
+    tp({ id: 12, kind: "wtb", item: "Quantanium (raw)", qty: 200, unit: "SCU", price: 22400, location: "Any Stanton refinery", seller: "NovaHex", seller_id: "u3", seller_org: { sid: "PATRIOT", name: "Patriot Industries" }, org_sid: "PATRIOT", age: 2, my_chat: 31 }),
+    tp({ id: 13, kind: "wts", item: "FS-9 LMG + 6 magazines", category: "Weapon", price: 38000, location: "Ruin Station, Pyro", seller: "Vex_Ironside", seller_id: "u4", age: 1 }),
+    tp({ id: 14, kind: "wts", item: "Escort for hauling runs", category: "Service", price: 25000, location: "Stanton", seller: "Pike_Larsen", seller_id: "u5", age: 4, verified: false }),
+    tp({ id: 15, kind: "wts", item: "Laranite", qty: 32, unit: "SCU", price: 3120, location: "Everus Harbor", seller: "GameplayPatriot", seller_id: "me", mine: true, chats: 1, age: 5 }),
+  ];
+  const mockChats = [
+    { id: 31, post_id: 12, item: "Quantanium (raw)", kind: "wtb", post_status: "open", i_sell: false, with: "NovaHex", with_id: "u3", last_at: new Date(Date.now() - 600e3).toISOString(), last: "Meet at Levski, pad 3?", unread: true },
+    { id: 32, post_id: 15, item: "Laranite", kind: "wts", post_status: "open", i_sell: true, with: "Kestrel_Rae", with_id: "u6", last_at: new Date(Date.now() - 3600e3).toISOString(), last: "Still have it?", unread: false },
+  ];
+  const mockMsgs = { 31: [{ id: 1, mine: true, body: "I have 120 SCU now, rest tomorrow", at: new Date(Date.now() - 1800e3).toISOString() }, { id: 2, mine: false, body: "Meet at Levski, pad 3?", at: new Date(Date.now() - 600e3).toISOString() }], 32: [{ id: 3, mine: false, body: "Still have it?", at: new Date(Date.now() - 3600e3).toISOString() }] };
+  const mockFlags = [{ id: 1, kind: "post", ref_id: 14, snapshot: "wts · Escort for hauling runs · Stanton · pay upfront, trust me", reason: "Asked me to pay before the run, then went quiet", status: "open", outcome: null, created_at: new Date(Date.now() - 5400e3).toISOString(), reporter: "Orla_Finch", target: "Pike_Larsen", target_id: "a4", target_reports: 2, target_suspended: false, still_there: true }];
   const mockOrgs = { checked_at: null, orgs: [
     { sid: "PATRIOT", name: "Patriot Industries", rank: "Founder", main: true, source: "rsi", role: "admin", active: true, admins: 1, members: 4, pending_joins: 1 },
     { sid: "HAULERS", name: "Galactic Haulers Guild", rank: "Associate", main: false, source: "rsi", role: "member", active: true, admins: 2, members: 31, pending_joins: null },
@@ -343,6 +370,25 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       mockProfile.rsi_handle = mockProfile.pending; mockProfile.rsi_verified_at = new Date().toISOString(); return { verified: true, handle: mockProfile.rsi_handle };
     },
     open_rsi_profile: () => {},
+    open_event_link: () => {},
+    social_call: ({ name, args }) => {
+      const a = args || {};
+      if (name === "events_list") return mockEvents.filter((e) => mockAuth.signed_in || e.scope === "sc");
+      if (name === "event_rsvp") { const e = mockEvents.find((x) => x.id === a.p_id); e.mine = a.p_answer || null; return e; }
+      if (name === "org_event_save") { const p = a.p; if (p.id) { const e = mockEvents.find((x) => x.id === p.id); if (p.starts_at !== e.starts_at) e.was_starts_at = e.starts_at; Object.assign(e, p, { updated_at: new Date().toISOString() }); return e; } const e = ev({ ...p, id: Date.now(), scope: "org", sid: a.p_sid, org: "Patriot Industries", host: "GameplayPatriot", going: 0, maybe: 0, can_edit: true }); mockEvents.push(e); return e; }
+      if (name === "org_event_delete") { mockEvents.splice(mockEvents.findIndex((x) => x.id === a.p_id), 1); return null; }
+      if (name === "trade_list") return mockPosts.filter((p) => p.status === "open" && (a.p_scope === "all" || p.org_sid === a.p_scope) && (!a.p_kind || p.kind === a.p_kind) && (!a.p_q || (p.item + p.location).toLowerCase().includes(a.p_q.toLowerCase())));
+      if (name === "trade_mine") return mockPosts.filter((p) => p.mine);
+      if (name === "trade_post") { const p = tp({ ...a.p, id: Date.now(), seller: "GameplayPatriot", seller_id: "me", mine: true, chats: 0, age: 0 }); mockPosts.unshift(p); return p; }
+      if (name === "trade_close") { mockPosts.find((p) => p.id === a.p_id).status = "closed"; return null; }
+      if (name === "trade_open_chat") { const p = mockPosts.find((x) => x.id === a.p_post); const id = Date.now(); mockChats.unshift({ id, post_id: p.id, item: p.item, kind: p.kind, post_status: "open", i_sell: false, with: p.seller, with_id: p.seller_id, last_at: new Date().toISOString(), last: null, unread: false }); mockMsgs[id] = []; p.my_chat = id; return id; }
+      if (name === "trade_chats_list") return mockChats;
+      if (name === "trade_messages_list") { const c = mockChats.find((x) => x.id === a.p_chat); c.unread = false; return { post: mockPosts.find((p) => p.id === c.post_id), with: c.with, with_id: c.with_id, blocked: false, messages: mockMsgs[c.id] || [] }; }
+      if (name === "trade_send") { const c = mockChats.find((x) => x.id === a.p_chat); (mockMsgs[c.id] ||= []).push({ id: Date.now(), mine: true, body: a.p_body, at: new Date().toISOString() }); c.last = a.p_body; c.last_at = new Date().toISOString(); return null; }
+      if (name === "block_player" || name === "flag_submit") return null;
+      if (name === "my_orgs") return { ...mockOrgs };
+      throw "Unknown action";
+    },
     // Orgs (demo data).
     org_call: ({ name, args }) => {
       const o = (sid) => mockOrgs.orgs.find((x) => x.sid === String(sid).toUpperCase());
@@ -380,6 +426,11 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       if (name === "admin_orgs") return { requests: mockOrgReqs, orgs: [{ sid: "PATRIOT", name: "Patriot Industries", approved_at: "2026-12-17T19:00:00Z", members: 4, admins: ["GameplayPatriot"] }] };
       if (name === "admin_decide_org") { mockOrgReqs.splice(mockOrgReqs.findIndex((r) => r.id === args.p_id), 1); return null; }
       if (name === "admin_close_org") return null;
+      if (name === "admin_events") return mockEvents.filter((e) => e.scope === "sc");
+      if (name === "admin_event_save") { const p = args.p; if (p.id) { const e = mockEvents.find((x) => x.id === p.id); if (p.starts_at !== e.starts_at) e.was_starts_at = e.starts_at; Object.assign(e, p, { updated_at: new Date().toISOString() }); return e; } const e = ev({ ...p, id: Date.now() }); mockEvents.push(e); return e; }
+      if (name === "admin_event_delete") { mockEvents.splice(mockEvents.findIndex((x) => x.id === args.p_id), 1); return null; }
+      if (name === "admin_flags") return mockFlags.filter((f) => args.p_status === "all" || f.status === args.p_status);
+      if (name === "admin_flag_done") { const f = mockFlags.find((x) => x.id === args.p_id); f.status = "done"; f.outcome = args.p_outcome; return null; }
       throw "Unknown admin action";
     },
     auth_cancel: () => { const c = mockAuth.cancel; mockAuth.cancel = null; if (c) c(); },
