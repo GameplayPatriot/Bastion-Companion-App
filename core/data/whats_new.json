@@ -1,4 +1,10 @@
 {
+  "0.4.0-beta.1": [
+    "Hangar has a new look: ship cards with pictures, where each ship is and when Bastion last saw it, plus summary cards (your ships, the one you're flying, ships that need a claim, total cargo)",
+    "Hangar: switch to By place to see your fleet grouped by location, with the place you're at first and destroyed ships under Needs a claim",
+    "Hangar: filter by Out and about, Stored, Needs a claim or Not seen yet, and Customize which view opens, the summary, pictures, compact cards and the sort order. Bastion remembers your choices",
+    "The Customize buttons on Transactions, Kill Feed and Hangar now have a matching icon"
+  ],
   "0.3.11": [
     "Transactions has a new look: switch between Timeline (your money grouped by each stop, with a session panel showing money in, spent and per hour) and Categories (cards that filter the list, a balance chart and a total row)",
     "Transactions: a Current total strip shows your wallet with the last 24 hours and 7 days beside it, and Customize lets you pick which view opens, what's shown, and hide charges under 500 aUEC. Bastion remembers your choices",

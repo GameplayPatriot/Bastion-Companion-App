@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use tauri::{Emitter, Manager, State};
 
+mod auth;
 mod releases;
 mod icon;
 mod windows;
@@ -493,6 +494,39 @@ fn open_releases_page() -> Res<()> {
     }
 }
 
+// --- Social Tools sign-in (see auth.rs). Tokens stay in Rust; the page only
+// ever sees who is signed in.
+
+type AuthState<'a> = State<'a, Arc<auth::Auth>>;
+
+/// Who is signed in (restores a saved sign-in the first time it's asked).
+#[tauri::command]
+async fn auth_status(auth: AuthState<'_>) -> Res<auth::Status> {
+    Ok(auth.restore().await)
+}
+
+/// Open the browser at Discord and wait for the sign-in to come back.
+#[tauri::command]
+async fn auth_sign_in(app: tauri::AppHandle, auth: AuthState<'_>) -> Res<auth::Status> {
+    let a = auth.inner().clone();
+    let r = a.sign_in().await;
+    let _ = app.emit("auth-changed", a.status());
+    r
+}
+
+/// Stop waiting for the browser.
+#[tauri::command]
+fn auth_cancel(auth: AuthState) {
+    auth.cancel()
+}
+
+#[tauri::command]
+async fn auth_sign_out(app: tauri::AppHandle, auth: AuthState<'_>) -> Res<auth::Status> {
+    let s = auth.sign_out().await;
+    let _ = app.emit("auth-changed", s.clone());
+    Ok(s)
+}
+
 /// Restart to update: close Bastion, run the installer, reopen.
 #[tauri::command]
 fn release_install(app: tauri::AppHandle, engine: Eng) -> Res<()> {
@@ -763,6 +797,7 @@ pub fn run() {
         )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(releases::Releases::default())
+        .manage(Arc::new(auth::Auth::default()))
         .on_window_event(windows::on_window_event)
         // Saved wiki pictures, served straight from disk: piimg://localhost/<file>
         .register_asynchronous_uri_scheme_protocol("piimg", |ctx, request, responder| {
@@ -942,6 +977,10 @@ pub fn run() {
             release_download,
             release_install,
             open_releases_page,
+            auth_status,
+            auth_sign_in,
+            auth_cancel,
+            auth_sign_out,
             play_time,
             set_play_estimate,
             rescan_play_time,

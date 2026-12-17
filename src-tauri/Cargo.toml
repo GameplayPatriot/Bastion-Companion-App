@@ -1,6 +1,6 @@
 [package]
 name = "pi-companion"
-version = "0.3.11"
+version = "0.4.0-beta.1"
 description = "Bastion: a Star Citizen companion"
 edition = "2021"
 
@@ -19,10 +19,16 @@ serde_json = "1"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-window-state = "2"
 tauri-plugin-updater = "2"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tokio = { version = "1", features = ["net", "io-util", "time", "sync", "macros", "rt-multi-thread"] }
+sha2 = "0.11"
+base64 = "0.22"
+getrandom = "0.3"
 
 
 [dev-dependencies]
 tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
