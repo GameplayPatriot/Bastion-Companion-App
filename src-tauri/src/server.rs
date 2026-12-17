@@ -255,8 +255,13 @@ pub fn apply_statuses(list: &mut [SentReport], got: &[Value]) {
 // ---------------------------------------------------------------------------
 
 /// The dashboard calls the page may make (the server checks staff and two-step).
-pub const ADMIN_CALLS: [&str; 11] = [
+pub const ADMIN_CALLS: [&str; 16] = [
     "admin_overview",
+    "admin_events",
+    "admin_event_save",
+    "admin_event_delete",
+    "admin_flags",
+    "admin_flag_done",
     "admin_orgs",
     "admin_decide_org",
     "admin_close_org",
@@ -281,6 +286,61 @@ pub const ORG_CALLS: [&str; 9] = [
     "org_set_role",
     "org_remove",
 ];
+
+/// Calendar, trade board, blocking and reporting calls a player may make.
+pub const SOCIAL_CALLS: [&str; 18] = [
+    "events_list",
+    "event_rsvp",
+    "org_event_save",
+    "org_event_delete",
+    "trade_list",
+    "trade_mine",
+    "trade_post",
+    "trade_close",
+    "trade_open_chat",
+    "trade_chats_list",
+    "trade_messages_list",
+    "trade_send",
+    "block_player",
+    "my_blocks",
+    "flag_submit",
+    "my_orgs",
+    "org_roster",
+    "org_request_join",
+];
+
+pub async fn social(auth: &Auth, name: &str, args: Value) -> Result<Value, String> {
+    if !SOCIAL_CALLS.contains(&name) {
+        return Err("Unknown action".into());
+    }
+    let args = if args.is_object() { args } else { json!({}) };
+    // Star Citizen events show without an account.
+    let st = auth.status();
+    if name == "events_list" && (!st.signed_in || st.needs_code) {
+        return public_rpc(name, args).await;
+    }
+    auth.rpc(name, args).await
+}
+
+/// A server function anyone may call (no sign-in sent).
+async fn public_rpc(name: &str, args: Value) -> Result<Value, String> {
+    let resp = http(20)
+        .post(format!("{SUPABASE_URL}/rest/v1/rpc/{name}"))
+        .header("apikey", SUPABASE_KEY)
+        .json(&args)
+        .send()
+        .await
+        .map_err(|e| format!("Couldn't reach Bastion's server: {e}"))?;
+    let status = resp.status();
+    let text = resp.text().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(server_words(status.as_u16(), &text));
+    }
+    if text.trim().is_empty() {
+        return Ok(Value::Null);
+    }
+    serde_json::from_str(&text).map_err(|e| format!("Unexpected answer from Bastion's server: {e}"))
+}
 
 pub async fn org(auth: &Auth, name: &str, args: Value) -> Result<Value, String> {
     if !ORG_CALLS.contains(&name) {
@@ -392,5 +452,6 @@ mod tests {
         assert!(!ADMIN_CALLS.contains(&"admin_report_file"));
         assert!(ORG_CALLS.iter().all(|c| c.starts_with("org_") || *c == "my_orgs"));
         assert!(!ORG_CALLS.iter().any(|c| c.starts_with("admin_")));
+        assert!(!SOCIAL_CALLS.iter().any(|c| c.starts_with("admin_") || c.contains("tidy") || c.contains("json") || c.contains("check")));
     }
 }
