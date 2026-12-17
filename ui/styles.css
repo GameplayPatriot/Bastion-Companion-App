@@ -1542,3 +1542,20 @@ button.danger:hover { background: var(--red); color: #fff; }
 .br-opt.off { opacity: .6; cursor: default; }
 .myrep { display: flex; flex-direction: column; margin-top: 8px; }
 .myrep-row { display: flex; gap: 10px; align-items: baseline; padding: 7px 0; border-top: 1px solid var(--line-soft); font-size: 13px; }
+
+/* ---- Orgs (profile) ---- */
+.org-card { grid-column: 1 / -1; }
+.org-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line-soft); }
+.org-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.org-main .badge.tiny { margin-left: 8px; }
+.org-state { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.org-form { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; background: var(--bg-deep); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-top: 4px; }
+.org-roster { grid-column: 1 / -1; background: var(--bg-deep); border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-top: 4px; }
+.org-mem { display: flex; gap: 8px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line-soft); }
+.org-mem:first-of-type { border-top: none; }
+.org-reqs { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+.org-join { margin-top: 12px; }
+.org-join summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.org-join .org-form { margin-top: 8px; }
+.adm-org { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line-soft); flex-wrap: wrap; }
+.adm-org:first-of-type { border-top: none; }

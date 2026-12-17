@@ -3844,7 +3844,7 @@ function authChanged(s) {
   AUTH.status = s;
   if (!s?.signed_in) { AUTH.avatar = undefined; PROF.data = null; PROF.enroll = null; PROF.rsi = null; }
   else if (!wasIn) AUTH.avatar = undefined;
-  if (!s?.signed_in || s.needs_code || s.level !== AUTH.lastLevel) { STAFF.role = s?.signed_in ? undefined : null; Object.assign(ADM, { ov: null, acc: null, accSel: null, reps: null, repSel: null, log: null }); }
+  if (!s?.signed_in || s.needs_code || s.level !== AUTH.lastLevel) { STAFF.role = s?.signed_in ? undefined : null; Object.assign(ADM, { ov: null, acc: null, accSel: null, reps: null, repSel: null, log: null, orgs: null }); Object.assign(ORGS, { data: null, err: "", hidden: null, open: "", roster: null }); }
   AUTH.lastLevel = s?.level;
   render();
 }
@@ -4112,7 +4112,7 @@ PAGES.profile = () => {
     S.ui.profEdit ? el("div", { class: "card" }, el("div", { class: "soc-h" }, "Edit profile"), profileEditor()) : null,
     PROF.error ? el("div", { class: "banner" }, el("span", { class: "tag" }, "Server"), "Couldn't load your profile from Bastion's server: " + PROF.error + " ",
       el("button", { class: "small", onclick: () => { PROF.error = ""; profileLoad(true); } }, "Try again")) : null,
-    el("div", { class: "prof-grid" }, rsiCard() || el("div", { class: "card" }, el("div", { class: "faint" }, PROF.loading ? "Loading your profile…" : "Your RSI check appears once your profile loads.")), twoStepCard()),
+    el("div", { class: "prof-grid" }, rsiCard() || el("div", { class: "card" }, el("div", { class: "faint" }, PROF.loading ? "Loading your profile…" : "Your RSI check appears once your profile loads.")), twoStepCard(), orgsCard()),
     el("div", { class: "faint", style: "font-size:12px" }, "Only you can see this page for now. When Social Tools goes live, your org sees your picture, name, RSI badge and the line about you."));
 };
 
@@ -4150,7 +4150,7 @@ async function staffRefresh() {
 async function adm(name, args = {}) { return api.invoke("admin_call", { name, args }); }
 
 async function admLoad(what, force) {
-  const key = { overview: "ov", accounts: "acc", reports: "reps", log: "log" }[what];
+  const key = { overview: "ov", accounts: "acc", reports: "reps", log: "log", orgs: "orgs" }[what];
   if (!force && ADM[key]) return;
   ADM.busy = what; ADM.err = "";
   render();
@@ -4159,6 +4159,7 @@ async function admLoad(what, force) {
     if (what === "accounts") ADM.acc = await adm("admin_accounts", { p_q: ADM.accQ, p_limit: ADM.accMore ? 200 : 50, p_offset: 0 });
     if (what === "reports") ADM.reps = await adm("admin_reports", { p_status: ADM.repFilter });
     if (what === "log") ADM.log = await adm("admin_log", { p_limit: 200 });
+    if (what === "orgs") ADM.orgs = await adm("admin_orgs");
   } catch (e) { ADM.err = String(e); }
   ADM.busy = "";
   render();
@@ -4373,16 +4374,18 @@ PAGES.staff = () => {
       el("button", { class: "primary", onclick: () => go("profile") }, "Set up two-step sign-in"));
   }
   const nNew = ADM.ov?.reports_new;
-  const tabs = [["overview", "Overview"], ["accounts", "Accounts"], ["reports", "Bug reports" + (nNew ? ` · ${nNew} new` : "")], ["log", "Staff log"]];
-  const body = { overview: admOverview, accounts: admAccounts, reports: admReports, log: admLog }[ADM.tab]();
+  const nOrgs = ADM.orgs?.requests?.length;
+  const tabs = [["overview", "Overview"], ["accounts", "Accounts"], ["reports", "Bug reports" + (nNew ? ` · ${nNew} new` : "")], ["orgs", "Orgs" + (nOrgs ? ` · ${nOrgs} waiting` : "")], ["log", "Staff log"]];
+  const body = { overview: admOverview, accounts: admAccounts, reports: admReports, orgs: admOrgs, log: admLog }[ADM.tab]();
   if (!ADM.ov && ADM.tab !== "overview" && !ADM.busy) admLoad("overview");
+  if (!ADM.orgs && ADM.tab !== "orgs" && !ADM.busy) admLoad("orgs");
   return el("div", { class: "adm" },
     el("div", { class: "row", style: "gap:12px;justify-content:flex-start;flex-wrap:wrap" },
       el("h1", { style: "margin:0" }, "Bastion admin"),
       el("span", { class: "badge green" }, "Two-step verified"),
       el("span", { class: "badge" }, STAFF.role === "owner" ? "Owner" : "Staff"),
       el("span", { class: "grow" }),
-      el("button", { class: "small", disabled: !!ADM.busy, onclick: () => { const k = ADM.tab; ADM.ov = null; admLoad(k === "overview" ? "overview" : k, true); if (k !== "overview") admLoad("overview", true); } }, ADM.busy ? "Loading…" : "Refresh")),
+      el("button", { class: "small", disabled: !!ADM.busy, onclick: async () => { const k = ADM.tab; ADM.ov = null; await admLoad(k, true); if (k !== "overview") await admLoad("overview", true); if (k !== "orgs") await admLoad("orgs", true); } }, ADM.busy ? "Loading…" : "Refresh")),
     el("div", { class: "seg adm-tabs", role: "tablist" }, tabs.map(([k, l]) => el("button", { class: ADM.tab === k ? "on" : "", role: "tab", "aria-selected": String(ADM.tab === k), onclick: () => { ADM.tab = k; render(); } }, l))),
     ADM.err ? el("div", { class: "banner" }, el("span", { class: "tag" }, "Server"), ADM.err, " ", el("button", { class: "small", onclick: () => { ADM.err = ""; admLoad(ADM.tab, true); } }, "Try again")) : null,
     body);
@@ -4436,6 +4439,168 @@ function checkinNote() {
     "Bastion now sends an anonymous check-in (a random install ID, version and Windows version) so the developer knows how many people use it. No names or game data. ",
     el("button", { class: "small", onclick: () => done(true) }, "OK"), " ",
     el("button", { class: "small ghost", onclick: () => done(false) }, "Turn off"));
+}
+
+// ---------------------------------------------------------------------------
+// Orgs, checked through RSI. Bastion's server reads your public RSI
+// organizations page. An org goes live in Bastion once the developer approves
+// its first admin; org admins let in members whose membership is hidden on RSI.
+// ---------------------------------------------------------------------------
+const ORGS = { data: null, loading: false, checking: false, err: "", hidden: null, setup: "", setupNote: "", joinSid: "", joinNote: "", open: "", roster: null, rosterBusy: false };
+async function orgCall(name, args = {}) { return api.invoke("org_call", { name, args }); }
+
+async function orgsLoad(force) {
+  if (ORGS.loading || (ORGS.data && !force)) return;
+  ORGS.loading = true;
+  try { ORGS.data = await orgCall("my_orgs"); ORGS.err = ""; } catch (e) { ORGS.err = String(e); }
+  ORGS.loading = false;
+  render();
+}
+
+async function orgsCheck() {
+  ORGS.checking = true; render();
+  try {
+    const r = await api.invoke("rsi_verify", { action: "orgs", handle: null });
+    ORGS.hidden = r.hidden || 0;
+    await orgsLoad(true);
+    toast(r.orgs.length ? `Found ${r.orgs.length} org${r.orgs.length === 1 ? "" : "s"} on RSI` : "No visible orgs on your RSI profile", "good");
+  } catch (e) { toast(String(e), "error"); }
+  ORGS.checking = false; render();
+}
+
+async function orgDo(name, args, ok) {
+  try { await orgCall(name, args); if (ok) toast(ok, "good"); await orgsLoad(true); if (ORGS.open) await orgRosterLoad(ORGS.open); }
+  catch (e) { toast(String(e), "error"); }
+}
+
+async function orgRosterLoad(sid) {
+  ORGS.rosterBusy = true; render();
+  try { ORGS.roster = await orgCall("org_roster", { p_sid: sid }); } catch (e) { toast(String(e), "error"); ORGS.open = ""; ORGS.roster = null; }
+  ORGS.rosterBusy = false; render();
+}
+
+function orgsCard() {
+  const v = verifiedHandle();
+  const head = (extra) => el("div", { class: "row", style: "gap:10px" }, el("div", { class: "soc-h grow", style: "margin:0" }, "Orgs"), extra);
+  if (!PROF.data) return null;
+  if (!v) return el("div", { class: "card" }, head(null), el("div", { class: "faint", style: "margin-top:8px;line-height:1.5" }, "Verify your RSI handle first. Then Bastion can read your main org and affiliations from your public RSI profile."));
+  if (!ORGS.data && !ORGS.err) orgsLoad();
+  const d = ORGS.data || { orgs: [], requests: [] };
+  const pending = (sid, kind) => d.requests.find((r) => r.sid === sid && r.kind === kind && r.status === "pending");
+  const check = el("button", { class: "small", disabled: ORGS.checking, onclick: orgsCheck }, ORGS.checking ? "Reading RSI…" : d.checked_at ? "Check again" : "Check my orgs");
+
+  const row = (o) => {
+    const req = pending(o.sid, "admin");
+    let state;
+    if (o.active && o.role === "admin") {
+      state = [el("span", { class: "badge green" }, "Org admin"),
+        el("button", { class: "small" + (o.pending_joins && ORGS.open !== o.sid ? " primary" : ""), onclick: () => { ORGS.open = ORGS.open === o.sid ? "" : o.sid; ORGS.roster = null; if (ORGS.open) orgRosterLoad(o.sid); else render(); } },
+          ORGS.open === o.sid ? "Close" : o.pending_joins ? `Manage · ${o.pending_joins} waiting` : "Manage")];
+    } else if (o.active) {
+      state = [el("span", { class: "badge blue" }, "In Bastion"), el("small", { class: "faint" }, `${fmt(o.members)} member${o.members === 1 ? "" : "s"}`),
+        o.source === "approved" ? el("button", { class: "small ghost", onclick: () => orgDo("org_leave", { p_sid: o.sid }, "Left " + o.name) }, "Leave") : null];
+    } else if (req) {
+      state = [el("span", { class: "badge amber" }, "Waiting for approval"), el("button", { class: "small ghost", onclick: () => orgDo("org_cancel_request", { p_id: req.id }, "Request taken back") }, "Cancel")];
+    } else if (o.source === "rsi") {
+      state = [el("small", { class: "faint" }, "Not in Bastion yet"), el("button", { class: "small", onclick: () => { ORGS.setup = ORGS.setup === o.sid ? "" : o.sid; ORGS.setupNote = ""; render(); } }, "Set up in Bastion")];
+    }
+    return el("div", { class: "org-row" },
+      el("div", { class: "org-main" },
+        el("div", {}, el("b", {}, o.name || o.sid), o.main ? el("span", { class: "badge tiny" }, "Main") : null),
+        el("small", { class: "faint" }, el("span", { class: "mono" }, o.sid), o.rank ? " · " + o.rank : "", o.source === "approved" ? " · let in by an org admin" : "")),
+      el("div", { class: "org-state" }, state),
+      ORGS.setup === o.sid ? el("div", { class: "org-form" },
+        el("div", { class: "faint", style: "line-height:1.5" }, `Ask to run ${o.name} in Bastion. The Bastion developer checks it and makes you its first admin; you can add more admins after.`),
+        el("input", { type: "text", maxlength: "300", placeholder: "Anything the developer should know (optional)", value: ORGS.setupNote, oninput: (e) => (ORGS.setupNote = e.target.value) }),
+        el("div", { class: "row", style: "gap:8px;justify-content:flex-end" },
+          el("button", { class: "small ghost", onclick: () => { ORGS.setup = ""; render(); } }, "Cancel"),
+          el("button", { class: "small primary", onclick: async () => { const s = ORGS.setup; ORGS.setup = ""; await orgDo("org_request_admin", { p_sid: s, p_note: ORGS.setupNote }, "Sent. You'll see here when it's approved."); } }, "Send request"))) : null,
+      ORGS.open === o.sid ? orgRosterPanel() : null);
+  };
+
+  const recent = d.requests.filter((r) => r.status !== "pending" || r.kind === "join");
+  return el("div", { class: "card org-card" }, head(check),
+    el("div", { class: "faint", style: "font-size:12px;margin:2px 0 10px" },
+      d.checked_at ? `From your RSI profile, checked ${ago(d.checked_at)}.` : "Read from your public RSI profile. Nothing is posted to RSI."),
+    ORGS.err ? el("div", { class: "neg", style: "margin-bottom:8px" }, ORGS.err) : null,
+    d.orgs.length ? d.orgs.map(row) : el("div", { class: "faint" }, ORGS.loading ? "Loading…" : d.checked_at ? "No visible orgs on your RSI profile." : "Press Check my orgs."),
+    ORGS.hidden ? el("div", { class: "faint", style: "margin-top:8px" }, `${ORGS.hidden} org${ORGS.hidden === 1 ? " is" : "s are"} hidden on your RSI profile, so Bastion can't see ${ORGS.hidden === 1 ? "it" : "them"}.`) : null,
+    recent.length ? el("div", { class: "org-reqs" }, recent.map((r) => el("div", { class: "faint", style: "font-size:12.5px" },
+      `${r.kind === "admin" ? "Set up" : "Join"} ${r.name || r.sid}: `,
+      el("b", { class: r.status === "approved" ? "pos" : r.status === "declined" ? "neg" : "" }, r.status === "pending" ? "waiting for an org admin" : r.status),
+      r.reply ? ` · "${r.reply}"` : "",
+      r.status === "pending" ? el("button", { class: "small ghost", style: "margin-left:6px", onclick: () => orgDo("org_cancel_request", { p_id: r.id }, "Request taken back") }, "Cancel") : null))) : null,
+    el("details", { class: "org-join" }, el("summary", {}, "Org hidden on RSI? Ask its admins to let you in"),
+      el("div", { class: "org-form" },
+        el("div", { class: "faint", style: "line-height:1.5" }, "If you keep your membership hidden on RSI, Bastion can't see it. Type the org's SID (from its RSI page) and an org admin can let you in."),
+        el("div", { class: "row", style: "gap:8px;justify-content:flex-start" },
+          el("input", { type: "text", maxlength: "20", placeholder: "SID, e.g. PATRIOT", "aria-label": "Org SID", class: "mono", style: "width:150px;text-transform:uppercase", value: ORGS.joinSid, oninput: (e) => (ORGS.joinSid = e.target.value) }),
+          el("input", { type: "text", maxlength: "300", placeholder: "Note to the org admins (optional)", "aria-label": "Note to the org admins", style: "flex:1", value: ORGS.joinNote, oninput: (e) => (ORGS.joinNote = e.target.value) }),
+          el("button", { class: "small primary", onclick: async () => {
+            if (!ORGS.joinSid.trim()) { toast("Type the org's SID", "error"); return; }
+            await orgDo("org_request_join", { p_sid: ORGS.joinSid, p_note: ORGS.joinNote }, "Sent to the org's admins");
+            ORGS.joinSid = ""; ORGS.joinNote = ""; render();
+          } }, "Ask")))));
+}
+
+function orgRosterPanel() {
+  const r = ORGS.roster;
+  if (!r) return el("div", { class: "org-roster faint" }, "Loading members…");
+  const reqs = r.requests || [];
+  return el("div", { class: "org-roster" },
+    reqs.length ? el("div", {}, el("div", { class: "soc-h" }, `Waiting to join · ${reqs.length}`),
+      reqs.map((q) => el("div", { class: "org-mem" },
+        el("span", { class: "grow" }, el("b", {}, q.name), q.note ? el("small", { class: "faint", style: "display:block" }, `"${q.note}"`) : null, el("small", { class: "faint", style: "display:block" }, "Hidden on RSI · asked " + ago(q.created_at))),
+        el("button", { class: "small ghost", onclick: () => orgDo("org_decide_join", { p_id: q.id, p_approve: false, p_reply: null }, "Declined") }, "Decline"),
+        el("button", { class: "small primary", onclick: () => orgDo("org_decide_join", { p_id: q.id, p_approve: true, p_reply: null }, `${q.name} is in`) }, "Let in")))) : null,
+    el("div", { class: "soc-h", style: reqs.length ? "margin-top:12px" : "" }, `Members in Bastion · ${r.members.length}`),
+    r.members.map((m) => el("div", { class: "org-mem" },
+      el("span", { class: "grow" }, el("b", {}, m.name), m.me ? el("small", { class: "faint" }, " (you)") : null,
+        el("small", { class: "faint", style: "display:block" }, [m.rank, m.source === "approved" ? "let in by hand" : "on RSI"].filter(Boolean).join(" · "))),
+      m.role === "admin" ? el("span", { class: "badge green" }, "Admin") : null,
+      el("button", { class: "small ghost", onclick: () => orgDo("org_set_role", { p_sid: r.sid, p_user: m.id, p_role: m.role === "admin" ? "member" : "admin" }, m.role === "admin" ? `${m.name} is a member now` : `${m.name} is an admin now`) }, m.role === "admin" ? "Make member" : "Make admin"),
+      m.source === "approved" && !m.me ? el("button", { class: "small ghost", onclick: () => orgDo("org_remove", { p_sid: r.sid, p_user: m.id }, `${m.name} removed`) }, "Remove") : null)),
+    el("div", { class: "faint", style: "font-size:12px;margin-top:8px" }, "Members on RSI follow RSI: if they leave the org there, they leave here at their next check."));
+}
+
+// The developer's side: approve orgs (admin dashboard tab).
+async function admDecideOrg(id, approve, reply) {
+  try { await adm("admin_decide_org", { p_id: id, p_approve: approve, p_reply: reply || null }); toast(approve ? "Org approved" : "Request declined", "good"); ADM.orgs = null; ADM.log = null; admLoad("orgs", true); }
+  catch (e) { toast(String(e), "error"); }
+}
+function admOrgs() {
+  if (!ADM.orgs && ADM.busy !== "orgs") admLoad("orgs");
+  const d = ADM.orgs || { requests: [], orgs: [] };
+  ADM.orgReply = ADM.orgReply || {};
+  return el("div", { class: "adm-stack" },
+    el("div", { class: "card" }, el("div", { class: "soc-h" }, `Waiting for you · ${d.requests.length}`),
+      d.requests.length ? d.requests.map((r) => el("div", { class: "adm-org" },
+        el("div", { class: "grow" },
+          el("b", {}, r.name || r.sid), " ", el("span", { class: "mono faint" }, r.sid),
+          el("div", { class: "faint", style: "font-size:13px" }, `${r.who} · ${r.rank || "no rank shown"}${r.main ? " · main org" : " · affiliate"} · ${fmt(r.members_seen)} Bastion player${r.members_seen === 1 ? "" : "s"} in it · asked ${ago(r.created_at)}`),
+          r.note ? el("div", { style: "font-size:13px;margin-top:4px" }, `"${r.note}"`) : null),
+        el("input", { type: "text", maxlength: "300", placeholder: "Reply (optional)", "aria-label": "Reply", style: "width:200px", value: ADM.orgReply[r.id] || "", oninput: (e) => (ADM.orgReply[r.id] = e.target.value) }),
+        el("button", { class: "small ghost", onclick: () => admDecideOrg(r.id, false, ADM.orgReply[r.id]) }, "Decline"),
+        el("button", { class: "small primary", onclick: () => admDecideOrg(r.id, true, ADM.orgReply[r.id]) }, "Approve")))
+        : el("div", { class: "faint" }, ADM.busy === "orgs" ? "Loading…" : "No orgs waiting.")),
+    el("div", { class: "card", style: "padding:0" }, el("div", { class: "table-wrap" }, el("table", {},
+      el("thead", {}, el("tr", {}, ["Org", "SID", "Admins", "Members", "Approved", ""].map((h) => el("th", {}, h)))),
+      el("tbody", {}, d.orgs.length ? d.orgs.map((o) => el("tr", {},
+        el("td", {}, o.name), el("td", { class: "mono" }, o.sid), el("td", {}, (o.admins || []).join(", ") || el("span", { class: "neg" }, "None")),
+        el("td", { class: "num" }, fmt(o.members)), el("td", { class: "faint" }, o.approved_at ? when(o.approved_at) : "—"),
+        el("td", {}, el("button", { class: "small ghost", onclick: async () => {
+          if (!confirmInline(o.sid)) return;
+          try { await adm("admin_close_org", { p_sid: o.sid }); toast(`${o.name} closed in Bastion`, "good"); ADM.orgs = null; ADM.log = null; admLoad("orgs", true); } catch (e) { toast(String(e), "error"); }
+        } }, ADM.closeSid === o.sid ? "Sure? Close it" : "Close"))))
+        : el("tr", {}, el("td", { colspan: "6", class: "faint" }, "No orgs live in Bastion yet.")))))),
+    el("div", { class: "faint adm-note" }, "Approving makes the requester the org's first admin. Check the requester's rank and the org's RSI page first. Closing an org takes away its admins; members stay listed."));
+}
+// Two clicks to close an org (no browser pop-ups).
+function confirmInline(sid) {
+  if (ADM.closeSid === sid) { ADM.closeSid = ""; return true; }
+  ADM.closeSid = sid; render();
+  setTimeout(() => { if (ADM.closeSid === sid) { ADM.closeSid = ""; render(); } }, 4000);
+  return false;
 }
 
 PAGES.socialsettings = () => {

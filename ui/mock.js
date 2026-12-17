@@ -41,6 +41,19 @@
     { id: 1031, created_at: ago(120), title: "Kill feed stays empty after server jump", details: "Same as before.", status: "fixed", app_version: "0.4.0-beta.4", channel: "beta", windows: "Windows 11 (26100)", handle: null, has_file: true, file_size: 380000, note: "Fixed in 0.4.0-beta.5" },
   ];
   const mockLog = [{ at: ago(26), staff_name: "GameplayPatriot", action: "Report status", target: "#1031 → fixed" }, { at: ago(27), staff_name: "GameplayPatriot", action: "Downloaded report", target: "#1031" }];
+  const mockOrgs = { checked_at: null, orgs: [
+    { sid: "PATRIOT", name: "Patriot Industries", rank: "Founder", main: true, source: "rsi", role: "admin", active: true, admins: 1, members: 4, pending_joins: 1 },
+    { sid: "HAULERS", name: "Galactic Haulers Guild", rank: "Associate", main: false, source: "rsi", role: "member", active: true, admins: 2, members: 31, pending_joins: null },
+    { sid: "SCUK", name: "Star Citizen UK", rank: "Initiate", main: false, source: "rsi", role: "member", active: false, admins: 0, members: null, pending_joins: null },
+  ], requests: [{ id: 7, sid: "HAULERS", name: "Galactic Haulers Guild", kind: "join", status: "approved", reply: "Welcome aboard", created_at: "2026-12-16T19:00:00Z" }] };
+  const mockRoster = [
+    { id: "a1", name: "GameplayPatriot", rank: "Founder", role: "admin", source: "rsi", me: true },
+    { id: "a2", name: "Vexa_Hauls", rank: "Officer", role: "member", source: "rsi", me: false },
+    { id: "a4", name: "MarrowSC", rank: "Recruit", role: "member", source: "rsi", me: false },
+    { id: "a6", name: "QuietOne", rank: null, role: "member", source: "approved", me: false },
+  ];
+  const mockJoins = [{ id: 91, name: "GhostLeaf", note: "I keep my orgs hidden, ask Vexa", created_at: new Date(Date.now() - 5 * 3600e3).toISOString() }];
+  const mockOrgReqs = [{ id: 12, sid: "RAMCO", name: "RAM Co.", who: "dusty.k", rank: "Director", main: true, note: "We're 40 people, mostly haulers", created_at: new Date(Date.now() - 3 * 3600e3).toISOString(), members_seen: 3 }];
   const mockAuth = { signed_in: false, waiting: false, user: null, level: null, cancel: null, factors: [], needs_code: false };
   const mockProfile = { picture: "discord", name_choice: "rsi", letter_color: 0, bio: "", rsi_handle: null, rsi_verified_at: null };
   const mockRelease = { configured: true, status: new URLSearchParams(location.search).get("update") || "current", current: "0.3.9", version: "0.3.10", notes: "- Fixes", progress: null,
@@ -325,10 +338,25 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     profile_get: () => ({ ...mockProfile }),
     profile_save: ({ changes }) => Object.assign(mockProfile, changes),
     rsi_verify: ({ action, handle }) => {
+      if (action === "orgs") { mockOrgs.checked_at = new Date().toISOString(); return { orgs: mockOrgs.orgs.filter((o) => o.source === "rsi"), hidden: 1 }; }
       if (action === "start") { if (!/^[A-Za-z0-9_-]{3,60}$/.test(handle || "")) throw "That doesn't look like an RSI handle (letters, numbers, - and _)."; mockProfile.pending = handle; return { handle, code: "BSTN-7K4Q-2MXT", expires_at: new Date(Date.now() + 1800e3).toISOString() }; }
       mockProfile.rsi_handle = mockProfile.pending; mockProfile.rsi_verified_at = new Date().toISOString(); return { verified: true, handle: mockProfile.rsi_handle };
     },
     open_rsi_profile: () => {},
+    // Orgs (demo data).
+    org_call: ({ name, args }) => {
+      const o = (sid) => mockOrgs.orgs.find((x) => x.sid === String(sid).toUpperCase());
+      if (name === "my_orgs") return mockOrgs.checked_at ? { ...mockOrgs } : { checked_at: null, orgs: [], requests: [] };
+      if (name === "org_request_admin") { const x = o(args.p_sid); mockOrgs.requests.unshift({ id: Date.now(), sid: x.sid, name: x.name, kind: "admin", status: "pending", reply: null, created_at: new Date().toISOString() }); return null; }
+      if (name === "org_request_join") { if (String(args.p_sid).toUpperCase() !== "RAMCO") throw "That org isn't set up in Bastion yet. Check the SID, or ask its leaders to set it up"; mockOrgs.requests.unshift({ id: Date.now(), sid: "RAMCO", name: "RAM Co.", kind: "join", status: "pending", reply: null, created_at: new Date().toISOString() }); return null; }
+      if (name === "org_cancel_request") { mockOrgs.requests = mockOrgs.requests.filter((r) => r.id !== args.p_id); return null; }
+      if (name === "org_roster") return { sid: "PATRIOT", name: "Patriot Industries", admin: true, members: mockRoster, requests: mockJoins };
+      if (name === "org_decide_join") { const q = mockJoins.find((x) => x.id === args.p_id); mockJoins.splice(mockJoins.indexOf(q), 1); if (args.p_approve) mockRoster.push({ id: "h" + q.id, name: q.name, rank: null, role: "member", source: "approved", me: false }); o("PATRIOT").pending_joins = mockJoins.length; o("PATRIOT").members = mockRoster.length; return null; }
+      if (name === "org_set_role") { const m = mockRoster.find((x) => x.id === args.p_user); if (args.p_role === "member" && mockRoster.filter((x) => x.role === "admin").length <= 1 && m.role === "admin") throw "An org needs at least one admin. Make someone else admin first"; m.role = args.p_role; return null; }
+      if (name === "org_remove") { mockRoster.splice(mockRoster.findIndex((x) => x.id === args.p_user), 1); return null; }
+      if (name === "org_leave") return null;
+      throw "Unknown org action";
+    },
     // Bastion's server: check-ins, reports, the admin dashboard (demo data).
     set_checkins: ({ on, noteSeen }) => { if (on !== undefined && on !== null) settings.checkins = on; if (noteSeen) settings.checkin_note_seen = true; },
     send_bug_report: ({ title }) => { const r = { id: 1043 + mockReports.length, key: "k", title, sent_at: new Date().toISOString(), status: "new", note: null }; mockReports.unshift(r); return r; },
@@ -349,6 +377,9 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       if (name === "admin_report") { mockLog.unshift({ at: new Date().toISOString(), staff_name: "GameplayPatriot", action: "Opened report", target: "#" + args.p_id }); return { ...mockAdmReports.find((r) => r.id === args.p_id) }; }
       if (name === "admin_update_report") { const r = mockAdmReports.find((x) => x.id === args.p_id); r.status = args.p_status; r.note = args.p_note; mockLog.unshift({ at: new Date().toISOString(), staff_name: "GameplayPatriot", action: "Report status", target: `#${r.id} → ${r.status}` }); return null; }
       if (name === "admin_log") return mockLog;
+      if (name === "admin_orgs") return { requests: mockOrgReqs, orgs: [{ sid: "PATRIOT", name: "Patriot Industries", approved_at: "2026-12-17T19:00:00Z", members: 4, admins: ["GameplayPatriot"] }] };
+      if (name === "admin_decide_org") { mockOrgReqs.splice(mockOrgReqs.findIndex((r) => r.id === args.p_id), 1); return null; }
+      if (name === "admin_close_org") return null;
       throw "Unknown admin action";
     },
     auth_cancel: () => { const c = mockAuth.cancel; mockAuth.cancel = null; if (c) c(); },
