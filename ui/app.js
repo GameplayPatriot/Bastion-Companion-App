@@ -138,6 +138,7 @@ function renderNow() {
   const scroll = $("#main").scrollTop;
   $("#main").replaceChildren(fn());
   $("#main").scrollTop = scroll;
+  renderCorner();
 }
 
 // Pages by section (top tabs). Settings sits on its own, in the top bar.
@@ -151,6 +152,7 @@ function readNav() {
     if (!SECTION_PAGES[a.dataset.section].includes(a.dataset.page)) SECTION_PAGES[a.dataset.section].push(a.dataset.page);
   });
   SECTION_OF.ships = "pilot"; // old name for Hangar
+  SECTION_OF.profile = "org"; // your profile, opened from your picture
 }
 function showSection(sec) {
   if (!sec || !$("#sections")) return;
@@ -311,7 +313,7 @@ function updateStatusBar() {
 // ---------------------------------------------------------------------------
 const PAL = { open: false, items: [], sel: 0, seq: 0, timer: null };
 const PAGE_WORDS = { kills: "kill feed deaths combat", transactions: "money wallet auec", hangar: "ships fleet", inventory: "items stash",
-  market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", refinery: "refine ore yield", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "options setup theme colours colors look terminal teal industrial mfd start-up startup splash loading screen ptu live eptu version channel", crew: "members map location social org", trade: "board buy sell listings social", ops: "events operations sign up social", socialsettings: "discord social settings roles" };
+  market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", refinery: "refine ore yield", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "options setup theme colours colors look terminal teal industrial mfd start-up startup splash loading screen ptu live eptu version channel", crew: "members map location social org", trade: "board buy sell listings social", ops: "events operations sign up social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
 
 function openPalette(text = "") {
   const back = $("#palette");
@@ -3822,75 +3824,83 @@ PAGES.ops = () => {
 };
 
 // ---------- Settings ----------
-// The real Discord sign-in (the rest of Social Tools is still test data).
-// Tokens never come to the page: Bastion's Rust side keeps them, and this
-// only hears who is signed in.
-const AUTH = { status: null, loading: false };
+// ---------------------------------------------------------------------------
+// Social Tools account: Discord sign-in, two-step sign-in, your profile and
+// the RSI handle check. Tokens never come to the page: Bastion's Rust side
+// keeps them and talks to Bastion's server; the page only hears the results.
+// ---------------------------------------------------------------------------
+const AUTH = { status: null, loading: false, avatar: undefined };
+const PROF = { data: null, loading: false, error: "", rsi: null, rsiBusy: false, rsiMsg: "", enroll: null, mfaBusy: false };
 async function authRefresh() {
   if (AUTH.loading) return;
   AUTH.loading = true;
-  try { AUTH.status = await api.invoke("auth_status"); } catch (e) { AUTH.status = { signed_in: false, waiting: false, user: null, level: null, error: String(e) }; }
+  try { AUTH.status = await api.invoke("auth_status"); } catch (e) { AUTH.status = { signed_in: false, waiting: false, user: null, level: null, factors: [], needs_code: false, error: String(e) }; }
   AUTH.loading = false;
-  if (S.page === "socialsettings") render();
+  render();
+}
+function authChanged(s) {
+  const wasIn = AUTH.status?.signed_in;
+  AUTH.status = s;
+  if (!s?.signed_in) { AUTH.avatar = undefined; PROF.data = null; PROF.enroll = null; PROF.rsi = null; }
+  else if (!wasIn) AUTH.avatar = undefined;
+  render();
 }
 async function authSignIn() {
   AUTH.status = { ...(AUTH.status || {}), waiting: true };
   render();
   try {
-    AUTH.status = await api.invoke("auth_sign_in");
-    AUTH.avatar = undefined;
-    toast(`Signed in as ${AUTH.status.user?.name || "you"}`, "good");
+    authChanged(await api.invoke("auth_sign_in"));
+    toast(AUTH.status.needs_code ? "Signed in. Now enter your two-step code." : `Signed in as ${AUTH.status.user?.name || "you"}`, "good");
   } catch (e) {
     toast(String(e), "error");
     AUTH.status = { ...(AUTH.status || {}), waiting: false };
+    render();
   }
-  render();
 }
-function accountCard() {
-  const a = AUTH.status;
-  if (!a) { authRefresh(); return el("div", { class: "card" }, el("div", { class: "soc-h" }, "Account"), el("div", { class: "faint" }, "Checking sign-in…")); }
-  if (a.waiting) {
-    return el("div", { class: "card" }, el("div", { class: "soc-h" }, "Account"),
-      el("b", { style: "display:block" }, "Waiting for your browser…"),
-      el("div", { class: "faint", style: "margin:4px 0 12px" }, "Approve Bastion on Discord's page, then come back here. This stops by itself after 10 minutes."),
-      el("button", { onclick: () => api.invoke("auth_cancel").catch(() => {}) }, "Cancel"));
-  }
-  if (!a.signed_in) {
-    return el("div", { class: "card" }, el("div", { class: "soc-h" }, "Account"),
-      el("b", { style: "display:block" }, "Sign in to use Social Tools"),
-      el("div", { class: "faint", style: "margin:4px 0 12px;line-height:1.5" }, "Your browser opens Discord's own sign-in page, so you never type your Discord password into Bastion. Bastion uses your Discord name and picture to show who you are."),
-      el("button", { class: "primary", onclick: authSignIn }, "Continue with Discord"));
-  }
-  const u = a.user || {};
-  if (AUTH.avatar === undefined) authAvatar();
-  const p = profile(), rsi = rsiName();
-  const seg = (key, opts) => el("div", { class: "seg", role: "group" }, opts.map(([v, label, off]) =>
-    el("button", { class: p[key] === v ? "on" : "", "aria-pressed": String(p[key] === v), disabled: !!off, title: off || "", onclick: () => setProfile(key, v) }, label)));
-  const editor = S.ui.profEdit ? el("div", { class: "prof-edit" },
-    el("div", { class: "soc-sub" }, "Picture"),
-    seg("pic", [["discord", "Discord picture", AUTH.avatar ? "" : "Your Discord account has no picture"], ["letter", "Letter"]]),
-    p.pic === "letter" || !AUTH.avatar ? el("div", { class: "row", style: "gap:8px;justify-content:flex-start;margin-top:10px" },
-      SOC_COLORS.slice(0, 8).map((c, i) => el("button", { class: "swatch" + (p.color === i ? " on" : ""), "aria-label": "Letter colour " + (i + 1), "aria-pressed": String(p.color === i), style: "background:" + c, onclick: () => setProfile("color", i) }))) : null,
-    el("div", { class: "soc-sub" }, "Name others see"),
-    seg("name", [["rsi", rsi ? "RSI handle · " + rsi : "RSI handle", rsi ? "" : "Not seen yet: play once with Bastion open"], ["display", "Discord name · " + (u.name || "?")], ["username", "Discord username · @" + (u.username || "?")]]),
-    el("div", { class: "prof-preview" }, el("small", { class: "faint" }, "How others will see you"),
-      el("div", { class: "row", style: "gap:10px;justify-content:flex-start;margin-top:6px" }, profileAvatar(36), el("b", {}, profileName()))),
-    el("div", { class: "faint", style: "font-size:12px;margin-top:8px" }, "Saved on this PC for now. When Social Tools goes live, this is what your org sees.")) : null;
-  return el("div", { class: "card" }, el("div", { class: "soc-h" }, "Account"),
-    el("div", { class: "row", style: "gap:12px;justify-content:flex-start" }, profileAvatar(40),
-      el("span", { style: "flex:1" }, el("b", { style: "display:block" }, profileName()), el("small", { class: "faint" }, u.username ? "Discord · @" + u.username : "Discord")),
-      a.level === "aal2" ? el("span", { class: "badge green" }, "Two-step on") : null,
-      el("button", { class: "small" + (S.ui.profEdit ? " on" : ""), "aria-expanded": String(!!S.ui.profEdit), onclick: () => { S.ui.profEdit = !S.ui.profEdit; render(); } }, "Edit profile"),
-      el("button", { class: "small", onclick: async () => { try { AUTH.status = await api.invoke("auth_sign_out"); AUTH.avatar = undefined; toast("Signed out of Social Tools"); } catch (e) { toast(String(e), "error"); } render(); } }, "Sign out")),
-    editor);
+async function authSignOut() {
+  try { authChanged(await api.invoke("auth_sign_out")); toast("Signed out of Social Tools"); } catch (e) { toast(String(e), "error"); }
+}
+async function authAvatar() {
+  AUTH.avatar = null; // asked once per sign-in
+  try { AUTH.avatar = (await api.invoke("auth_avatar")) || null; } catch { AUTH.avatar = null; }
+  if (AUTH.avatar) render();
 }
 
-// Your Social Tools profile: which picture and name others see. Kept on this
-// PC for now; it goes to Bastion's server when Social Tools goes live.
+// Your profile's look. Saved on Bastion's server; a copy is kept on this PC so
+// it shows straight away (and if the server can't be reached).
 const PROFILE_KEY = "bastion.socialProfile";
-const profile = () => ({ pic: "discord", name: "rsi", color: 0, ...store.get(PROFILE_KEY, {}) });
-function setProfile(key, value) { store.set(PROFILE_KEY, { ...profile(), [key]: value }); render(); }
-const rsiName = () => (S.state?.snapshot || {}).player_name || S.state?.handle || "";
+function profile() {
+  const local = { pic: "discord", name: "rsi", color: 0, bio: "", ...store.get(PROFILE_KEY, {}) };
+  const d = PROF.data;
+  return d ? { pic: d.picture, name: d.name_choice, color: d.letter_color, bio: d.bio || "" } : local;
+}
+async function setProfile(key, value) {
+  const next = { ...profile(), [key]: value };
+  store.set(PROFILE_KEY, next);
+  const field = { pic: "picture", name: "name_choice", color: "letter_color", bio: "bio" }[key];
+  if (PROF.data) PROF.data = { ...PROF.data, [field]: value };
+  render();
+  if (!AUTH.status?.signed_in || AUTH.status.needs_code) return;
+  try { PROF.data = await api.invoke("profile_save", { changes: { [field]: value } }); } catch (e) { toast("Couldn't save your profile: " + String(e), "error"); }
+}
+async function profileLoad(force) {
+  if (PROF.loading || (!force && (PROF.data || PROF.error))) return;
+  if (!AUTH.status?.signed_in || AUTH.status.needs_code) return;
+  PROF.loading = true;
+  try {
+    PROF.data = await api.invoke("profile_get");
+    PROF.error = "";
+    // First time on the server: bring over choices made on this PC.
+    const local = store.get(PROFILE_KEY, null);
+    if (local && PROF.data && PROF.data.picture === "discord" && PROF.data.name_choice === "rsi" && !PROF.data.bio && (local.pic !== "discord" || local.name !== "rsi" || local.color)) {
+      PROF.data = await api.invoke("profile_save", { changes: { picture: local.pic, name_choice: local.name, letter_color: local.color || 0 } });
+    }
+  } catch (e) { PROF.error = String(e); }
+  PROF.loading = false;
+  render();
+}
+const verifiedHandle = () => (PROF.data?.rsi_verified_at && PROF.data?.rsi_handle) || "";
+const rsiName = () => verifiedHandle() || (S.state?.snapshot || {}).player_name || S.state?.handle || "";
 function profileName() {
   const u = AUTH.status?.user || {}, p = profile(), rsi = rsiName();
   if (p.name === "rsi" && rsi) return rsi;
@@ -3899,13 +3909,218 @@ function profileName() {
 }
 function profileAvatar(size) {
   const p = profile();
+  if (AUTH.status?.signed_in && AUTH.avatar === undefined) authAvatar();
   if (p.pic === "discord" && AUTH.avatar) return el("img", { src: AUTH.avatar, alt: "", width: size, height: size, style: `width:${size}px;height:${size}px;border-radius:50%;object-fit:cover;flex:none` });
   return el("span", { class: "soc-av", "aria-hidden": "true", style: `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.4)}px;background:${SOC_COLORS[(p.color || 0) % SOC_COLORS.length]}` }, profileName()[0].toUpperCase());
 }
-async function authAvatar() {
-  AUTH.avatar = null; // asked once per sign-in
-  try { AUTH.avatar = (await api.invoke("auth_avatar")) || null; } catch { AUTH.avatar = null; }
-  if (AUTH.avatar && S.page === "socialsettings") render();
+
+// Your picture in the top-right corner (admin mode only while Social Tools
+// is in preview). Click it for the account menu; signed out it's a Sign in button.
+function renderCorner() {
+  const box = document.getElementById("me-corner");
+  if (!box) return;
+  if (MINI || isPublic()) { box.replaceChildren(); box.hidden = true; return; }
+  box.hidden = false;
+  const a = AUTH.status;
+  if (!a) { authRefresh(); box.replaceChildren(); return; }
+  if (!a.signed_in) {
+    box.replaceChildren(el("button", { class: "small primary me-signin", onclick: () => go("profile") }, a.waiting ? "Signing in…" : "Sign in"));
+    return;
+  }
+  const open = !!S.ui.meMenu, close = () => { S.ui.meMenu = false; render(); };
+  const item = (label, fn, extra) => el("button", { class: "me-item", role: "menuitem", onclick: () => { S.ui.meMenu = false; fn(); } }, label, extra ? el("small", { class: "faint" }, extra) : null);
+  box.replaceChildren(...[
+    el("button", { class: "me-btn" + (S.page === "profile" ? " on" : ""), "aria-label": "Your profile and account", "aria-haspopup": "menu", "aria-expanded": String(open), title: profileName(), onclick: () => { S.ui.meMenu = !open; render(); } },
+      profileAvatar(32), a.needs_code ? el("span", { class: "me-dot warn", "aria-hidden": "true" }) : el("span", { class: "me-dot", "aria-hidden": "true" })),
+    open ? el("div", { class: "me-menu card", role: "menu" },
+      el("div", { class: "row", style: "gap:10px;justify-content:flex-start;padding:6px 8px 10px" }, profileAvatar(36),
+        el("span", {}, el("b", { style: "display:block" }, profileName()), el("small", { class: "faint" }, a.user?.username ? "@" + a.user.username : "Discord"))),
+      a.needs_code ? item("Enter your two-step code", () => go("profile"), "Needed") : null,
+      item("View my profile", () => go("profile")),
+      item("Edit profile", () => { S.ui.profEdit = true; go("profile"); }),
+      item("Two-step sign-in", () => go("profile"), a.factors?.some((f) => f.status === "verified") ? "On" : "Off"),
+      item("Settings", () => go("settings"), "App settings"),
+      el("div", { class: "me-sep" }),
+      item("Sign out of Social Tools", authSignOut)) : null,
+    open ? el("div", { class: "me-scrim", onclick: close }) : null].filter(Boolean));
+}
+
+function signInCard() {
+  const a = AUTH.status;
+  if (!a) { authRefresh(); return el("div", { class: "card" }, el("div", { class: "faint" }, "Checking sign-in…")); }
+  if (a.waiting) {
+    return el("div", { class: "card" }, el("div", { class: "soc-h" }, "Signing in"),
+      el("b", { style: "display:block" }, "Waiting for your browser…"),
+      el("div", { class: "faint", style: "margin:4px 0 12px" }, "Approve Bastion on Discord's page, then come back here. This stops by itself after 10 minutes."),
+      el("button", { onclick: () => api.invoke("auth_cancel").catch(() => {}) }, "Cancel"));
+  }
+  return el("div", { class: "card" }, el("div", { class: "soc-h" }, "Social Tools account"),
+    el("b", { style: "display:block" }, "Sign in to use Social Tools"),
+    el("div", { class: "faint", style: "margin:4px 0 12px;line-height:1.5" }, "Your browser opens Discord's own sign-in page, so you never type your Discord password into Bastion. Bastion uses your Discord name and picture to show who you are."),
+    el("button", { class: "primary", onclick: authSignIn }, "Continue with Discord"));
+}
+
+function codeCard() {
+  const f = S.ui.codeDraft ?? "";
+  const send = async () => {
+    PROF.mfaBusy = true; render();
+    try { authChanged(await api.invoke("auth_mfa_verify", { factorId: null, code: S.ui.codeDraft || "" })); S.ui.codeDraft = ""; toast("Two-step sign-in done", "good"); }
+    catch (e) { toast(String(e), "error"); }
+    PROF.mfaBusy = false; render();
+  };
+  return el("div", { class: "card" }, el("div", { class: "soc-h" }, "Two-step sign-in"),
+    el("b", { style: "display:block" }, "Enter the 6-digit code from your authenticator app"),
+    el("div", { class: "faint", style: "margin:4px 0 12px" }, "Signed in with Discord as " + (AUTH.status.user?.name || "you") + ". Your profile and Social Tools open after the code."),
+    el("div", { class: "row", style: "gap:8px;justify-content:flex-start" },
+      el("input", { class: "code-in", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "7", placeholder: "123 456", "aria-label": "Two-step code", value: f,
+        oninput: (e) => { S.ui.codeDraft = e.target.value; }, onkeydown: (e) => { if (e.key === "Enter") send(); } }),
+      el("button", { class: "primary", disabled: PROF.mfaBusy, onclick: send }, PROF.mfaBusy ? "Checking…" : "Continue"),
+      el("button", { class: "ghost", onclick: authSignOut }, "Sign out")),
+    el("div", { class: "faint", style: "font-size:12px;margin-top:10px" }, "Lost your phone? Use your backup authenticator if you added one, or contact the Bastion team."));
+}
+
+function rsiCard() {
+  const d = PROF.data, v = verifiedHandle();
+  if (!d) return null;
+  if (v && !S.ui.rsiChange) {
+    return el("div", { class: "card" }, el("div", { class: "soc-h" }, "RSI handle"),
+      el("div", { class: "row", style: "gap:10px;justify-content:flex-start" }, el("span", { class: "badge green" }, "Verified"), el("b", {}, v),
+        el("small", { class: "faint", style: "flex:1" }, "since " + new Date(d.rsi_verified_at).toLocaleDateString()),
+        el("button", { class: "small ghost", onclick: () => { S.ui.rsiChange = true; render(); } }, "Change")),
+      el("div", { class: "faint", style: "font-size:12px;margin-top:8px" }, "You can remove the code from your RSI bio now."));
+  }
+  const c = PROF.rsi;
+  const draft = S.ui.rsiDraft ?? ((S.state?.snapshot || {}).player_name || S.state?.handle || "");
+  const start = async () => {
+    PROF.rsiBusy = true; PROF.rsiMsg = ""; render();
+    try { PROF.rsi = await api.invoke("rsi_verify", { action: "start", handle: S.ui.rsiDraft ?? draft }); } catch (e) { toast(String(e), "error"); }
+    PROF.rsiBusy = false; render();
+  };
+  const check = async () => {
+    PROF.rsiBusy = true; PROF.rsiMsg = ""; render();
+    try {
+      const r = await api.invoke("rsi_verify", { action: "check" });
+      if (r?.verified) { toast(`RSI handle verified: ${r.handle}`, "good"); PROF.rsi = null; S.ui.rsiChange = false; await profileLoad(true); }
+      else PROF.rsiMsg = r?.message || "Not found yet.";
+    } catch (e) { toast(String(e), "error"); }
+    PROF.rsiBusy = false; render();
+  };
+  return el("div", { class: "card" }, el("div", { class: "soc-h" }, "Verify your RSI handle"),
+    !c ? el("div", {},
+      el("div", { class: "faint", style: "margin-bottom:10px;line-height:1.5" }, "Prove the handle is yours, so nobody can pretend to be you. You'll need it to post on the public Trade Board and LFG."),
+      el("div", { class: "row", style: "gap:8px;justify-content:flex-start" },
+        el("input", { "aria-label": "RSI handle", placeholder: "Your RSI handle", value: draft, oninput: (e) => { S.ui.rsiDraft = e.target.value; } }),
+        el("button", { class: "primary", disabled: PROF.rsiBusy, onclick: start }, PROF.rsiBusy ? "…" : "Get my code"),
+        S.ui.rsiChange ? el("button", { class: "ghost", onclick: () => { S.ui.rsiChange = false; render(); } }, "Cancel") : null))
+    : el("div", {},
+      el("ol", { class: "rsi-steps" },
+        el("li", {}, "Copy this code: ", el("code", { class: "rsi-code" }, c.code), " ",
+          el("button", { class: "small", onclick: () => { navigator.clipboard?.writeText(c.code); toast("Code copied"); } }, "Copy")),
+        el("li", {}, "Paste it anywhere in the ", el("b", {}, "Short Bio"), " on your RSI profile for ", el("b", {}, c.handle), ", and save. ",
+          el("button", { class: "small", onclick: () => api.invoke("open_rsi_profile").catch((e) => toast(String(e), "error")) }, "Open my RSI profile")),
+        el("li", {}, "Come back and press Check. The code works for 30 minutes.")),
+      el("div", { class: "row", style: "gap:8px;justify-content:flex-start" },
+        el("button", { class: "primary", disabled: PROF.rsiBusy, onclick: check }, PROF.rsiBusy ? "Checking…" : "Check my RSI profile"),
+        el("button", { class: "ghost", onclick: () => { PROF.rsi = null; PROF.rsiMsg = ""; render(); } }, "Use a different handle")),
+      PROF.rsiMsg ? el("div", { class: "faint", style: "margin-top:10px;color:var(--amber, #f0b341)" }, PROF.rsiMsg) : null,
+      el("div", { class: "faint", style: "font-size:12px;margin-top:10px" }, "Bastion's server reads only your public RSI profile page.")));
+}
+
+function twoStepCard() {
+  const a = AUTH.status, on = (a.factors || []).filter((f) => f.status === "verified"), en = PROF.enroll;
+  const begin = async () => {
+    PROF.mfaBusy = true; render();
+    try { PROF.enroll = { ...(await api.invoke("auth_mfa_enroll", { name: S.ui.mfaName || (on.length ? "Backup authenticator" : "Authenticator") })), code: "" }; }
+    catch (e) { toast(String(e), "error"); }
+    PROF.mfaBusy = false; render();
+  };
+  const finish = async () => {
+    PROF.mfaBusy = true; render();
+    try { authChanged(await api.invoke("auth_mfa_verify", { factorId: en.factor_id, code: en.code || "" })); PROF.enroll = null; S.ui.mfaName = ""; toast("Two-step sign-in is on", "good"); }
+    catch (e) { toast(String(e), "error"); }
+    PROF.mfaBusy = false; render();
+  };
+  const remove = async (f) => {
+    if (!confirm(`Remove "${f.name}"? ${on.length === 1 ? "Two-step sign-in will be off." : ""}`)) return;
+    try { authChanged(await api.invoke("auth_mfa_remove", { factorId: f.id })); toast("Authenticator removed"); } catch (e) { toast(String(e), "error"); }
+  };
+  return el("div", { class: "card" },
+    el("div", { class: "row", style: "justify-content:space-between" }, el("div", { class: "soc-h", style: "margin:0" }, "Two-step sign-in"),
+      on.length ? el("span", { class: "badge green" }, "On") : el("span", { class: "badge" }, "Off")),
+    el("div", { class: "faint", style: "margin:6px 0 10px;line-height:1.5" }, "After Discord, Bastion also asks for a 6-digit code from an app on your phone, such as Authy, Google Authenticator, Microsoft Authenticator, 1Password or Bitwarden."),
+    on.map((f) => el("div", { class: "row mfa-row", style: "gap:10px;justify-content:flex-start" },
+      el("b", { style: "flex:1" }, f.name), el("button", { class: "small ghost", onclick: () => remove(f) }, "Remove"))),
+    en ? el("div", { class: "mfa-enroll" },
+      el("img", { src: en.qr, alt: "QR code for your authenticator app", width: 180, height: 180, class: "mfa-qr" }),
+      el("div", { style: "flex:1;min-width:220px;display:flex;flex-direction:column;gap:8px" },
+        el("b", {}, "1. Scan this with your authenticator app"),
+        el("small", { class: "faint" }, "Can't scan? Type this key into the app:"),
+        el("code", { class: "rsi-code", style: "word-break:break-all" }, en.secret),
+        el("b", { style: "margin-top:6px" }, "2. Type the 6-digit code it shows"),
+        el("div", { class: "row", style: "gap:8px;justify-content:flex-start" },
+          el("input", { class: "code-in", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "7", placeholder: "123 456", "aria-label": "Code from your authenticator app",
+            oninput: (e) => { en.code = e.target.value; }, onkeydown: (e) => { if (e.key === "Enter") finish(); } }),
+          el("button", { class: "primary", disabled: PROF.mfaBusy, onclick: finish }, PROF.mfaBusy ? "Checking…" : "Turn on"),
+          el("button", { class: "ghost", onclick: () => { PROF.enroll = null; render(); } }, "Cancel")),
+        el("small", { class: "faint" }, "This key is shown once. Bastion doesn't keep it.")))
+    : el("div", { class: "row", style: "gap:8px;justify-content:flex-start;margin-top:8px" },
+      el("input", { "aria-label": "Name for this authenticator", placeholder: on.length ? "Backup authenticator" : "e.g. Authy on my phone", value: S.ui.mfaName || "", oninput: (e) => { S.ui.mfaName = e.target.value; } }),
+      el("button", { class: on.length ? "" : "primary", disabled: PROF.mfaBusy, onclick: begin }, on.length ? "Add a backup authenticator" : "Turn on two-step sign-in")),
+    on.length === 1 && !en ? el("div", { class: "faint", style: "font-size:12px;margin-top:10px" }, "Tip: add a second authenticator (another phone or a password manager) in case you lose this one.") : null);
+}
+
+function profileEditor() {
+  const p = profile(), rsi = rsiName(), u = AUTH.status.user || {};
+  const seg = (key, opts) => el("div", { class: "seg", role: "group" }, opts.map(([v, label, off]) =>
+    el("button", { class: p[key] === v ? "on" : "", "aria-pressed": String(p[key] === v), disabled: !!off, title: off || "", onclick: () => setProfile(key, v) }, label)));
+  return el("div", { class: "prof-edit" },
+    el("div", { class: "soc-sub" }, "Picture"),
+    seg("pic", [["discord", "Discord picture", AUTH.avatar ? "" : "Your Discord account has no picture"], ["letter", "Letter"]]),
+    p.pic === "letter" || !AUTH.avatar ? el("div", { class: "row", style: "gap:8px;justify-content:flex-start;margin-top:10px" },
+      SOC_COLORS.slice(0, 8).map((c, i) => el("button", { class: "swatch" + (p.color === i ? " on" : ""), "aria-label": "Letter colour " + (i + 1), "aria-pressed": String(p.color === i), style: "background:" + c, onclick: () => setProfile("color", i) }))) : null,
+    el("div", { class: "soc-sub" }, "Name others see"),
+    seg("name", [["rsi", rsi ? "RSI handle · " + rsi : "RSI handle", rsi ? "" : "Not seen yet: verify it below, or play once with Bastion open"], ["display", "Discord name · " + (u.name || "?")], ["username", "Discord username · @" + (u.username || "?")]]),
+    el("div", { class: "soc-sub" }, "About you"),
+    el("textarea", { rows: 2, maxlength: "200", placeholder: "A line about you: what you fly, when you play", value: p.bio || "", "aria-label": "About you",
+      onchange: (e) => setProfile("bio", e.target.value.slice(0, 200)) }),
+    el("div", { class: "faint", style: "font-size:12px;margin-top:8px" }, PROF.data ? "Saved to your Social Tools profile." : "Saved on this PC until Bastion's server can be reached."));
+}
+
+PAGES.profile = () => {
+  const a = AUTH.status;
+  if (!a || !a.signed_in) return el("div", { class: "prof-page" }, el("h1", { style: "margin:0 0 12px" }, "Your profile"), signInCard());
+  if (a.needs_code) return el("div", { class: "prof-page" }, el("h1", { style: "margin:0 0 12px" }, "Your profile"), codeCard());
+  profileLoad();
+  const u = a.user || {}, v = verifiedHandle(), p = profile();
+  return el("div", { class: "prof-page" },
+    el("div", { class: "card prof-head" },
+      profileAvatar(88),
+      el("div", { style: "flex:1;min-width:240px" },
+        el("div", { class: "row", style: "gap:10px;justify-content:flex-start;flex-wrap:wrap" }, el("h1", { style: "margin:0" }, profileName()),
+          v ? el("span", { class: "badge green" }, "RSI verified") : el("span", { class: "badge" }, "RSI not verified"),
+          a.level === "aal2" ? el("span", { class: "badge" }, "Two-step on") : null),
+        el("div", { class: "faint" }, "Discord @" + (u.username || "?") + (v ? " · RSI " + v : "")),
+        p.bio ? el("div", { style: "margin-top:8px" }, p.bio) : null),
+      el("div", { class: "row", style: "gap:8px" },
+        el("button", { class: S.ui.profEdit ? "on" : "primary", "aria-expanded": String(!!S.ui.profEdit), onclick: () => { S.ui.profEdit = !S.ui.profEdit; render(); } }, S.ui.profEdit ? "Done" : "Edit profile"),
+        el("button", { class: "ghost", onclick: authSignOut }, "Sign out"))),
+    S.ui.profEdit ? el("div", { class: "card" }, el("div", { class: "soc-h" }, "Edit profile"), profileEditor()) : null,
+    PROF.error ? el("div", { class: "banner" }, el("span", { class: "tag" }, "Server"), "Couldn't load your profile from Bastion's server: " + PROF.error + " ",
+      el("button", { class: "small", onclick: () => { PROF.error = ""; profileLoad(true); } }, "Try again")) : null,
+    el("div", { class: "prof-grid" }, rsiCard() || el("div", { class: "card" }, el("div", { class: "faint" }, PROF.loading ? "Loading your profile…" : "Your RSI check appears once your profile loads.")), twoStepCard()),
+    el("div", { class: "faint", style: "font-size:12px" }, "Only you can see this page for now. When Social Tools goes live, your org sees your picture, name, RSI badge and the line about you."));
+};
+
+// The Account card in Social Tools settings points to your profile.
+function accountCard() {
+  const a = AUTH.status;
+  if (!a || !a.signed_in || a.waiting) return signInCard();
+  if (a.needs_code) return codeCard();
+  return el("div", { class: "card" }, el("div", { class: "soc-h" }, "Account"),
+    el("div", { class: "row", style: "gap:12px;justify-content:flex-start" }, profileAvatar(40),
+      el("span", { style: "flex:1" }, el("b", { style: "display:block" }, profileName()), el("small", { class: "faint" }, a.user?.username ? "Discord · @" + a.user.username : "Discord")),
+      el("button", { class: "small primary", onclick: () => go("profile") }, "Open my profile"),
+      el("button", { class: "small", onclick: authSignOut }, "Sign out")));
 }
 
 PAGES.socialsettings = () => {
@@ -6562,7 +6777,7 @@ PAGES.cargo = () => {
   $("#mini-close")?.addEventListener("click", () => api.invoke("toggle_mini").catch(() => {}));
   if (MINI) call("get_inventory").then((inv) => { S.inv = inv; }).catch(() => {});
   await api.listen("core", (e) => onCore(e.payload));
-  await api.listen("auth-changed", (e) => { AUTH.status = e.payload; if (S.page === "socialsettings") render(); });
+  await api.listen("auth-changed", (e) => authChanged(e.payload));
   if (!MINI) {
     await api.listen("release", (e) => {
       const before = S.release?.status;

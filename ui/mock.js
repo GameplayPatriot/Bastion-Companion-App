@@ -25,7 +25,8 @@
     return { channel: channel || "LIVE", channels: ["LIVE", "PTU"], total_minutes: total + est, counted_minutes: total, estimate_minutes: est, playing_since: since0, sessions: ptu ? recent.length : 148, since: ptu ? recent[recent.length - 1].start : "2025-03-04T19:12:00Z",
       week_minutes: sum(7), month_minutes: sum(30), average_minutes: Math.round(total / (ptu ? recent.length : 148)), longest, recent, live_start: ptu ? null : recent[0].start };
   }
-  const mockAuth = { signed_in: false, waiting: false, user: null, level: null, cancel: null };
+  const mockAuth = { signed_in: false, waiting: false, user: null, level: null, cancel: null, factors: [], needs_code: false };
+  const mockProfile = { picture: "discord", name_choice: "rsi", letter_color: 0, bio: "", rsi_handle: null, rsi_verified_at: null };
   const mockRelease = { configured: true, status: new URLSearchParams(location.search).get("update") || "current", current: "0.3.9", version: "0.3.10", notes: "- Fixes", progress: null,
     error: new URLSearchParams(location.search).get("update") === "error" ? "The update file wasn't found on GitHub (no release is published yet, or it was removed)." : null, checked_at: Date.now() / 1000 - 300, repo: "GameplayPatriot/Bastion-Companion-App" };
   if (mockRelease.status === "off") mockRelease.configured = false;
@@ -297,8 +298,21 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     // Social Tools sign-in: signed out until "Continue with Discord", which
     // signs in after a moment (no browser in the demo).
     auth_status: () => mockAuth,
-    auth_sign_in: () => new Promise((res, rej) => { mockAuth.cancel = () => rej("Sign-in cancelled."); setTimeout(() => { if (!mockAuth.cancel) return; mockAuth.cancel = null; mockAuth.signed_in = true; mockAuth.user = { id: "demo", name: "GameplayPatriot", username: "gameplaypatriot", avatar: null }; mockAuth.level = "aal1"; res(mockAuth); }, 1500); }),
+    auth_sign_in: () => new Promise((res, rej) => { mockAuth.cancel = () => rej("Sign-in cancelled."); setTimeout(() => { if (!mockAuth.cancel) return; mockAuth.cancel = null; mockAuth.signed_in = true; mockAuth.user = { id: "demo", name: "GameplayPatriot", username: "gameplaypatriot", avatar: null }; mockAuth.level = "aal1"; mockAuth.needs_code = (mockAuth.factors || []).some((f) => f.status === "verified"); res({ ...mockAuth }); }, 1500); }),
     auth_avatar: () => mockAuth.signed_in ? "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" fill="#4c8df6"/><circle cx="64" cy="50" r="24" fill="#e6ecf5"/><rect x="28" y="82" width="72" height="40" rx="20" fill="#e6ecf5"/></svg>') : null,
+    // Two-step, profile and RSI check in the demo (no server).
+    auth_mfa_enroll: ({ name }) => { const id = "f" + Date.now(); mockAuth.factors = (mockAuth.factors || []).filter((f) => f.status === "verified").concat({ id, name: name || "Authenticator", status: "unverified" });
+      return { factor_id: id, secret: "JBSWY3DPEHPK3PXP7K4Q", qr: "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><rect width="180" height="180" fill="#fff"/><rect x="10" y="10" width="50" height="50" fill="#000"/><rect x="120" y="10" width="50" height="50" fill="#000"/><rect x="10" y="120" width="50" height="50" fill="#000"/><rect x="80" y="80" width="20" height="20" fill="#000"/></svg>') }; },
+    auth_mfa_verify: ({ factorId, code }) => { if (String(code || "").replace(/\D/g, "").length !== 6) throw "Type the 6-digit code from your authenticator app.";
+      (mockAuth.factors || []).forEach((f) => { if (!factorId || f.id === factorId) f.status = "verified"; }); mockAuth.level = "aal2"; mockAuth.needs_code = false; return { ...mockAuth }; },
+    auth_mfa_remove: ({ factorId }) => { mockAuth.factors = (mockAuth.factors || []).filter((f) => f.id !== factorId); return { ...mockAuth }; },
+    profile_get: () => ({ ...mockProfile }),
+    profile_save: ({ changes }) => Object.assign(mockProfile, changes),
+    rsi_verify: ({ action, handle }) => {
+      if (action === "start") { if (!/^[A-Za-z0-9_-]{3,60}$/.test(handle || "")) throw "That doesn't look like an RSI handle (letters, numbers, - and _)."; mockProfile.pending = handle; return { handle, code: "BSTN-7K4Q-2MXT", expires_at: new Date(Date.now() + 1800e3).toISOString() }; }
+      mockProfile.rsi_handle = mockProfile.pending; mockProfile.rsi_verified_at = new Date().toISOString(); return { verified: true, handle: mockProfile.rsi_handle };
+    },
+    open_rsi_profile: () => {},
     auth_cancel: () => { const c = mockAuth.cancel; mockAuth.cancel = null; if (c) c(); },
     auth_sign_out: () => { mockAuth.signed_in = false; mockAuth.user = null; mockAuth.level = null; return mockAuth; },
     play_time: ({ channel }) => mockPlay(channel),

@@ -520,6 +520,51 @@ async fn auth_avatar(auth: AuthState<'_>) -> Res<Option<String>> {
     Ok(auth.avatar().await)
 }
 
+/// Start adding an authenticator app: the QR code to scan.
+#[tauri::command]
+async fn auth_mfa_enroll(auth: AuthState<'_>, name: String) -> Res<auth::Enrollment> {
+    auth.mfa_enroll(&name).await
+}
+
+/// Check a 6-digit code (to finish adding an app, or to finish signing in).
+#[tauri::command]
+async fn auth_mfa_verify(app: tauri::AppHandle, auth: AuthState<'_>, factor_id: Option<String>, code: String) -> Res<auth::Status> {
+    let s = auth.mfa_verify(factor_id, &code).await?;
+    let _ = app.emit("auth-changed", s.clone());
+    Ok(s)
+}
+
+#[tauri::command]
+async fn auth_mfa_remove(app: tauri::AppHandle, auth: AuthState<'_>, factor_id: String) -> Res<auth::Status> {
+    let s = auth.mfa_remove(&factor_id).await?;
+    let _ = app.emit("auth-changed", s.clone());
+    Ok(s)
+}
+
+/// Your Social Tools profile from Bastion's server.
+#[tauri::command]
+async fn profile_get(auth: AuthState<'_>) -> Res<Value> {
+    auth.profile().await
+}
+
+/// Save the look of your profile.
+#[tauri::command]
+async fn profile_save(auth: AuthState<'_>, changes: Value) -> Res<Value> {
+    auth.save_profile(&changes).await
+}
+
+/// The RSI handle check: action "start" (with handle) or "check".
+#[tauri::command]
+async fn rsi_verify(auth: AuthState<'_>, action: String, handle: Option<String>) -> Res<Value> {
+    auth.rsi(&action, handle).await
+}
+
+/// Open RSI's profile page (to paste the handle-check code into the bio).
+#[tauri::command]
+fn open_rsi_profile() -> Res<()> {
+    auth::open_browser(auth::RSI_PROFILE_EDIT)
+}
+
 /// Stop waiting for the browser.
 #[tauri::command]
 fn auth_cancel(auth: AuthState) {
@@ -987,6 +1032,13 @@ pub fn run() {
             auth_sign_in,
             auth_cancel,
             auth_avatar,
+            auth_mfa_enroll,
+            auth_mfa_verify,
+            auth_mfa_remove,
+            profile_get,
+            profile_save,
+            rsi_verify,
+            open_rsi_profile,
             auth_sign_out,
             play_time,
             set_play_estimate,
