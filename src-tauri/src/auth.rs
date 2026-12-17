@@ -271,9 +271,28 @@ async fn bind() -> Result<(TcpListener, u16), String> {
 }
 
 fn open_browser(url: &str) -> Result<(), String> {
+    // Only ever Bastion's own sign-in address.
+    if !url.starts_with(SUPABASE_URL) {
+        return Err("Refused to open an unexpected address.".into());
+    }
+    // Windows: ask the shell to open it in the default browser. (Handing it to
+    // File Explorer breaks on the "?" and "&" in the address and opens the
+    // Documents folder instead.)
     #[cfg(windows)]
     {
-        std::process::Command::new("explorer").arg(url).spawn().map(|_| ()).map_err(|e| e.to_string())
+        use windows_sys::Win32::UI::Shell::ShellExecuteW;
+        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        let (verb, file) = (wide("open"), wide(url));
+        let r = unsafe {
+            ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL)
+        };
+        // Values above 32 mean it worked.
+        if r as usize > 32 {
+            Ok(())
+        } else {
+            Err(format!("Couldn't open your browser (Windows error {}).", r as usize))
+        }
     }
     #[cfg(not(windows))]
     {
