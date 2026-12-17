@@ -1,4 +1,7 @@
 {
+  "0.4.0-beta.2": [
+    "Fixed: signing in to Social Tools opened File Explorer's Documents folder instead of your browser"
+  ],
   "0.4.0-beta.1": [
     "Hangar has a new look: ship cards with pictures, where each ship is and when Bastion last saw it, plus summary cards (your ships, the one you're flying, ships that need a claim, total cargo)",
     "Hangar: switch to By place to see your fleet grouped by location, with the place you're at first and destroyed ships under Needs a claim",
