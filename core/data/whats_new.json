@@ -1,4 +1,7 @@
 {
+  "0.4.0-beta.3": [
+    "Social Tools preview: your Discord picture shows on your account, and Edit profile lets you pick your picture (Discord picture or a coloured letter) and the name others see (RSI handle, Discord name or Discord username)"
+  ],
   "0.4.0-beta.2": [
     "Fixed: signing in to Social Tools opened File Explorer's Documents folder instead of your browser"
   ],

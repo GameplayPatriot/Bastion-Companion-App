@@ -298,6 +298,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     // signs in after a moment (no browser in the demo).
     auth_status: () => mockAuth,
     auth_sign_in: () => new Promise((res, rej) => { mockAuth.cancel = () => rej("Sign-in cancelled."); setTimeout(() => { if (!mockAuth.cancel) return; mockAuth.cancel = null; mockAuth.signed_in = true; mockAuth.user = { id: "demo", name: "GameplayPatriot", username: "gameplaypatriot", avatar: null }; mockAuth.level = "aal1"; res(mockAuth); }, 1500); }),
+    auth_avatar: () => mockAuth.signed_in ? "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="128" height="128" fill="#4c8df6"/><circle cx="64" cy="50" r="24" fill="#e6ecf5"/><rect x="28" y="82" width="72" height="40" rx="20" fill="#e6ecf5"/></svg>') : null,
     auth_cancel: () => { const c = mockAuth.cancel; mockAuth.cancel = null; if (c) c(); },
     auth_sign_out: () => { mockAuth.signed_in = false; mockAuth.user = null; mockAuth.level = null; return mockAuth; },
     play_time: ({ channel }) => mockPlay(channel),

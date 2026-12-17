@@ -514,6 +514,12 @@ async fn auth_sign_in(app: tauri::AppHandle, auth: AuthState<'_>) -> Res<auth::S
     r
 }
 
+/// Your Discord picture as a data: address (None if there isn't one).
+#[tauri::command]
+async fn auth_avatar(auth: AuthState<'_>) -> Res<Option<String>> {
+    Ok(auth.avatar().await)
+}
+
 /// Stop waiting for the browser.
 #[tauri::command]
 fn auth_cancel(auth: AuthState) {
@@ -980,6 +986,7 @@ pub fn run() {
             auth_status,
             auth_sign_in,
             auth_cancel,
+            auth_avatar,
             auth_sign_out,
             play_time,
             set_play_estimate,
