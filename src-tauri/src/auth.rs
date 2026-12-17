@@ -718,7 +718,7 @@ impl Auth {
             return Err("You already have an authenticator with that name. Pick another name.".into());
         }
         let v = self
-            .call(reqwest::Method::POST, "/auth/v1/factors", Some(serde_json::json!({ "factor_type": "totp", "friendly_name": name, "issuer": "Bastion" })), false)
+            .call(reqwest::Method::POST, "/auth/v1/factors", Some(serde_json::json!({ "factor_type": "totp", "friendly_name": name, "issuer": "Bastion SC" })), false)
             .await?;
         let factor_id = v.get("id").and_then(|x| x.as_str()).ok_or("No authenticator id came back")?.to_string();
         let totp = v.get("totp").cloned().unwrap_or(Value::Null);
