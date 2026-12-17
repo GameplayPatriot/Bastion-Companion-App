@@ -67,6 +67,8 @@ struct Inner {
     waiting: bool,
     /// Tried to restore a saved sign-in since Bastion started.
     restored: bool,
+    /// The Discord picture, as a data: address (fetched once per sign-in).
+    avatar: Option<(String, String)>,
 }
 
 #[derive(Default)]
@@ -379,6 +381,7 @@ impl Auth {
         g.expires_at = 0;
         g.user = None;
         g.level = None;
+        g.avatar = None;
     }
 
     /// Bring back a saved sign-in (once per run), dropping it if unused for 30 days.
@@ -437,6 +440,25 @@ impl Auth {
                 Err(e)
             }
         }
+    }
+
+    /// The signed-in player's Discord picture as a data: address, so the page
+    /// never loads anything from the web. Only Discord's own image server is
+    /// asked, and only for a small picture.
+    pub async fn avatar(&self) -> Option<String> {
+        let url = {
+            let g = self.inner.lock().unwrap();
+            let url = g.user.as_ref()?.avatar.clone()?;
+            if let Some((u, data)) = &g.avatar {
+                if *u == url {
+                    return Some(data.clone());
+                }
+            }
+            url
+        };
+        let data = fetch_avatar(&url).await?;
+        self.inner.lock().unwrap().avatar = Some((url, data.clone()));
+        Some(data)
     }
 
     pub fn cancel(&self) {
@@ -504,6 +526,28 @@ impl Auth {
         self.forget();
         self.status()
     }
+}
+
+/// Download a Discord picture (128 px, at most 512 KB) as a data: address.
+async fn fetch_avatar(url: &str) -> Option<String> {
+    if !url.starts_with("https://cdn.discordapp.com/") {
+        return None;
+    }
+    let base = url.split('?').next().unwrap_or(url);
+    let resp = http().get(format!("{base}?size=128")).send().await.ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    let kind = resp.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let kind = match kind.split(';').next().unwrap_or("").trim() {
+        k @ ("image/png" | "image/jpeg" | "image/webp" | "image/gif") => k.to_string(),
+        _ => return None,
+    };
+    let bytes = resp.bytes().await.ok()?;
+    if bytes.is_empty() || bytes.len() > 512 * 1024 {
+        return None;
+    }
+    Some(format!("data:{kind};base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes)))
 }
 
 // ---------------------------------------------------------------------------
@@ -675,6 +719,12 @@ mod tests {
         assert!(stray.starts_with("HTTP/1.1 404"));
         assert!(ok.contains("Signed in to Bastion"));
         assert!(!ok.contains("abc123"), "the page never repeats the code");
+    }
+
+    #[tokio::test]
+    async fn avatar_only_from_discord() {
+        assert_eq!(fetch_avatar("https://evil.example/a.png").await, None);
+        assert_eq!(fetch_avatar("http://cdn.discordapp.com/a.png").await, None);
     }
 
     #[tokio::test]

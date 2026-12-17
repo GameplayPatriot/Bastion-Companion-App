@@ -3564,7 +3564,7 @@ const SOC = () => (S.social ||= socSeed());
 // You, as Social Tools shows you: your real location and ship when Bastion has them.
 function socMe() {
   const s = S.state.snapshot || {};
-  return { name: s.player_name || S.state.handle || "GameplayPatriot", discord: "gameplaypatriot", role: "Leadership", title: "Founder", status: s.location ? "game" : "app",
+  return { name: AUTH.status?.signed_in ? profileName() : s.player_name || S.state.handle || "GameplayPatriot", discord: "gameplaypatriot", role: "Leadership", title: "Founder", status: s.location ? "game" : "app",
     loc: s.location && s.location.length ? s.location : ["Stanton", "microTech", "Port Tressler"], ship: s.vehicle || "Drake Cutlass Black", activity: "", seen: new Date().toISOString(), joined: "2025-05-20", me: true };
 }
 const socAll = () => [socMe(), ...SOC().members];
@@ -3838,6 +3838,7 @@ async function authSignIn() {
   render();
   try {
     AUTH.status = await api.invoke("auth_sign_in");
+    AUTH.avatar = undefined;
     toast(`Signed in as ${AUTH.status.user?.name || "you"}`, "good");
   } catch (e) {
     toast(String(e), "error");
@@ -3861,11 +3862,50 @@ function accountCard() {
       el("button", { class: "primary", onclick: authSignIn }, "Continue with Discord"));
   }
   const u = a.user || {};
+  if (AUTH.avatar === undefined) authAvatar();
+  const p = profile(), rsi = rsiName();
+  const seg = (key, opts) => el("div", { class: "seg", role: "group" }, opts.map(([v, label, off]) =>
+    el("button", { class: p[key] === v ? "on" : "", "aria-pressed": String(p[key] === v), disabled: !!off, title: off || "", onclick: () => setProfile(key, v) }, label)));
+  const editor = S.ui.profEdit ? el("div", { class: "prof-edit" },
+    el("div", { class: "soc-sub" }, "Picture"),
+    seg("pic", [["discord", "Discord picture", AUTH.avatar ? "" : "Your Discord account has no picture"], ["letter", "Letter"]]),
+    p.pic === "letter" || !AUTH.avatar ? el("div", { class: "row", style: "gap:8px;justify-content:flex-start;margin-top:10px" },
+      SOC_COLORS.slice(0, 8).map((c, i) => el("button", { class: "swatch" + (p.color === i ? " on" : ""), "aria-label": "Letter colour " + (i + 1), "aria-pressed": String(p.color === i), style: "background:" + c, onclick: () => setProfile("color", i) }))) : null,
+    el("div", { class: "soc-sub" }, "Name others see"),
+    seg("name", [["rsi", rsi ? "RSI handle · " + rsi : "RSI handle", rsi ? "" : "Not seen yet: play once with Bastion open"], ["display", "Discord name · " + (u.name || "?")], ["username", "Discord username · @" + (u.username || "?")]]),
+    el("div", { class: "prof-preview" }, el("small", { class: "faint" }, "How others will see you"),
+      el("div", { class: "row", style: "gap:10px;justify-content:flex-start;margin-top:6px" }, profileAvatar(36), el("b", {}, profileName()))),
+    el("div", { class: "faint", style: "font-size:12px;margin-top:8px" }, "Saved on this PC for now. When Social Tools goes live, this is what your org sees.")) : null;
   return el("div", { class: "card" }, el("div", { class: "soc-h" }, "Account"),
-    el("div", { class: "row", style: "gap:12px;justify-content:flex-start" }, socAvatar(u.name || "?", 40),
-      el("span", { style: "flex:1" }, el("b", { style: "display:block" }, u.name || "Signed in"), el("small", { class: "faint" }, u.username ? "Discord · @" + u.username : "Discord")),
+    el("div", { class: "row", style: "gap:12px;justify-content:flex-start" }, profileAvatar(40),
+      el("span", { style: "flex:1" }, el("b", { style: "display:block" }, profileName()), el("small", { class: "faint" }, u.username ? "Discord · @" + u.username : "Discord")),
       a.level === "aal2" ? el("span", { class: "badge green" }, "Two-step on") : null,
-      el("button", { class: "small", onclick: async () => { try { AUTH.status = await api.invoke("auth_sign_out"); toast("Signed out of Social Tools"); } catch (e) { toast(String(e), "error"); } render(); } }, "Sign out")));
+      el("button", { class: "small" + (S.ui.profEdit ? " on" : ""), "aria-expanded": String(!!S.ui.profEdit), onclick: () => { S.ui.profEdit = !S.ui.profEdit; render(); } }, "Edit profile"),
+      el("button", { class: "small", onclick: async () => { try { AUTH.status = await api.invoke("auth_sign_out"); AUTH.avatar = undefined; toast("Signed out of Social Tools"); } catch (e) { toast(String(e), "error"); } render(); } }, "Sign out")),
+    editor);
+}
+
+// Your Social Tools profile: which picture and name others see. Kept on this
+// PC for now; it goes to Bastion's server when Social Tools goes live.
+const PROFILE_KEY = "bastion.socialProfile";
+const profile = () => ({ pic: "discord", name: "rsi", color: 0, ...store.get(PROFILE_KEY, {}) });
+function setProfile(key, value) { store.set(PROFILE_KEY, { ...profile(), [key]: value }); render(); }
+const rsiName = () => (S.state?.snapshot || {}).player_name || S.state?.handle || "";
+function profileName() {
+  const u = AUTH.status?.user || {}, p = profile(), rsi = rsiName();
+  if (p.name === "rsi" && rsi) return rsi;
+  if (p.name === "username" && u.username) return u.username;
+  return u.name || rsi || "You";
+}
+function profileAvatar(size) {
+  const p = profile();
+  if (p.pic === "discord" && AUTH.avatar) return el("img", { src: AUTH.avatar, alt: "", width: size, height: size, style: `width:${size}px;height:${size}px;border-radius:50%;object-fit:cover;flex:none` });
+  return el("span", { class: "soc-av", "aria-hidden": "true", style: `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.4)}px;background:${SOC_COLORS[(p.color || 0) % SOC_COLORS.length]}` }, profileName()[0].toUpperCase());
+}
+async function authAvatar() {
+  AUTH.avatar = null; // asked once per sign-in
+  try { AUTH.avatar = (await api.invoke("auth_avatar")) || null; } catch { AUTH.avatar = null; }
+  if (AUTH.avatar && S.page === "socialsettings") render();
 }
 
 PAGES.socialsettings = () => {

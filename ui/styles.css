@@ -1450,3 +1450,13 @@ select.tx-kind option { background: var(--panel); color: var(--text); text-trans
 .hg-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 90px auto; gap: 14px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line-soft); }
 .hg-flown { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; padding: 12px 16px; }
 .hg-flown > .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .1em; font-weight: 600; }
+
+/* Social Tools profile editor */
+.prof-edit { margin-top: 14px; padding-top: 4px; border-top: 1px solid var(--border, #233a63); }
+.seg { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px; border-radius: 9px; background: rgba(0,0,0,.18); border: 1px solid var(--border, #233a63); width: fit-content; }
+.seg button { min-height: 34px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.seg button.on { background: var(--accent, #d23545); color: #fff; font-weight: 600; }
+.seg button:disabled { opacity: .45; cursor: not-allowed; }
+.swatch { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
+.swatch.on { border-color: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.4); }
+.prof-preview { margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: rgba(0,0,0,.18); }
