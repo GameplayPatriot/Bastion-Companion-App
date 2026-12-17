@@ -56,6 +56,28 @@ pub struct Status {
     pub user: Option<User>,
     /// "aal1" after Discord only, "aal2" after an authenticator code too.
     pub level: Option<String>,
+    /// Authenticator apps on this account (two-step sign-in).
+    pub factors: Vec<Factor>,
+    /// Two-step is on but this session hasn't had a code yet.
+    pub needs_code: bool,
+}
+
+/// One authenticator app on the account.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct Factor {
+    pub id: String,
+    pub name: String,
+    /// "verified" once a code from it has been accepted.
+    pub status: String,
+}
+
+/// What the page needs to show an authenticator's QR code. The secret is
+/// shown once so it can be typed in by hand; it is never saved by Bastion.
+#[derive(Clone, Debug, Serialize)]
+pub struct Enrollment {
+    pub factor_id: String,
+    pub qr: String,
+    pub secret: String,
 }
 
 #[derive(Default)]
@@ -69,6 +91,7 @@ struct Inner {
     restored: bool,
     /// The Discord picture, as a data: address (fetched once per sign-in).
     avatar: Option<(String, String)>,
+    factors: Vec<Factor>,
 }
 
 #[derive(Default)]
@@ -272,9 +295,12 @@ async fn bind() -> Result<(TcpListener, u16), String> {
     ))
 }
 
-fn open_browser(url: &str) -> Result<(), String> {
-    // Only ever Bastion's own sign-in address.
-    if !url.starts_with(SUPABASE_URL) {
+/// Where RSI players edit their Short Bio (for the handle check).
+pub const RSI_PROFILE_EDIT: &str = "https://robertsspaceindustries.com/account/profile";
+
+pub fn open_browser(url: &str) -> Result<(), String> {
+    // Only ever Bastion's own sign-in address or RSI's profile page.
+    if !(url.starts_with(&format!("{SUPABASE_URL}/")) || url == RSI_PROFILE_EDIT) {
         return Err("Refused to open an unexpected address.".into());
     }
     // Windows: ask the shell to open it in the default browser. (Handing it to
@@ -327,6 +353,57 @@ pub fn user_from(v: &Value) -> Option<User> {
     Some(User { id, name, username, avatar })
 }
 
+/// The authenticator apps listed on a Supabase user record.
+pub fn factors_from(v: &Value) -> Vec<Factor> {
+    v.get("factors")
+        .and_then(|f| f.as_array())
+        .map(|list| {
+            list.iter()
+                .filter(|f| f.get("factor_type").and_then(|x| x.as_str()).unwrap_or("totp") == "totp")
+                .filter_map(|f| {
+                    Some(Factor {
+                        id: f.get("id")?.as_str()?.to_string(),
+                        name: f.get("friendly_name").and_then(|x| x.as_str()).unwrap_or("Authenticator").chars().take(60).collect(),
+                        status: f.get("status").and_then(|x| x.as_str()).unwrap_or("unverified").to_string(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The profile fields the page may see, and the ones a player may change.
+const PROFILE_FIELDS: [&str; 6] = ["picture", "name_choice", "letter_color", "bio", "rsi_handle", "rsi_verified_at"];
+const PROFILE_EDITABLE: [&str; 4] = ["picture", "name_choice", "letter_color", "bio"];
+
+/// Keep only the listed keys of a JSON object.
+pub fn pick(v: &Value, keys: &[&str]) -> Value {
+    let mut out = serde_json::Map::new();
+    if let Some(o) = v.as_object() {
+        for k in keys {
+            if let Some(x) = o.get(*k) {
+                out.insert((*k).to_string(), x.clone());
+            }
+        }
+    }
+    Value::Object(out)
+}
+
+/// A short, plain message from a Supabase error answer.
+fn server_words(text: &str) -> String {
+    let v: Value = serde_json::from_str(text).unwrap_or(Value::Null);
+    v.get("error")
+        .or_else(|| v.get("msg"))
+        .or_else(|| v.get("message"))
+        .or_else(|| v.get("error_description"))
+        .and_then(|m| m.as_str())
+        .unwrap_or("unknown error")
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(200)
+        .collect()
+}
+
 async fn token_request(grant: &str, body: Value) -> Result<TokenResponse, String> {
     let resp = http()
         .post(format!("{SUPABASE_URL}/auth/v1/token?grant_type={grant}"))
@@ -356,7 +433,15 @@ async fn token_request(grant: &str, body: Value) -> Result<TokenResponse, String
 impl Auth {
     pub fn status(&self) -> Status {
         let g = self.inner.lock().unwrap();
-        Status { signed_in: g.user.is_some(), waiting: g.waiting, user: g.user.clone(), level: g.level.clone() }
+        let two_step = g.factors.iter().any(|f| f.status == "verified");
+        Status {
+            signed_in: g.user.is_some(),
+            waiting: g.waiting,
+            user: g.user.clone(),
+            level: g.level.clone(),
+            factors: g.factors.clone(),
+            needs_code: g.user.is_some() && two_step && g.level.as_deref() != Some("aal2"),
+        }
     }
 
     fn take_session(&self, t: TokenResponse) -> Result<Status, String> {
@@ -365,6 +450,7 @@ impl Auth {
         let mut g = self.inner.lock().unwrap();
         if let Some(u) = user_from(&t.user) {
             g.user = Some(u);
+            g.factors = factors_from(&t.user);
         }
         g.access = Some(t.access_token);
         g.expires_at = now() + t.expires_in;
@@ -382,6 +468,7 @@ impl Auth {
         g.user = None;
         g.level = None;
         g.avatar = None;
+        g.factors.clear();
     }
 
     /// Bring back a saved sign-in (once per run), dropping it if unused for 30 days.
@@ -416,8 +503,7 @@ impl Auth {
     }
 
     /// A valid access token for calls to Bastion's server, refreshing if needed.
-    /// Not used by the page; for Social Tools calls made from Rust.
-    #[allow(dead_code)]
+    /// Never given to the page.
     pub async fn access_token(&self) -> Result<String, String> {
         {
             let g = self.inner.lock().unwrap();
@@ -525,6 +611,163 @@ impl Auth {
         }
         self.forget();
         self.status()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Two-step sign-in, the profile and the RSI check (all through Bastion's server)
+// ---------------------------------------------------------------------------
+
+impl Auth {
+    /// A request to Bastion's server as the signed-in player.
+    async fn call(&self, method: reqwest::Method, path: &str, body: Option<Value>, object: bool) -> Result<Value, String> {
+        let token = self.access_token().await?;
+        let mut req = http()
+            .request(method, format!("{SUPABASE_URL}{path}"))
+            .header("apikey", SUPABASE_KEY)
+            .bearer_auth(token);
+        if object {
+            req = req.header("Accept", "application/vnd.pgrst.object+json").header("Prefer", "return=representation");
+        }
+        if let Some(b) = body {
+            req = req.json(&b);
+        }
+        let resp = req.send().await.map_err(|e| format!("Couldn't reach Bastion's server: {e}"))?;
+        let status = resp.status();
+        let text = resp.text().await.unwrap_or_default();
+        if !status.is_success() {
+            return Err(format!("Bastion's server said no ({}): {}", status.as_u16(), server_words(&text)));
+        }
+        if text.trim().is_empty() {
+            return Ok(Value::Null);
+        }
+        serde_json::from_str(&text).map_err(|e| format!("Unexpected answer from Bastion's server: {e}"))
+    }
+
+    fn user_id(&self) -> Result<String, String> {
+        self.inner.lock().unwrap().user.as_ref().map(|u| u.id.clone()).ok_or_else(|| "Not signed in".to_string())
+    }
+
+    /// Ask the server for the account again (to update the authenticator list).
+    pub async fn reload_user(&self) -> Result<Status, String> {
+        let v = self.call(reqwest::Method::GET, "/auth/v1/user", None, false).await?;
+        let mut g = self.inner.lock().unwrap();
+        g.factors = factors_from(&v);
+        if let Some(u) = user_from(&v) {
+            g.user = Some(u);
+        }
+        drop(g);
+        Ok(self.status())
+    }
+
+    /// Start adding an authenticator app: returns the QR code to scan.
+    pub async fn mfa_enroll(&self, name: &str) -> Result<Enrollment, String> {
+        let name: String = name.trim().chars().filter(|c| !c.is_control()).take(40).collect();
+        let name = if name.is_empty() { "Authenticator".to_string() } else { name };
+        // An earlier setup that was never finished would block a new one.
+        let st = self.reload_user().await?;
+        for f in st.factors.iter().filter(|f| f.status != "verified") {
+            let _ = self.call(reqwest::Method::DELETE, &format!("/auth/v1/factors/{}", f.id), None, false).await;
+        }
+        if st.factors.iter().any(|f| f.status == "verified" && f.name.eq_ignore_ascii_case(&name)) {
+            return Err("You already have an authenticator with that name. Pick another name.".into());
+        }
+        let v = self
+            .call(reqwest::Method::POST, "/auth/v1/factors", Some(serde_json::json!({ "factor_type": "totp", "friendly_name": name, "issuer": "Bastion" })), false)
+            .await?;
+        let factor_id = v.get("id").and_then(|x| x.as_str()).ok_or("No authenticator id came back")?.to_string();
+        let totp = v.get("totp").cloned().unwrap_or(Value::Null);
+        let qr = totp.get("qr_code").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        let secret = totp.get("secret").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        if !qr.starts_with("data:image/svg+xml") || secret.is_empty() {
+            return Err("The server didn't send a QR code. Try again.".into());
+        }
+        Ok(Enrollment { factor_id, qr, secret })
+    }
+
+    /// Check a 6-digit code: finishes adding an authenticator, or completes
+    /// sign-in when two-step is on. Either way the session becomes "aal2".
+    pub async fn mfa_verify(&self, factor_id: Option<String>, code: &str) -> Result<Status, String> {
+        let code: String = code.chars().filter(|c| c.is_ascii_digit()).collect();
+        if code.len() != 6 {
+            return Err("Type the 6-digit code from your authenticator app.".into());
+        }
+        let factor_id = match factor_id {
+            Some(f) => f,
+            None => self
+                .inner
+                .lock()
+                .unwrap()
+                .factors
+                .iter()
+                .find(|f| f.status == "verified")
+                .map(|f| f.id.clone())
+                .ok_or("Two-step sign-in isn't set up on this account.")?,
+        };
+        if !factor_id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
+            return Err("Unknown authenticator.".into());
+        }
+        let ch = self.call(reqwest::Method::POST, &format!("/auth/v1/factors/{factor_id}/challenge"), Some(serde_json::json!({})), false).await?;
+        let challenge_id = ch.get("id").and_then(|x| x.as_str()).ok_or("No challenge came back")?.to_string();
+        let v = self
+            .call(
+                reqwest::Method::POST,
+                &format!("/auth/v1/factors/{factor_id}/verify"),
+                Some(serde_json::json!({ "challenge_id": challenge_id, "code": code })),
+                false,
+            )
+            .await
+            .map_err(|e| if e.contains("(4") { "That code didn't work. Check the time on your phone and try the newest code.".to_string() } else { e })?;
+        let t: TokenResponse = serde_json::from_value(v).map_err(|e| format!("Unexpected answer from Bastion's server: {e}"))?;
+        self.take_session(t)?;
+        self.reload_user().await
+    }
+
+    /// Remove an authenticator app (needs a code this session if two-step is on).
+    pub async fn mfa_remove(&self, factor_id: &str) -> Result<Status, String> {
+        if !factor_id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
+            return Err("Unknown authenticator.".into());
+        }
+        self.call(reqwest::Method::DELETE, &format!("/auth/v1/factors/{factor_id}"), None, false).await?;
+        // A fresh session reflects the change.
+        if let Some(saved) = store::load() {
+            if let Ok(t) = token_request("refresh_token", serde_json::json!({ "refresh_token": saved.refresh_token })).await {
+                let _ = self.take_session(t);
+            }
+        }
+        self.reload_user().await
+    }
+
+    /// Your profile from Bastion's server.
+    pub async fn profile(&self) -> Result<Value, String> {
+        if self.status().needs_code {
+            return Err("Enter your two-step code first.".into());
+        }
+        let id = self.user_id()?;
+        let v = self.call(reqwest::Method::GET, &format!("/rest/v1/profiles?id=eq.{id}&select=*"), None, true).await?;
+        Ok(pick(&v, &PROFILE_FIELDS))
+    }
+
+    /// Save the look of your profile (picture, name choice, colour, bio).
+    pub async fn save_profile(&self, changes: &Value) -> Result<Value, String> {
+        let body = pick(changes, &PROFILE_EDITABLE);
+        if body.as_object().map(|o| o.is_empty()).unwrap_or(true) {
+            return self.profile().await;
+        }
+        let id = self.user_id()?;
+        let v = self.call(reqwest::Method::PATCH, &format!("/rest/v1/profiles?id=eq.{id}"), Some(body), true).await?;
+        Ok(pick(&v, &PROFILE_FIELDS))
+    }
+
+    /// The RSI handle check: "start" (with a handle) gives a code for the RSI
+    /// bio; "check" looks for it on the public RSI profile.
+    pub async fn rsi(&self, action: &str, handle: Option<String>) -> Result<Value, String> {
+        let body = match action {
+            "start" => serde_json::json!({ "action": "start", "handle": handle.unwrap_or_default().trim() }),
+            "check" => serde_json::json!({ "action": "check" }),
+            _ => return Err("Unknown action".into()),
+        };
+        self.call(reqwest::Method::POST, "/functions/v1/rsi-verify", Some(body), false).await
     }
 }
 
@@ -719,6 +962,49 @@ mod tests {
         assert!(stray.starts_with("HTTP/1.1 404"));
         assert!(ok.contains("Signed in to Bastion"));
         assert!(!ok.contains("abc123"), "the page never repeats the code");
+    }
+
+    #[test]
+    fn reads_authenticators_from_the_user() {
+        let v = serde_json::json!({ "id": "u", "factors": [
+            { "id": "f1", "friendly_name": "Authy on my phone", "factor_type": "totp", "status": "verified" },
+            { "id": "f2", "friendly_name": "Old", "factor_type": "totp", "status": "unverified" },
+            { "id": "p1", "friendly_name": "Phone", "factor_type": "phone", "status": "verified" }
+        ]});
+        let f = factors_from(&v);
+        assert_eq!(f.len(), 2);
+        assert_eq!(f[0], Factor { id: "f1".into(), name: "Authy on my phone".into(), status: "verified".into() });
+        assert!(factors_from(&serde_json::json!({ "id": "u" })).is_empty());
+    }
+
+    #[test]
+    fn asks_for_a_code_only_when_two_step_is_on_and_not_yet_done() {
+        let auth = Auth::default();
+        {
+            let mut g = auth.inner.lock().unwrap();
+            g.user = Some(User { id: "u".into(), ..Default::default() });
+            g.level = Some("aal1".into());
+        }
+        assert!(!auth.status().needs_code);
+        auth.inner.lock().unwrap().factors = vec![Factor { id: "f".into(), name: "A".into(), status: "unverified".into() }];
+        assert!(!auth.status().needs_code, "an unfinished setup doesn't count");
+        auth.inner.lock().unwrap().factors[0].status = "verified".into();
+        assert!(auth.status().needs_code);
+        auth.inner.lock().unwrap().level = Some("aal2".into());
+        assert!(!auth.status().needs_code);
+    }
+
+    #[test]
+    fn profile_changes_are_limited_to_the_look() {
+        let asked = serde_json::json!({ "picture": "letter", "bio": "hi", "rsi_handle": "Someone", "rsi_verified_at": "2026-01-01", "id": "x" });
+        assert_eq!(pick(&asked, &PROFILE_EDITABLE), serde_json::json!({ "picture": "letter", "bio": "hi" }));
+    }
+
+    #[test]
+    fn server_errors_become_plain_words() {
+        assert_eq!(server_words(r#"{"error":"Too many checks."}"#), "Too many checks.");
+        assert_eq!(server_words(r#"{"msg":"Invalid TOTP code entered"}"#), "Invalid TOTP code entered");
+        assert_eq!(server_words("not json"), "unknown error");
     }
 
     #[tokio::test]
