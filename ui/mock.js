@@ -25,6 +25,22 @@
     return { channel: channel || "LIVE", channels: ["LIVE", "PTU"], total_minutes: total + est, counted_minutes: total, estimate_minutes: est, playing_since: since0, sessions: ptu ? recent.length : 148, since: ptu ? recent[recent.length - 1].start : "2025-03-04T19:12:00Z",
       week_minutes: sum(7), month_minutes: sum(30), average_minutes: Math.round(total / (ptu ? recent.length : 148)), longest, recent, live_start: ptu ? null : recent[0].start };
   }
+  const mockReports = [{ id: 1031, key: "k", title: "Kill feed stays empty after server jump", sent_at: "2026-12-12T21:10:00Z", status: "fixed", note: "Fixed in 0.4.0-beta.5" }];
+  const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+  const mockAccounts = [
+    { id: "a1", discord_name: "Patriot", rsi_handle: "GameplayPatriot", app_version: "0.4.0-beta.5", last_seen: ago(0.2), created_at: "2026-12-05T01:00:00Z", two_step: true, suspended: false, staff: "owner" },
+    { id: "a2", discord_name: "Vexa", rsi_handle: "Vexa_Hauls", app_version: "0.3.11", last_seen: ago(3), created_at: "2026-12-08T01:00:00Z", two_step: true, suspended: false, staff: null },
+    { id: "a3", discord_name: "dusty.k", rsi_handle: null, app_version: "0.4.0-beta.5", last_seen: ago(26), created_at: "2026-12-10T01:00:00Z", two_step: false, suspended: false, staff: null },
+    { id: "a4", discord_name: "Marrow", rsi_handle: "MarrowSC", app_version: "0.3.10", last_seen: ago(80), created_at: "2026-12-09T01:00:00Z", two_step: false, suspended: false, staff: null },
+    { id: "a5", discord_name: "spamlord", rsi_handle: null, app_version: "0.3.11", last_seen: ago(50), created_at: "2026-12-14T01:00:00Z", two_step: false, suspended: true, staff: null },
+  ];
+  const mockAdmReports = [
+    { id: 1042, created_at: ago(1.5), title: "Kill feed empty after jumping servers", details: "After jumping to a new server the Kill Feed stays empty until I restart Bastion.", status: "new", app_version: "0.4.0-beta.5", channel: "beta", windows: "Windows 11 (26100)", handle: "Vexa_Hauls", has_file: true, file_size: 418000, note: null },
+    { id: 1041, created_at: ago(7), title: "Hangar shows ship at wrong station", details: "Stored my Cutlass at Seraphim, Hangar says Everus.", status: "new", app_version: "0.3.11", channel: "stable", windows: "Windows 10 (19045)", handle: null, has_file: true, file_size: 302000, note: null },
+    { id: 1039, created_at: ago(30), title: "Pop-out blank on second monitor", details: "", status: "looking", app_version: "0.3.11", channel: "stable", windows: "Windows 11 (22631)", handle: "MarrowSC", has_file: false, file_size: null, note: null },
+    { id: 1031, created_at: ago(120), title: "Kill feed stays empty after server jump", details: "Same as before.", status: "fixed", app_version: "0.4.0-beta.4", channel: "beta", windows: "Windows 11 (26100)", handle: null, has_file: true, file_size: 380000, note: "Fixed in 0.4.0-beta.5" },
+  ];
+  const mockLog = [{ at: ago(26), staff_name: "GameplayPatriot", action: "Report status", target: "#1031 → fixed" }, { at: ago(27), staff_name: "GameplayPatriot", action: "Downloaded report", target: "#1031" }];
   const mockAuth = { signed_in: false, waiting: false, user: null, level: null, cancel: null, factors: [], needs_code: false };
   const mockProfile = { picture: "discord", name_choice: "rsi", letter_color: 0, bio: "", rsi_handle: null, rsi_verified_at: null };
   const mockRelease = { configured: true, status: new URLSearchParams(location.search).get("update") || "current", current: "0.3.9", version: "0.3.10", notes: "- Fixes", progress: null,
@@ -313,6 +329,28 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       mockProfile.rsi_handle = mockProfile.pending; mockProfile.rsi_verified_at = new Date().toISOString(); return { verified: true, handle: mockProfile.rsi_handle };
     },
     open_rsi_profile: () => {},
+    // Bastion's server: check-ins, reports, the admin dashboard (demo data).
+    set_checkins: ({ on, noteSeen }) => { if (on !== undefined && on !== null) settings.checkins = on; if (noteSeen) settings.checkin_note_seen = true; },
+    send_bug_report: ({ title }) => { const r = { id: 1043 + mockReports.length, key: "k", title, sent_at: new Date().toISOString(), status: "new", note: null }; mockReports.unshift(r); return r; },
+    my_bug_reports: () => mockReports,
+    staff_role: () => (mockAuth.signed_in ? "owner" : null),
+    admin_download_report: ({ id }) => `C:\\Users\\you\\Downloads\\Bastion-report-${id}.zip`,
+    admin_call: ({ name, args }) => {
+      if (mockAuth.level !== "aal2") throw "Enter your two-step code to open the admin dashboard.";
+      const day = (i) => { const d = new Date(); d.setDate(d.getDate() - i); return d.toISOString().slice(0, 10); };
+      const daily = Array.from({ length: 14 }, (_, k) => ({ day: day(13 - k), n: [96, 102, 99, 121, 140, 132, 118, 124, 131, 168, 172, 159, 150, 163][k] }));
+      if (name === "admin_overview") return { today: 163, week: 412, last_week: 368, installs: 1287, new_week: 54, accounts: 64, verified: 31, two_step: 12, reports_new: mockAdmReports.filter((r) => r.status === "new").length, daily,
+        versions: [{ version: "0.3.11", channel: "stable", n: 241 }, { version: "0.4.0-beta.5", channel: "beta", n: 88 }, { version: "0.3.10", channel: "stable", n: 52 }, { version: "0.4.0-beta.4", channel: "beta", n: 21 }, { version: "0.3.9", channel: "stable", n: 10 }],
+        windows: [{ name: "Windows 11 (26100)", n: 231 }, { name: "Windows 10 (19045)", n: 139 }, { name: "Windows 11 (22631)", n: 42 }] };
+      if (name === "admin_accounts") { const q = (args.p_q || "").toLowerCase(); const rows = mockAccounts.filter((a) => !q || (a.discord_name + " " + (a.rsi_handle || "")).toLowerCase().includes(q)); return { total: rows.length, rows }; }
+      if (name === "admin_account") { const a = mockAccounts.find((x) => x.id === args.p_id); mockLog.unshift({ at: new Date().toISOString(), staff_name: "GameplayPatriot", action: "Opened account", target: a.rsi_handle || a.discord_name }); return { ...a, rsi_verified_at: a.rsi_handle ? "2026-12-10T19:20:00Z" : null, authenticators: a.two_step ? 1 : 0, bio: a.rsi_handle ? "Hauler and part-time medic." : null, suspended_at: a.suspended ? "2026-12-15T03:00:00Z" : null, suspended_reason: a.suspended ? "Spam in LFG" : null, reports: mockAdmReports.filter((r) => r.handle === a.rsi_handle && a.rsi_handle).map((r) => ({ id: r.id, title: r.title, status: r.status, created_at: r.created_at })) }; }
+      if (name === "admin_set_suspended") { const a = mockAccounts.find((x) => x.id === args.p_id); a.suspended = args.p_on; mockLog.unshift({ at: new Date().toISOString(), staff_name: "GameplayPatriot", action: args.p_on ? "Suspended account" : "Lifted suspension", target: a.rsi_handle || a.discord_name }); return null; }
+      if (name === "admin_reports") return mockAdmReports.filter((r) => !args.p_status || args.p_status === "all" || r.status === args.p_status);
+      if (name === "admin_report") { mockLog.unshift({ at: new Date().toISOString(), staff_name: "GameplayPatriot", action: "Opened report", target: "#" + args.p_id }); return { ...mockAdmReports.find((r) => r.id === args.p_id) }; }
+      if (name === "admin_update_report") { const r = mockAdmReports.find((x) => x.id === args.p_id); r.status = args.p_status; r.note = args.p_note; mockLog.unshift({ at: new Date().toISOString(), staff_name: "GameplayPatriot", action: "Report status", target: `#${r.id} → ${r.status}` }); return null; }
+      if (name === "admin_log") return mockLog;
+      throw "Unknown admin action";
+    },
     auth_cancel: () => { const c = mockAuth.cancel; mockAuth.cancel = null; if (c) c(); },
     auth_sign_out: () => { mockAuth.signed_in = false; mockAuth.user = null; mockAuth.level = null; return mockAuth; },
     play_time: ({ channel }) => mockPlay(channel),

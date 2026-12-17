@@ -657,6 +657,25 @@ impl Auth {
         serde_json::from_str(&text).map_err(|e| format!("Unexpected answer from Bastion's server: {e}"))
     }
 
+    /// Run one of the server's functions as the signed-in player.
+    pub async fn rpc(&self, name: &str, args: Value) -> Result<Value, String> {
+        if !name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') {
+            return Err("Unknown server function".into());
+        }
+        if self.status().needs_code {
+            return Err("Enter your two-step code first.".into());
+        }
+        self.call(reqwest::Method::POST, &format!("/rest/v1/rpc/{name}"), Some(args), false).await
+    }
+
+    /// Note on the server that this account used Bastion today, and which version.
+    pub async fn seen(&self, version: &str) {
+        let st = self.status();
+        if st.signed_in && !st.needs_code {
+            let _ = self.rpc("account_seen", serde_json::json!({ "p_version": version })).await;
+        }
+    }
+
     fn user_id(&self) -> Result<String, String> {
         self.inner.lock().unwrap().user.as_ref().map(|u| u.id.clone()).ok_or_else(|| "Not signed in".to_string())
     }

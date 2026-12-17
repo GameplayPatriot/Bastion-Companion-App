@@ -2180,6 +2180,22 @@ impl Engine {
         Ok(path)
     }
 
+    /// Bastion's data folder.
+    pub fn data_dir(&self) -> std::path::PathBuf {
+        self.store.dir().to_path_buf()
+    }
+
+    /// A bug report zip as bytes (to send to Bastion's server), not saved anywhere.
+    pub fn bug_report_bytes(&self, app_version: &str, what: &str) -> Result<Vec<u8>> {
+        let inputs = self.bug_report_inputs(app_version, what);
+        let tmp = self.store.dir().join(format!("bug-report-{}.zip.tmp", std::process::id()));
+        let path = crate::bugreport::export(&inputs, &tmp)?;
+        let bytes = std::fs::read(&path);
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(&tmp);
+        Ok(bytes?)
+    }
+
     pub fn logs_dir(&self) -> std::path::PathBuf {
         self.store.dir().join("logs")
     }
