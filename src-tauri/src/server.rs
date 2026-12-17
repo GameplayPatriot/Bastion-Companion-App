@@ -255,8 +255,11 @@ pub fn apply_statuses(list: &mut [SentReport], got: &[Value]) {
 // ---------------------------------------------------------------------------
 
 /// The dashboard calls the page may make (the server checks staff and two-step).
-pub const ADMIN_CALLS: [&str; 8] = [
+pub const ADMIN_CALLS: [&str; 11] = [
     "admin_overview",
+    "admin_orgs",
+    "admin_decide_org",
+    "admin_close_org",
     "admin_accounts",
     "admin_account",
     "admin_set_suspended",
@@ -265,6 +268,27 @@ pub const ADMIN_CALLS: [&str; 8] = [
     "admin_update_report",
     "admin_log",
 ];
+
+/// Org calls a player may make (the server checks membership and org admin).
+pub const ORG_CALLS: [&str; 9] = [
+    "my_orgs",
+    "org_request_admin",
+    "org_request_join",
+    "org_cancel_request",
+    "org_leave",
+    "org_roster",
+    "org_decide_join",
+    "org_set_role",
+    "org_remove",
+];
+
+pub async fn org(auth: &Auth, name: &str, args: Value) -> Result<Value, String> {
+    if !ORG_CALLS.contains(&name) {
+        return Err("Unknown org action".into());
+    }
+    let args = if args.is_object() { args } else { json!({}) };
+    auth.rpc(name, args).await
+}
 
 /// Your staff role ("owner" or "admin"), or None.
 pub async fn staff_role(auth: &Auth) -> Result<Option<String>, String> {
@@ -366,5 +390,7 @@ mod tests {
     fn only_dashboard_calls_are_allowed() {
         assert!(ADMIN_CALLS.iter().all(|c| c.starts_with("admin_")));
         assert!(!ADMIN_CALLS.contains(&"admin_report_file"));
+        assert!(ORG_CALLS.iter().all(|c| c.starts_with("org_") || *c == "my_orgs"));
+        assert!(!ORG_CALLS.iter().any(|c| c.starts_with("admin_")));
     }
 }

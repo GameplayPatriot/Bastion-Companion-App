@@ -638,6 +638,12 @@ async fn my_bug_reports(engine: Eng<'_>, refresh: bool) -> Res<Vec<server::SentR
     }
 }
 
+/// One of the org calls (your orgs, requests, and org admin tools).
+#[tauri::command]
+async fn org_call(auth: AuthState<'_>, name: String, args: Value) -> Res<Value> {
+    server::org(auth.inner(), &name, args).await
+}
+
 /// Your staff role on Bastion's server ("owner"/"admin"), or nothing.
 #[tauri::command]
 async fn staff_role(auth: AuthState<'_>) -> Res<Option<String>> {
@@ -1140,6 +1146,7 @@ pub fn run() {
             send_bug_report,
             my_bug_reports,
             staff_role,
+            org_call,
             admin_call,
             admin_download_report,
             auth_cancel,

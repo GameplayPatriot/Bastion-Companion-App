@@ -1,4 +1,9 @@
 {
+  "0.4.0-beta.7": [
+    "Orgs on your profile: once your RSI handle is verified, Bastion reads your main org and affiliations from your public RSI profile",
+    "Ask to set up your org in Bastion. Once it's approved you're its first admin, and you can make other members admins",
+    "Keep your org hidden on RSI? Ask its admins to let you in by the org's SID"
+  ],
   "0.4.0-beta.6": [
     "Report a bug now sends straight to the developer (no Discord needed). Anonymous unless you choose to add your name, and you can still save it as a file",
     "My reports in Settings › Help & diagnostics shows what happened to reports you sent",

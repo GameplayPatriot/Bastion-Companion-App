@@ -800,6 +800,7 @@ impl Auth {
         let body = match action {
             "start" => serde_json::json!({ "action": "start", "handle": handle.unwrap_or_default().trim() }),
             "check" => serde_json::json!({ "action": "check" }),
+            "orgs" => serde_json::json!({ "action": "orgs" }),
             _ => return Err("Unknown action".into()),
         };
         self.call(reqwest::Method::POST, "/functions/v1/rsi-verify", Some(body), false).await
