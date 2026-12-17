@@ -2160,8 +2160,9 @@ function shipDetail(v) {
     const imgP = pictureFor(call("ship_image", { name: v.name || v.name_full })
       .then((u) => u || (v.name_full && v.name_full !== v.name ? call("ship_image", { name: v.name_full }) : "")));
     const [buy, rent, img] = await Promise.all([
-      uexCached("vehicles_purchases_prices", { id_vehicle: String(v.id) }).catch(() => []),
-      uexCached("vehicles_rentals_prices", { id_vehicle: String(v.id) }).catch(() => []),
+      // A new ship Bastion adds itself has no UEX id to look prices up with.
+      v.bastion_extra ? [] : uexCached("vehicles_purchases_prices", { id_vehicle: String(v.id) }).catch(() => []),
+      v.bastion_extra ? [] : uexCached("vehicles_rentals_prices", { id_vehicle: String(v.id) }).catch(() => []),
       within(8000, imgP),
       loadWikelo(),
     ]);
@@ -2169,7 +2170,7 @@ function shipDetail(v) {
     const rentRows = (rent || []).filter((r) => (r.price_rent || r.price_buy) > 0).sort((a, b) => (a.price_rent || a.price_buy) - (b.price_rent || b.price_buy));
     const owned = (S.fleet.owned || []).some((o) => normName(o.name) === normName(v.name_full || v.name));
     const wik = wikeloFor(v);
-    const facts = [v.scu ? [fmt(v.scu), "Cargo (SCU)"] : null, v.crew ? [v.crew, "Crew"] : null, v.pad_type ? [v.pad_type, "Landing pad"] : null].filter(Boolean);
+    const facts = [v.type ? [v.type, "Type"] : null, v.role ? [v.role, "Role"] : null, v.scu ? [fmt(v.scu), "Cargo (SCU)"] : null, v.crew ? [v.crew, "Crew"] : null, v.pad_type ? [v.pad_type, "Landing pad"] : null].filter(Boolean);
     setKids(detail, el("div", { class: "grid" },
       el("div", { class: "card" },
         el("div", { class: "row", style: "align-items:flex-start;gap:18px;flex-wrap:wrap" },
@@ -2179,7 +2180,8 @@ function shipDetail(v) {
             el("div", { class: "db-title" }, v.name_full || v.name),
             el("div", { class: "row", style: "margin-top:8px;gap:6px" },
               wik.length ? el("span", { class: "badge amber" }, "Wikelo reward") : null,
-              owned ? el("span", { class: "badge green" }, "In your hangar") : null),
+              owned ? el("span", { class: "badge green" }, "In your hangar") : null,
+              v.bastion_extra ? el("span", { class: "badge", title: "UEX doesn't list this yet, so Bastion adds it. Crew, cargo and prices fill in once UEX has it." }, "New: details to come") : null),
             facts.length ? el("div", { class: "db-stats" }, facts.map(([v2, lbl]) => el("div", { class: "db-stat" }, el("div", { class: "v" }, v2), el("div", { class: "label" }, lbl)))) : null)),
         img ? el("div", { class: "faint", style: "font-size:11px;margin-top:8px" }, "Picture: Star Citizen Wiki") : null),
       wik.length ? el("div", { class: "card flush" },
@@ -2195,13 +2197,13 @@ function shipDetail(v) {
           buyRows.length
             ? el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Location"), el("th", { class: "num" }, "Price"))),
                 el("tbody", {}, buyRows.map((r) => el("tr", {}, el("td", {}, locParts(r)), el("td", { class: "num" }, fmt(r.price_buy) + " aUEC")))))
-            : el("div", { class: "empty" }, wik.length ? "Not reported for sale in-game. Wikelo is the way to earn it." : "Not reported for sale in-game.")),
+            : el("div", { class: "empty" }, v.bastion_extra ? "No prices yet: UEX hasn't added this one." : wik.length ? "Not reported for sale in-game. Wikelo is the way to earn it." : "Not reported for sale in-game.")),
         el("div", { class: "card flush" },
           el("h2", {}, "Rent"),
           rentRows.length
             ? el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Location"), el("th", { class: "num" }, "Price"))),
                 el("tbody", {}, rentRows.map((r) => el("tr", {}, el("td", {}, locParts(r)), el("td", { class: "num" }, fmt(r.price_rent || r.price_buy) + " aUEC")))))
-            : el("div", { class: "empty" }, "No rentals reported.")))));
+            : el("div", { class: "empty" }, v.bastion_extra ? "No rentals yet: UEX hasn't added this one." : "No rentals reported.")))));
   })().catch((e) => setKids(detail, el("div", { class: "card empty" }, String(e))));
   return detail;
 }

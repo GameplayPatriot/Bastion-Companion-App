@@ -113,6 +113,7 @@
       ...Array.from({ length: 24 }, (_, i) => ({ id: 200 + i, name: `Demo Rifle ${i + 1}`, company_name: "Demo Arms", uuid: "00000000-0000-0000-0000-0000000000" + String(10 + i) }))],
     items_prices: [{ ...term("Cubby Blast", null, "Hurston"), price_buy: 4675 }, { ...term("Center Mass", null, "ArcCorp"), price_buy: 4700 }],
     vehicles: [
+      { id: -101, name: "Auxilia", name_full: "Anvil Auxilia", company_name: "Anvil Aerospace", type: "Ground vehicle", role: "Medical and crafting (Atlas chassis)", bastion_extra: true },
       { id: 1, name: "Cutlass Black", name_full: "Drake Cutlass Black", company_name: "Drake Interplanetary", scu: 46, crew: "1-3", pad_type: "S" },
       { id: 2, name: "Prospector", name_full: "MISC Prospector", company_name: "MISC", scu: 12, crew: "1", pad_type: "S" },
       { id: 3, name: "Carrack", name_full: "Anvil Carrack", company_name: "Anvil Aerospace", scu: 456, crew: "4-6", pad_type: "L" },

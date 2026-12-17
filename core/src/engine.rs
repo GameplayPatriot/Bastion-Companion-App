@@ -214,6 +214,34 @@ impl MoneyContext {
 const CLAIM_MIN: i64 = 5_000;
 
 /// "RSI_Meteor" -> "RSI Meteor" when the name list doesn't know the class.
+/// New ships and vehicles UEX doesn't list yet (core/data/extra_ships.json):
+/// each is added only while UEX has no ship by that name, with the maker's
+/// name as UEX writes it when UEX has another ship from that maker.
+fn add_extra_ships(list: &mut Value) {
+    let Some(arr) = list.as_array_mut() else { return };
+    let extra: Value = serde_json::from_str(include_str!("../data/extra_ships.json")).unwrap_or(Value::Null);
+    let norm = |s: &str| s.to_lowercase().split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
+    let known: std::collections::HashSet<String> = arr.iter()
+        .flat_map(|v| [v["name"].as_str().unwrap_or(""), v["name_full"].as_str().unwrap_or("")])
+        .filter(|n| !n.is_empty()).map(norm).collect();
+    let mut add = Vec::new();
+    for e in extra["ships"].as_array().into_iter().flatten() {
+        let full = e["name_full"].as_str().unwrap_or("");
+        if known.contains(&norm(full)) || known.contains(&norm(e["name"].as_str().unwrap_or(""))) {
+            continue;
+        }
+        let mut e = e.clone();
+        let maker = full.split(' ').next().unwrap_or("").to_lowercase();
+        if let Some(co) = arr.iter().find(|v| v["name_full"].as_str().map(|n| n.to_lowercase().starts_with(&format!("{maker} "))).unwrap_or(false))
+            .and_then(|v| v["company_name"].as_str()) {
+            e["company_name"] = Value::String(co.to_string());
+        }
+        e["bastion_extra"] = Value::Bool(true);
+        add.push(e);
+    }
+    arr.extend(add);
+}
+
 /// The wiki's smaller copy of a picture ("…/thumb/…/800px-X.jpg" -> "…/320px-X.jpg"),
 /// as the UI's smallPic makes it. None when the address has no sizes.
 fn small_pic(url: &str, px: u32) -> Option<String> {
@@ -3468,7 +3496,11 @@ impl Engine {
 
     pub async fn uex(&self, resource: &str, params: Vec<(String, String)>) -> Result<Value> {
         let token = self.settings.read().unwrap().uex_token.clone();
-        self.uex.get(resource, &params, &token).await
+        let mut v = self.uex.get(resource, &params, &token).await?;
+        if resource == "vehicles" && params.is_empty() {
+            add_extra_ships(&mut v);
+        }
+        Ok(v)
     }
 
     /// Turn on the game's telemetry server: the Windows user environment
@@ -3983,6 +4015,28 @@ mod death_tests {
         let kinds: Vec<&str> = k.iter().map(|k| k.kind.as_str()).collect();
         assert_eq!(kinds, vec!["death", "death", "revived"], "{k:#?}");
         assert_eq!((k[1].killer.as_str(), k[1].zone.as_str(), k[1].damage_type.as_str()), ("GameplayPatriot", "In DRAK Marauder", "Collision"));
+    }
+}
+
+#[cfg(test)]
+mod extra_ship_tests {
+    use serde_json::json;
+    #[test]
+    fn extras_fill_gaps_only() {
+        let mut v = json!([
+            { "id": 1, "name": "Cutlass Black", "name_full": "Drake Cutlass Black", "company_name": "Drake Interplanetary" },
+            { "id": 2, "name": "Prospector", "name_full": "MISC Prospector", "company_name": "MISC" },
+            { "id": 3, "name": "MFC", "name_full": "Greycat MFC", "company_name": "Greycat Industrial" }
+        ]);
+        super::add_extra_ships(&mut v);
+        let names: Vec<&str> = v.as_array().unwrap().iter().map(|x| x["name_full"].as_str().unwrap()).collect();
+        // UEX already has the MFC: not added twice.
+        assert_eq!(names.iter().filter(|n| **n == "Greycat MFC").count(), 1);
+        assert!(names.contains(&"Anvil Auxilia") && names.contains(&"Origin M60"));
+        // The maker name follows UEX's.
+        let pelican = v.as_array().unwrap().iter().find(|x| x["name_full"] == "MISC Pelican").unwrap();
+        assert_eq!(pelican["company_name"], "MISC");
+        assert_eq!(pelican["bastion_extra"], true);
     }
 }
 
