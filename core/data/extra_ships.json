@@ -1,0 +1,10 @@
+{
+  "_note": "Ships and vehicles that UEX doesn't list yet. Bastion adds one only while UEX has no ship by that name; when UEX adds it, UEX's entry is used. Details here are only what CIG or the wiki have said so far: leave unknown numbers out.",
+  "ships": [
+    { "id": -101, "name": "Auxilia", "name_full": "Anvil Auxilia", "company_name": "Anvil Aerospace", "type": "Ground vehicle", "role": "Medical and crafting (Atlas chassis)" },
+    { "id": -102, "name": "Raptor", "name_full": "MISC Raptor", "company_name": "Musashi Industrial & Starflight Concern", "type": "Ground vehicle", "role": "Utility" },
+    { "id": -103, "name": "Pelican", "name_full": "MISC Pelican", "company_name": "Musashi Industrial & Starflight Concern", "type": "Ground vehicle" },
+    { "id": -104, "name": "MFC", "name_full": "Greycat MFC", "company_name": "Greycat Industrial", "type": "Ground vehicle", "role": "Mobile fabrication (MXC chassis)" },
+    { "id": -105, "name": "M60", "name_full": "Origin M60", "company_name": "Origin Jumpworks", "type": "Ship" }
+  ]
+}
