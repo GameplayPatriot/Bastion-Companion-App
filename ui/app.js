@@ -1219,6 +1219,23 @@ function histNote() {
   return el("div", { class: "banner" }, el("span", { class: "tag" }, v), `Looking up your ${v} history. ${cur === "LIVE" ? "You're playing LIVE." : `You're playing ${cur}.`}`);
 }
 
+// A small line icon: paths and circles ([cx, cy, r]) on a 24×24 grid.
+function lineIcon(paths, circles = [], size = 16) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  for (const [k, v] of Object.entries({ width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) svg.setAttribute(k, v);
+  for (const d of paths) { const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); svg.append(p); }
+  for (const [cx, cy, r] of circles) { const c = document.createElementNS(NS, "circle"); c.setAttribute("cx", cx); c.setAttribute("cy", cy); c.setAttribute("r", r); svg.append(c); }
+  return svg;
+}
+const pinIcon = () => lineIcon(["M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"], [[12, 10, 2.5]], 14);
+
+// The Customize button (sliders icon), the same on every page that has one.
+function customizeButton(open, toggle) {
+  const svg = lineIcon(["M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"], [[16, 6, 2], [10, 12, 2], [18, 18, 2]]);
+  return el("button", { class: "customize-btn" + (open ? " on" : ""), "aria-expanded": String(!!open), onclick: toggle }, svg, "Customize");
+}
+
 // Transactions page options, kept between starts (Customize).
 const TX_OPTS_KEY = "bastion.txView";
 const txOpts = () => Object.assign({ start: "timeline", total: true, chart: true, side: true, group: true, hideSmall: false }, store.get(TX_OPTS_KEY, {}));
@@ -1386,7 +1403,7 @@ PAGES.transactions = () => {
       histSwitch(),
       seg([["timeline", "Timeline"], ["categories", "Categories"]], view, (v) => { S.ui.txView = v; render(); }),
       seg([["session", "This session"], ["day", "24h"], ["week", "7 days"], ["all", "All"]], r, (v) => { S.ui.txRange = v; render(); }),
-      el("button", { class: S.ui.txCustom ? "on" : "", "aria-expanded": String(!!S.ui.txCustom), onclick: () => { S.ui.txCustom = !S.ui.txCustom; render(); } }, "Customize"),
+      customizeButton(S.ui.txCustom, () => { S.ui.txCustom = !S.ui.txCustom; render(); }),
       el("button", { onclick: exportCsv, disabled: !list.length }, "Export CSV"),
       mine ? el("button", { class: "ghost", onclick: async () => { if (confirm(`Delete all ${S.state?.channel || "LIVE"} transaction history?`)) { await call("clear_transactions"); S.txs = []; render(); } } }, "Clear") : null,
       mine ? el("button", { class: "primary", onclick: () => { S.ui.txAdding = true; render(); } }, "+ Add entry") : null),
@@ -1540,7 +1557,7 @@ PAGES.kills = () => {
       histSwitch(),
       seg([["feed", "Feed"], ["fights", "Fights"]], view, (v) => { S.ui.kfView = v; render(); }),
       seg([["all", "All"], ["deaths", "My deaths"], ["ships", "Ships"], ["kills", "My kills"], ["players", "Players"]], f, (v) => { S.ui.killFilter = v; render(); }),
-      el("button", { class: S.ui.kfCustom ? "on" : "", "aria-expanded": String(!!S.ui.kfCustom), onclick: () => { S.ui.kfCustom = !S.ui.kfCustom; render(); } }, "Customize"),
+      customizeButton(S.ui.kfCustom, () => { S.ui.kfCustom = !S.ui.kfCustom; render(); }),
       mine ? el("button", { class: "ghost", title: "Find deaths, revives and ship losses in the logs the game saved from earlier sessions", onclick: async (e) => {
         const b = e.currentTarget; b.disabled = true; b.textContent = "Scanning…";
         try { const r = await call("scan_death_logs"); toast(r.added ? `Found ${r.added} new in ${r.logs} logs.` : `Nothing new in ${r.logs} logs.`, "good"); }
@@ -2019,7 +2036,7 @@ function cargoEstimate() {
   return wrap;
 }
 
-PAGES.hangar = () => el("div", {}, head("Hangar", "Ships you own"), fleetView());
+PAGES.hangar = () => fleetView();
 PAGES.ships = PAGES.hangar; // old name
 
 // Where Bastion last saw a ship (see Fleet::put_location).
@@ -2049,68 +2066,167 @@ function shipWhereCell(name) {
     el("div", { class: "faint", style: "font-size:12px" }, "Last seen " + when(w.at)));
 }
 
+// Hangar options, kept between starts (Customize).
+const HG_OPTS_KEY = "bastion.hangarView";
+const hgOpts = () => Object.assign({ start: "cards", summary: true, pics: true, flown: true, compact: false, sort: "seen" }, store.get(HG_OPTS_KEY, {}));
+const setHgOpt = (k, v) => { store.set(HG_OPTS_KEY, { ...hgOpts(), [k]: v }); render(); };
+// A ship's status for the Hangar: [key, label, colour class, sort rank].
+function hgStatus(w) {
+  if (!w) return ["unseen", "Not seen yet", "", 5];
+  return { in_use: ["with", "With you", "green", 0], left: ["left", "Left", "amber", 1], destroyed: ["destroyed", "Destroyed", "red", 2], claimed: ["claimed", "Claimed", "blue", 3], parked: ["stored", "Stored", "blue", 4] }[w.state] || ["stored", "Seen", "", 4];
+}
+const hgPlace = (w) => { const p = (w?.place || []).filter(Boolean); return p.length ? p[p.length - 1] : ""; };
+
 function fleetView() {
-  const name = el("input", { placeholder: "Ship name, e.g. Drake Cutlass Black", class: "grow", list: "vehicle-names" });
-  const own = el("select", {}, ["pledge", "in-game", "loaner", "other"].map((o) => el("option", { value: o }, o[0].toUpperCase() + o.slice(1))));
-  const note = el("input", { placeholder: "Note (LTI, paint, loadout…)", style: "width:240px" });
+  const o = hgOpts();
+  const view = (S.ui.hgView ||= o.start);
+  const f = S.ui.hgFilter || "all";
   const dl = el("datalist", { id: "vehicle-names" });
+  const hadVehicles = !!S.vehicles?.length;
   uexCached("vehicles").then((v) => {
     S.vehicles = v || [];
     setKids(dl, ...S.vehicles.map((x) => el("option", { value: x.name_full || x.name })));
+    // Cargo and SCU need the ship list: draw again once, the first time it arrives.
+    if (!hadVehicles && S.vehicles.length && S.page === "hangar") render();
   }).catch(() => {});
+  const vehicleFor = (name) => { const n = normName(name); return (S.vehicles || []).find((x) => normName(x.name_full || x.name) === n) || (S.vehicles || []).find((x) => n.endsWith(" " + normName(x.name))); };
 
   const add = async (shipName, ownership, noteText) => {
     if (!shipName.trim()) return;
-    const v = (S.vehicles || []).find((x) => (x.name_full || x.name) === shipName);
+    const v = vehicleFor(shipName);
     const ship = await call("add_ship", { ship: {
       id: "", added_at: "", name: shipName.trim(), manufacturer: v?.company_name || "",
-      uex_id: v?.id ?? null, ownership, note: noteText,
+      uex_id: v?.id ?? null, ownership, note: noteText || "",
     } });
     S.fleet.owned.push(ship);
     toast(`Added ${ship.name} to your hangar`, "good");
     render();
   };
+  const remove = async (ship) => {
+    if (!confirm(`Remove ${ship.name} from your hangar?`)) return;
+    await call("remove_ship", { id: ship.id });
+    S.fleet.owned = (S.fleet.owned || []).filter((x) => x.id !== ship.id);
+    render();
+  };
 
   const owned = S.fleet.owned || [];
-  const ownedNames = new Set(owned.map((o) => o.name));
-  const seen = (S.fleet.seen || []).filter((s) => !ownedNames.has(s.name) && !shipWhere(s.name)).sort((a, b) => b.last_seen.localeCompare(a.last_seen));
+  const rows = owned.map((ship) => {
+    const w = shipWhere(ship.name), stt = hgStatus(w), v = vehicleFor(ship.name);
+    return { ship, w, stt, v, seenAt: w?.at || "" };
+  });
+  const keep = (r) => f === "all" || (f === "out" && ["with", "left"].includes(r.stt[0])) || (f === "stored" && ["stored", "claimed"].includes(r.stt[0])) || r.stt[0] === f;
+  const sorted = rows.filter(keep).sort((a, b) =>
+    o.sort === "name" ? a.ship.name.localeCompare(b.ship.name) :
+    o.sort === "status" ? a.stt[3] - b.stt[3] || a.ship.name.localeCompare(b.ship.name) :
+    String(b.seenAt).localeCompare(String(a.seenAt)) || a.ship.name.localeCompare(b.ship.name));
 
-  return el("div", { class: "grid" },
-    el("div", { class: "card" },
-      el("h2", {}, "Add a ship"),
-      el("div", { class: "row" }, name, own, note, dl,
-        el("button", { class: "primary", onclick: () => add(name.value, own.value, note.value) }, "Add")),
-      el("div", { class: "sub", style: "margin-top:8px" }, "RSI doesn't offer an API for your hangar, so pledge ships are added by hand. Ships you fly show up below.")),
-    seen.length ? el("div", { class: "card" },
-      el("h2", {}, "Recently flown, not in your hangar"),
-      el("div", { class: "row" }, seen.slice(0, 12).map((s) =>
-        el("button", { class: "small", onclick: () => add(s.name, "in-game", "") }, "+ " + s.name)))) : null,
-    el("div", { class: "card flush" },
-      el("h2", {}, `Your ships · ${owned.length}`),
-      owned.length
-        ? el("table", {},
-            el("thead", {}, el("tr", {}, el("th", {}), el("th", {}, "Ship"), el("th", {}, "Where"), el("th", {}, "Type"), el("th", {}, "Note"), el("th", {}))),
-            el("tbody", {}, owned.map((o) => el("tr", {},
-              el("td", { style: "width:80px" }, o.image ? picEl(smallPic(o.image, 160), o.name, "ship-thumb") : el("div", { class: "ship-thumb" })),
-              el("td", {}, el("b", {}, o.name), o.manufacturer ? el("div", { class: "faint", style: "font-size:12px" }, o.manufacturer) : null),
-              el("td", {}, shipWhereCell(o.name)),
-              el("td", {}, el("span", { class: "badge " + (o.ownership === "pledge" ? "blue" : "") }, o.ownership)),
-              el("td", { class: "muted" }, o.note),
-              el("td", { class: "num" },
-                el("button", { class: "small ghost", onclick: () => openShipInDatabase(o.name) }, "Details"),
-                el("button", { class: "small ghost", onclick: async () => { await call("remove_ship", { id: o.id }); S.fleet.owned = owned.filter((x) => x.id !== o.id); render(); } }, "Remove"))))))
-        : el("div", { class: "empty" }, "No ships yet.")),
-    (() => {
-      // Ships Bastion has seen that aren't in your list: where they are too.
-      const others = Object.values(S.fleet.locations || {}).filter((w) => !owned.some((o) => shipWhere(o.name) === w)).sort((a, b) => String(b.at).localeCompare(String(a.at)));
-      return others.length ? el("div", { class: "card flush" },
-        el("h2", {}, "Other ships you've flown"),
-        el("table", {}, el("tbody", {}, others.slice(0, 15).map((w) => el("tr", {},
-          el("td", {}, el("b", {}, w.name)),
-          el("td", {}, shipWhereCell(w.name)),
-          el("td", { class: "num" }, el("button", { class: "small ghost", onclick: () => add(w.name, "in-game", "") }, "+ Add to hangar"))))))) : null;
-    })(),
-    el("div", { class: "sub", style: "margin:-4px 2px 0" }, "Where: Bastion notes it when you get in or out of a ship, lose one or claim one. The game doesn't list where every ship is stored, so ships you haven't flown since installing Bastion show as Not seen yet."));
+  // ---- the pieces ----
+  const where = (r) => r.stt[0] === "unseen" ? "Fly it once and Bastion will know"
+    : r.stt[0] === "destroyed" ? (hgPlace(r.w) ? `Near ${hgPlace(r.w)}. Claim it at a ship terminal` : "Claim it at a ship terminal")
+    : r.stt[0] === "left" ? `Near ${hgPlace(r.w) || "somewhere unknown"}`
+    : r.stt[0] === "claimed" ? `Ready at ${hgPlace(r.w) || "the terminal"}`
+    : hgPlace(r.w) || "Somewhere unknown";
+  const pic = (name, big) => {
+    const box = el("div", { class: "hg-pic-img" + (big ? "" : " small") });
+    box.dataset.ship = name;
+    shipThumbSeen.observe(box);
+    return box;
+  };
+  const card = (r) => el("div", { class: "card hg-card" + (r.stt[0] === "destroyed" ? " lost" : "") },
+    o.pics ? el("div", { class: "hg-pic" + (o.compact ? " compact" : "") }, pic(r.ship.name, true), el("span", { class: "badge " + r.stt[2] }, r.stt[1])) : null,
+    el("div", { class: "hg-body" },
+      el("div", { class: "row", style: "justify-content:space-between;align-items:flex-start;flex-wrap:nowrap;gap:8px" },
+        el("div", { style: "min-width:0" }, el("div", { class: "hg-name" }, r.ship.name),
+          el("div", { class: "faint", style: "font-size:12.5px" }, [r.ship.manufacturer, r.ship.ownership === "in-game" ? "Bought in game" : r.ship.ownership ? r.ship.ownership[0].toUpperCase() + r.ship.ownership.slice(1) : ""].filter(Boolean).join(" · "))),
+        o.pics ? (r.v?.scu ? el("span", { class: "mono faint", style: "font-size:12px;white-space:nowrap" }, fmt(r.v.scu) + " SCU") : null) : el("span", { class: "badge " + r.stt[2] }, r.stt[1])),
+      el("div", { class: "row hg-where", title: (r.w?.place || []).join(" › ") },
+        el("span", { class: "hg-pin" }, pinIcon()), el("span", { class: "grow" }, where(r)),
+        r.seenAt ? el("span", { class: "faint", style: "font-size:12px;white-space:nowrap" }, when(r.seenAt)) : null),
+      r.ship.note ? el("div", { class: "muted", style: "font-size:12.5px" }, r.ship.note) : null,
+      el("div", { class: "row hg-actions" },
+        el("button", { class: "small ghost grow", onclick: () => openShipInDatabase(r.ship.name) }, "Open in Database"),
+        el("button", { class: "small ghost", "aria-label": `Remove ${r.ship.name}`, title: "Remove from your hangar", onclick: () => remove(r.ship) }, "Remove"))));
+
+  const placeRow = (r) => el("div", { class: "hg-row" },
+    el("div", { style: "min-width:0" }, el("b", {}, r.ship.name), el("div", { class: "faint", style: "font-size:12.5px" }, [r.ship.manufacturer, r.v?.scu ? fmt(r.v.scu) + " SCU" : ""].filter(Boolean).join(" · "))),
+    el("span", { class: "badge " + r.stt[2] }, r.stt[1]),
+    el("span", { class: "faint", style: "font-size:12px;text-align:right" }, r.seenAt ? when(r.seenAt) : ""),
+    el("button", { class: "small ghost", onclick: () => openShipInDatabase(r.ship.name) }, "Open"));
+
+  const byPlace = () => {
+    const here = normName(hgPlace({ place: S.state?.snapshot?.location || [] }));
+    const groups = new Map();
+    for (const r of sorted) {
+      const key = r.stt[0] === "destroyed" ? "~claim" : r.stt[0] === "unseen" ? "~unseen" : (hgPlace(r.w) || "Somewhere unknown");
+      if (!groups.has(key)) groups.set(key, { key, rows: [], path: (r.w?.place || []).slice(0, -1).join(" › "), left: r.stt[0] === "left" });
+      groups.get(key).rows.push(r);
+    }
+    const rank = (g) => g.key === "~claim" ? 8 : g.key === "~unseen" ? 9 : normName(g.key) === here || g.rows.some((r) => r.stt[0] === "with") ? 0 : 1;
+    const list = [...groups.values()].sort((a, b) => rank(a) - rank(b) || a.key.localeCompare(b.key));
+    return el("div", { class: "hg-places" }, list.map((g) => {
+      const isHere = rank(g) === 0;
+      const title = g.key === "~claim" ? "Needs a claim" : g.key === "~unseen" ? "Not seen yet" : (g.left ? "Near " : "") + g.key;
+      const sub = g.key === "~claim" ? "Destroyed ships: claim them at any ship terminal" : g.key === "~unseen" ? "Fly these once and Bastion will know where they are" : [g.path, isHere ? "you are here" : ""].filter(Boolean).join(" · ");
+      return el("div", { class: "card flush hg-place" + (isHere ? " here" : "") + (g.key === "~claim" ? " claim" : "") },
+        el("div", { class: "hg-place-h" },
+          el("div", {}, el("b", {}, title), sub ? el("span", { class: "faint" }, " · " + sub) : null),
+          el("span", { class: "muted", style: "font-size:13px" }, g.rows.length === 1 ? "1 ship" : `${g.rows.length} ships`)),
+        g.rows.map(placeRow));
+    }));
+  };
+
+  // ---- summary ----
+  const withYou = rows.find((r) => r.stt[0] === "with");
+  const lost = rows.filter((r) => r.stt[0] === "destroyed");
+  const scu = rows.reduce((a, r) => a + (Number(r.v?.scu) || 0), 0);
+  const pledged = owned.filter((x) => x.ownership === "pledge").length;
+  const summary = o.summary && owned.length ? el("div", { class: "kf-stats" },
+    el("div", { class: "card stat" }, el("span", { class: "label" }, "Ships"), el("span", { class: "value" }, owned.length), el("span", { class: "faint", style: "font-size:12px" }, `${pledged} pledged · ${owned.length - pledged} other`)),
+    el("div", { class: "card stat" }, el("span", { class: "label" }, "With you"), el("span", { class: "value pos", style: "font-size:20px" }, withYou ? withYou.ship.name : "—"), el("span", { class: "faint", style: "font-size:12px" }, withYou ? (hgPlace(withYou.w) || "flying") : "On foot or not in game")),
+    el("div", { class: "card stat" }, el("span", { class: "label" }, "Needs a claim"), el("span", { class: "value " + (lost.length ? "neg" : "") }, lost.length), el("span", { class: "faint", style: "font-size:12px" }, lost.map((r) => r.ship.name).join(", ") || "None")),
+    el("div", { class: "card stat" }, el("span", { class: "label" }, "Total cargo"), el("span", { class: "value" }, fmt(scu), el("span", { class: "faint", style: "font-size:13px" }, " SCU")), el("span", { class: "faint", style: "font-size:12px" }, "across ships you own"))) : null;
+
+  // ---- ships flown but not in your list ----
+  const ownedNames = new Set(owned.map((x) => normName(x.name)));
+  const flown = (() => {
+    const fromLoc = Object.values(S.fleet.locations || {}).filter((w) => !owned.some((x) => shipWhere(x.name) === w)).map((w) => ({ name: w.name, w, at: w.at }));
+    const fromSeen = (S.fleet.seen || []).filter((x) => !ownedNames.has(normName(x.name)) && !shipWhere(x.name)).map((x) => ({ name: x.name, w: null, at: x.last_seen }));
+    return [...fromLoc, ...fromSeen].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 8);
+  })();
+  const flownStrip = o.flown && flown.length ? el("div", { class: "card hg-flown" },
+    el("span", { class: "label" }, "Flown, not in your list"),
+    flown.map((x) => el("div", { class: "row", style: "gap:10px;flex-wrap:nowrap" },
+      el("div", {}, el("b", {}, x.name), el("div", { class: "faint", style: "font-size:12px" }, x.w ? `${hgStatus(x.w)[1]} · ${hgPlace(x.w) || "somewhere"} · ${when(x.at)}` : "Last flown " + when(x.at))),
+      el("button", { class: "small ghost", onclick: () => add(x.name, "in-game", "") }, "+ Add")))) : null;
+
+  // ---- add a ship ----
+  const nameIn = el("input", { placeholder: "Add a ship…", list: "vehicle-names", "aria-label": "Ship to add", style: "width:200px" });
+  const own = el("select", { "aria-label": "Ownership" }, [["pledge", "Pledged"], ["in-game", "Bought in game"], ["loaner", "Loaner"], ["other", "Other"]].map(([v, l]) => el("option", { value: v }, l)));
+  const radio = (v, label) => el("label", { class: "row", style: "gap:8px" }, el("input", { type: "radio", name: "hg-start", checked: o.start === v, onchange: () => { S.ui.hgView = v; setHgOpt("start", v); } }), label);
+  const check = (k, label) => el("label", { class: "row", style: "gap:8px" }, el("input", { type: "checkbox", checked: !!o[k], onchange: (e) => setHgOpt(k, e.target.checked) }), label);
+  const counts = { all: rows.length, out: rows.filter((r) => ["with", "left"].includes(r.stt[0])).length, stored: rows.filter((r) => ["stored", "claimed"].includes(r.stt[0])).length, destroyed: lost.length, unseen: rows.filter((r) => r.stt[0] === "unseen").length };
+
+  return el("div", {},
+    head("Hangar", "Your ships, and where Bastion last saw them",
+      seg([["cards", "Cards"], ["places", "By place"]], view, (v) => { S.ui.hgView = v; render(); }),
+      customizeButton(S.ui.hgCustom, () => { S.ui.hgCustom = !S.ui.hgCustom; render(); }),
+      nameIn, own, dl,
+      el("button", { class: "primary", onclick: () => add(nameIn.value, own.value, "") }, "+ Add")),
+    S.ui.hgCustom ? el("div", { class: "card tx-custom" },
+      el("div", {}, el("div", { class: "label" }, "Open on"), radio("cards", "Cards"), radio("places", "By place")),
+      el("div", {}, el("div", { class: "label" }, "Show"), check("summary", "Summary cards"), check("pics", "Ship pictures"), check("flown", "Ships flown but not in your list")),
+      el("div", {}, el("div", { class: "label" }, "Cards"), check("compact", "Compact (more across)"),
+        el("label", { class: "row", style: "gap:8px" }, "Sort by",
+          el("select", { onchange: (e) => setHgOpt("sort", e.target.value) }, [["seen", "Last seen"], ["name", "Name"], ["status", "Status"]].map(([v, l]) => el("option", { value: v, selected: o.sort === v }, l)))))) : null,
+    summary,
+    owned.length ? el("div", { style: "margin-bottom:14px" }, seg([["all", `All · ${counts.all}`], ["out", "Out and about"], ["stored", "Stored"], ["destroyed", "Needs a claim"], ["unseen", "Not seen yet"]], f, (v) => { S.ui.hgFilter = v; render(); })) : null,
+    owned.length
+      ? (sorted.length
+          ? (view === "places" ? byPlace() : el("div", { class: "hg-grid" + (o.compact ? " compact" : "") }, sorted.map(card)))
+          : el("div", { class: "card empty" }, "No ships match this filter."))
+      : el("div", { class: "card empty" }, "No ships yet. Add one above: RSI doesn't offer an API for your hangar, so pledge ships are added by hand. Ships you fly show up below."),
+    flownStrip,
+    el("div", { class: "sub", style: "margin-top:10px" }, "Where: Bastion notes it when you get in or out of a ship, log off, lose one or claim one. The game doesn't list where every ship is stored, so ships you haven't flown since installing Bastion show as Not seen yet."));
 }
 
 // Wait for a promise, but not forever (pictures shouldn't hold up a page).
