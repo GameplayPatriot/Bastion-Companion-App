@@ -85,7 +85,40 @@ fn fake_exe(set: &prost_types::FileDescriptorSet) -> Vec<u8> {
 
 // --- a minimal dynamic gRPC server standing in for the game -----------------
 
-type Frames = Arc<Mutex<Option<mpsc::Receiver<DynamicMessage>>>>;
+/// Frames the test sends, waiting for whichever client is connected now.
+/// Bastion's telemetry client reconnects if a connection drops (GitHub's slow
+/// Windows machines do this), so a reconnecting client must still get every
+/// frame it hasn't received yet.
+#[derive(Default)]
+struct Relay {
+    pending: std::collections::VecDeque<DynamicMessage>,
+    client: Option<mpsc::Sender<DynamicMessage>>,
+}
+
+impl Relay {
+    fn flush(&mut self) {
+        while let Some(f) = self.pending.pop_front() {
+            let Some(c) = &self.client else {
+                self.pending.push_front(f);
+                return;
+            };
+            match c.try_send(f) {
+                Ok(()) => {}
+                Err(mpsc::error::TrySendError::Full(f)) => {
+                    self.pending.push_front(f);
+                    return;
+                }
+                Err(mpsc::error::TrySendError::Closed(f)) => {
+                    self.pending.push_front(f);
+                    self.client = None;
+                    return;
+                }
+            }
+        }
+    }
+}
+
+type Frames = Arc<Mutex<Relay>>;
 
 #[derive(Clone)]
 struct FakeGame {
@@ -106,7 +139,13 @@ impl tonic::server::ServerStreamingService<DynamicMessage> for StreamSvc {
     type ResponseStream = RespStream;
     type Future = Pin<Box<dyn Future<Output = Result<tonic::Response<RespStream>, tonic::Status>> + Send>>;
     fn call(&mut self, _req: tonic::Request<DynamicMessage>) -> Self::Future {
-        let rx = self.0.lock().unwrap().take().expect("single client");
+        // A new (or reconnecting) client takes over the frames still to send.
+        let (tx, rx) = mpsc::channel(64);
+        {
+            let mut relay = self.0.lock().unwrap();
+            relay.client = Some(tx);
+            relay.flush();
+        }
         Box::pin(async move {
             let s: RespStream = Box::pin(ReceiverStream::new(rx).map(Ok));
             Ok(tonic::Response::new(s))
@@ -163,7 +202,19 @@ async fn full_flow() {
     };
     let method = pi_core::schema::find_stream_method(&pool).unwrap();
     let (frame_tx, frame_rx) = mpsc::channel(16);
-    let game = FakeGame { method, frames: Arc::new(Mutex::new(Some(frame_rx))) };
+    let relay: Frames = Arc::default();
+    {
+        let relay = relay.clone();
+        let mut frame_rx = frame_rx;
+        tokio::spawn(async move {
+            while let Some(f) = frame_rx.recv().await {
+                let mut r = relay.lock().unwrap();
+                r.pending.push_back(f);
+                r.flush();
+            }
+        });
+    }
+    let game = FakeGame { method, frames: relay };
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(
