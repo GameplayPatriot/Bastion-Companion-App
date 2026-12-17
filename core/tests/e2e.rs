@@ -93,6 +93,10 @@ fn fake_exe(set: &prost_types::FileDescriptorSet) -> Vec<u8> {
 struct Relay {
     pending: std::collections::VecDeque<DynamicMessage>,
     client: Option<mpsc::Sender<DynamicMessage>>,
+    /// How many times a client connected (shown if the test fails).
+    connects: usize,
+    /// Frames handed to a client.
+    delivered: usize,
 }
 
 impl Relay {
@@ -103,7 +107,7 @@ impl Relay {
                 return;
             };
             match c.try_send(f) {
-                Ok(()) => {}
+                Ok(()) => self.delivered += 1,
                 Err(mpsc::error::TrySendError::Full(f)) => {
                     self.pending.push_front(f);
                     return;
@@ -144,6 +148,7 @@ impl tonic::server::ServerStreamingService<DynamicMessage> for StreamSvc {
         {
             let mut relay = self.0.lock().unwrap();
             relay.client = Some(tx);
+            relay.connects += 1;
             relay.flush();
         }
         Box::pin(async move {
@@ -214,7 +219,7 @@ async fn full_flow() {
             }
         });
     }
-    let game = FakeGame { method, frames: relay };
+    let game = FakeGame { method, frames: relay.clone() };
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(
@@ -270,10 +275,27 @@ async fn full_flow() {
         "events": {"events": [{"type": "ACTOR_SPAWN"}]}
     }))).await.unwrap();
 
-    assert!(
-        wait_for(Box::new(|e| e.iter().any(|x| matches!(x, CoreEvent::GameEvent { event_type, .. } if event_type == "ACTOR_SPAWN")))).await,
-        "telemetry events arrive"
-    );
+    if !wait_for(Box::new(|e| e.iter().any(|x| matches!(x, CoreEvent::GameEvent { event_type, .. } if event_type == "ACTOR_SPAWN")))).await {
+        // Say what the connection was doing, so a failure on GitHub can be fixed.
+        let seen = events.lock().unwrap();
+        let statuses: Vec<String> = seen
+            .iter()
+            .filter_map(|x| match x {
+                CoreEvent::Status(s) => Some(format!("  {} {:?}: {}", s.source, s.state, s.detail)),
+                _ => None,
+            })
+            .collect();
+        let games = seen.iter().filter(|x| matches!(x, CoreEvent::GameEvent { .. })).count();
+        let r = relay.lock().unwrap();
+        panic!(
+            "telemetry events arrive: none after 90 s.\nFake server: {} connection(s), {} frame(s) delivered, {} waiting.\nGame events seen: {games}; events seen in all: {}.\nStatus updates, oldest first:\n{}",
+            r.connects,
+            r.delivered,
+            r.pending.len(),
+            seen.len(),
+            statuses.join("\n")
+        );
+    }
     // Old Game.log lines are caught up on quietly, then one Resync is sent.
     assert!(wait_for(Box::new(|e| e.iter().any(|x| matches!(x, CoreEvent::Resync)))).await, "log backlog caught up");
     assert!(!events.lock().unwrap().iter().any(|x| matches!(x, CoreEvent::Kill(_))), "no per-line UI flood during catch-up");
