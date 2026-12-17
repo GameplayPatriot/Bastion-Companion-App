@@ -74,7 +74,10 @@ Deno.serve(async (req) => {
       checks,
       window_start: windowStart.toISOString(),
     });
-    if (error) return json({ error: "Couldn't start the check. Try again." }, 500);
+    if (error) {
+      console.error("rsi-verify start: saving the claim failed", error);
+      return json({ error: "Couldn't start the check. Try again." }, 500);
+    }
     return json({ handle, code, expires_at: expires.toISOString() });
   }
 
@@ -125,7 +128,10 @@ Deno.serve(async (req) => {
     const { error } = await admin.from("profiles")
       .update({ rsi_handle: handle, rsi_verified_at: now.toISOString() })
       .eq("id", user.id);
-    if (error) return json({ error: "Couldn't save the result. Try again." }, 500);
+    if (error) {
+      console.error("rsi-verify check: saving the result failed", error);
+      return json({ error: "Couldn't save the result. Try again." }, 500);
+    }
     await admin.from("rsi_claims").delete().eq("user_id", user.id);
     return json({ verified: true, handle });
   }

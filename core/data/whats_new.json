@@ -1,4 +1,7 @@
 {
+  "0.4.0-beta.5": [
+    "Fixed: turning on two-step sign-in said the server didn't send a QR code"
+  ],
   "0.4.0-beta.4": [
     "Social Tools preview: your picture sits in the top-right corner. Click it for your profile, two-step sign-in, Settings and Sign out",
     "Social Tools preview: your profile page, saved to Bastion's server: picture, the name others see and a line about you",
