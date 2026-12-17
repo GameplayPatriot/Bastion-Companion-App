@@ -7,6 +7,7 @@ use std::sync::Arc;
 use tauri::{Emitter, Manager, State};
 
 mod auth;
+mod server;
 mod releases;
 mod icon;
 mod windows;
@@ -511,6 +512,7 @@ async fn auth_sign_in(app: tauri::AppHandle, auth: AuthState<'_>) -> Res<auth::S
     let a = auth.inner().clone();
     let r = a.sign_in().await;
     let _ = app.emit("auth-changed", a.status());
+    a.seen(&app.package_info().version.to_string()).await;
     r
 }
 
@@ -531,6 +533,7 @@ async fn auth_mfa_enroll(auth: AuthState<'_>, name: String) -> Res<auth::Enrollm
 async fn auth_mfa_verify(app: tauri::AppHandle, auth: AuthState<'_>, factor_id: Option<String>, code: String) -> Res<auth::Status> {
     let s = auth.mfa_verify(factor_id, &code).await?;
     let _ = app.emit("auth-changed", s.clone());
+    auth.seen(&app.package_info().version.to_string()).await;
     Ok(s)
 }
 
@@ -576,6 +579,84 @@ async fn auth_sign_out(app: tauri::AppHandle, auth: AuthState<'_>) -> Res<auth::
     let s = auth.sign_out().await;
     let _ = app.emit("auth-changed", s.clone());
     Ok(s)
+}
+
+// --- Bastion's server: check-ins, bug reports, the admin dashboard (server.rs).
+
+/// Turn anonymous check-ins on or off, and/or mark the note about them as seen.
+#[tauri::command]
+fn set_checkins(engine: Eng, on: Option<bool>, note_seen: Option<bool>) -> Res<()> {
+    let mut s = engine.settings();
+    if let Some(on) = on {
+        s.checkins = on;
+    }
+    if let Some(n) = note_seen {
+        s.checkin_note_seen = n;
+    }
+    engine.save_settings(s).map_err(err)
+}
+
+/// Send a bug report to Bastion's server. Returns its number.
+#[tauri::command]
+async fn send_bug_report(
+    app: tauri::AppHandle,
+    engine: Eng<'_>,
+    auth: AuthState<'_>,
+    title: String,
+    details: String,
+    include_logs: bool,
+    with_name: bool,
+) -> Res<server::SentReport> {
+    let engine = engine.inner().clone();
+    let v = app.package_info().version.to_string();
+    let zip = if include_logs {
+        let (e, v2, d) = (engine.clone(), v.clone(), details.clone());
+        Some(tauri::async_runtime::spawn_blocking(move || e.bug_report_bytes(&v2, &d)).await.map_err(err)?.map_err(err)?)
+    } else {
+        None
+    };
+    let channel = engine.settings().update_channel;
+    let dir = engine.data_dir();
+    let r = server::send_report(
+        auth.inner(),
+        &dir,
+        server::Report { title: &title, details: &details, with_name, zip, version: &v, channel: &channel },
+    )
+    .await?;
+    pi_core::applog::info(&format!("Bug report #{} sent", r.id));
+    Ok(r)
+}
+
+/// The reports this PC sent, with their latest status if `refresh`.
+#[tauri::command]
+async fn my_bug_reports(engine: Eng<'_>, refresh: bool) -> Res<Vec<server::SentReport>> {
+    let dir = engine.data_dir();
+    if refresh {
+        server::refresh_reports(&dir).await
+    } else {
+        Ok(server::my_reports(&dir))
+    }
+}
+
+/// Your staff role on Bastion's server ("owner"/"admin"), or nothing.
+#[tauri::command]
+async fn staff_role(auth: AuthState<'_>) -> Res<Option<String>> {
+    server::staff_role(auth.inner()).await
+}
+
+/// One of the admin dashboard's calls (the server checks staff and two-step).
+#[tauri::command]
+async fn admin_call(auth: AuthState<'_>, name: String, args: Value) -> Res<Value> {
+    server::admin(auth.inner(), &name, args).await
+}
+
+/// Save a report's zip to Downloads (it isn't opened) and show it in its folder.
+#[tauri::command]
+async fn admin_download_report(auth: AuthState<'_>, id: u64) -> Res<String> {
+    let dir = pi_core::updater::downloads_dir().ok_or("No Downloads folder")?;
+    let path = server::download_report(auth.inner(), id, &dir).await?;
+    let _ = reveal(&path, true);
+    Ok(path.display().to_string())
 }
 
 /// Restart to update: close Bastion, run the installer, reopen.
@@ -907,6 +988,31 @@ pub fn run() {
                     }
                 });
             }
+            {
+                // Anonymous check-in a minute after start-up, then every 6 hours
+                // (unless turned off in Settings). Signed-in players are also
+                // noted as seen, separately and with the sign-in.
+                let engine = engine.clone();
+                let app_h = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let version = app_h.package_info().version.to_string();
+                    let windows = tauri::async_runtime::spawn_blocking(server::windows_name).await.unwrap_or_default();
+                    tokio_sleep_secs(60).await;
+                    loop {
+                        let s = engine.settings();
+                        if s.checkins {
+                            let id = server::install_id(&engine.data_dir());
+                            if let Err(e) = server::checkin(&id, &version, &s.update_channel, &windows).await {
+                                pi_core::applog::info(&format!("Check-in didn't go through: {e}"));
+                            }
+                        }
+                        let auth = app_h.state::<Arc<auth::Auth>>().inner().clone();
+                        auth.restore().await;
+                        auth.seen(&version).await;
+                        tokio_sleep_secs(server::CHECKIN_EVERY_SECS).await;
+                    }
+                });
+            }
             tauri::async_runtime::spawn(async move {
                 engine.start_services();
                 engine.start_channel_watch();
@@ -1030,6 +1136,12 @@ pub fn run() {
             open_releases_page,
             auth_status,
             auth_sign_in,
+            set_checkins,
+            send_bug_report,
+            my_bug_reports,
+            staff_role,
+            admin_call,
+            admin_download_report,
             auth_cancel,
             auth_avatar,
             auth_mfa_enroll,

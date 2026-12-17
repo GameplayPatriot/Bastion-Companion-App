@@ -1,4 +1,10 @@
 {
+  "0.4.0-beta.6": [
+    "Report a bug now sends straight to the developer (no Discord needed). Anonymous unless you choose to add your name, and you can still save it as a file",
+    "My reports in Settings › Help & diagnostics shows what happened to reports you sent",
+    "Anonymous check-ins: a random install ID, version and Windows version, so the developer knows how many people use Bastion. Turn it off in Settings › Help & diagnostics",
+    "Behind the scenes: an admin dashboard for the developer, locked behind two-step sign-in"
+  ],
   "0.4.0-beta.5": [
     "Fixed: turning on two-step sign-in said the server didn't send a QR code"
   ],

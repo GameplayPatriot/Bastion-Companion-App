@@ -58,6 +58,11 @@ pub struct Settings {
     pub update_channel: String,
     /// The in-game overlay (Bastion's own see-through window over the game).
     pub overlay: Overlay,
+    /// Anonymous check-ins: a random install ID, the version, update channel
+    /// and Windows version, so the developer can count active installs.
+    pub checkins: bool,
+    /// The one-time note about check-ins has been seen.
+    pub checkin_note_seen: bool,
 }
 
 /// The start-up screens; anything else falls back to the first.
@@ -95,6 +100,8 @@ impl Default for Settings {
             update_install_on_close: true,
             update_channel: "stable".into(),
             overlay: Overlay::default(),
+            checkins: true,
+            checkin_note_seen: false,
         }
     }
 }

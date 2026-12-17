@@ -153,6 +153,7 @@ function readNav() {
   });
   SECTION_OF.ships = "pilot"; // old name for Hangar
   SECTION_OF.profile = "org"; // your profile, opened from your picture
+  SECTION_OF.staff = "org"; // the admin dashboard, from the corner menu
 }
 function showSection(sec) {
   if (!sec || !$("#sections")) return;
@@ -958,7 +959,7 @@ PAGES.dashboard = () => {
   const short = (n) => Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(1) + "M" : Math.abs(n) >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(Math.round(n));
 
   return el("div", {},
-    releaseBanner() || updateBanner(), banner,
+    releaseBanner() || updateBanner(), banner, checkinNote(),
     el("div", { class: "dash" },
       el("aside", { class: "dash-now" }, where, wallet, ship, vitals),
       el("div", { class: "dash-main" },
@@ -3843,6 +3844,8 @@ function authChanged(s) {
   AUTH.status = s;
   if (!s?.signed_in) { AUTH.avatar = undefined; PROF.data = null; PROF.enroll = null; PROF.rsi = null; }
   else if (!wasIn) AUTH.avatar = undefined;
+  if (!s?.signed_in || s.needs_code || s.level !== AUTH.lastLevel) { STAFF.role = s?.signed_in ? undefined : null; Object.assign(ADM, { ov: null, acc: null, accSel: null, reps: null, repSel: null, log: null }); }
+  AUTH.lastLevel = s?.level;
   render();
 }
 async function authSignIn() {
@@ -3927,6 +3930,7 @@ function renderCorner() {
     box.replaceChildren(el("button", { class: "small primary me-signin", onclick: () => go("profile") }, a.waiting ? "Signing in…" : "Sign in"));
     return;
   }
+  if (STAFF.role === undefined && !a.needs_code) staffRefresh();
   const open = !!S.ui.meMenu, close = () => { S.ui.meMenu = false; render(); };
   const item = (label, fn, extra) => el("button", { class: "me-item", role: "menuitem", onclick: () => { S.ui.meMenu = false; fn(); } }, label, extra ? el("small", { class: "faint" }, extra) : null);
   box.replaceChildren(...[
@@ -3940,6 +3944,7 @@ function renderCorner() {
       item("Edit profile", () => { S.ui.profEdit = true; go("profile"); }),
       item("Two-step sign-in", () => go("profile"), a.factors?.some((f) => f.status === "verified") ? "On" : "Off"),
       item("Settings", () => go("settings"), "App settings"),
+      STAFF.role ? item("Admin dashboard", () => go("staff"), STAFF.role === "owner" ? "Owner" : "Staff") : null,
       el("div", { class: "me-sep" }),
       item("Sign out of Social Tools", authSignOut)) : null,
     open ? el("div", { class: "me-scrim", onclick: close }) : null].filter(Boolean));
@@ -4121,6 +4126,316 @@ function accountCard() {
       el("span", { style: "flex:1" }, el("b", { style: "display:block" }, profileName()), el("small", { class: "faint" }, a.user?.username ? "Discord · @" + a.user.username : "Discord")),
       el("button", { class: "small primary", onclick: () => go("profile") }, "Open my profile"),
       el("button", { class: "small", onclick: authSignOut }, "Sign out")));
+}
+
+// ---------------------------------------------------------------------------
+// Bastion admin dashboard (staff only). Opened from the corner menu. The
+// server checks every call: staff, and two-step done this session.
+// ---------------------------------------------------------------------------
+const STAFF = { role: undefined, loading: false };
+const ADM = { tab: "overview", ov: null, acc: null, accQ: "", accSel: null, accMore: false, reps: null, repFilter: "new", repSel: null, repDraft: null, log: null, busy: "", err: "", reason: "" };
+const REPORT_STATUS = [["new", "New"], ["looking", "Looking into it"], ["fixed", "Fixed in next version"], ["cant_reproduce", "Can't reproduce"], ["closed", "Closed"]];
+const reportStatusName = (s) => (REPORT_STATUS.find(([k]) => k === s) || [s, s])[1];
+
+async function staffRefresh() {
+  const a = AUTH.status;
+  if (!a?.signed_in || a.needs_code) { STAFF.role = a?.signed_in ? undefined : null; return; }
+  if (STAFF.loading) return;
+  STAFF.loading = true;
+  try { STAFF.role = await api.invoke("staff_role"); } catch { STAFF.role = null; }
+  STAFF.loading = false;
+  render();
+}
+
+async function adm(name, args = {}) { return api.invoke("admin_call", { name, args }); }
+
+async function admLoad(what, force) {
+  const key = { overview: "ov", accounts: "acc", reports: "reps", log: "log" }[what];
+  if (!force && ADM[key]) return;
+  ADM.busy = what; ADM.err = "";
+  render();
+  try {
+    if (what === "overview") ADM.ov = await adm("admin_overview");
+    if (what === "accounts") ADM.acc = await adm("admin_accounts", { p_q: ADM.accQ, p_limit: ADM.accMore ? 200 : 50, p_offset: 0 });
+    if (what === "reports") ADM.reps = await adm("admin_reports", { p_status: ADM.repFilter });
+    if (what === "log") ADM.log = await adm("admin_log", { p_limit: 200 });
+  } catch (e) { ADM.err = String(e); }
+  ADM.busy = "";
+  render();
+}
+
+// Compare Bastion versions: 0.4.0-beta.5 < 0.4.0 < 0.4.1.
+function vcmp(a, b) {
+  const p = (v) => { const [main, pre] = String(v || "").split("-"); return { n: main.split(".").map((x) => parseInt(x) || 0), pre: pre || "" }; };
+  const x = p(a), y = p(b);
+  for (let i = 0; i < 3; i++) if ((x.n[i] || 0) !== (y.n[i] || 0)) return (x.n[i] || 0) - (y.n[i] || 0);
+  if (!x.pre !== !y.pre) return x.pre ? -1 : 1;
+  return x.pre.localeCompare(y.pre, undefined, { numeric: true });
+}
+
+function admTile(label, value, sub, tone) {
+  return el("div", { class: "card adm-tile" }, el("div", { class: "adm-k" }, label), el("div", { class: "adm-v" }, value), el("div", { class: "adm-s " + (tone || "") }, sub));
+}
+
+// Daily active installs: one series, so one colour and no legend. Hover or
+// focus a bar for its day and count; a table follows for screen readers.
+function admDailyChart(daily) {
+  const max = Math.max(1, ...daily.map((d) => d.n));
+  const label = el("div", { class: "adm-hover", "aria-hidden": "true" }, "Hover a day");
+  const show = (d) => setKids(label, el("b", {}, fmt(d.n)), ` installs · ${new Date(d.day + "T12:00").toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}`);
+  const bars = el("div", { class: "adm-bars", role: "img", "aria-label": "Daily active installs, last 14 days" },
+    daily.map((d, i) => {
+      const last = i === daily.length - 1;
+      const b = el("div", { class: "adm-bar" + (last ? " today" : ""), tabindex: "0", onmouseenter: () => show(d), onfocus: () => show(d) },
+        el("i", { style: `height:${Math.max(2, (d.n / max) * 100)}%` }));
+      return b;
+    }));
+  const axis = el("div", { class: "adm-axis", "aria-hidden": "true" },
+    daily.map((d, i) => el("span", {}, i === 0 || i === daily.length - 1 || i === 6 ? (i === daily.length - 1 ? "Today" : new Date(d.day + "T12:00").toLocaleDateString([], { month: "short", day: "numeric" })) : "")));
+  const table = el("table", { class: "sr-only" }, el("caption", {}, "Daily active installs"), el("tbody", {}, daily.map((d) => el("tr", {}, el("th", {}, d.day), el("td", {}, String(d.n))))));
+  return el("div", {}, el("div", { class: "adm-yaxis" }, el("span", { class: "faint" }, fmt(max)), label), bars, axis, table);
+}
+
+function admShareList(rows, nameOf, total) {
+  if (!rows.length) return el("div", { class: "faint" }, "Nothing yet.");
+  return el("div", { class: "adm-share" }, rows.slice(0, 8).map((r) => {
+    const pct = total ? Math.round((r.n / total) * 100) : 0;
+    return el("div", { class: "adm-share-row" }, el("span", { class: "adm-share-n" }, nameOf(r)),
+      el("span", { class: "adm-share-t" }, el("i", { style: `width:${pct}%` })), el("span", { class: "adm-share-p" }, `${pct}%`));
+  }));
+}
+
+function admOverview() {
+  const o = ADM.ov;
+  if (!o) { admLoad("overview"); return el("div", { class: "faint" }, "Loading…"); }
+  const change = o.last_week ? Math.round(((o.week - o.last_week) / o.last_week) * 100) : null;
+  const stable = o.versions.filter((v) => v.channel === "stable");
+  const latest = stable.map((v) => v.version).filter((v) => v !== "unknown").sort(vcmp).pop();
+  const stableTotal = stable.reduce((t, v) => t + v.n, 0);
+  const onLatest = latest ? stable.filter((v) => v.version === latest).reduce((t, v) => t + v.n, 0) : 0;
+  const weekTotal = o.versions.reduce((t, v) => t + v.n, 0);
+  return el("div", { class: "adm-stack" },
+    el("div", { class: "adm-tiles" },
+      admTile("Active today", fmt(o.today), "installs that checked in"),
+      admTile("Active this week", fmt(o.week), change === null ? `${fmt(o.new_week)} new this week` : `${change >= 0 ? "+" : ""}${change}% on last week`, change === null ? "" : change >= 0 ? "pos" : "neg"),
+      admTile("Social Tools accounts", fmt(o.accounts), `${fmt(o.verified)} RSI-verified · ${fmt(o.two_step)} with two-step`),
+      admTile("On latest stable", stableTotal ? `${Math.round((onLatest / stableTotal) * 100)}%` : "—", latest ? `v${latest} · stable channel, this week` : "No stable check-ins yet")),
+    el("div", { class: "adm-two" },
+      el("div", { class: "card" }, el("div", { class: "soc-h" }, "Daily active installs · last 14 days"), admDailyChart(o.daily)),
+      el("div", { class: "card" }, el("div", { class: "soc-h" }, "Versions in use · this week"),
+        admShareList(o.versions, (v) => `${v.version}${v.channel === "beta" ? " · beta" : ""}`, weekTotal),
+        el("div", { class: "soc-h", style: "margin-top:16px" }, "Windows"),
+        admShareList(o.windows, (w) => w.name, weekTotal))),
+    el("div", { class: "faint adm-note" }, `${fmt(o.installs)} installs have ever checked in. Check-ins send a random install ID, the version, the update channel and the Windows version: no names, no handles, no sign-in. Players can turn them off in Settings › Help & diagnostics.`));
+}
+
+function admAccounts() {
+  const d = ADM.acc;
+  if (!d && ADM.busy !== "accounts") admLoad("accounts");
+  let t = 0;
+  const search = el("input", { type: "search", value: ADM.accQ, placeholder: "Search by Discord name or RSI handle", "aria-label": "Search accounts", style: "width:300px",
+    oninput: (e) => { ADM.accQ = e.target.value; clearTimeout(t); t = setTimeout(() => admLoad("accounts", true), 350); } });
+  const rows = d?.rows || [];
+  const sel = ADM.accSel;
+  const status = (r) => r.staff ? el("span", { class: "badge blue" }, r.staff === "owner" ? "Owner" : "Staff") : r.suspended ? el("span", { class: "badge red" }, "Suspended") : el("span", { class: "badge green" }, "Active");
+  const table = el("div", { class: "card", style: "padding:0;min-width:0" }, el("div", { class: "table-wrap" }, el("table", {},
+    el("thead", {}, el("tr", {}, ["Name", "RSI handle", "Version", "Last seen", "Two-step", "Status"].map((h) => el("th", {}, h)))),
+    el("tbody", {}, rows.length ? rows.map((r) => el("tr", { class: "adm-row" + (sel?.id === r.id ? " on" : ""), tabindex: "0",
+      onclick: () => admOpenAccount(r.id), onkeydown: (e) => { if (e.key === "Enter") admOpenAccount(r.id); } },
+      el("td", {}, r.discord_name || "—"), el("td", {}, r.rsi_handle ? el("span", {}, r.rsi_handle, " ", el("span", { class: "pos", title: "Verified" }, "✓")) : el("span", { class: "faint" }, "Not verified")),
+      el("td", { class: "mono" }, r.app_version || "—"), el("td", {}, r.last_seen ? ago(r.last_seen) : "—"),
+      el("td", {}, r.two_step ? el("span", { class: "pos" }, "On") : el("span", { class: "faint" }, "Off")), el("td", {}, status(r))))
+      : el("tr", {}, el("td", { colspan: "6", class: "faint" }, ADM.busy === "accounts" ? "Loading…" : "No accounts match."))))),
+    d && d.total > rows.length ? el("div", { style: "padding:10px 14px" }, el("button", { class: "small", onclick: () => { ADM.accMore = true; admLoad("accounts", true); } }, `Show more (${fmt(d.total)} in all)`)) : null);
+  return el("div", { class: "adm-stack" },
+    el("div", { class: "row", style: "gap:10px;justify-content:flex-start" }, search, d ? el("span", { class: "faint" }, `${fmt(d.total)} account${d.total === 1 ? "" : "s"}`) : null),
+    el("div", { class: sel ? "adm-split" : "" }, table, sel ? admAccountPanel(sel) : null),
+    el("div", { class: "faint adm-note" }, "Only Social Tools accounts are listed. Emails, location, friends and org data are never shown here. Opening an account is recorded in the staff log."));
+}
+
+async function admOpenAccount(id) {
+  ADM.accSel = { id, loading: true }; ADM.reason = "";
+  render();
+  try { ADM.accSel = await adm("admin_account", { p_id: id }); ADM.log = null; }
+  catch (e) { toast(String(e), "error"); ADM.accSel = null; }
+  render();
+}
+
+function admAccountPanel(a) {
+  const close = el("button", { class: "ghost small", "aria-label": "Close", onclick: () => { ADM.accSel = null; render(); } }, "✕");
+  if (a.loading) return el("div", { class: "card" }, el("div", { class: "row" }, el("span", { class: "faint grow" }, "Opening…"), close));
+  const line = (k, v) => el("div", { class: "adm-kv" }, el("span", { class: "faint" }, k), el("span", {}, v ?? "—"));
+  const suspended = !!a.suspended_at;
+  const act = async () => {
+    try {
+      await adm("admin_set_suspended", { p_id: a.id, p_on: !suspended, p_reason: ADM.reason });
+      toast(suspended ? "Suspension lifted" : "Account suspended", "good");
+      ADM.acc = null; ADM.log = null;
+      await admOpenAccount(a.id);
+    } catch (e) { toast(String(e), "error"); }
+  };
+  return el("div", { class: "card adm-panel" },
+    el("div", { class: "row" }, el("b", { class: "grow", style: "font-size:16px" }, a.rsi_handle || a.discord_name || "Account"), close),
+    line("Discord name", a.discord_name), line("RSI handle", a.rsi_handle ? `${a.rsi_handle} · verified ${when(a.rsi_verified_at)}` : "Not verified"),
+    line("Bastion version", a.app_version), line("Last seen", a.last_seen ? `${ago(a.last_seen)} (${when(a.last_seen)})` : null),
+    line("Joined", a.created_at ? when(a.created_at) : null), line("Authenticators", String(a.authenticators ?? 0)),
+    a.bio ? line("About", a.bio) : null,
+    suspended ? el("div", { class: "banner", style: "margin:10px 0 0" }, el("span", { class: "tag" }, "Suspended"), `${when(a.suspended_at)}${a.suspended_reason ? " · " + a.suspended_reason : ""}`) : null,
+    el("div", { class: "soc-h", style: "margin-top:14px" }, "Bug reports"),
+    a.reports?.length ? a.reports.map((r) => el("button", { class: "adm-link", onclick: () => { ADM.tab = "reports"; ADM.repFilter = "all"; ADM.reps = null; admOpenReport(r.id); } }, `#${r.id} · ${r.title}`, el("small", { class: "faint" }, " " + reportStatusName(r.status))))
+      : el("div", { class: "faint" }, "None sent with their name."),
+    a.staff ? el("div", { class: "faint", style: "margin-top:14px" }, "Staff accounts can't be suspended here.") : el("div", { style: "margin-top:14px" },
+      suspended ? null : el("input", { type: "text", placeholder: "Reason (kept in the staff log)", "aria-label": "Reason for suspending", value: ADM.reason, maxlength: "200", style: "width:100%;margin-bottom:8px", oninput: (e) => (ADM.reason = e.target.value) }),
+      el("button", { class: suspended ? "" : "danger", onclick: act }, suspended ? "Lift suspension" : "Suspend account"),
+      el("div", { class: "faint", style: "font-size:12px;margin-top:6px" }, "A suspended account can't change its profile or use Social Tools.")));
+}
+
+function admReports() {
+  if (!ADM.reps && ADM.busy !== "reports") admLoad("reports");
+  const list = ADM.reps || [];
+  const sel = ADM.repSel;
+  const filter = seg([["new", "New"], ["looking", "Looking into it"], ["fixed", "Fixed"], ["cant_reproduce", "Can't reproduce"], ["closed", "Closed"], ["all", "All"]], ADM.repFilter,
+    (v) => { ADM.repFilter = v; ADM.reps = null; admLoad("reports", true); });
+  const items = el("div", { class: "card adm-list", style: "padding:0" }, list.length ? list.map((r) => el("button", { class: "adm-item" + (sel?.id === r.id ? " on" : ""), onclick: () => admOpenReport(r.id) },
+    el("span", { class: "adm-item-top" }, el("span", { class: "badge tiny " + ({ new: "red", looking: "amber", fixed: "green" }[r.status] || "") , style: "margin:0" }, reportStatusName(r.status)), el("small", { class: "faint" }, `#${r.id} · ${ago(r.created_at)}`)),
+    el("b", {}, r.title),
+    el("small", { class: "faint" }, [r.handle || "Anonymous", r.app_version ? "v" + r.app_version : null, r.has_file ? "zip " + Math.max(1, Math.round((r.file_size || 0) / 1024)) + " KB" : "no zip"].filter(Boolean).join(" · "))))
+    : el("div", { class: "faint", style: "padding:14px" }, ADM.busy === "reports" ? "Loading…" : "No reports here."));
+  return el("div", { class: "adm-stack" }, filter,
+    el("div", { class: "adm-split" }, items, sel ? admReportPanel(sel) : el("div", { class: "card faint" }, "Pick a report to read it.")),
+    el("div", { class: "faint adm-note" }, "Zips are stored privately, never opened automatically, and deleted after 90 days. Opening and downloading a report is recorded in the staff log."));
+}
+
+async function admOpenReport(id) {
+  ADM.repSel = { id, loading: true };
+  render();
+  try { ADM.repSel = await adm("admin_report", { p_id: id }); ADM.repDraft = { status: ADM.repSel.status, note: ADM.repSel.note || "" }; ADM.log = null; }
+  catch (e) { toast(String(e), "error"); ADM.repSel = null; }
+  render();
+}
+
+function admReportPanel(r) {
+  if (r.loading) return el("div", { class: "card faint" }, "Opening…");
+  const d = ADM.repDraft || { status: r.status, note: r.note || "" };
+  const line = (k, v) => el("div", { class: "adm-kv" }, el("span", { class: "faint" }, k), el("span", {}, v || "—"));
+  const dl = el("button", { disabled: !r.has_file, onclick: async () => {
+    dl.disabled = true;
+    try { const p = await api.invoke("admin_download_report", { id: r.id }); toast("Saved " + p.split(/[\\/]/).pop() + " to Downloads (not opened)", "good"); ADM.log = null; }
+    catch (e) { toast(String(e), "error"); }
+    dl.disabled = false;
+  } }, r.has_file ? `Download zip (${Math.max(1, Math.round((r.file_size || 0) / 1024))} KB)` : "No zip");
+  const save = el("button", { class: "primary", onclick: async () => {
+    save.disabled = true;
+    try {
+      await adm("admin_update_report", { p_id: r.id, p_status: d.status, p_note: d.note });
+      toast(`Report #${r.id} updated. The player sees it next time they look.`, "good");
+      r.status = d.status; r.note = d.note; ADM.reps = null; ADM.log = null; ADM.ov = null;
+      admLoad("reports", true);
+    } catch (e) { toast(String(e), "error"); }
+    save.disabled = false;
+  } }, "Save");
+  return el("div", { class: "card adm-panel" },
+    el("div", { class: "faint", style: "font-size:12px;letter-spacing:.1em" }, `REPORT #${r.id}`),
+    el("b", { style: "display:block;font-size:17px;margin:2px 0 10px" }, r.title),
+    r.details ? el("div", { class: "adm-details" }, r.details) : el("div", { class: "faint" }, "No details."),
+    el("div", { style: "margin-top:12px" }, line("From", r.handle || "Anonymous"), line("Sent", when(r.created_at)),
+      line("Bastion", [r.app_version, r.channel].filter(Boolean).join(" · ")), line("Windows", r.windows)),
+    el("div", { class: "row", style: "gap:8px;justify-content:flex-start;margin-top:12px" }, dl),
+    el("div", { class: "soc-h", style: "margin-top:16px" }, "Status"),
+    el("select", { "aria-label": "Report status", onchange: (e) => { d.status = e.target.value; ADM.repDraft = d; } },
+      REPORT_STATUS.map(([k, l]) => el("option", { value: k, selected: k === d.status }, l))),
+    el("textarea", { rows: "3", maxlength: "500", placeholder: "Note to the player (optional), e.g. Fixed in 0.4.0-beta.6", "aria-label": "Note to the player", style: "width:100%;margin-top:8px",
+      oninput: (e) => { d.note = e.target.value; ADM.repDraft = d; } }, d.note),
+    el("div", { class: "row", style: "justify-content:space-between;margin-top:8px" }, el("span", { class: "faint", style: "font-size:12px" }, "The player sees the status and note in Bastion, even if they sent it anonymously."), save));
+}
+
+function admLog() {
+  if (!ADM.log && ADM.busy !== "log") admLoad("log");
+  const rows = ADM.log || [];
+  return el("div", { class: "adm-stack" },
+    el("div", { class: "card", style: "padding:0" }, el("div", { class: "table-wrap" }, el("table", {},
+      el("thead", {}, el("tr", {}, ["When", "Who", "What", "On"].map((h) => el("th", {}, h)))),
+      el("tbody", {}, rows.length ? rows.map((l) => el("tr", {}, el("td", { class: "faint" }, when(l.at)), el("td", {}, l.staff_name || "—"), el("td", {}, l.action), el("td", {}, l.target || "")))
+        : el("tr", {}, el("td", { colspan: "4", class: "faint" }, ADM.busy === "log" ? "Loading…" : "Nothing yet.")))))),
+    el("div", { class: "faint adm-note" }, "Every account or report opened, zip downloaded and change made by staff. It can't be edited from Bastion."));
+}
+
+PAGES.staff = () => {
+  const a = AUTH.status;
+  if (!a?.signed_in) return el("div", { class: "card" }, el("b", {}, "Sign in first"), el("div", { class: "faint" }, "The admin dashboard needs your Social Tools account."));
+  if (a.needs_code) return codeCard();
+  if (STAFF.role === undefined) { staffRefresh(); return el("div", { class: "faint" }, "Checking…"); }
+  if (!STAFF.role) return el("div", { class: "card" }, el("b", {}, "Staff only"), el("div", { class: "faint" }, "This account isn't on Bastion's staff list."));
+  if (a.level !== "aal2") {
+    return el("div", { class: "card", style: "max-width:560px" }, el("div", { class: "soc-h" }, "Bastion admin"),
+      el("b", { style: "display:block" }, "Turn on two-step sign-in first"),
+      el("div", { class: "faint", style: "margin:4px 0 12px;line-height:1.5" }, "The admin dashboard only opens with two-step sign-in done, so a stolen Discord account can't get into it."),
+      el("button", { class: "primary", onclick: () => go("profile") }, "Set up two-step sign-in"));
+  }
+  const nNew = ADM.ov?.reports_new;
+  const tabs = [["overview", "Overview"], ["accounts", "Accounts"], ["reports", "Bug reports" + (nNew ? ` · ${nNew} new` : "")], ["log", "Staff log"]];
+  const body = { overview: admOverview, accounts: admAccounts, reports: admReports, log: admLog }[ADM.tab]();
+  if (!ADM.ov && ADM.tab !== "overview" && !ADM.busy) admLoad("overview");
+  return el("div", { class: "adm" },
+    el("div", { class: "row", style: "gap:12px;justify-content:flex-start;flex-wrap:wrap" },
+      el("h1", { style: "margin:0" }, "Bastion admin"),
+      el("span", { class: "badge green" }, "Two-step verified"),
+      el("span", { class: "badge" }, STAFF.role === "owner" ? "Owner" : "Staff"),
+      el("span", { class: "grow" }),
+      el("button", { class: "small", disabled: !!ADM.busy, onclick: () => { const k = ADM.tab; ADM.ov = null; admLoad(k === "overview" ? "overview" : k, true); if (k !== "overview") admLoad("overview", true); } }, ADM.busy ? "Loading…" : "Refresh")),
+    el("div", { class: "seg adm-tabs", role: "tablist" }, tabs.map(([k, l]) => el("button", { class: ADM.tab === k ? "on" : "", role: "tab", "aria-selected": String(ADM.tab === k), onclick: () => { ADM.tab = k; render(); } }, l))),
+    ADM.err ? el("div", { class: "banner" }, el("span", { class: "tag" }, "Server"), ADM.err, " ", el("button", { class: "small", onclick: () => { ADM.err = ""; admLoad(ADM.tab, true); } }, "Try again")) : null,
+    body);
+};
+
+// ---------------------------------------------------------------------------
+// Bug reports, the player's side: send to Bastion's server, and see what
+// happened to the ones you sent.
+// ---------------------------------------------------------------------------
+const MYREP = { list: null, loading: false, err: "" };
+async function myReportsLoad(refresh) {
+  if (MYREP.loading) return;
+  MYREP.loading = true;
+  try { MYREP.list = await api.invoke("my_bug_reports", { refresh: false }); render(); if (refresh && MYREP.list.length) { MYREP.list = await api.invoke("my_bug_reports", { refresh: true }); MYREP.err = ""; } }
+  catch (e) { MYREP.err = String(e); }
+  MYREP.loading = false;
+  render();
+}
+
+function myReportsRow() {
+  if (MYREP.list === null) { myReportsLoad(true); return srow("My reports", null, "Loading…"); }
+  if (!MYREP.list.length) return srow("My reports", null, "Reports you send show here, with what the developer did about them");
+  return el("div", { class: "set-pad" },
+    el("div", { class: "row", style: "justify-content:space-between" }, el("b", {}, "My reports"),
+      el("button", { class: "small ghost", disabled: MYREP.loading, onclick: () => myReportsLoad(true) }, MYREP.loading ? "Checking…" : "Check for updates")),
+    MYREP.err ? el("div", { class: "set-sub neg" }, MYREP.err) : null,
+    el("div", { class: "myrep" }, MYREP.list.slice(0, 10).map((r) => el("div", { class: "myrep-row" },
+      el("span", { class: "badge tiny " + ({ new: "", looking: "amber", fixed: "green" }[r.status] || ""), style: "margin:0" }, reportStatusName(r.status || "new")),
+      el("span", { class: "grow" }, el("b", {}, `#${r.id} `), r.title, r.note ? el("div", { class: "set-sub" }, "Developer: " + r.note) : null),
+      el("small", { class: "faint" }, when(r.sent_at))))));
+}
+
+function checkinRow(s) {
+  return srow("Anonymous check-ins", switchEl(s.checkins !== false, "Anonymous check-ins", async (v) => {
+    s.checkins = v;
+    try { await api.invoke("set_checkins", { on: v, noteSeen: true }); toast(v ? "Check-ins on" : "Check-ins off", "good"); } catch (e) { toast(String(e), "error"); }
+  }), "Every few hours Bastion sends a random install ID, its version, the update channel and your Windows version, so the developer can see how many people use it and which versions. No names, no handles, nothing from the game, and not tied to your sign-in");
+}
+
+// A one-time note on the Dashboard about check-ins.
+const CHECKIN_NOTE = { seen: undefined };
+function checkinNote() {
+  if (CHECKIN_NOTE.seen === undefined) {
+    CHECKIN_NOTE.seen = true;
+    api.invoke("get_settings").then((s) => { CHECKIN_NOTE.seen = !!s.checkin_note_seen; if (!CHECKIN_NOTE.seen) render(); }).catch(() => {});
+    return null;
+  }
+  if (CHECKIN_NOTE.seen) return null;
+  const done = (on) => { CHECKIN_NOTE.seen = true; render(); api.invoke("set_checkins", { on, noteSeen: true }).catch((e) => toast(String(e), "error")); };
+  return el("div", { class: "banner" }, el("span", { class: "tag" }, "New"),
+    "Bastion now sends an anonymous check-in (a random install ID, version and Windows version) so the developer knows how many people use it. No names or game data. ",
+    el("button", { class: "small", onclick: () => done(true) }, "OK"), " ",
+    el("button", { class: "small ghost", onclick: () => done(false) }, "Turn off"));
 }
 
 PAGES.socialsettings = () => {
@@ -4577,7 +4892,7 @@ function settingsView(s) {
     ] },
     { id: "help", label: "Help & diagnostics", draw: () => [
       sgroup("Help", [srow("Tour of Bastion", el("button", { onclick: () => startTour() }, "Replay the tour"), "Two minutes: setup, then a look around")]),
-      diagnosticsSection(),
+      diagnosticsSection(s),
       aboutSection(),
     ] },
     { id: "advanced", label: "Advanced", draw: () => {
@@ -4655,7 +4970,7 @@ function autostartSwitch() {
   return b;
 }
 
-function diagnosticsSection() {
+function diagnosticsSection(s) {
   const btn = el("button", { class: "primary", onclick: async () => {
     btn.disabled = true; btn.textContent = "Exporting…";
     try { const path = await call("export_diagnostics"); toast("Saved " + path.split(/[\\/]/).pop() + " to your Downloads folder", "good"); }
@@ -4663,15 +4978,17 @@ function diagnosticsSection() {
     finally { btn.disabled = false; btn.textContent = "Export diagnostics"; }
   } }, "Export diagnostics");
   btn.classList.remove("primary");
-  return sgroup("Diagnostics", [
-    srow("Report a bug", el("button", { class: "primary", onclick: openBugReport }, "Make a bug report"), "A small zip for the Patriot Industries Discord bug-reports channel. Your name, other players' names, IDs, IP addresses and your Windows user name are taken out first, and you can check it before it's saved"),
+  const privacy = sgroup("Privacy", [checkinRow(s || {})]);
+  return [privacy, sgroup("Diagnostics", [
+    srow("Report a bug", el("button", { class: "primary", onclick: openBugReport }, "Report a bug"), "Goes straight to the Bastion developer, no account needed. Your name, other players' names, IDs, IP addresses and your Windows user name are taken out of the logs first, and you can check them before sending"),
+    myReportsRow(),
     srow("Something went wrong?", btn, "A zip in your Downloads folder with the app's log (last 7 days), update logs, crash info, your settings (UEX token removed) and the end of Game.log. Game.log has your handle and player ID, so share it with people you trust"),
     srow("App logs", el("button", { onclick: () => call("open_logs_folder") }, "Open logs folder")),
-  ]);
+  ])];
 }
 
-// Make a bug report: what happened, what's in it, what's taken out, a look at
-// the cleaned log, then save the zip (it opens the folder it's in).
+// Report a bug: what happened, what's in it, what's taken out, a look at the
+// cleaned log, then send it to Bastion's server (or save the zip instead).
 function openBugReport() {
   document.querySelector(".br-dlg")?.remove();
   const back = el("div", { class: "welcome-back br-dlg", role: "dialog", "aria-modal": "true", "aria-labelledby": "br-title" });
@@ -4682,21 +4999,40 @@ function openBugReport() {
   const card = el("div", { class: "welcome br-win" });
   back.append(card);
   document.body.append(back);
-  const what = el("textarea", { rows: "5", placeholder: "e.g. I repaired my ship at Levski and the repair didn't show in Transactions", "aria-label": "What were you doing when it went wrong?" });
+  const title = el("input", { type: "text", maxlength: "120", placeholder: "e.g. Repair at Levski didn't show in Transactions", "aria-label": "What went wrong?", style: "width:100%" });
+  const what = el("textarea", { rows: "5", maxlength: "4000", placeholder: "What were you doing? What did you expect to happen?", "aria-label": "What were you doing when it went wrong?" });
+  const signedIn = !!(AUTH.status?.signed_in && !AUTH.status.needs_code);
+  const logs = el("input", { type: "checkbox", checked: true });
+  const named = el("input", { type: "checkbox", checked: false, disabled: !signedIn });
   const pre = el("pre", { class: "br-pre", tabindex: "0", "aria-label": "Cleaned Game.log" }, "Getting the logs ready…");
   const info = el("div", { class: "sub", style: "margin:0" }, "");
-  const save = el("button", { class: "primary", onclick: async () => {
+  const words = () => [title.value.trim(), what.value.trim()].filter(Boolean).join("\n\n");
+  const save = el("button", { class: "ghost", onclick: async () => {
     save.disabled = true; save.textContent = "Saving…";
-    try { const path = await call("export_bug_report", { what: what.value }); toast("Saved " + path.split(/[\\/]/).pop() + " to your Downloads folder. Drop it into the bug-reports channel on Discord.", "good"); close(); }
-    catch (e) { toast(String(e), "error"); save.disabled = false; save.textContent = "Save report"; }
-  } }, "Save report");
+    try { const path = await call("export_bug_report", { what: words() }); toast("Saved " + path.split(/[\\/]/).pop() + " to your Downloads folder.", "good"); close(); }
+    catch (e) { toast(String(e), "error"); save.disabled = false; save.textContent = "Save as a file instead"; }
+  } }, "Save as a file instead");
+  const send = el("button", { class: "primary", onclick: async () => {
+    if (!title.value.trim()) { toast("Say what went wrong first", "error"); title.focus(); return; }
+    send.disabled = true; send.textContent = "Sending…";
+    try {
+      const r = await call("send_bug_report", { title: title.value, details: what.value, includeLogs: logs.checked, withName: named.checked });
+      toast(`Sent as report #${r.id}. You'll see what happens to it under Settings › Help & diagnostics.${r.note ? " " + r.note : ""}`, "good");
+      MYREP.list = null; close(); render();
+    } catch (e) { toast(String(e), "error"); send.disabled = false; send.textContent = "Send report"; }
+  } }, "Send report");
   const chip = (t) => el("span", { class: "br-chip" }, t);
   setKids(card,
-    el("div", { class: "row", style: "gap:10px" }, el("h2", { id: "br-title", class: "grow", style: "margin:0" }, "Make a bug report"), el("button", { class: "ghost small", "aria-label": "Close", onclick: close }, "✕")),
-    el("p", { class: "sub" }, "Saves one small file to drop into the Patriot Industries Discord bug-reports channel. Your name and IDs are taken out first."),
+    el("div", { class: "row", style: "gap:10px" }, el("h2", { id: "br-title", class: "grow", style: "margin:0" }, "Report a bug"), el("button", { class: "ghost small", "aria-label": "Close", onclick: close }, "✕")),
+    el("p", { class: "sub" }, "Goes straight to the Bastion developer. No account needed. Your name and IDs are taken out of the logs first."),
     el("div", { class: "br-grid" },
       el("div", { class: "br-col" },
-        el("label", { class: "br-l" }, el("b", {}, "What were you doing when it went wrong?"), what),
+        el("label", { class: "br-l" }, el("b", {}, "What went wrong?"), title),
+        el("label", { class: "br-l" }, el("b", {}, "What were you doing when it happened?"), what),
+        el("div", { class: "br-opts" },
+          el("label", { class: "br-opt" }, logs, el("span", {}, el("b", {}, "Include Bastion's logs and the end of Game.log"), el("small", { class: "faint" }, "Cleaned as listed below. Without them, bugs are much harder to find"))),
+          el("label", { class: "br-opt" + (signedIn ? "" : " off") }, named, el("span", {}, el("b", {}, "Include my name so the developer can reply"),
+            el("small", { class: "faint" }, signedIn ? "Off: the report is anonymous. You still see its status here either way" : "Sign in to Social Tools to include your name. Anonymous reports still show their status here")))),
         el("div", {}, el("b", {}, "Included"),
           el("ul", { class: "br-list" }, el("li", {}, "Bastion's log (last 7 days)"), el("li", {}, "The end of Game.log (last 3,000 lines)"), el("li", {}, "Bastion and game versions"), el("li", {}, "Settings, with tokens, names and folders removed"))),
         el("div", {}, el("b", {}, "Taken out"), el("div", { class: "br-chips" },
@@ -4704,9 +5040,11 @@ function openBugReport() {
       el("div", { class: "br-col", style: "min-width:0" },
         el("div", { class: "row", style: "justify-content:space-between" }, el("b", {}, "Preview"), info),
         pre,
-        el("div", { class: "sub", style: "margin:0" }, "This is the end of Game.log as it will be saved. Have a scroll before saving."))),
-    el("div", { class: "row", style: "justify-content:flex-end;gap:8px;margin-top:14px" }, el("button", { class: "ghost", onclick: close }, "Cancel"), save));
-  what.focus();
+        el("div", { class: "sub", style: "margin:0" }, "This is the end of Game.log as it will be sent. Have a scroll first."))),
+    el("div", { class: "row", style: "justify-content:flex-end;gap:8px;margin-top:14px" },
+      el("span", { class: "faint grow", style: "font-size:12px" }, "Up to 5 reports an hour. Stored privately and deleted after 90 days."),
+      el("button", { class: "ghost", onclick: close }, "Cancel"), save, send));
+  title.focus();
   call("bug_report_preview").then((p) => {
     pre.textContent = p.game_log || "(Game.log is empty or wasn't found)";
     pre.scrollTop = pre.scrollHeight;
