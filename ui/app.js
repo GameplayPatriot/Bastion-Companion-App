@@ -3822,6 +3822,52 @@ PAGES.ops = () => {
 };
 
 // ---------- Settings ----------
+// The real Discord sign-in (the rest of Social Tools is still test data).
+// Tokens never come to the page: Bastion's Rust side keeps them, and this
+// only hears who is signed in.
+const AUTH = { status: null, loading: false };
+async function authRefresh() {
+  if (AUTH.loading) return;
+  AUTH.loading = true;
+  try { AUTH.status = await api.invoke("auth_status"); } catch (e) { AUTH.status = { signed_in: false, waiting: false, user: null, level: null, error: String(e) }; }
+  AUTH.loading = false;
+  if (S.page === "socialsettings") render();
+}
+async function authSignIn() {
+  AUTH.status = { ...(AUTH.status || {}), waiting: true };
+  render();
+  try {
+    AUTH.status = await api.invoke("auth_sign_in");
+    toast(`Signed in as ${AUTH.status.user?.name || "you"}`, "good");
+  } catch (e) {
+    toast(String(e), "error");
+    AUTH.status = { ...(AUTH.status || {}), waiting: false };
+  }
+  render();
+}
+function accountCard() {
+  const a = AUTH.status;
+  if (!a) { authRefresh(); return el("div", { class: "card" }, el("div", { class: "soc-h" }, "Account"), el("div", { class: "faint" }, "Checking sign-in…")); }
+  if (a.waiting) {
+    return el("div", { class: "card" }, el("div", { class: "soc-h" }, "Account"),
+      el("b", { style: "display:block" }, "Waiting for your browser…"),
+      el("div", { class: "faint", style: "margin:4px 0 12px" }, "Approve Bastion on Discord's page, then come back here. This stops by itself after 10 minutes."),
+      el("button", { onclick: () => api.invoke("auth_cancel").catch(() => {}) }, "Cancel"));
+  }
+  if (!a.signed_in) {
+    return el("div", { class: "card" }, el("div", { class: "soc-h" }, "Account"),
+      el("b", { style: "display:block" }, "Sign in to use Social Tools"),
+      el("div", { class: "faint", style: "margin:4px 0 12px;line-height:1.5" }, "Your browser opens Discord's own sign-in page, so you never type your Discord password into Bastion. Bastion uses your Discord name and picture to show who you are."),
+      el("button", { class: "primary", onclick: authSignIn }, "Continue with Discord"));
+  }
+  const u = a.user || {};
+  return el("div", { class: "card" }, el("div", { class: "soc-h" }, "Account"),
+    el("div", { class: "row", style: "gap:12px;justify-content:flex-start" }, socAvatar(u.name || "?", 40),
+      el("span", { style: "flex:1" }, el("b", { style: "display:block" }, u.name || "Signed in"), el("small", { class: "faint" }, u.username ? "Discord · @" + u.username : "Discord")),
+      a.level === "aal2" ? el("span", { class: "badge green" }, "Two-step on") : null,
+      el("button", { class: "small", onclick: async () => { try { AUTH.status = await api.invoke("auth_sign_out"); toast("Signed out of Social Tools"); } catch (e) { toast(String(e), "error"); } render(); } }, "Sign out")));
+}
+
 PAGES.socialsettings = () => {
   const so = SOC(), st = so.settings, me = socMe(), s = S.state.snapshot || {};
   const tog = (key, label, sub) => el("label", { class: "soc-set" }, el("span", {}, el("b", {}, label), el("small", { class: "faint" }, sub)),
@@ -3835,6 +3881,7 @@ PAGES.socialsettings = () => {
     el("div", { class: "soc-settings" },
       el("div", { class: "soc-stack" },
         el("div", {}, el("h1", { style: "margin:0" }, "Settings"), el("div", { class: "faint" }, "Yours, and your org's (admins only)")),
+        accountCard(),
         el("div", { class: "card" }, el("div", { class: "soc-h" }, "You"),
           el("div", { class: "row soc-set", style: "justify-content:flex-start;gap:12px" }, socAvatar(me.name, 40),
             el("span", {}, el("div", { class: "row", style: "gap:8px" }, el("b", {}, me.name), el("span", { class: "badge green" }, "RSI handle verified")), el("small", { class: "faint", style: "display:block" }, `Signed in with Discord as ${me.discord} · ${me.role}`))),
@@ -6475,6 +6522,7 @@ PAGES.cargo = () => {
   $("#mini-close")?.addEventListener("click", () => api.invoke("toggle_mini").catch(() => {}));
   if (MINI) call("get_inventory").then((inv) => { S.inv = inv; }).catch(() => {});
   await api.listen("core", (e) => onCore(e.payload));
+  await api.listen("auth-changed", (e) => { AUTH.status = e.payload; if (S.page === "socialsettings") render(); });
   if (!MINI) {
     await api.listen("release", (e) => {
       const before = S.release?.status;

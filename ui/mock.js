@@ -25,6 +25,7 @@
     return { channel: channel || "LIVE", channels: ["LIVE", "PTU"], total_minutes: total + est, counted_minutes: total, estimate_minutes: est, playing_since: since0, sessions: ptu ? recent.length : 148, since: ptu ? recent[recent.length - 1].start : "2025-03-04T19:12:00Z",
       week_minutes: sum(7), month_minutes: sum(30), average_minutes: Math.round(total / (ptu ? recent.length : 148)), longest, recent, live_start: ptu ? null : recent[0].start };
   }
+  const mockAuth = { signed_in: false, waiting: false, user: null, level: null, cancel: null };
   const mockRelease = { configured: true, status: new URLSearchParams(location.search).get("update") || "current", current: "0.3.9", version: "0.3.10", notes: "- Fixes", progress: null,
     error: new URLSearchParams(location.search).get("update") === "error" ? "The update file wasn't found on GitHub (no release is published yet, or it was removed)." : null, checked_at: Date.now() / 1000 - 300, repo: "GameplayPatriot/Bastion-Companion-App" };
   if (mockRelease.status === "off") mockRelease.configured = false;
@@ -293,6 +294,12 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     release_download: () => { mockRelease.status = "downloading"; mockRelease.progress = 0; const t = setInterval(() => { mockRelease.progress += 20; if (mockRelease.progress >= 100) { mockRelease.status = "ready"; clearInterval(t); } emitRelease(); }, 300); },
     release_install: () => { mockRelease.status = "installing"; emitRelease(); },
     open_releases_page: () => {},
+    // Social Tools sign-in: signed out until "Continue with Discord", which
+    // signs in after a moment (no browser in the demo).
+    auth_status: () => mockAuth,
+    auth_sign_in: () => new Promise((res, rej) => { mockAuth.cancel = () => rej("Sign-in cancelled."); setTimeout(() => { if (!mockAuth.cancel) return; mockAuth.cancel = null; mockAuth.signed_in = true; mockAuth.user = { id: "demo", name: "GameplayPatriot", username: "gameplaypatriot", avatar: null }; mockAuth.level = "aal1"; res(mockAuth); }, 1500); }),
+    auth_cancel: () => { const c = mockAuth.cancel; mockAuth.cancel = null; if (c) c(); },
+    auth_sign_out: () => { mockAuth.signed_in = false; mockAuth.user = null; mockAuth.level = null; return mockAuth; },
     play_time: ({ channel }) => mockPlay(channel),
     rescan_play_time: ({ channel }) => mockPlay(channel),
     set_play_estimate: ({ channel, minutes, since }) => { mockEst[channel || "LIVE"] = [minutes, since.trim()]; },
