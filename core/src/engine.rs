@@ -315,8 +315,14 @@ pub struct Engine {
     uex: Uex,
     sink: Sink,
     services: Mutex<Option<CancellationToken>>,
-    /// True while catching up on old Game.log lines: no per-event UI updates.
+    /// True during a manual re-scan of old logs: no per-event UI updates.
     replaying: std::sync::atomic::AtomicBool,
+    /// Which start of the services is running now (bumped by every restart).
+    services_gen: std::sync::atomic::AtomicU64,
+    /// The services start whose Game.log reader is catching up on old lines
+    /// (0: none). Kept per start, so a reader that was replaced part-way
+    /// through can't leave live updates switched off.
+    catchup_gen: std::sync::atomic::AtomicU64,
     catchup_started: Mutex<Option<std::time::Instant>>,
     /// Tokio runtime to run services on, remembered the first time we start
     /// from inside one, so later restarts work from any thread (e.g. the UI thread).
@@ -401,6 +407,8 @@ impl Engine {
             sink: Box::new(sink),
             services: Mutex::new(None),
             replaying: std::sync::atomic::AtomicBool::new(false),
+            services_gen: std::sync::atomic::AtomicU64::new(0),
+            catchup_gen: std::sync::atomic::AtomicU64::new(0),
             catchup_started: Mutex::new(None),
             rt: Mutex::new(tokio::runtime::Handle::try_current().ok()),
             store,
@@ -430,7 +438,9 @@ impl Engine {
     }
 
     pub fn is_replaying(&self) -> bool {
-        self.replaying.load(std::sync::atomic::Ordering::Relaxed)
+        use std::sync::atomic::Ordering::SeqCst;
+        let catching_up = self.catchup_gen.load(SeqCst);
+        self.replaying.load(SeqCst) || (catching_up != 0 && catching_up == self.services_gen.load(SeqCst))
     }
 
     fn set_status(&self, source: &str, state: SourceState, detail: impl Into<String>) {
@@ -478,6 +488,11 @@ impl Engine {
             settings.grpc_addr
         ));
 
+        // This start's number: anything still arriving from an earlier start's
+        // Game.log reader is dropped (the new reader reads the log again).
+        let gen = self.services_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        self.catchup_gen.store(0, std::sync::atomic::Ordering::SeqCst);
+
         // Game.log
         if settings.gamelog_enabled {
             let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
@@ -485,7 +500,9 @@ impl Engine {
             let me = Arc::clone(self);
             tokio::spawn(async move {
                 while let Some(ev) = rx.recv().await {
-                    me.on_log_event(ev);
+                    if !me.log_event_from(gen, ev) {
+                        break;
+                    }
                 }
             });
         } else {
@@ -1177,11 +1194,28 @@ impl Engine {
         .into()
     }
 
+    /// A Game.log event from the reader started by services start `gen`.
+    /// Returns false (and drops the event) once a newer start has replaced it.
+    pub fn log_event_from(self: &Arc<Self>, gen: u64, ev: LogEvent) -> bool {
+        use std::sync::atomic::Ordering::SeqCst;
+        if self.services_gen.load(SeqCst) != gen {
+            return false;
+        }
+        if let LogEvent::CatchUp(on) = ev {
+            if on {
+                self.catchup_gen.store(gen, SeqCst);
+            } else {
+                let _ = self.catchup_gen.compare_exchange(gen, 0, SeqCst, SeqCst);
+            }
+        }
+        self.on_log_event(ev);
+        true
+    }
+
     pub fn on_log_event(self: &Arc<Self>, ev: LogEvent) {
         match ev {
             LogEvent::Status(s) => self.emit(CoreEvent::Status(s)),
             LogEvent::CatchUp(on) => {
-                self.replaying.store(on, std::sync::atomic::Ordering::Relaxed);
                 if on {
                     *self.catchup_started.lock().unwrap() = Some(std::time::Instant::now());
                     applog::info("Catching up on Game.log…");
@@ -4046,5 +4080,45 @@ mod small_pic_tests {
     fn small_pic_names() {
         assert_eq!(super::small_pic("https://w/images/thumb/a/ab/Shiv.jpg/800px-Shiv.jpg?x=1", 320).as_deref(), Some("https://w/images/thumb/a/ab/Shiv.jpg/320px-Shiv.jpg?x=1"));
         assert_eq!(super::small_pic("https://w/images/a/ab/Shiv.jpg", 320), None);
+    }
+}
+
+#[cfg(test)]
+mod catchup_tests {
+    use super::*;
+    use crate::gamelog::LogEvent;
+    use std::sync::atomic::Ordering::SeqCst;
+
+    /// A Game.log reader that was replaced part-way through its catch-up must
+    /// not leave live updates switched off (seen on GitHub's Windows machines:
+    /// telemetry events were all held back until Bastion restarted).
+    #[test]
+    fn a_replaced_reader_cant_leave_live_updates_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = Arc::new(Engine::new(dir.path(), |_| {}).unwrap());
+        // First start: its reader begins catching up.
+        e.services_gen.store(1, SeqCst);
+        assert!(e.log_event_from(1, LogEvent::CatchUp(true)));
+        assert!(e.is_replaying());
+        // Settings saved: services restart, and the new reader catches up and finishes.
+        e.services_gen.store(2, SeqCst);
+        e.catchup_gen.store(0, SeqCst);
+        assert!(!e.is_replaying());
+        assert!(e.log_event_from(2, LogEvent::CatchUp(true)));
+        assert!(e.is_replaying());
+        assert!(e.log_event_from(2, LogEvent::CatchUp(false)));
+        // The old reader's "catching up" arrives late: it's dropped.
+        assert!(!e.log_event_from(1, LogEvent::CatchUp(true)));
+        assert!(!e.is_replaying(), "live updates stay on");
+    }
+
+    #[test]
+    fn an_old_start_cant_end_the_current_catch_up() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = Arc::new(Engine::new(dir.path(), |_| {}).unwrap());
+        e.services_gen.store(2, SeqCst);
+        assert!(e.log_event_from(2, LogEvent::CatchUp(true)));
+        assert!(!e.log_event_from(1, LogEvent::CatchUp(false)));
+        assert!(e.is_replaying(), "still catching up for the current start");
     }
 }

@@ -3,7 +3,8 @@
     "Social Tools preview: your picture sits in the top-right corner. Click it for your profile, two-step sign-in, Settings and Sign out",
     "Social Tools preview: your profile page, saved to Bastion's server: picture, the name others see and a line about you",
     "Social Tools preview: verify your RSI handle by putting a one-time code in your RSI bio",
-    "Social Tools preview: two-step sign-in with Authy or any authenticator app, plus a backup authenticator"
+    "Social Tools preview: two-step sign-in with Authy or any authenticator app, plus a backup authenticator",
+    "Fixed: after changing settings while Bastion was reading Game.log, live telemetry updates could stop until Bastion was restarted"
   ],
   "0.4.0-beta.3": [
     "Social Tools preview: your Discord picture shows on your account, and Edit profile lets you pick your picture (Discord picture or a coloured letter) and the name others see (RSI handle, Discord name or Discord username)"
