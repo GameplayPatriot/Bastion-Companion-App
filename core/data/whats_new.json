@@ -1,5 +1,6 @@
 {
   "0.4.1-beta.4": [
+    "New Pilot \u203a Contracts page: every contract you've taken this game session with its objectives, which one the game has tracked, and the ones that ended (completed, failed, abandoned) with the reward",
     "Contract card: a \u2715 hides a contract you're done with (only in Bastion; the game isn't touched). Taking that contract again brings it back"
   ],
   "0.4.1-beta.3": [

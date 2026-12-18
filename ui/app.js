@@ -406,7 +406,7 @@ function crimeSec(s) {
         el("span", { class: "cs-pips" }, [1, 2, 3, 4, 5].map((i) => el("i", { class: i <= cs ? (cs > 2 ? "hi" : "on") : "" }))))) : null,
     s.doing ? el("div", { style: cs != null ? "margin-top:10px" : "" }, el("div", { class: "now-h" }, "Doing"), el("span", { class: "badge" }, s.doing)) : null);
 }
-function contractSec(c) {
+function contractSec(c, onPage) {
   if (!c) return null;
   const left = c.ends_at ? (c.ends_at - Date.now()) / 60e3 : null;
   const list = Array.isArray(c.objectives) && c.objectives.length > 1 ? c.objectives : null;
@@ -418,11 +418,11 @@ function contractSec(c) {
     RT.formErr = ""; go("routes");
   };
   return el("div", { class: "now-sec" },
-    el("div", { class: "now-h" }, c.source === "gamelog" ? "Contract" : "Tracked contract", c.others ? el("span", { class: "faint", style: "text-transform:none;letter-spacing:0;margin-left:6px" }, `+${c.others} more`) : null),
+    onPage ? null : el("div", { class: "now-h" }, c.source === "gamelog" ? "Contract" : "Tracked contract", c.others ? el("span", { class: "faint", style: "text-transform:none;letter-spacing:0;margin-left:6px" }, `+${c.others} more`) : null),
     el("div", { class: "row", style: "gap:6px;align-items:flex-start" },
       el("b", { class: "grow", style: "display:block;line-height:1.3" }, c.title),
       el("button", { class: "icon-x", title: "Hide this contract (only in Bastion)", "aria-label": "Hide contract " + c.title,
-        onclick: async () => { try { await call("hide_contract", { id: String(c.id || ""), title: c.title || "" }); toast("Contract hidden. Take it again to bring it back.", "good"); } catch (e) { toast(String(e), "bad"); } } }, "✕")),
+        onclick: async () => { try { await call("hide_contract", { id: String(c.id || ""), title: c.title || "" }); toast("Contract hidden. Take it again to bring it back.", "good"); if (S.page === "contracts") loadContracts(); } catch (e) { toast(String(e), "bad"); } } }, "✕")),
     c.giver ? el("div", { class: "faint", style: "font-size:12.5px" }, "From " + c.giver) : null,
     list ? el("div", { class: "obj-list" }, list.map((o) => el("div", { class: o.done ? "done" : "" }, el("span", { class: "obj-tick", "aria-hidden": "true" }, o.done ? "✓" : ""), el("span", {}, o.text)))) :
     c.objective ? el("div", { class: "obj-box" }, el("span", { class: "faint", style: "font-size:11px;letter-spacing:.08em" }, c.total > 1 ? `OBJECTIVE ${Math.min(c.done + 1, c.total)} OF ${c.total}` : "NOW"), el("div", {}, c.objective)) : null,
@@ -430,7 +430,7 @@ function contractSec(c) {
     el("div", { class: "row", style: "gap:8px;justify-content:flex-start;margin-top:6px;flex-wrap:wrap" },
       left != null ? el("span", { class: "faint", style: "font-size:12.5px" }, left > 0 ? "Ends in " + fmtMins(left) : "Time's up") : null,
       el("button", { class: "small", onclick: toRoute, title: legs.length ? "Starts a Route Planner mission with these deliveries" : "Starts a Route Planner mission with this title and timer" }, "Add to Route Planner")),
-    c.source === "gamelog" ? el("div", { class: "faint", style: "font-size:11.5px;margin-top:4px" }, "From Game.log: contracts taken this game session.") : null);
+    c.source === "gamelog" && !onPage ? el("div", { class: "faint", style: "font-size:11.5px;margin-top:4px" }, "From Game.log: contracts taken this game session.") : null);
 }
 
 function updateRail() {
@@ -506,7 +506,7 @@ function updateStatusBar() {
 // Ctrl K search: pages, commodities, refining, ships and items in one place
 // ---------------------------------------------------------------------------
 const PAL = { open: false, items: [], sel: 0, seq: 0, timer: null };
-const PAGE_WORDS = { kills: "kill feed deaths combat", transactions: "money wallet auec", hangar: "ships fleet", session: "session performance fps frame time gpu vram ping packet loss server shard activity mining", routes: "route planner hauling haul contracts missions delivery cargo stops pickup drop off", inventory: "items stash",
+const PAGE_WORDS = { kills: "kill feed deaths combat", transactions: "money wallet auec", hangar: "ships fleet", contracts: "contracts missions objectives hauling bounty delivery accepted completed failed", session: "session performance fps frame time gpu vram ping packet loss server shard activity mining", routes: "route planner hauling haul contracts missions delivery cargo stops pickup drop off", inventory: "items stash",
   market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", refinery: "refine ore yield", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "options setup theme colours colors look terminal teal industrial mfd start-up startup splash loading screen ptu live eptu version channel", home: "org home social", crew: "members location social org", trade: "board buy sell listings wts wtb chat pickup social", calendar: "calendar events ops operations free fly patch ptu schedule rsvp social", fleet: "org fleet ships social", stats: "org stats leaderboard social", orgdir: "orgs org directory recruiting social", friends: "friends social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
 
 function openPalette(text = "") {
@@ -8782,3 +8782,55 @@ PAGES.session = () => {
     el("div", {}, el("h1", { style: "margin:0" }, "Session"), el("div", { class: "faint" }, se.live ? "This session: " + fmtMins((Date.now() - new Date(se.started_at)) / 60e3) : "Not playing right now")),
     el("div", { class: "ses-grid" }, perfCard, actCard, serverCard));
 };
+
+// ---------------------------------------------------------------------------
+// Pilot › Contracts: what you've taken this game session (from Game.log, plus
+// the telemetry's tracked contract on newer games) and what's ended.
+// ---------------------------------------------------------------------------
+const CT = { data: null, loading: false, at: 0 };
+async function loadContracts() {
+  if (CT.loading) return;
+  CT.loading = true;
+  try { CT.data = await call("contracts"); CT.at = Date.now(); } catch (e) { CT.data = CT.data || { active: [], finished: [], err: String(e) }; }
+  CT.loading = false;
+  if (S.page === "contracts") render();
+}
+setInterval(() => { if (S.page === "contracts" && !document.hidden) loadContracts(); }, 5e3);
+PAGES.contracts = () => {
+  if (!CT.data && !CT.loading) loadContracts();
+  const d = CT.data || { active: [], finished: [] };
+  const tracked = d.tracked && d.tracked.title ? d.tracked : null;
+  const same = (a, b) => (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase();
+  const active = d.active || [];
+  // The telemetry's tracked contract, when Game.log didn't see it being taken.
+  const extra = tracked && !active.some((c) => same(c.title, tracked.title)) ? [{ ...tracked, source: "telemetry" }] : [];
+  const all = [...extra, ...active];
+  const reward = (title) => {
+    const t = (S.txs || []).slice().reverse().find((x) => x.delta > 0 && same((x.note || "").replace(/^(Mission|Contract):\s*/i, ""), title));
+    return t ? t.delta : null;
+  };
+  const howCls = (h) => /complete/i.test(h) ? "green" : /fail/i.test(h) ? "red" : "";
+  const card = (c) => el("div", { class: "card ct-card" + (tracked && same(c.title, tracked.title) ? " tracked" : "") },
+    el("div", { class: "row", style: "gap:6px;margin-bottom:2px" },
+      tracked && same(c.title, tracked.title) ? el("span", { class: "badge blue" }, "Tracked in game") : null,
+      c.accepted_at ? el("span", { class: "faint", style: "font-size:12px" }, "Taken " + when(c.accepted_at)) : null),
+    contractSec(c, true));
+  return el("div", { class: "rt" },
+    el("div", {}, el("h1", { style: "margin:0" }, "Contracts"),
+      el("div", { class: "faint" }, "Contracts you take this game session, read from Game.log. The ✕ hides one in Bastion only; the game isn't touched.")),
+    el("div", { class: "ct-grid" },
+      el("div", { class: "ct-col" },
+        el("div", { class: "rt-k" }, `Going now${all.length ? " · " + all.length : ""}`),
+        all.length ? all.map(card) : el("div", { class: "card faint", style: "line-height:1.5" },
+          CT.data ? "No contracts yet this session. Accept one in the mobiGlas and it shows up here, with each objective." : "Loading…")),
+      el("div", { class: "ct-col" },
+        el("div", { class: "rt-k" }, "Ended this session"),
+        (d.finished || []).length ? el("div", { class: "card flush" }, (d.finished || []).map((f) => {
+          const r = /complete/i.test(f.how) ? reward(f.title) : null;
+          return el("div", { class: "ct-done" },
+            el("div", { class: "grow" }, el("b", {}, f.title), el("div", { class: "faint", style: "font-size:12px" }, when(f.at))),
+            r != null ? el("span", { class: "mono", style: "color:var(--green)" }, "+" + fmt(r)) : null,
+            el("span", { class: "badge " + howCls(f.how) }, f.how));
+        })) : el("div", { class: "card faint" }, "Completed, failed and abandoned contracts show here."))));
+};
+

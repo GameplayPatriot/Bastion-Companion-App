@@ -1361,9 +1361,9 @@ impl Engine {
     }
 
     pub fn on_log_event(self: &Arc<Self>, ev: LogEvent) {
-        if let LogEvent::ContractComplete { mission, .. } = &ev {
+        if let LogEvent::ContractComplete { mission, name, at } = &ev {
             if !mission.is_empty() {
-                self.contracts.lock().unwrap().ended(mission);
+                self.contracts.lock().unwrap().finished(mission, name, "Complete", at);
                 if !self.is_replaying() {
                     self.publish();
                 }
@@ -3683,6 +3683,15 @@ impl Engine {
         let s = f.add(ship);
         self.store.save(FLEET, &*f)?;
         Ok(s)
+    }
+
+    /// For the Contracts page: contracts going now and those that ended this session.
+    pub fn contracts(&self) -> Value {
+        let mut v = self.contracts.lock().unwrap().all();
+        // The telemetry's tracked contract, if it sent one.
+        let t = self.tele_snap.lock().unwrap().contract.clone();
+        v["tracked"] = t.unwrap_or(Value::Null);
+        v
     }
 
     /// Hide a contract from the Dashboard card. Only Bastion forgets it.
