@@ -255,8 +255,9 @@ pub fn apply_statuses(list: &mut [SentReport], got: &[Value]) {
 // ---------------------------------------------------------------------------
 
 /// The dashboard calls the page may make (the server checks staff and two-step).
-pub const ADMIN_CALLS: [&str; 16] = [
+pub const ADMIN_CALLS: [&str; 17] = [
     "admin_overview",
+    "admin_flag_set",
     "admin_events",
     "admin_event_save",
     "admin_event_delete",
@@ -288,7 +289,9 @@ pub const ORG_CALLS: [&str; 9] = [
 ];
 
 /// Calendar, trade board, blocking and reporting calls a player may make.
-pub const SOCIAL_CALLS: [&str; 33] = [
+pub const SOCIAL_CALLS: [&str; 35] = [
+    "app_flags_get",
+    "trade_mark_sold",
     "share_settings",
     "share_settings_set",
     "presence_update",
@@ -333,6 +336,10 @@ pub async fn social(auth: &Auth, name: &str, args: Value) -> Result<Value, Strin
     let st = auth.status();
     if name == "events_list" && (!st.signed_in || st.needs_code) {
         return public_rpc(name, args).await;
+    }
+    // Bastion-wide switches: the same for everyone, signed in or not.
+    if name == "app_flags_get" {
+        return public_rpc(name, json!({})).await;
     }
     auth.rpc(name, args).await
 }

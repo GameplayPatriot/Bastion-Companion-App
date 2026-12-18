@@ -40,6 +40,7 @@ impl Ledger {
                 String::new()
             },
             kind: String::new(),
+            source: String::new(),
         };
         self.entries.push(tx.clone());
         if self.entries.len() > MAX_ENTRIES {
@@ -69,6 +70,7 @@ impl Ledger {
             vehicle: None,
             note: note.to_string(),
             kind: "manual".into(),
+            source: String::new(),
         };
         // Keep the list in time order.
         let pos = self.entries.iter().position(|e| e.at.as_str() > at).unwrap_or(self.entries.len());
@@ -76,10 +78,42 @@ impl Ledger {
         tx
     }
 
-    /// Remove an entry you added yourself (ones from the game stay).
+    /// An entry from a Game.log line while telemetry is paused: a shop
+    /// purchase or sale (with its price), or a finished mission (amount 0
+    /// until you add it). There's no balance to go with it.
+    pub fn add_from_log(&mut self, delta: i64, note: &str, kind: &str, location: &str, at: &str) -> Transaction {
+        let tx = Transaction {
+            id: new_id(),
+            at: at.to_string(),
+            delta,
+            balance: 0,
+            location: location.to_string(),
+            vehicle: None,
+            note: note.to_string(),
+            kind: kind.to_string(),
+            source: "gamelog".into(),
+        };
+        let pos = self.entries.iter().position(|e| e.at.as_str() > at).unwrap_or(self.entries.len());
+        self.entries.insert(pos, tx.clone());
+        if self.entries.len() > MAX_ENTRIES {
+            let extra = self.entries.len() - MAX_ENTRIES;
+            self.entries.drain(..extra);
+        }
+        tx
+    }
+
+    /// Set the amount of a Game.log entry (a mission reward the log didn't say).
+    pub fn set_amount(&mut self, id: &str, delta: i64) -> Option<Transaction> {
+        let e = self.entries.iter_mut().find(|e| e.id == id && e.source == "gamelog")?;
+        e.delta = delta;
+        Some(e.clone())
+    }
+
+    /// Remove an entry you added yourself, or one made from Game.log
+    /// (ones from the balance stay).
     pub fn remove_manual(&mut self, id: &str) -> bool {
         let before = self.entries.len();
-        self.entries.retain(|e| !(e.id == id && e.kind == "manual"));
+        self.entries.retain(|e| !(e.id == id && (e.kind == "manual" || e.source == "gamelog")));
         self.entries.len() != before
     }
 

@@ -154,7 +154,14 @@ pub struct Overlay {
     pub upgraded: u32,
 }
 
-pub const OVERLAY_EVENTS: [(&str, &str); 10] = [
+pub const OVERLAY_EVENTS: [(&str, &str); 16] = [
+    // Social Tools
+    ("reminder", "card"),
+    ("event_moved", "banner"),
+    ("trade_msg", "compact"),
+    ("friend_req", "compact"),
+    ("join_req", "card"),
+    ("friend_online", "off"),
     ("blueprint", "default"),
     ("wanted", "banner"),
     ("set_done", "banner"),

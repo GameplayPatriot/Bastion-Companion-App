@@ -326,6 +326,47 @@ function channelMenu(anchor) {
 let KILLS_SEEN = (() => { try { return localStorage.getItem("bastion.killsSeen") || ""; } catch { return ""; } })();
 if (!KILLS_SEEN) { KILLS_SEEN = new Date().toISOString(); try { localStorage.setItem("bastion.killsSeen", KILLS_SEEN); } catch {} }
 function markKillsSeen() { KILLS_SEEN = new Date().toISOString(); try { localStorage.setItem("bastion.killsSeen", KILLS_SEEN); } catch {} }
+// ---------------------------------------------------------------------------
+// Bastion-wide switches (set by staff in the admin dashboard). telemetry_off:
+// Bastion stops using the game's telemetry; what needs it greys out, what has
+// a Game.log fallback uses it. The last answer is kept for offline starts.
+// ---------------------------------------------------------------------------
+const FLAGS = (() => { try { return JSON.parse(localStorage.getItem("bastion.flags") || "{}") || {}; } catch { return {}; } })();
+const telePaused = () => !!FLAGS.telemetry_off?.on;
+const PAUSE_LINE = "Paused: comes back when Star Citizen turns telemetry back on.";
+const pausedNote = (extra) => el("div", { class: "paused-line" }, PAUSE_LINE, extra ? " " + extra : "");
+function flagsApply(first) {
+  call("set_telemetry_paused", { on: telePaused() }).catch(() => {});
+  if (telePaused() && !localStorage.getItem("bastion.flagsSeen")) {
+    try { localStorage.setItem("bastion.flagsSeen", "1"); } catch {}
+    setTimeout(() => flagsNotice(), first ? 2500 : 0);
+  }
+  if (!telePaused()) { try { localStorage.removeItem("bastion.flagsSeen"); } catch {} }
+}
+async function flagsCheck() {
+  try {
+    const f = await sc("app_flags_get");
+    if (!f || typeof f !== "object") return;
+    const was = telePaused();
+    Object.keys(FLAGS).forEach((k) => delete FLAGS[k]); Object.assign(FLAGS, f);
+    try { localStorage.setItem("bastion.flags", JSON.stringify(FLAGS)); } catch {}
+    if (was !== telePaused()) { flagsApply(false); render(); updateStatusBar(); }
+  } catch {}
+}
+function flagsNotice() {
+  document.querySelector(".flags-dlg")?.remove();
+  const back = el("div", { class: "welcome-back flags-dlg", role: "dialog", "aria-modal": "true", "aria-labelledby": "flags-t" });
+  const close = () => back.remove();
+  back.addEventListener("click", (e) => { if (e.target === back) close(); });
+  back.append(el("div", { class: "welcome", style: "max-width:460px" },
+    el("h2", { id: "flags-t", style: "margin:0 0 8px" }, "Telemetry is paused"),
+    el("p", { style: "margin:0 0 8px;line-height:1.5" }, "Star Citizen isn't sharing telemetry right now, so Bastion has paused what needs it: your balance, current ship, vitals and quantum. They come back on their own when telemetry does."),
+    el("p", { class: "faint", style: "margin:0 0 12px;line-height:1.5" }, "Everything else keeps working from Game.log. Shop purchases still show on Transactions, finished missions come in for you to add the amount, and \"+ Add entry\" covers the rest."),
+    FLAGS.telemetry_off?.note ? el("div", { class: "cal-moved info", style: "margin-bottom:12px" }, "From the Bastion team: " + FLAGS.telemetry_off.note) : null,
+    el("button", { class: "primary", onclick: close }, "Got it")));
+  document.body.append(back);
+}
+
 function updateRail() {
   const box = $("#side-status");
   if (!box || !S.state) return;
@@ -338,11 +379,11 @@ function updateRail() {
   const kills = sk.filter((k) => k.kind === "kill").length, deaths = sk.filter((k) => isDeath(k)).length;
   const net = S.state.session_net;
   const place = s.location?.length ? s.location[s.location.length - 1] : null;
-  const netEl = (cls2) => el("div", { class: "ss-v " + cls2 + (net == null ? "" : net >= 0 ? " pos" : " neg") }, net == null ? "—" : signed(net));
+  const netEl = (cls2) => telePaused() ? el("div", { class: "ss-v faint " + cls2, title: PAUSE_LINE }, "Paused") : el("div", { class: "ss-v " + cls2 + (net == null ? "" : net >= 0 ? " pos" : " neg") }, net == null ? "—" : signed(net));
   setKids(box,
     el("div", { class: "ss-top" }, el("span", { class: "ss-dot" + (live ? " on" : "") }), el("b", { class: "grow" }, live ? "In game" : "Not in game"),
       mins != null ? el("span", { class: "mono faint", style: "font-size:11px" }, (live ? "" : "last ") + fmtDur(mins)) : null),
-    live ? el("div", { class: "ss-ship" }, s.vehicle || s.locomotion || "On foot") : null,
+    live ? el("div", { class: "ss-ship" + (telePaused() ? " faint" : "") }, telePaused() ? "Ship: paused" : s.vehicle || s.locomotion || "On foot") : null,
     live ? el("div", { class: "ss-where" }, [place || "Location not known yet", s.armistice === true ? "Armistice" : s.armistice === false ? "Weapons free" : null].filter(Boolean).join(" · ")) : el("div", { class: "ss-where" }, se.started_at ? "Last session's totals" : "Start Star Citizen to see your session here"),
     el("div", { class: "ss-nums" }, el("div", {}, el("div", { class: "ss-k" }, "SESSION"), netEl("")), el("div", {}, el("div", { class: "ss-k" }, "KILLS"), el("div", { class: "ss-v" }, `${kills} / ${deaths}`))));
   const mini = $("#rail-mini");
@@ -380,7 +421,7 @@ function updateStatusBar() {
   if (!$("#statusbar")) return;
   setKids($("#sb-game"), gameVersionChip());
   const s = S.state?.snapshot || {};
-  setKids($("#sb-ship"), s.vehicle || s.locomotion || "On foot");
+  setKids($("#sb-ship"), telePaused() ? "Telemetry paused" : s.vehicle || s.locomotion || "On foot");
   setKids($("#sb-zone"),
     s.armistice === true ? el("span", { class: "pos" }, "Armistice") : s.armistice === false ? el("span", { class: "neg" }, "Weapons free") : null,
     s.location?.length ? el("span", {}, (s.armistice != null ? " · " : "") + s.location[s.location.length - 1]) : null);
@@ -705,19 +746,28 @@ function txTag(t, editable) {
     } },
     [["", "Tag…"], ["mission", "Mission"], ["shop", "Shop"], ["services", "Ship services"], ["claim", "Claim"], ["contract", "Contract"]].map(([v, l]) => el("option", { value: v, selected: (t.kind || "") === v }, l)));
 }
+function txAmountAsk(t) {
+  const v = prompt(`How much did "${t.note.replace(/^Mission: /, "")}" pay? (aUEC)`, t.delta ? String(t.delta) : "");
+  if (v == null) return;
+  const n = Math.round(Number(String(v).replace(/[^0-9.-]/g, "")));
+  if (!Number.isFinite(n)) return toast("Type a number", "error");
+  call("set_transaction_amount", { id: t.id, delta: n }).then((x) => { Object.assign(t, x || { delta: n }); render(); }).catch((x) => toast(String(x), "error"));
+}
 function txRow(t, editable) {
-  const manual = t.kind === "manual";
-  return el("tr", { class: manual ? "tx-manual" : "" },
+  const manual = t.kind === "manual", logged = t.source === "gamelog", noBal = manual || logged;
+  const needs = logged && t.kind === "mission" && !t.delta;
+  return el("tr", { class: manual || logged ? "tx-manual" : "" },
     el("td", { class: "muted", style: "white-space:nowrap" }, when(t.at)),
-    el("td", { class: "num " + cls(t.delta) }, signed(t.delta)),
-    el("td", { class: "num" + (manual ? " faint" : "") }, manual ? "—" : fmt(t.balance)),
+    el("td", { class: "num " + cls(t.delta) }, needs && editable ? el("button", { class: "small", onclick: () => txAmountAsk(t) }, "Add amount")
+      : logged && editable && t.kind === "mission" ? el("button", { class: "tx-amt " + cls(t.delta), title: "Change the amount", onclick: () => txAmountAsk(t) }, signed(t.delta)) : signed(t.delta)),
+    el("td", { class: "num" + (noBal ? " faint" : "") }, noBal ? (logged ? el("span", { class: "tx-tag dashed", title: "From a Game.log line while telemetry was paused. There's no balance to go with it" }, "Game.log") : "—") : fmt(t.balance)),
     el("td", {}, t.location || el("span", { class: "faint" }, "Unknown")),
     editable ? el("td", { class: "muted" }, t.vehicle || "") : null,
     editable
       ? el("td", { style: "width:30%" }, el("div", { class: "row", style: "gap:8px;flex-wrap:nowrap" }, txTag(t, true), el("input", {
           class: "inline", value: t.note, placeholder: "Add a note…", "aria-label": "Note",
           onchange: async (e) => { await call("annotate_transaction", { id: t.id, note: e.target.value }); t.note = e.target.value; },
-        }), manual ? el("button", { class: "small ghost", title: "Remove this entry", "aria-label": "Remove this entry", onclick: async () => {
+        }), manual || logged ? el("button", { class: "small ghost", title: "Remove this entry", "aria-label": "Remove this entry", onclick: async () => {
           try { await call("remove_transaction", { id: t.id }); S.txs = S.txs.filter((x) => x.id !== t.id); render(); } catch (x) { toast(String(x), "error"); }
         } }, "✕") : null))
       : el("td", { class: "muted" }, el("div", { class: "row", style: "gap:8px;flex-wrap:nowrap" }, txTag(t), t.note)));
@@ -934,7 +984,10 @@ PAGES.dashboard = () => {
   const lastAt = se.last_at ? new Date(se.last_at).getTime() : null;
   const hours = started ? ((live ? now : lastAt || started) - started) / 3600e3 : null;
 
-  const banner = !S.state.schema_ready
+  const banner = telePaused()
+    ? el("div", { class: "banner" }, "Telemetry is paused while Star Citizen has it off. Location, armistice, kills, inventory and blueprints keep working from Game.log.",
+        FLAGS.telemetry_off?.note ? el("span", { class: "faint" }, " " + FLAGS.telemetry_off.note) : null)
+    : !S.state.schema_ready
     ? el("div", { class: "banner warn" }, "Telemetry isn't set up yet, so location and aUEC won't show.",
         el("button", { class: "small", onclick: () => goSettings("setup") }, "Set it up"))
     : tel && tel.state !== "connected"
@@ -960,7 +1013,7 @@ PAGES.dashboard = () => {
   // Balance through the session, from your transactions.
   const spark = (() => {
     if (!started || s.uec_balance == null || net == null) return null;
-    const pts = [[started, s.uec_balance - net], ...S.txs.filter((t) => new Date(t.at).getTime() >= started && t.balance != null).map((t) => [new Date(t.at).getTime(), t.balance]), [now, s.uec_balance]];
+    const pts = [[started, s.uec_balance - net], ...S.txs.filter((t) => new Date(t.at).getTime() >= started && t.balance != null && t.kind !== "manual" && t.source !== "gamelog").map((t) => [new Date(t.at).getTime(), t.balance]), [now, s.uec_balance]];
     if (pts.length < 3) return null;
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
@@ -973,13 +1026,14 @@ PAGES.dashboard = () => {
     svg.append(pl);
     return svg;
   })();
-  const wallet = el("div", { class: "now-sec" },
+  const wallet = telePaused() ? el("div", { class: "now-sec paused" }, el("div", { class: "now-h" }, "Wallet"), pausedNote(),
+    el("button", { class: "small", style: "margin-top:8px", onclick: () => go("transactions") }, "Logged on Transactions")) : el("div", { class: "now-sec" },
     el("div", { class: "now-h" }, "Wallet"),
     el("div", { class: "big" }, fmt(s.uec_balance), el("span", { class: "unit" }, "aUEC")),
     el("div", { class: "sub " + cls(net) }, net == null ? "This session: —" : `${signed(net)} this session`),
     spark);
 
-  const ship = el("div", { class: "now-sec" },
+  const ship = telePaused() ? el("div", { class: "now-sec paused" }, el("div", { class: "now-h" }, "Ship"), pausedNote()) : el("div", { class: "now-sec" },
     el("div", { class: "now-h" }, "Ship"),
     el("div", { class: "now-ship" }, s.vehicle || el("span", { class: "faint" }, s.locomotion || "On foot")),
     s.vehicle ? el("div", { class: "faint", id: "dash-ship-sub" }, s.vehicle_manufacturer || "") : null);
@@ -1047,7 +1101,7 @@ PAGES.dashboard = () => {
   return el("div", {},
     releaseBanner() || updateBanner(), banner, checkinNote(),
     el("div", { class: "dash" },
-      el("aside", { class: "dash-now" }, where, wallet, ship, vitals),
+      el("aside", { class: "dash-now" }, where, wallet, ship, telePaused() ? el("div", { class: "now-sec paused" }, el("div", { class: "now-h" }, "Vitals"), pausedNote()) : vitals),
       el("div", { class: "dash-main" },
         el("div", { class: "row", style: "justify-content:space-between;align-items:baseline" },
           el("h1", { style: "margin:0" }, s.player_name || S.state.handle ? `Welcome back, ${s.player_name || S.state.handle}` : "Dashboard"),
@@ -1064,7 +1118,7 @@ PAGES.dashboard = () => {
               live ? el("span", { class: "badge green", title: "Star Citizen is running" }, "Playing now") : null),
             el("div", { class: "row", style: "gap:26px" },
               stat("Played", dur(hours)), stat("Places", se.places ? se.places.length : "—"),
-              stat("Earned / hr", perHour == null ? "—" : (perHour >= 0 ? "+" : "−") + short(Math.abs(perHour)), perHour == null ? "" : cls(perHour)),
+              telePaused() ? stat("Earned / hr", "Paused", "faint") : stat("Earned / hr", perHour == null ? "—" : (perHour >= 0 ? "+" : "−") + short(Math.abs(perHour)), perHour == null ? "" : cls(perHour)),
               el("button", { class: "stat stat-btn", title: "Your total play time", onclick: () => openPlayTime() },
                 el("span", { class: "label" }, "All time"), el("span", { class: "value", title: S.state.play_estimated ? "Includes your estimate of time before the saved game logs" : "" }, S.state.play_total_minutes ? (S.state.play_estimated ? "~" : "") + fmtMins(S.state.play_total_minutes, true) : "—"))),
             started ? el("div", { class: "sub", style: "margin-top:6px;font-size:12px" },
@@ -1348,7 +1402,7 @@ const txCat = (t) => t.kind && t.kind !== "" ? t.kind : t.delta > 0 ? "in" : "ot
 
 // Balance across the shown range, from the balance after each transaction.
 function txChart(list, nowBal) {
-  const pts = list.filter((t) => t.kind !== "manual" && t.balance != null).map((t) => [new Date(t.at).getTime(), t.balance, txCat(t)]).sort((a, b) => a[0] - b[0]);
+  const pts = list.filter((t) => t.kind !== "manual" && t.source !== "gamelog" && t.balance != null).map((t) => [new Date(t.at).getTime(), t.balance, txCat(t)]).sort((a, b) => a[0] - b[0]);
   if (nowBal != null && pts.length && Date.now() > pts[pts.length - 1][0]) pts.push([Date.now(), nowBal, null]);
   if (pts.length < 2) return el("div", { class: "faint", style: "padding:24px 0;text-align:center" }, "Not enough transactions in this range to draw your balance.");
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
@@ -1424,8 +1478,8 @@ PAGES.transactions = () => {
   const list = inRange.filter((t) => view !== "categories" || kindF === "all" || txCat(t) === kindF);
   const income = list.filter((t) => t.delta > 0).reduce((a, t) => a + t.delta, 0);
   const spend = list.filter((t) => t.delta < 0).reduce((a, t) => a + t.delta, 0);
-  const sumSince = (ms) => TXS.filter((t) => t.kind !== "manual" && Date.now() - new Date(t.at) < ms).reduce((a, t) => a + t.delta, 0);
-  const bal = mine ? S.state?.snapshot?.uec_balance : [...TXS].reverse().find((t) => t.balance != null && t.kind !== "manual")?.balance;
+  const sumSince = (ms) => TXS.filter((t) => (t.kind !== "manual" || telePaused()) && Date.now() - new Date(t.at) < ms).reduce((a, t) => a + t.delta, 0);
+  const bal = mine ? S.state?.snapshot?.uec_balance : [...TXS].reverse().find((t) => t.balance != null && t.kind !== "manual" && t.source !== "gamelog")?.balance;
   const rangeName = { session: "THIS SESSION", day: "LAST 24H", week: "LAST 7 DAYS", all: "ALL TIME" }[r] || "SHOWN";
 
   const exportCsv = () => {
@@ -1455,7 +1509,7 @@ PAGES.transactions = () => {
     });
     return el("div", {},
       el("div", { class: "tx-cats" }, cards),
-      o.chart ? el("div", { class: "card tx-chart-card", style: "margin-bottom:16px" }, el("div", { class: "label", style: "margin-bottom:6px" }, "Balance · " + rangeName.toLowerCase()), txChart(list, mine && kindF === "all" ? bal : null)) : null,
+      o.chart ? el("div", { class: "card tx-chart-card" + (telePaused() ? " paused" : ""), style: "margin-bottom:16px" }, el("div", { class: "label", style: "margin-bottom:6px" }, "Balance · " + rangeName.toLowerCase()), telePaused() ? pausedNote() : txChart(list, mine && kindF === "all" ? bal : null)) : null,
       el("div", { class: "card flush" }, list.length
         ? el("div", { class: "table-wrap", style: "max-height:none" },
             el("table", {},
@@ -1500,13 +1554,14 @@ PAGES.transactions = () => {
       el("div", {}, el("div", { class: "label" }, "Open on"), radio("timeline", "Timeline"), radio("categories", "Categories")),
       el("div", {}, el("div", { class: "label" }, "Show"), check("total", "Current total"), check("chart", "Balance chart (Categories)"), check("side", "Session panel (Timeline)")),
       el("div", {}, el("div", { class: "label" }, "Rows"), check("group", "Group ship-service charges at one stop"), check("hideSmall", `Hide charges under ${fmt(SMALL_TX)} aUEC`))) : null,
+    telePaused() && mine ? el("div", { class: "banner warn" }, "Telemetry is paused, so Bastion can't see your balance. Shop purchases and sales come from Game.log, finished missions come in for you to add the amount, and \"+ Add entry\" covers anything else.") : null,
     mine && S.ui.txAdding ? txAddForm((t) => { S.ui.txAdding = false; if (t) { if (!S.txs.some((x) => x.id === t.id)) S.txs = [...S.txs, t].sort((a, b) => (a.at < b.at ? -1 : 1)); toast("Added", "good"); } render(); }) : null,
     o.total ? el("div", { class: "card tx-total" },
-      el("div", {}, el("div", { class: "label" }, "Current total"), el("div", { class: "tx-total-big mono" }, fmt(bal), el("span", { class: "unit" }, "aUEC"))),
+      telePaused() && mine ? el("div", { class: "paused" }, el("div", { class: "label" }, "Current total"), pausedNote()) : el("div", {}, el("div", { class: "label" }, "Current total"), el("div", { class: "tx-total-big mono" }, fmt(bal), el("span", { class: "unit" }, "aUEC"))),
       el("div", { class: "tx-total-side" },
         el("div", {}, el("div", { class: "label" }, "Last 24h"), el("div", { class: "mono " + cls(sumSince(86400e3)) }, signed(sumSince(86400e3)))),
         el("div", {}, el("div", { class: "label" }, "Last 7 days"), el("div", { class: "mono " + cls(sumSince(7 * 86400e3)) }, signed(sumSince(7 * 86400e3)))),
-        el("div", {}, el("div", { class: "label" }, view === "categories" && kindF !== "all" ? "Shown" : rangeName.toLowerCase()), el("div", { class: "mono " + cls(income + spend) }, signed(income + spend))))) : null,
+        el("div", {}, el("div", { class: "label" }, view === "categories" && kindF !== "all" ? "Shown" : rangeName.toLowerCase() + (telePaused() ? " (logged)" : "")), el("div", { class: "mono " + cls(income + spend) }, signed(income + spend))))) : null,
     view === "categories" ? categories() : timeline());
 };
 
@@ -2301,6 +2356,7 @@ function fleetView() {
       customizeButton(S.ui.hgCustom, () => { S.ui.hgCustom = !S.ui.hgCustom; render(); }),
       nameIn, own, dl,
       el("button", { class: "primary", onclick: () => add(nameIn.value, own.value, "") }, "+ Add")),
+    telePaused() ? el("div", { class: "banner warn" }, "Telemetry is paused, so Bastion can't see which ship you're in. \"With you\" and \"Left near\" pause; stored, claimed and destroyed still update from Game.log.") : null,
     S.ui.hgCustom ? el("div", { class: "card tx-custom" },
       el("div", {}, el("div", { class: "label" }, "Open on"), radio("cards", "Cards"), radio("places", "By place")),
       el("div", {}, el("div", { class: "label" }, "Show"), check("summary", "Summary cards"), check("pics", "Ship pictures"), check("flown", "Ships flown but not in your list")),
@@ -3921,7 +3977,21 @@ const previewBanner = () => el("div", { class: "banner" }, el("span", { class: "
 
 const SOC_COLORS = ["#d23545", "#3ccf8e", "#4c8df6", "#f0b341", "#b48cff", "#5aa39d", "#e0783a", "#8ea0bf", "#e86fa8", "#7cc6bf", "#c9a227", "#6f8cff"];
 const socColor = (name) => { let h = 0; for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return SOC_COLORS[h % SOC_COLORS.length]; };
-const socAvatar = (name, size = 32) => el("span", { class: "soc-av", style: `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.4)}px;background:${socColor(name)}`, "aria-hidden": "true" }, String(name || "?")[0].toUpperCase());
+// A player's picture: their Discord one if they chose it (fetched through
+// Bastion, Discord's address only), else a letter in their chosen colour.
+const AV_CACHE = new Map();
+function socAvatar(name, size = 32, who) {
+  const bg = who && who.color != null && who.color !== 0 ? SOC_COLORS[who.color % 8] : socColor(name);
+  const node = el("span", { class: "soc-av", style: `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.4)}px;background:${bg}`, "aria-hidden": "true" }, String(name || "?")[0].toUpperCase());
+  const url = who && (who.avatar || who.with_avatar || who.seller_avatar);
+  if (url && /^https:\/\/cdn\.discordapp\.com\//.test(url)) {
+    const put = (src) => { if (src) { node.replaceChildren(el("img", { src, alt: "" })); node.classList.add("pic"); } };
+    let got = AV_CACHE.get(url);
+    if (got === undefined) { got = call("player_avatar", { url }).catch(() => null).then((x) => { AV_CACHE.set(url, x || ""); return x; }); AV_CACHE.set(url, got); }
+    if (typeof got === "string") put(got); else got.then(put);
+  }
+  return node;
+}
 const SOC_STATUS = { game: ["In game", "var(--green)"], app: ["Bastion open", "var(--blue)"], off: ["Offline", "#5b7099"] };
 const SOC_ROLES = ["Leadership", "Officer", "Member", "Recruit"];
 const SOC_PERMS = {
@@ -4192,10 +4262,17 @@ function rsiCard() {
       el("div", { class: "faint", style: "font-size:12px;margin-top:8px" }, "You can remove the code from your RSI bio now."));
   }
   const c = PROF.rsi;
-  const draft = S.ui.rsiDraft ?? ((S.state?.snapshot || {}).player_name || S.state?.handle || "");
+  // Not filled in from the game: on a second Discord account (an alt), the
+  // game's handle is usually your main's. It's offered as a suggestion instead.
+  const draft = S.ui.rsiDraft ?? "";
+  const gameHandle = (S.state?.snapshot || {}).player_name || S.state?.handle || "";
+  const clean = rsiClean(draft), problem = draft.trim() ? rsiProblem(draft) : "";
   const start = async () => {
+    const h = rsiClean(S.ui.rsiDraft ?? "");
+    const p = rsiProblem(S.ui.rsiDraft ?? "");
+    if (p) { toast(p, "error"); return; }
     PROF.rsiBusy = true; PROF.rsiMsg = ""; render();
-    try { PROF.rsi = await api.invoke("rsi_verify", { action: "start", handle: S.ui.rsiDraft ?? draft }); } catch (e) { toast(String(e), "error"); }
+    try { PROF.rsi = await api.invoke("rsi_verify", { action: "start", handle: h }); } catch (e) { toast(String(e), "error"); }
     PROF.rsiBusy = false; render();
   };
   const check = async () => {
@@ -4211,9 +4288,14 @@ function rsiCard() {
     !c ? el("div", {},
       el("div", { class: "faint", style: "margin-bottom:10px;line-height:1.5" }, "Prove the handle is yours, so nobody can pretend to be you. You'll need it to post on the public Trade Board and LFG."),
       el("div", { class: "row", style: "gap:8px;justify-content:flex-start" },
-        el("input", { "aria-label": "RSI handle", placeholder: "Your RSI handle", value: draft, oninput: (e) => { S.ui.rsiDraft = e.target.value; } }),
+        el("input", { "aria-label": "RSI handle", placeholder: "Handle or profile link", value: draft, style: "width:280px",
+          oninput: (e) => { S.ui.rsiDraft = e.target.value; const box = document.getElementById("rsi-hint"); if (box) { const p = e.target.value.trim() ? rsiProblem(e.target.value) : ""; const h = rsiClean(e.target.value); box.textContent = p || (h && h !== e.target.value.trim() ? `Bastion will check: ${h}` : ""); box.className = p ? "warn" : "faint"; } },
+          onkeydown: (e) => { if (e.key === "Enter") start(); } }),
         el("button", { class: "primary", disabled: PROF.rsiBusy, onclick: start }, PROF.rsiBusy ? "…" : "Get my code"),
-        S.ui.rsiChange ? el("button", { class: "ghost", onclick: () => { S.ui.rsiChange = false; render(); } }, "Cancel") : null))
+        S.ui.rsiChange ? el("button", { class: "ghost", onclick: () => { S.ui.rsiChange = false; render(); } }, "Cancel") : null),
+      el("div", { id: "rsi-hint", class: problem ? "warn" : "faint", style: "font-size:12.5px;margin-top:6px;min-height:18px" }, problem || (clean && clean !== draft.trim() ? `Bastion will check: ${clean}` : "")),
+      el("div", { class: "faint", style: "font-size:12.5px;line-height:1.5" }, "Your handle is the last part of your RSI profile link (robertsspaceindustries.com/citizens/", el("b", {}, "Handle"), "), not your display name. You can paste the whole link.",
+        gameHandle && !draft ? el("span", {}, " ", el("button", { class: "small", onclick: () => { S.ui.rsiDraft = gameHandle; render(); } }, `Use ${gameHandle} (from your game)`)) : null))
     : el("div", {},
       el("ol", { class: "rsi-steps" },
         el("li", {}, "Copy this code: ", el("code", { class: "rsi-code" }, c.code), " ",
@@ -4371,6 +4453,32 @@ function vcmp(a, b) {
   return x.pre.localeCompare(y.pre, undefined, { numeric: true });
 }
 
+// Bastion-wide switch: telemetry-off mode for every player.
+function admSwitchCard() {
+  const f = FLAGS.telemetry_off || {}, on = !!f.on;
+  ADM.flagNote ??= f.note || "";
+  const set = async (v) => {
+    if (v && !confirm("Turn on telemetry-off mode for every Bastion player? Within 15 minutes, telemetry-only features grey out and Transactions switches to Game.log and manual entries.")) return;
+    try {
+      const r = await adm("admin_flag_set", { p_key: "telemetry_off", p_on: v, p_note: ADM.flagNote });
+      Object.keys(FLAGS).forEach((k) => delete FLAGS[k]); Object.assign(FLAGS, r || {});
+      try { localStorage.setItem("bastion.flags", JSON.stringify(FLAGS)); } catch {}
+      flagsApply(false); ADM.log = null; toast(v ? "Telemetry-off mode is on for everyone" : "Telemetry-off mode is off", "good"); render(); updateStatusBar();
+    } catch (x) { toast(String(x), "error"); }
+  };
+  return el("div", { class: "card adm-switch" + (on ? " on" : "") },
+    el("div", { class: "row", style: "gap:12px;align-items:flex-start;flex-wrap:wrap" },
+      el("div", { class: "grow", style: "min-width:260px" },
+        el("div", { class: "soc-h", style: "margin:0 0 4px" }, "Telemetry-off mode"),
+        el("div", { class: "faint", style: "font-size:13px;line-height:1.5" }, on
+          ? `On for every player${f.at ? " since " + new Date(f.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ""}. Telemetry-only features are greyed out; Transactions uses Game.log and manual entries.`
+          : "For when Star Citizen ships without telemetry. Every Bastion picks it up within 15 minutes; turning it off undoes it the same way.")),
+      switchEl(on, "Telemetry-off mode for everyone", (v) => set(v))),
+    el("label", { class: "fl", style: "margin-top:10px" }, "Note to players (optional)",
+      el("input", { value: ADM.flagNote, maxlength: "200", placeholder: "e.g. 5.0 launched without telemetry", oninput: (e) => { ADM.flagNote = e.target.value; } })),
+    on ? el("button", { class: "small", style: "margin-top:8px", onclick: () => set(true) }, "Update the note") : null);
+}
+
 function admTile(label, value, sub, tone) {
   return el("div", { class: "card adm-tile" }, el("div", { class: "adm-k" }, label), el("div", { class: "adm-v" }, value), el("div", { class: "adm-s " + (tone || "") }, sub));
 }
@@ -4413,6 +4521,7 @@ function admOverview() {
   const onLatest = latest ? stable.filter((v) => v.version === latest).reduce((t, v) => t + v.n, 0) : 0;
   const weekTotal = o.versions.reduce((t, v) => t + v.n, 0);
   return el("div", { class: "adm-stack" },
+    admSwitchCard(),
     el("div", { class: "adm-tiles" },
       admTile("Active today", fmt(o.today), "installs that checked in"),
       admTile("Active this week", fmt(o.week), change === null ? `${fmt(o.new_week)} new this week` : `${change >= 0 ? "+" : ""}${change}% on last week`, change === null ? "" : change >= 0 ? "pos" : "neg"),
@@ -4836,13 +4945,16 @@ function isoToZoned(iso, zone) {
 const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 // The days (local, or UTC dates for all-day events) an event covers.
 function eventDays(e) {
+  if (e.month_only) return ["9999-99-99", "0000-00-00"]; // on no day: shown in the month's "date to be announced" strip
   if (e.all_day) return [e.starts_at.slice(0, 10), e.ends_at.slice(0, 10)];
   const end = new Date(new Date(e.ends_at).getTime() - (e.ends_at === e.starts_at ? 0 : 1));
   return [isoToZoned(e.starts_at, "local").date, isoToZoned(end.toISOString(), "local").date];
 }
 const fmtDay = (iso, utc) => new Date(iso).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", ...(utc ? { timeZone: "UTC" } : {}) });
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const fmtMonth = (iso) => new Date(iso).toLocaleDateString([], { month: "long", year: "numeric", timeZone: "UTC" });
 function eventWhen(e) {
+  if (e.month_only) return `Sometime in ${fmtMonth(e.starts_at)} · date TBA`;
   if (e.all_day) {
     const a = e.starts_at.slice(0, 10), b = e.ends_at.slice(0, 10);
     return (a === b ? fmtDay(e.starts_at, true) : `${fmtDay(e.starts_at, true)} – ${fmtDay(e.ends_at, true)}`) + " · all day";
@@ -4860,22 +4972,24 @@ const evColor = (e) => (e.scope === "sc" ? "var(--blue)" : socColor(e.sid || "")
 const REM = (() => { try { return JSON.parse(localStorage.getItem("bastion.reminders") || "{}"); } catch { return {}; } })();
 const remSave = () => { try { localStorage.setItem("bastion.reminders", JSON.stringify(REM)); } catch {} };
 function remToggle(e) {
-  if (REM[e.id]) delete REM[e.id]; else REM[e.id] = { at: e.starts_at, title: e.title, fired: false };
+  if (REM[e.id]) delete REM[e.id]; else REM[e.id] = { at: e.starts_at, title: e.title, fired: false, month: !!e.month_only };
   remSave(); render();
 }
 function remCheckMoves(list) {
   for (const e of list) {
     const r = REM[e.id];
-    if (r && r.at !== e.starts_at) { toast(`${e.title} moved: now ${eventWhen(e)}`, "good"); r.at = e.starts_at; r.fired = false; remSave(); }
-    if (r && e.status === "cancelled" && !r.cancelled) { toast(`${e.title} was cancelled`, "error"); r.cancelled = true; remSave(); }
+    if (r && r.month && !e.month_only) { toast(`${e.title} now has a date: ${eventWhen(e)}`, "good"); ovSocial("event_moved", `${e.title} now has a date`, eventWhen(e), `${e.title}: dated`, ""); r.month = false; r.at = e.starts_at; r.fired = false; remSave(); }
+    else if (r && !r.month && e.month_only) { r.month = true; r.at = e.starts_at; remSave(); }
+    else if (r && r.at !== e.starts_at) { toast(`${e.title} moved: now ${eventWhen(e)}`, "good"); ovSocial("event_moved", `${e.title} moved`, "Now " + eventWhen(e), `${e.title} moved`, ""); r.at = e.starts_at; r.fired = false; remSave(); }
+    if (r && e.status === "cancelled" && !r.cancelled) { toast(`${e.title} was cancelled`, "error"); ovSocial("event_moved", `${e.title} was cancelled`, "", `${e.title} cancelled`, ""); r.cancelled = true; remSave(); }
   }
 }
 setInterval(() => {
   const now = Date.now();
   for (const [id, r] of Object.entries(REM)) {
     const t = new Date(r.at).getTime();
-    if (!r.fired && !r.cancelled && t - now <= 30 * 60e3 && t > now) { r.fired = true; remSave(); toast(`${r.title} starts at ${fmtTime(r.at)}`, "good"); }
-    if (t < now - 7 * 864e5) { delete REM[id]; remSave(); }
+    if (!r.month && !r.fired && !r.cancelled && t - now <= 30 * 60e3 && t > now) { r.fired = true; remSave(); toast(`${r.title} starts at ${fmtTime(r.at)}`, "good"); ovSocial("reminder", `${r.title} starts at ${fmtTime(r.at)}`, "In about 30 minutes", r.title, fmtTime(r.at)); }
+    if (t < now - (r.month ? 40 : 7) * 864e5) { delete REM[id]; remSave(); }
   }
 }, 60e3);
 
@@ -4919,6 +5033,8 @@ PAGES.calendar = () => {
         style: `--c:${evColor(e)}`, title: `${e.title} · ${eventWhen(e)}`, onclick: () => { CAL.sel = e.id; CAL.edit = null; render(); } }, e.title)),
       evs.length > 3 ? el("div", { class: "faint", style: "font-size:11.5px;padding-left:4px" }, `+${evs.length - 3} more`) : null));
   }
+  const mk = dayKey(CAL.month).slice(0, 7);
+  const tba = list.filter((e) => e.month_only && e.starts_at.slice(0, 7) === mk);
   const now = new Date().toISOString();
   const upcoming = list.filter((e) => e.ends_at >= now && e.status !== "cancelled").slice(0, 6);
   const sel = (CAL.list || []).find((e) => e.id === CAL.sel) || upcoming[0] || null;
@@ -4938,6 +5054,9 @@ PAGES.calendar = () => {
     !AUTH.status?.signed_in ? el("div", { class: "banner" }, "Showing Star Citizen events. Sign in and check your orgs (your profile) to see your org's events too.") : null,
     el("div", { class: "cal-wrap" },
       el("div", { class: "card cal-month" },
+        tba.length ? el("div", { class: "cal-tba" }, el("span", { class: "faint" }, "This month · date to be announced"),
+          tba.map((e) => el("button", { class: "cal-ev" + (CAL.sel === e.id ? " on" : "") + (e.status === "cancelled" ? " cancelled" : ""), style: `--c:${evColor(e)}`,
+            title: `${e.title} · ${eventWhen(e)}`, onclick: () => { CAL.sel = e.id; CAL.edit = null; render(); } }, e.title))) : null,
         el("div", { class: "cal-head" }, ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => el("div", {}, d))),
         el("div", { class: "cal-grid" }, cells)),
       el("aside", { class: "cal-side" },
@@ -4945,7 +5064,7 @@ PAGES.calendar = () => {
         el("div", { class: "card" }, el("div", { class: "soc-h" }, "Coming up"),
           upcoming.length ? upcoming.map((e) => el("button", { class: "cal-up", onclick: () => { CAL.sel = e.id; CAL.edit = null; render(); } },
             el("i", { style: `background:${evColor(e)}` }),
-            el("span", { class: "grow" }, el("b", {}, e.title), el("small", { class: "faint" }, (e.starts_at <= now ? "On now · " : "") + eventWhen(e))),
+            el("span", { class: "grow" }, el("b", {}, e.title), el("small", { class: "faint" }, (e.starts_at <= now && !e.month_only ? "On now · " : "") + eventWhen(e))),
             e.status !== "confirmed" ? statusChip(e.status) : null)) : el("div", { class: "faint" }, "Nothing coming up.")),
         el("div", { class: "faint", style: "font-size:12px;line-height:1.5" }, `Times are in your time zone (${TZ_NAME}). Star Citizen dates are kept up to date by the Bastion team and can move; moved ones get a Moved tag. Org events come from your org's admins.`))));
 };
@@ -4953,13 +5072,13 @@ PAGES.ops = PAGES.calendar;
 
 function calDetail(e) {
   const isOrg = e.scope === "org";
-  const was = e.was_starts_at && e.was_starts_at !== e.starts_at ? `Moved: it was ${e.all_day ? fmtDay(e.was_starts_at, true) : fmtDay(e.was_starts_at) + ", " + fmtTime(e.was_starts_at)}.` : "";
+  const was = e.was_starts_at && e.was_starts_at !== e.starts_at ? `Moved: it was ${e.was_month_only ? "sometime in " + fmtMonth(e.was_starts_at) : e.all_day ? fmtDay(e.was_starts_at, true) : fmtDay(e.was_starts_at) + ", " + fmtTime(e.was_starts_at)}.` : "";
   const rsvp = async (a) => { try { await sc("event_rsvp", { p_id: e.id, p_answer: e.mine === a ? "" : a }); await calLoad(true); } catch (x) { toast(String(x), "error"); } };
   return el("div", { class: "card cal-detail" },
     el("div", { class: "row", style: "gap:8px;flex-wrap:wrap;justify-content:flex-start" },
       el("span", { class: "ev-kind", style: `--c:${evColor(e)}` }, (isOrg ? (e.org || e.sid) : "Star Citizen") + (e.kind ? " · " + e.kind : "")), statusChip(e.status)),
     el("div", { class: "ev-title" }, e.title),
-    el("div", {}, el("b", {}, eventWhen(e)), el("div", { class: "faint", style: "font-size:12.5px" }, e.all_day ? "Same dates for everyone" : "Your time (" + TZ_NAME + ")")),
+    el("div", {}, el("b", {}, eventWhen(e)), el("div", { class: "faint", style: "font-size:12.5px" }, e.month_only ? "The exact date isn't announced yet" : e.all_day ? "Same dates for everyone" : "Your time (" + TZ_NAME + ")")),
     was ? el("div", { class: "cal-moved" }, was) : null,
     e.note ? el("div", { class: "cal-moved info" }, e.note) : null,
     e.about ? el("p", { style: "margin:0;line-height:1.5" }, e.about) : null,
@@ -4968,7 +5087,7 @@ function calDetail(e) {
     isOrg ? el("div", { class: "row", role: "group", "aria-label": "Are you going?", style: "gap:6px;justify-content:flex-start;flex-wrap:wrap" },
       [["going", "Going"], ["maybe", "Maybe"], ["no", "Can't make it"]].map(([k, l]) => el("button", { class: "small" + (e.mine === k ? " on-green" : ""), "aria-pressed": String(e.mine === k), onclick: () => rsvp(k) }, l))) : null,
     el("div", { class: "row", style: "gap:8px;justify-content:flex-start;flex-wrap:wrap" },
-      e.status !== "cancelled" && e.ends_at > new Date().toISOString() ? el("button", { class: REM[e.id] ? "on-green" : "", "aria-pressed": String(!!REM[e.id]), onclick: () => remToggle(e) }, REM[e.id] ? "✓ Reminder · 30 min before" : "Remind me") : null,
+      e.status !== "cancelled" && e.ends_at > new Date().toISOString() ? el("button", { class: REM[e.id] ? "on-green" : "", "aria-pressed": String(!!REM[e.id]), onclick: () => remToggle(e) }, e.month_only ? (REM[e.id] ? "✓ I'll tell you when it's dated" : "Tell me when it's dated") : REM[e.id] ? "✓ Reminder · 30 min before" : "Remind me") : null,
       e.link ? el("button", { onclick: () => api.invoke("open_event_link", { url: e.link }).catch((x) => toast(String(x), "error")) }, "Official post ↗") : null,
       isOrg && e.can_edit ? el("button", { onclick: () => { CAL.edit = calDraft(e); render(); } }, "Edit") : null,
       isOrg && !e.can_edit ? el("button", { class: "ghost small", onclick: () => flagAsk("event", e.id, null, e.title) }, "Report") : null),
@@ -4984,12 +5103,33 @@ function calBlank(sid) {
 function calDraft(e) {
   const a = e.all_day ? { date: e.starts_at.slice(0, 10), time: "" } : isoToZoned(e.starts_at, "local");
   const b = e.all_day ? { date: e.ends_at.slice(0, 10), time: "" } : isoToZoned(e.ends_at, "local");
-  return { id: e.id, sid: e.sid, title: e.title, kind: e.kind, status: e.status, all_day: e.all_day, sd: a.date, st: a.time, ed: b.date, et: b.time, rally: e.rally, about: e.about, note: e.note };
+  return { id: e.id, sid: e.sid, title: e.title, kind: e.kind, status: e.status, all_day: e.all_day, month_only: !!e.month_only, mon: e.starts_at.slice(0, 7), sd: a.date, st: a.time, ed: b.date, et: b.time, rally: e.rally, about: e.about, note: e.note };
 }
 function eventPayload(d, zone) {
+  if (d.month_only) {
+    if (!/^\d{4}-\d{2}$/.test(d.mon || "")) throw new Error("Pick a month");
+    const [y, m] = d.mon.split("-").map(Number), last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return { ...(d.id ? { id: d.id } : {}), title: d.title, kind: d.kind, status: d.status, all_day: true, month_only: true, starts_at: `${d.mon}-01T00:00:00Z`, ends_at: `${d.mon}-${String(last).padStart(2, "0")}T23:59:59Z`, about: d.about || "", note: d.note || "", rally: d.rally || "", link: d.link || "" };
+  }
   const starts = d.all_day ? `${d.sd}T00:00:00Z` : zonedToIso(d.sd, d.st, zone);
   const ends = d.all_day ? `${d.ed || d.sd}T23:59:59Z` : zonedToIso(d.ed || d.sd, d.et || d.st, zone);
-  return { ...(d.id ? { id: d.id } : {}), title: d.title, kind: d.kind, status: d.status, all_day: !!d.all_day, starts_at: starts, ends_at: ends, about: d.about || "", note: d.note || "", rally: d.rally || "", link: d.link || "" };
+  return { ...(d.id ? { id: d.id } : {}), title: d.title, kind: d.kind, status: d.status, all_day: !!d.all_day, month_only: false, starts_at: starts, ends_at: ends, about: d.about || "", note: d.note || "", rally: d.rally || "", link: d.link || "" };
+}
+// When: a set time, all day, or only the month (narrow it down later).
+function evWhenFields(d, f, redraw) {
+  const mode = d.month_only ? "month" : d.all_day ? "day" : "time";
+  const setMode = (m) => {
+    if (m === "month") d.mon = d.mon || (d.sd || dayKey(new Date())).slice(0, 7);
+    else if (mode === "month" && d.mon && (d.sd || "").slice(0, 7) !== d.mon) { d.sd = `${d.mon}-01`; d.ed = d.sd; }
+    if (m === "time" && !d.st) { d.st = "17:00"; d.et = "19:00"; }
+    d.month_only = m === "month"; d.all_day = m !== "time"; redraw();
+  };
+  return [
+    el("div", { class: "fl" }, "When", seg([["time", "Set time"], ["day", "All day"], ["month", "Month only"]], mode, setMode)),
+    mode === "month"
+      ? el("label", { class: "fl" }, "Month", el("input", { type: "month", value: d.mon || "", oninput: (e) => { d.mon = e.target.value; }, onchange: () => redraw() }))
+      : el("div", { class: "cal-2" }, f("sd", "Starts", { type: "date" }), mode === "day" ? null : f("st", "at", { type: "time" }), f("ed", "Ends", { type: "date" }), mode === "day" ? null : f("et", "at", { type: "time" })),
+  ];
 }
 function calEditor(adminOf) {
   const d = CAL.edit;
@@ -5008,9 +5148,8 @@ function calEditor(adminOf) {
     adminOf.length > 1 && !d.id ? el("label", { class: "fl" }, "Org", el("select", { onchange: (e) => (d.sid = e.target.value) }, adminOf.map((o) => el("option", { value: o.sid, selected: o.sid === d.sid }, o.name)))) : null,
     f("title", "Title", { maxlength: "100", placeholder: "e.g. Mining night" }),
     el("label", { class: "fl" }, "Type", el("select", { onchange: (e) => (d.kind = e.target.value) }, ["Org op", "Org meeting", "Training", "Social", "Other"].map((k) => el("option", { selected: k === d.kind }, k)))),
-    el("label", { class: "row", style: "gap:8px;justify-content:flex-start" }, el("input", { type: "checkbox", checked: !!d.all_day, onchange: (e) => { d.all_day = e.target.checked; render(); } }), "All day"),
-    el("div", { class: "cal-2" }, f("sd", "Starts", { type: "date" }), d.all_day ? null : f("st", "at", { type: "time" }), f("ed", "Ends", { type: "date" }), d.all_day ? null : f("et", "at", { type: "time" })),
-    el("div", { class: "faint", style: "font-size:12px" }, d.all_day ? "Same dates for every member." : `In your time (${TZ_NAME}). Members see it in theirs.`),
+    evWhenFields(d, f, render),
+    el("div", { class: "faint", style: "font-size:12px" }, d.month_only ? "Members see \"Sometime in\" that month until you edit it and set the date." : d.all_day ? "Same dates for every member." : `In your time (${TZ_NAME}). Members see it in theirs.`),
     d.id ? el("label", { class: "fl" }, "Status", el("select", { onchange: (e) => (d.status = e.target.value) }, Object.entries(STATUS_NAME).map(([k, l]) => el("option", { value: k, selected: k === d.status }, l)))) : null,
     f("rally", "Meet at", { maxlength: "80", placeholder: "e.g. Lorville, Teasa Spaceport" }),
     el("label", { class: "fl" }, "About", el("textarea", { rows: "3", maxlength: "600", oninput: (e) => (d.about = e.target.value) }, d.about || "")),
@@ -5081,6 +5220,81 @@ setInterval(async () => {
   } catch {}
 }, 10e3);
 
+// ---------------------------------------------------------------------------
+// Social Tools alerts for the overlay. The first check only notes what's there
+// (no flood of alerts at start-up); later checks alert about what's new.
+// Trade alerts never show the message itself.
+// ---------------------------------------------------------------------------
+const SW = { primed: false, n: 0, chats: new Map(), incoming: new Set(), online: new Set(), joins: new Map(), evAt: 0, busy: false };
+const ovSocial = (alert, title, sub, pill, pillSub) => call("overlay_social", { alert, title, sub: sub || "", pill: pill || "", pillSub: pillSub || "" }).catch(() => {});
+async function socialWatch() {
+  if (SW.busy || !socialOpen()) return;
+  if (document.hidden && !S.state?.session?.live) return;
+  SW.busy = true;
+  const first = !SW.primed, a = AUTH.status, signed = a?.signed_in && !a.needs_code;
+  try {
+    // Calendar: every 15 minutes, so moved events and reminders stay right
+    // even if you never open the Calendar.
+    if (Date.now() - SW.evAt > 15 * 60e3) {
+      SW.evAt = Date.now();
+      const list = await sc("events_list", { p_from: new Date(Date.now() - 864e5).toISOString(), p_to: new Date(Date.now() + 62 * 864e5).toISOString() }).catch(() => null);
+      if (list) { remCheckMoves(list); if (S.page === "calendar" && !CAL.edit) calLoad(true); }
+    }
+    if (!signed) return;
+    const chats = await sc("trade_chats_list").catch(() => null);
+    if (chats) {
+      TR.chats = chats;
+      for (const c of chats) {
+        const prev = SW.chats.get(c.id);
+        if (!first && c.unread && prev !== c.last_at) {
+          const gone = !c.i_sell && c.post_status === "closed" && !c.sold_here;
+          ovSocial("trade_msg", gone ? `${c.item} is no longer available` : c.sold_here && !c.i_sell ? `${c.item}: sold to you` : `New message from ${c.with}`,
+            `${c.i_sell ? "Your post" : "Their post"}: ${c.item}`, gone ? "Sold to someone else" : `Message: ${c.with}`, c.item);
+        }
+        SW.chats.set(c.id, c.last_at);
+      }
+    }
+    // Friends and join requests: every third check (about 3 minutes).
+    if (SW.n++ % 3 === 0) {
+      const fr = await sc("friends_list").catch(() => null);
+      if (fr) {
+        for (const r of fr.incoming || []) {
+          if (!first && !SW.incoming.has(r.id)) ovSocial("friend_req", `${r.name} wants to be friends`, "Answer on the Friends page", `Friend request: ${r.name}`, "");
+          SW.incoming.add(r.id);
+        }
+        const now = new Set((fr.friends || []).filter((m) => m.online).map((m) => m.id));
+        for (const m of fr.friends || []) {
+          if (!first && m.online && !SW.online.has(m.id)) ovSocial("friend_online", `${m.name} is ${m.online === "game" ? "in game" : "online"}`, m.online === "game" ? "Playing Star Citizen" : "Bastion is open", `${m.name} online`, "");
+        }
+        SW.online = now;
+      }
+      const mo = await sc("my_orgs").catch(() => null);
+      for (const o of mo?.orgs || []) {
+        const n = o.pending_joins || 0, was = SW.joins.get(o.sid) ?? n;
+        if (!first && n > was) ovSocial("join_req", `${n - was} new join request${n - was === 1 ? "" : "s"}`, `${o.name}: answer on your org's page`, `Join request: ${o.name}`, "");
+        SW.joins.set(o.sid, n);
+      }
+    }
+    SW.primed = true;
+  } finally { SW.busy = false; updateRail(); }
+}
+
+// RSI handle from what was typed or pasted: a profile link, "@handle", or the
+// handle with stray spaces or hidden characters from copying.
+function rsiClean(raw) {
+  let t = String(raw || "").replace(/[\u200B-\u200D\u2060\uFEFF\u00AD]/g, "").replace(/\u00A0/g, " ").trim();
+  const m = t.match(/robertsspaceindustries\.com\/(?:[a-z]{2}(?:-[A-Z]{2})?\/)?citizens\/([^\/?#\s]+)/i);
+  if (m) t = decodeURIComponent(m[1]);
+  return t.replace(/^@+/, "").replace(/\/+$/, "").trim();
+}
+function rsiProblem(raw) {
+  const h = rsiClean(raw);
+  if (!h) return "Type your RSI handle or paste your profile link.";
+  if (/\s/.test(h)) return "That looks like a display name (it has spaces). Use the handle from your profile link instead.";
+  if (!/^[A-Za-z0-9_-]{3,60}$/.test(h)) return "A handle is 3 to 60 letters, numbers, - or _. Copy it from your profile link.";
+  return "";
+}
+
 function tradeGate() {
   const a = AUTH.status;
   if (!a?.signed_in || a.waiting) return signInCard();
@@ -5094,27 +5308,47 @@ PAGES.trade = () => {
   if (!TR.list && !TR.loading && !TR.err) trLoad();
   if (!ORGS.data && !ORGS.loading && !ORGS.err) orgsLoad();
   const myOrgs = (ORGS.data?.orgs || []).filter((o) => o.active);
-  const unread = (TR.chats || []).filter((c) => c.unread).length;
+  const chats = TR.chats || [];
+  const unread = chats.filter((c) => c.unread).length;
   const tabs = [["all", "Everyone"], ...myOrgs.map((o) => [o.sid, o.name]), ["mine", "My posts"], ["chats", "Chats" + (unread ? ` · ${unread}` : "")]];
-  const setTab = (v) => { TR.tab = v; TR.list = null; TR.sel = null; render(); };
+  const setTab = (v) => { TR.tab = v; TR.list = null; TR.sel = null; TR.form = null; render(); };
   const verified = !!verifiedHandle() || PROF.data === null;
   if (PROF.data === null && !PROF.loading) profileLoad();
+  const newPost = () => { TR.form = { kind: "wts", item: "", category: "Commodity", qty: 1, unit: "SCU", price: "", location: "", note: "", org_sid: "" }; TR.sel = null; TR.chat = null; TR.msgs = null; render(); };
 
-  const post = (p) => el("button", { class: "tr-post" + (TR.sel?.id === p.id ? " on" : ""), onclick: () => { TR.sel = p; TR.chat = p.my_chat || null; TR.msgs = null; if (p.my_chat) trOpenChat(p.my_chat); else render(); } },
-    el("span", { class: "tr-kind " + p.kind }, p.kind.toUpperCase()),
-    el("span", { class: "tr-main" }, el("b", {}, p.item, " ", el("span", { class: "faint", style: "font-weight:400" }, tradeQty(p))),
-      el("small", { class: "faint" }, [p.location || "Anywhere", p.category, p.org_sid ? p.org_sid + " only" : null].filter(Boolean).join(" · "))),
-    el("span", { class: "tr-price" }, tradePrice(p)),
-    el("span", { class: "tr-who" }, el("span", {}, p.mine ? "You" : p.seller, p.verified ? el("span", { class: "pos", title: "RSI handle verified" }, " ✓") : null),
-      el("small", { class: "faint" }, [p.seller_org?.sid, ago(p.created_at)].filter(Boolean).join(" · "))));
+  // ---- column 1: posts, or your chats ----
+  const postRow = (p) => {
+    const mineChats = p.mine ? chats.filter((c) => c.post_id === p.id && c.i_sell) : [];
+    const dot = p.mine ? mineChats.some((c) => c.unread) : chats.some((c) => c.post_id === p.id && !c.i_sell && c.unread);
+    return el("button", { class: "tr-post" + (TR.sel?.id === p.id ? " on" : ""), onclick: () => trSelect(p) },
+      el("span", { class: "tr-kind " + p.kind }, p.kind.toUpperCase()),
+      el("span", { class: "tr-main" }, el("b", {}, p.item, " ", el("span", { class: "faint", style: "font-weight:400" }, tradeQty(p))),
+        el("small", { class: "faint" }, p.mine
+          ? [p.status === "closed" ? (p.sold_to ? "Sold to " + p.sold_to : "Closed") : "Your post", mineChats.length ? `${mineChats.length} ${mineChats.length === 1 ? "person" : "people"} messaging` : "no messages yet"].join(" · ")
+          : [p.location || "Anywhere", p.seller + (p.verified ? " ✓" : ""), p.org_sid ? p.org_sid + " only" : null].filter(Boolean).join(" · "))),
+      el("span", { class: "tr-price" }, tradePrice(p), el("small", { class: "faint" }, ago(p.created_at))),
+      dot ? el("span", { class: "tr-dot", "aria-label": "Unread messages" }) : el("span"));
+  };
+  const chatRow = (c) => el("button", { class: "tr-post tr-chatrow" + (TR.chat === c.id ? " on" : ""), onclick: () => { TR.sel = null; TR.form = null; trOpenChat(c.id); } },
+    socAvatar(c.with, 30, c),
+    el("span", { class: "tr-main" }, el("b", {}, c.with), el("small", { class: "faint" }, (c.i_sell ? "Your post: " : "") + c.item + (c.post_status === "closed" ? (c.sold_here ? " · sold here" : " · closed") : ""))),
+    el("span", { class: "tr-last faint" }, c.last || "No messages yet"),
+    c.unread ? el("span", { class: "tr-dot", "aria-label": "Unread" }) : el("small", { class: "faint" }, ago(c.last_at)));
+  const list = TR.tab === "chats"
+    ? (chats.length ? chats.map(chatRow) : [el("div", { class: "faint", style: "padding:16px" }, "No chats yet. Message someone from a post.")])
+    : (TR.list?.length ? TR.list.map(postRow) : [el("div", { class: "faint", style: "padding:16px" }, TR.loading ? "Loading…" : TR.tab === "mine" ? "You haven't posted yet." : "No posts here yet. Be the first.")]);
 
-  const body = TR.tab === "chats" ? trChatsList() : el("div", { class: "card tr-list", style: "padding:0" },
-    TR.list?.length ? TR.list.map(post) : el("div", { class: "faint", style: "padding:16px" }, TR.loading ? "Loading…" : TR.tab === "mine" ? "You haven't posted yet." : "No posts here yet. Be the first."));
+  // ---- column 2: the post (with who's messaging you), or the form ----
+  const selPost = TR.sel || (TR.msgs?.post && TR.chat ? TR.msgs.post : null);
+  const col2 = TR.form ? trForm(myOrgs) : selPost ? trDetail(selPost) : el("div", { class: "card faint tr-empty" }, "Pick a post to see it", TR.tab === "chats" ? " or a chat to open it." : ".");
+  // ---- column 3: the chat ----
+  const col3 = TR.chat ? trChat() : el("div", { class: "card faint tr-empty" },
+    selPost && !selPost.mine ? "Press \"Message\" to start a private chat with " + selPost.seller + "." : selPost?.mine ? "When someone messages you about this post, the chat opens here." : "Your chat shows here. Only the two of you see it.");
 
   return el("div", { class: "tr" },
     el("div", { class: "row", style: "gap:12px;flex-wrap:wrap" },
-      el("div", { class: "grow" }, el("h1", { style: "margin:0" }, "Trade Board"), el("div", { class: "faint" }, "Buy and sell with Bastion players. Sort out pickup in a private chat with each person.")),
-      el("button", { class: "primary", disabled: !verified, title: verified ? "" : "Verify your RSI handle first", onclick: () => { TR.form = { kind: "wts", item: "", category: "Commodity", qty: 1, unit: "SCU", price: "", location: "", note: "", org_sid: "" }; TR.sel = null; render(); } }, "+ New post")),
+      el("div", { class: "grow" }, el("h1", { style: "margin:0" }, "Trade Board"), el("div", { class: "faint" }, "Posts on the left, the post in the middle, your chat on the right.")),
+      el("button", { class: "primary", disabled: !verified, title: verified ? "" : "Verify your RSI handle first", onclick: newPost }, "+ New post")),
     !verified ? el("div", { class: "banner" }, "Verify your RSI handle to post or message. ", el("button", { class: "small", onclick: () => go("profile") }, "Open my profile")) : null,
     TR.err ? el("div", { class: "banner" }, el("span", { class: "tag" }, "Server"), TR.err, " ", el("button", { class: "small", onclick: () => { TR.err = ""; trLoad(true); } }, "Try again")) : null,
     el("div", { class: "row", style: "gap:10px;flex-wrap:wrap;justify-content:flex-start" },
@@ -5123,55 +5357,84 @@ PAGES.trade = () => {
       TR.tab === "chats" || TR.tab === "mine" ? null : el("input", { type: "search", placeholder: "Search items or places", value: TR.q, "aria-label": "Search posts", style: "width:240px",
         oninput: (e) => { TR.q = e.target.value; clearTimeout(TR.t); TR.t = setTimeout(() => { TR.list = null; render(); }, 350); } }),
       el("button", { class: "ghost small", onclick: () => trLoad(true) }, "Refresh")),
-    el("div", { class: "tr-wrap" }, body, el("aside", { class: "tr-side" }, TR.form ? trForm(myOrgs) : TR.sel ? trDetail(TR.sel) : TR.chat ? trChat() : el("div", { class: "card faint" }, "Pick a post to see it and message the seller."),
-      el("div", { class: "faint", style: "font-size:12px;line-height:1.5" }, "Never share your password or pay before you see the goods. Posts close after 7 days; chats are deleted 7 days after a post closes. Report anything shady."))));
+    el("div", { class: "tr3" },
+      el("div", { class: "card tr-list", style: "padding:0" }, list),
+      el("div", { class: "tr-col" }, col2),
+      el("div", { class: "tr-col" }, col3)),
+    el("div", { class: "faint", style: "font-size:12px;line-height:1.5" }, "Never share your password or pay before you see the goods. Posts close after 7 days; chats are deleted 7 days after a post closes. Report anything shady."));
 };
+
+// Pick a post. Your own post opens its newest (or unread) chat; someone
+// else's opens your chat with them, if you have one.
+function trSelect(p) {
+  TR.sel = p; TR.form = null;
+  const mine = p.mine ? (TR.chats || []).filter((c) => c.post_id === p.id && c.i_sell) : [];
+  const want = p.mine ? (mine.find((c) => c.unread) || mine[0])?.id : p.my_chat;
+  if (want) trOpenChat(want); else { TR.chat = null; TR.msgs = null; render(); }
+}
 
 function trDetail(p) {
   const close = async () => { try { await sc("trade_close", { p_id: p.id }); toast("Post closed", "good"); TR.sel = null; trLoad(true); } catch (x) { toast(String(x), "error"); } };
   const message = async () => { try { const id = await sc("trade_open_chat", { p_post: p.id }); p.my_chat = id; trOpenChat(id); } catch (x) { toast(String(x), "error"); } };
+  const buyers = p.mine ? (TR.chats || []).filter((c) => c.post_id === p.id && c.i_sell) : [];
   return el("div", { class: "card tr-detail" },
     el("div", { class: "row", style: "gap:8px;justify-content:flex-start" }, el("span", { class: "tr-kind " + p.kind }, p.kind === "wts" ? "SELLING" : "BUYING"), el("span", { class: "faint" }, p.category), p.org_sid ? el("span", { class: "badge" }, p.org_sid + " only") : null),
     el("div", { class: "ev-title" }, p.item),
     el("div", { class: "adm-kv" }, el("span", { class: "faint" }, "Amount"), el("span", {}, tradeQty(p) || "1")),
     el("div", { class: "adm-kv" }, el("span", { class: "faint" }, "Price"), el("span", {}, tradePrice(p))),
     el("div", { class: "adm-kv" }, el("span", { class: "faint" }, "Where"), el("span", {}, p.location || "Anywhere")),
-    el("div", { class: "adm-kv" }, el("span", { class: "faint" }, p.kind === "wts" ? "Seller" : "Buyer"), el("span", {}, p.mine ? "You" : p.seller, p.verified ? el("span", { class: "pos" }, " ✓ RSI verified") : null, p.seller_org ? el("small", { class: "faint" }, " · " + p.seller_org.name) : null)),
+    el("div", { class: "adm-kv" }, el("span", { class: "faint" }, p.kind === "wts" ? "Seller" : "Buyer"),
+      el("span", { class: "row", style: "gap:8px;justify-content:flex-start" }, socAvatar(p.seller, 22, { avatar: p.seller_avatar, color: p.seller_color }), p.mine ? "You" : p.seller, p.verified ? el("span", { class: "pos" }, " ✓ RSI verified") : null, p.seller_org ? el("small", { class: "faint" }, p.seller_org.sid) : null)),
     el("div", { class: "adm-kv" }, el("span", { class: "faint" }, "Posted"), el("span", {}, ago(p.created_at) + " · closes " + new Date(p.expires_at).toLocaleDateString([], { month: "short", day: "numeric" }))),
     p.note ? el("p", { style: "margin:6px 0 0;line-height:1.5" }, p.note) : null,
-    p.mine ? el("div", { class: "row", style: "gap:8px;justify-content:flex-start;margin-top:8px" },
-        el("button", { onclick: () => { TR.tab = "chats"; TR.sel = null; render(); } }, `Chats (${p.chats || 0})`), p.status === "open" ? el("button", { class: "danger", onclick: close }, "Close post") : el("span", { class: "faint" }, "Closed"))
+    p.sold_to ? el("div", { class: "cal-moved info", style: "color:var(--green);background:var(--green-soft)" }, `Sold to ${p.sold_to}. The others were told it's no longer available.`) : null,
+    p.mine ? el("div", { class: "tr-buyers" },
+      el("div", { class: "row", style: "gap:8px;justify-content:flex-start" }, el("b", {}, "People messaging you"), el("span", { class: "faint" }, buyers.length ? String(buyers.length) : "")),
+      buyers.length ? buyers.map((c) => el("button", { class: "tr-buyer" + (TR.chat === c.id ? " on" : ""), onclick: () => trOpenChat(c.id) },
+        socAvatar(c.with, 28, c),
+        el("span", { class: "tr-main" }, el("b", {}, c.with, c.sold_here ? el("span", { class: "pos" }, " · bought it") : null), el("small", { class: "faint tr-ell" }, c.last || "No messages yet")),
+        el("small", { class: "faint" }, ago(c.last_at)), c.unread ? el("span", { class: "tr-dot", "aria-label": "Unread" }) : null))
+        : el("div", { class: "faint", style: "font-size:13px" }, "Nobody yet. Each person who messages you gets their own private chat.")) : null,
+    p.mine
+      ? el("div", { class: "row", style: "gap:8px;justify-content:flex-start;margin-top:8px" }, p.status === "open" ? el("button", { class: "danger", onclick: close }, "Close post") : el("span", { class: "faint" }, "Closed"))
       : el("div", { class: "row", style: "gap:8px;justify-content:flex-start;margin-top:8px;flex-wrap:wrap" },
-        el("button", { class: "primary", onclick: message }, p.my_chat ? "Open chat" : `Message ${p.kind === "wts" ? "seller" : "buyer"}`),
+        p.status === "open" || p.my_chat ? el("button", { class: "primary", onclick: message }, p.my_chat ? "Open chat" : `Message ${p.kind === "wts" ? "seller" : "buyer"}`) : null,
         el("button", { class: "ghost small", onclick: () => flagAsk("post", p.id, null, `${p.item} from ${p.seller}`) }, "Report"),
-        el("button", { class: "ghost small", onclick: () => blockPlayer(p.seller_id, p.seller) }, "Block " + p.seller)),
-    TR.chat && TR.chat === p.my_chat ? trChat() : null);
+        el("button", { class: "ghost small", onclick: () => blockPlayer(p.seller_id, p.seller) }, "Block " + p.seller)));
 }
 
 function trChatsList() {
-  const list = TR.chats || [];
-  return el("div", { class: "card tr-list", style: "padding:0" }, list.length ? list.map((c) => el("button", { class: "tr-post" + (TR.chat === c.id ? " on" : ""), onclick: () => { TR.sel = null; trOpenChat(c.id); } },
-    el("span", { class: "tr-kind " + c.kind }, c.i_sell ? "YOURS" : c.kind.toUpperCase()),
-    el("span", { class: "tr-main" }, el("b", {}, c.with, c.unread ? el("span", { class: "tr-dot", "aria-label": "New message" }) : null), el("small", { class: "faint" }, c.item + (c.post_status === "closed" ? " · closed" : ""))),
-    el("span", { class: "tr-last faint" }, c.last || "No messages yet"),
-    el("small", { class: "faint" }, ago(c.last_at)))) : el("div", { class: "faint", style: "padding:16px" }, "No chats yet. Message someone from a post."));
+  return null; // T2: chats are listed in the first column (Chats tab).
 }
 
 function trChat() {
   const m = TR.msgs;
   if (!m) return el("div", { class: "card faint" }, "Opening chat…");
+  const iSell = !!m.post?.mine;
+  const siblings = iSell ? (TR.chats || []).filter((c) => c.post_id === m.post.id && c.i_sell) : [];
   const send = async () => {
     const body = TR.draft.trim(); if (!body) return;
     try { await sc("trade_send", { p_chat: TR.chat, p_body: body }); TR.draft = ""; await trOpenChat(TR.chat); } catch (x) { toast(String(x), "error"); }
   };
+  const sold = async () => {
+    if (!confirm(`Mark ${m.post.item} as sold to ${m.with}? The post closes, and everyone else who messaged you is told it's no longer available.`)) return;
+    try { const p = await sc("trade_mark_sold", { p_chat: TR.chat }); toast(`Sold to ${m.with}`, "good"); TR.sel = p; await trLoad(true); await trOpenChat(TR.chat); } catch (x) { toast(String(x), "error"); }
+  };
   const input = el("textarea", { rows: "2", maxlength: "500", placeholder: m.blocked ? "You can't message this player" : "e.g. Meet at Port Tressler, hangar 04, 9 PM?", disabled: m.blocked, "aria-label": "Message",
     oninput: (e) => (TR.draft = e.target.value), onkeydown: (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } } }, TR.draft);
   return el("div", { class: "card tr-chat" },
-    el("div", { class: "row" }, el("div", { class: "grow" }, el("b", {}, m.with), el("div", { class: "faint", style: "font-size:12px" }, `${m.post.kind === "wts" ? "Selling" : "Buying"} ${m.post.item}${m.post.status === "closed" ? " · closed" : ""}`)),
+    siblings.length > 1 ? el("div", { class: "tr-tabs", role: "tablist", "aria-label": "People messaging you about this post" }, siblings.map((c) => el("button", { class: "tr-tab" + (c.id === TR.chat ? " on" : ""), role: "tab", "aria-selected": String(c.id === TR.chat), onclick: () => trOpenChat(c.id) },
+      socAvatar(c.with, 20, c), c.with.split(/[_\s-]/)[0], c.unread && c.id !== TR.chat ? el("span", { class: "tr-dot" }) : null))) : null,
+    el("div", { class: "row", style: "gap:10px" },
+      socAvatar(m.with, 32, m),
+      el("div", { class: "grow", style: "min-width:0" }, el("b", {}, m.with), el("div", { class: "faint", style: "font-size:12px" }, `${iSell ? "About your post" : m.post.kind === "wts" ? "Selling" : "Buying"}: ${m.post.item}${m.post.status === "closed" ? (m.sold_here ? " · sold here" : " · closed") : ""}`)),
+      iSell && m.post.status === "open" ? el("button", { class: "primary small", onclick: sold, title: "Close the post and tell the others" }, "Sold to " + m.with.split(/[_\s-]/)[0]) : null,
       el("button", { class: "ghost small", "aria-label": "Close chat", onclick: () => { TR.chat = null; TR.msgs = null; render(); } }, "✕")),
-    el("div", { class: "tr-msgs", tabindex: "0", "aria-label": "Messages" }, m.messages.length ? m.messages.map((x) => el("div", { class: "tr-msg" + (x.mine ? " mine" : "") },
-      el("div", { class: "tr-bubble" }, x.body),
-      el("small", { class: "faint" }, hhmm(x.at), x.mine ? null : el("button", { class: "tr-rep", onclick: () => flagAsk("message", x.id, null, `A message from ${m.with}`) }, "Report"))))
+    el("div", { class: "tr-msgs", tabindex: "0", "aria-label": "Messages" }, m.messages.length ? m.messages.map((x) => x.system
+      ? el("div", { class: "tr-sys" }, x.body)
+      : el("div", { class: "tr-msg" + (x.mine ? " mine" : "") },
+        el("div", { class: "tr-bubble" }, x.body),
+        el("small", { class: "faint" }, hhmm(x.at), x.mine ? null : el("button", { class: "tr-rep", onclick: () => flagAsk("message", x.id, null, `A message from ${m.with}`) }, "Report"))))
       : el("div", { class: "faint", style: "padding:12px" }, "Say hi and sort out where to meet. Only the two of you see this.")),
     el("div", { class: "tr-send" }, input, el("button", { class: "primary", disabled: m.blocked, onclick: send }, "Send")),
     el("div", { class: "row", style: "gap:8px;justify-content:flex-start" },
@@ -5214,7 +5477,7 @@ function aevDraft(e) {
   const z = AEV.tz;
   if (!e) { const k = dayKey(new Date()); return { title: "", kind: "In-game event", status: "expected", all_day: true, sd: k, st: "", ed: k, et: "", link: "", note: "", about: "" }; }
   const a = e.all_day ? { date: e.starts_at.slice(0, 10), time: "" } : isoToZoned(e.starts_at, z), b = e.all_day ? { date: e.ends_at.slice(0, 10), time: "" } : isoToZoned(e.ends_at, z);
-  return { id: e.id, title: e.title, kind: e.kind, status: e.status, all_day: e.all_day, sd: a.date, st: a.time, ed: b.date, et: b.time, link: e.link, note: e.note, about: e.about, orig: e };
+  return { id: e.id, title: e.title, kind: e.kind, status: e.status, all_day: e.all_day, month_only: !!e.month_only, mon: e.starts_at.slice(0, 7), sd: a.date, st: a.time, ed: b.date, et: b.time, link: e.link, note: e.note, about: e.about, orig: e };
 }
 function admEvents() {
   if (!AEV.list) { aevLoad(); return el("div", { class: "faint" }, "Loading…"); }
@@ -5230,12 +5493,14 @@ function admEvents() {
     if (!AEV.sure) { AEV.sure = true; render(); setTimeout(() => { AEV.sure = false; render(); }, 4000); return; }
     try { await adm("admin_event_delete", { p_id: d.id }); AEV.d = null; AEV.sure = false; AEV.list = null; ADM.log = null; CAL.list = null; toast("Deleted", "good"); } catch (x) { toast(String(x), "error"); }
   };
-  let moved = "", preview = "";
+  let moved = "", preview = "", narrowing = false;
   if (d) {
     try {
       const p = eventPayload(d, AEV.tz);
       preview = eventWhen({ ...p, all_day: d.all_day });
-      if (d.orig && p.starts_at !== d.orig.starts_at) moved = `Date changed from ${eventWhen(d.orig)}. Save as Moved so players see the old date, and anyone with a reminder is told.`;
+      narrowing = d.orig?.month_only && !d.month_only && p.starts_at.slice(0, 7) === d.orig.starts_at.slice(0, 7);
+      if (narrowing) moved = `Setting the date for ${fmtMonth(d.orig.starts_at)}. This isn't a move: players who asked will be told the new date.`;
+      else if (d.orig && p.starts_at !== d.orig.starts_at) moved = `Date changed from ${eventWhen(d.orig)}. Save as Moved so players see the old date, and anyone with a reminder is told.`;
     } catch { preview = "Check the dates"; }
   }
   const zones = [["UTC", "UTC"], ["America/Los_Angeles", "Pacific (RSI posts)"], ["local", `Your time (${TZ_NAME})`]];
@@ -5260,12 +5525,11 @@ function admEvents() {
         el("label", { class: "fl" }, "Typing times in", el("select", { onchange: (e) => { const keep = eventPayload(d, AEV.tz); AEV.tz = e.target.value; if (!d.all_day) { const a = isoToZoned(keep.starts_at, AEV.tz), b = isoToZoned(keep.ends_at, AEV.tz); Object.assign(d, { sd: a.date, st: a.time, ed: b.date, et: b.time }); } render(); } },
           zones.map(([v, l]) => el("option", { value: v, selected: v === AEV.tz }, l))))),
       el("div", { class: "fl" }, "Status", seg(Object.entries(STATUS_NAME), d.status, (v) => { d.status = v; render(); })),
-      el("label", { class: "row", style: "gap:8px;justify-content:flex-start" }, el("input", { type: "checkbox", checked: !!d.all_day, onchange: (e) => { d.all_day = e.target.checked; if (!d.all_day && !d.st) { d.st = "17:00"; d.et = "17:00"; } render(); } }), "All day (no set time)"),
-      el("div", { class: "cal-2" }, f("sd", "Starts", { type: "date" }), d.all_day ? null : f("st", "at", { type: "time" }), f("ed", "Ends", { type: "date" }), d.all_day ? null : f("et", "at", { type: "time" })),
+      evWhenFields(d, f, render),
       f("link", "Official link", { placeholder: "https://robertsspaceindustries.com/comm-link/…" }),
       f("note", "Note to players", { maxlength: "300", placeholder: "e.g. Date from the latest Inside Star Citizen" }),
       el("label", { class: "fl" }, "About", el("textarea", { rows: "2", maxlength: "600", oninput: (e) => (d.about = e.target.value) }, d.about || "")),
-      moved ? el("div", { class: "cal-moved" }, moved, " ", d.status !== "moved" ? el("button", { class: "small", onclick: () => { d.status = "moved"; render(); } }, "Mark as Moved") : null) : null,
+      moved ? el("div", { class: "cal-moved" + (narrowing ? " info" : "") }, moved, " ", d.status !== "moved" && !narrowing ? el("button", { class: "small", onclick: () => { d.status = "moved"; render(); } }, "Mark as Moved") : null) : null,
       el("div", { class: "tr-prev" }, el("div", { class: "faint", style: "font-size:11px;letter-spacing:.1em" }, "YOU'LL SEE"), el("b", {}, d.title || "Untitled"), " ", statusChip(d.status), el("div", { class: "faint" }, preview + (d.all_day ? "" : ". Everyone sees their own time."))),
       el("div", { class: "row", style: "gap:8px;justify-content:flex-start" }, el("button", { class: "primary", onclick: save }, "Save"),
         d.id ? el("button", { onclick: () => { AEV.d = { ...d, id: undefined, orig: null, title: d.title + " (copy)" }; render(); } }, "Duplicate") : null,
@@ -5365,7 +5629,7 @@ PAGES.home = () => {
       socTile("Members sharing status", `${crew.filter((m) => m.seen_at).length} of ${crew.length}`, "turn yours on in Sharing settings", true)),
     el("div", { class: "adm-two" },
       el("div", { class: "card" }, el("div", { class: "row" }, el("div", { class: "soc-h grow" }, "Who's on"), el("button", { class: "ghost small", onclick: () => go("crew") }, "Open Crew")),
-        [...inGame, ...open].length ? [...inGame, ...open].slice(0, 8).map((m) => el("button", { class: "soc-who", onclick: () => openMember(m.id) }, socAvatar(m.name, 30),
+        [...inGame, ...open].length ? [...inGame, ...open].slice(0, 8).map((m) => el("button", { class: "soc-who", onclick: () => openMember(m.id) }, socAvatar(m.name, 30, m),
           el("span", { class: "grow" }, el("b", {}, m.name, m.me ? el("span", { class: "faint", style: "font-weight:400" }, " (you)") : null),
             el("small", { class: "faint" }, statusOf(m) === "game" ? [m.place || "In game", m.ship].filter(Boolean).join(" · ") : "Bastion open, not in game")),
           el("small", { class: "faint" }, m.activity || ""))) : el("div", { class: "faint" }, LIVE.crew ? "Nobody who shares their status is on right now." : "Loading…")),
@@ -5376,7 +5640,7 @@ PAGES.home = () => {
             : el("div", { class: "faint" }, "No org events this week.")),
         el("div", { class: "card" }, el("div", { class: "soc-h" }, "Star Citizen"),
           scEvents.length ? scEvents.map((e) => el("button", { class: "cal-up", onclick: () => { CAL.sel = e.id; go("calendar"); } }, el("i", { style: "background:var(--blue)" }),
-            el("span", { class: "grow" }, el("b", {}, e.title), el("small", { class: "faint" }, (e.starts_at <= now ? "On now · " : "") + eventWhen(e))), e.status !== "confirmed" ? statusChip(e.status) : null))
+            el("span", { class: "grow" }, el("b", {}, e.title), el("small", { class: "faint" }, (e.starts_at <= now && !e.month_only ? "On now · " : "") + eventWhen(e))), e.status !== "confirmed" ? statusChip(e.status) : null))
             : el("div", { class: "faint" }, "Nothing announced.")))));
 };
 
@@ -5395,11 +5659,11 @@ PAGES.crew = () => {
     : [["In game", all.filter((m) => statusOf(m) === "game")], ["Bastion open", all.filter((m) => statusOf(m) === "app")], ["Offline", all.filter((m) => statusOf(m) === "off")]];
   const line = (m) => statusOf(m) === "game" ? ([m.place, v.ships ? m.ship : null].filter(Boolean).join(" · ") || "In game") : statusOf(m) === "app" ? "Not in game" : m.seen_at ? "Last seen " + ago(m.seen_at) : "Doesn't share status";
   const card = (m) => el("button", { class: "crew-card", onclick: () => openMember(m.id) },
-    el("span", { class: "soc-avwrap" }, socAvatar(m.name, 40), el("i", { class: "soc-dot", style: `background:${STATUS_TXT[statusOf(m)][1]}` })),
+    el("span", { class: "soc-avwrap" }, socAvatar(m.name, 40, m), el("i", { class: "soc-dot", style: `background:${STATUS_TXT[statusOf(m)][1]}` })),
     el("span", { class: "grow", style: "min-width:0" }, el("b", {}, m.name, m.me ? el("span", { class: "faint", style: "font-weight:400" }, " (you)") : null),
       el("small", { class: "faint" }, [m.role === "admin" ? "Org admin" : null, m.rank].filter(Boolean).join(" · ") || "Member"), el("small", {}, line(m)), m.activity ? el("small", { class: "faint" }, m.activity) : null));
   const row = (m) => el("tr", { class: "adm-row", tabindex: "0", onclick: () => openMember(m.id), onkeydown: (e) => { if (e.key === "Enter") openMember(m.id); } },
-    el("td", {}, el("span", { class: "row", style: "gap:8px;justify-content:flex-start" }, socAvatar(m.name, 24), el("b", {}, m.name))), el("td", {}, m.rank || (m.role === "admin" ? "Org admin" : "Member")), el("td", {}, line(m)), el("td", { class: "faint" }, m.activity || ""));
+    el("td", {}, el("span", { class: "row", style: "gap:8px;justify-content:flex-start" }, socAvatar(m.name, 24, m), el("b", {}, m.name))), el("td", {}, m.rank || (m.role === "admin" ? "Org admin" : "Member")), el("td", {}, line(m)), el("td", { class: "faint" }, m.activity || ""));
   return el("div", { class: "soc-page" }, orgPicker(),
     el("div", { class: "row", style: "gap:10px;flex-wrap:wrap" },
       el("div", { class: "grow" }, el("h1", { style: "margin:0" }, "Crew"), el("div", { class: "faint" }, `${(LIVE.crew || []).length} members in Bastion · only what each person chooses to share`)),
@@ -5433,7 +5697,7 @@ PAGES.member = () => {
   const st = statusOf(m), s = m.stats || null;
   const addFriend = async () => { try { await sc("friend_request", { p_handle: m.name }); toast("Friend request sent", "good"); LIVE.friends = null; } catch (x) { toast(String(x), "error"); } };
   return el("div", { class: "soc-page" }, back,
-    el("div", { class: "card row", style: "gap:16px;justify-content:flex-start;flex-wrap:wrap" }, socAvatar(m.name, 64),
+    el("div", { class: "card row", style: "gap:16px;justify-content:flex-start;flex-wrap:wrap" }, socAvatar(m.name, 64, m),
       el("div", { class: "grow" }, el("div", { class: "row", style: "gap:8px;justify-content:flex-start;flex-wrap:wrap" }, el("h1", { style: "margin:0" }, m.name),
           m.verified ? el("span", { class: "badge green" }, "RSI handle verified") : null, m.friend ? el("span", { class: "badge blue" }, "Friend") : null),
         el("div", { class: "faint" }, [(m.orgs || []).map((o) => o.name + (o.rank ? ` (${o.rank})` : "")).join(", "), m.joined ? "on Bastion since " + new Date(m.joined).toLocaleDateString([], { month: "long", year: "numeric" }) : null].filter(Boolean).join(" · ")),
@@ -5500,7 +5764,7 @@ PAGES.stats = () => {
       socTile("Kills", fmt(sum("kills")), `${fmt(sum("deaths"))} deaths`, true), socTile("Hours played", sum("hours").toFixed(0), "across the org", true)),
     el("div", { class: "adm-two" },
       el("div", { class: "card" }, el("div", { class: "row" }, el("div", { class: "soc-h grow" }, "Leaderboard"), seg([["earned", "Earned"], ["missions", "Missions"], ["kills", "Kills"], ["hours", "Hours"]], metric, (v) => { LIVE.metric = v; render(); })),
-        sorted.length ? sorted.map((r, i) => el("button", { class: "soc-who", onclick: () => openMember(r.id) }, el("b", { class: "mono", style: "width:24px" }, String(i + 1)), socAvatar(r.name, 26),
+        sorted.length ? sorted.map((r, i) => el("button", { class: "soc-who", onclick: () => openMember(r.id) }, el("b", { class: "mono", style: "width:24px" }, String(i + 1)), socAvatar(r.name, 26, r),
           el("span", { class: "grow" }, r.name, r.me ? el("span", { class: "faint" }, " (you)") : null), el("b", { class: "mono" }, val(r))))
           : el("div", { class: "faint" }, LIVE.stats ? "Nobody shares stats yet." : "Loading…")),
       el("div", { class: "card" }, el("div", { class: "soc-h" }, "Your sharing"),
@@ -5521,14 +5785,14 @@ PAGES.friends = () => {
       el("div", { class: "adm-stack" },
         el("div", { class: "card row", style: "gap:8px" }, el("input", { placeholder: "Their RSI handle", "aria-label": "Add a friend by RSI handle", style: "flex:1", value: LIVE.fhandle, oninput: (e) => (LIVE.fhandle = e.target.value), onkeydown: (e) => { if (e.key === "Enter") send(); } }),
           el("button", { class: "primary", onclick: send }, "Send request")),
-        d.incoming.length ? el("div", { class: "card" }, el("div", { class: "soc-h" }, `Requests · ${d.incoming.length}`), d.incoming.map((r) => el("div", { class: "soc-who" }, socAvatar(r.name, 30),
+        d.incoming.length ? el("div", { class: "card" }, el("div", { class: "soc-h" }, `Requests · ${d.incoming.length}`), d.incoming.map((r) => el("div", { class: "soc-who" }, socAvatar(r.name, 30, r),
           el("span", { class: "grow" }, el("b", {}, r.name), el("small", { class: "faint" }, "asked " + ago(r.at))), el("button", { class: "small primary", onclick: () => answer(r.id, true) }, "Accept"), el("button", { class: "small ghost", onclick: () => answer(r.id, false) }, "Ignore")))) : null,
         el("div", { class: "card" }, el("div", { class: "soc-h" }, `Friends · ${d.friends.length}`),
-          d.friends.length ? d.friends.map((m) => el("div", { class: "soc-who" }, el("span", { class: "soc-avwrap" }, socAvatar(m.name, 30), el("i", { class: "soc-dot", style: `background:${STATUS_TXT[statusOf(m)][1]}` })),
+          d.friends.length ? d.friends.map((m) => el("div", { class: "soc-who" }, el("span", { class: "soc-avwrap" }, socAvatar(m.name, 30, m), el("i", { class: "soc-dot", style: `background:${STATUS_TXT[statusOf(m)][1]}` })),
             el("button", { class: "grow tr-rep", style: "text-align:left;color:inherit;font-size:14px;padding:0", onclick: () => openMember(m.id) }, el("b", {}, m.name), el("small", { class: "faint", style: "display:block" }, statusOf(m) !== "off" ? STATUS_TXT[statusOf(m)][0] : m.seen_at ? "Last seen " + ago(m.seen_at) : "Doesn't share status")),
             el("button", { class: "small ghost", onclick: () => answer(m.id, false) }, "Remove")))
             : el("div", { class: "faint" }, LIVE.friends ? "No friends yet. Add someone by their RSI handle." : "Loading…")),
-        d.outgoing.length ? el("div", { class: "card" }, el("div", { class: "soc-h" }, "Waiting for them"), d.outgoing.map((r) => el("div", { class: "soc-who" }, socAvatar(r.name, 26), el("span", { class: "grow" }, r.name), el("button", { class: "small ghost", onclick: () => answer(r.id, false) }, "Cancel")))) : null),
+        d.outgoing.length ? el("div", { class: "card" }, el("div", { class: "soc-h" }, "Waiting for them"), d.outgoing.map((r) => el("div", { class: "soc-who" }, socAvatar(r.name, 26, r), el("span", { class: "grow" }, r.name), el("button", { class: "small ghost", onclick: () => answer(r.id, false) }, "Cancel")))) : null),
       el("div", { class: "card" }, el("div", { class: "soc-h" }, "Who sees what"),
         [["Your name and RSI badge", "Everyone"], ["Online or offline", "Friends and org, if you share status"], ["Where you are, what you're flying", "Org only, if you share status"], ["Your ships", "Friends and org, if you share them"], ["Your stats", "Org only, if you share them"], ["Your aUEC balance", "No one, ever"]].map(([a, b]) => el("div", { class: "adm-kv" }, el("span", {}, a), el("span", { class: "faint" }, b))),
         el("button", { class: "small", style: "margin-top:10px", onclick: () => go("socialsettings") }, "Sharing settings"))));
@@ -5999,7 +6263,7 @@ function settingsView(s) {
         srow("Org name", text("org_name", "Org name", "Patriot Industries"), "Shown under the Bastion name"),
       ]),
       sgroup("Telemetry", [
-        srow("Use the game's telemetry", sw("telemetry_enabled", "Use telemetry", true), "Live location, aUEC and your ship"),
+        telePaused() ? srow("Use the game's telemetry", el("span", { class: "faint" }, "Paused by Bastion"), "Paused by Bastion while Star Citizen has telemetry off. It comes back on its own") : srow("Use the game's telemetry", sw("telemetry_enabled", "Use telemetry", true), "Live location, aUEC and your ship"),
         srow("Read Game.log", sw("gamelog_enabled", "Read Game.log", true), "Deaths, ships, blueprints, inventory and where you are"),
         srow("1 · Turn telemetry on in the game", el("button", { onclick: (e) => enable(e.currentTarget) }, "Turn on"), "Changes a setting in the game's user.cfg. Once is enough"),
         srow("2 · Read its format", el("button", { class: needs() ? "primary" : "", onclick: (e) => scan(e.currentTarget) }, "Set up"), "From StarCitizen.exe. Run again after big game patches"),
@@ -6540,6 +6804,14 @@ function releaseSection(s, commit) {
 }
 
 // The in-game overlay: changes save straight away so the test buttons show them.
+const OVERLAY_SOCIAL = [
+  ["reminder", "Event reminder (30 min before)", ""],
+  ["event_moved", "An event moved, got a date, or was cancelled", ""],
+  ["trade_msg", "New trade message (never shows the text)", ""],
+  ["friend_req", "Friend request", ""],
+  ["join_req", "Someone asks to join your org (org admins)", ""],
+  ["friend_online", "A friend comes online", ""],
+];
 const OVERLAY_KINDS = [
   ["blueprint", "Blueprint received", ""],
   ["wanted", "A wanted blueprint drops", ""],
@@ -6581,6 +6853,10 @@ function overlayCard(s) {
   const checkKey = () => call("overlay_hotkey_problem").then((m) => { keyProblem.hidden = !m; keyProblem.textContent = m || ""; }).catch(() => {});
   setTimeout(checkKey, 300);
   function draw() {
+    const kindRow = ([k, label]) => srow(label,
+      el("select", { "aria-label": label, onchange: (e) => { o.events[k] = e.target.value; save(true); } },
+        [["default", "Default style"], ["card", "Card"], ["compact", "Compact"], ["banner", "Banner"], ["off", "Off"]].map(([v, l]) => el("option", { value: v, selected: (o.events[k] || "default") === v }, l))));
+    const social = OVERLAY_SOCIAL.map(kindRow);
     const kinds = OVERLAY_KINDS.map(([k, label, extra]) => srow(label,
       el("select", { "aria-label": label, onchange: (e) => { o.events[k] = e.target.value; save(true); } },
         [["default", "Default style"], ["card", "Card"], ["compact", "Compact"], ["banner", "Banner"], ["off", "Off"]].map(([v, l]) => el("option", { value: v, selected: (o.events[k] || "default") === v }, l))),
@@ -6613,6 +6889,8 @@ function overlayCard(s) {
         srow("Only while the game is in front", swO("game_front_only", "Only while the game is in front"), "Hides when you alt-tab away"),
       ]) : null,
       o.on ? sgroup("What it tells you, and how", kinds, "Each one can use any style or be turned off. \"Default style\" follows the style above.") : null,
+      o.on ? sgroup("Social Tools alerts", [...social, srow("Try one", el("button", { onclick: () => ovSocial("trade_msg", "New message from NovaHex", "Your post: Laranite", "Message: NovaHex", "Laranite") }, "Show a sample"))],
+        socialOpen() && AUTH.status?.signed_in ? "Bastion checks about once a minute, also while you play. Trade alerts never show what the message says." : "Sign in to Social Tools to get these. Event reminders work without an account.") : null,
       o.on ? sgroup("", [srow("Try it", el("div", { class: "row", style: "gap:6px" },
           el("button", { onclick: () => call("overlay_test", { style: "card" }) }, "Card"),
           el("button", { onclick: () => call("overlay_test", { style: "compact" }) }, "Pill"),
@@ -8270,11 +8548,14 @@ PAGES.cargo = () => {
   $("#rail-bug")?.addEventListener("click", () => openBugReport());
   applyFold();
   call("get_settings").then((st) => { S.betaChannel = st.update_channel === "beta"; applyGate(); updateRail(); if (socialOpen()) setTimeout(() => calLoad(), 3000); }).catch(() => {});
-  // Unread trade chats for the badge, once a minute when signed in.
-  setInterval(() => {
-    if (!socialOpen() || !AUTH.status?.signed_in || AUTH.status.needs_code || document.hidden) return;
-    sc("trade_chats_list").then((c) => { TR.chats = c; updateRail(); }).catch(() => {});
-  }, 60e3);
+  // Bastion-wide switches: the last known answer now, the server's soon after, then every 15 minutes.
+  flagsApply(true);
+  setTimeout(flagsCheck, 4000);
+  setInterval(flagsCheck, 15 * 60e3);
+  // Unread trade chats for the badge, overlay alerts and calendar changes:
+  // once a minute, also while you play with Bastion in the background.
+  setTimeout(socialWatch, 20e3);
+  setInterval(socialWatch, 60e3);
   wirePalette();
   wireWindowButtons();
   wireTooltips();

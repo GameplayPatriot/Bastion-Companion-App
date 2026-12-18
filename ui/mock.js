@@ -44,8 +44,11 @@
   // Calendar and trade board (demo data).
   const dISO = (days, h, m = 0) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.toISOString(); };
   const dDay = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); };
-  const ev = (o) => ({ scope: "sc", sid: null, org: null, kind: "", status: "confirmed", all_day: false, was_starts_at: null, about: "", note: "", rally: "", link: "", host: null, updated_at: new Date(Date.now() - 2 * 3600e3).toISOString(), updated_by: "GameplayPatriot", going: null, maybe: null, mine: null, can_edit: false, ...o });
+  const ev = (o) => ({ scope: "sc", sid: null, org: null, kind: "", status: "confirmed", all_day: false, month_only: false, was_starts_at: null, was_month_only: false, about: "", note: "", rally: "", link: "", host: null, updated_at: new Date(Date.now() - 2 * 3600e3).toISOString(), updated_by: "GameplayPatriot", going: null, maybe: null, mine: null, can_edit: false, ...o });
+  const monthOf = (n) => { const d = new Date(); const m = new Date(Date.UTC(d.getFullYear(), d.getMonth() + n, 1)); const e = new Date(Date.UTC(d.getFullYear(), d.getMonth() + n + 1, 0)); return [m.toISOString().slice(0, 10) + "T00:00:00Z", e.toISOString().slice(0, 10) + "T23:59:59Z"]; };
   const mockEvents = [
+    ev({ id: 8, title: "Ship showcase", kind: "Studio news", status: "expected", all_day: true, month_only: true, starts_at: monthOf(0)[0], ends_at: monthOf(0)[1], note: "Announced for this month; date to follow" }),
+    ev({ id: 9, title: "Invictus Launch Week", kind: "In-game event", status: "expected", all_day: true, month_only: true, starts_at: monthOf(2)[0], ends_at: monthOf(2)[1] }),
     ev({ id: 1, title: "Luminalia", kind: "In-game event", all_day: true, starts_at: dDay(-16) + "T00:00:00Z", ends_at: dDay(14) + "T23:59:59Z", about: "The holiday event in the verse.", link: "https://robertsspaceindustries.com/comm-link" }),
     ev({ id: 2, title: "Free Fly week", kind: "Free Fly", status: "moved", starts_at: dISO(1, 11), ends_at: dISO(7, 11), was_starts_at: dISO(-1, 11), about: "Anyone can play for free and try a rotating set of ships.", note: "New dates from the latest announcement", link: "https://robertsspaceindustries.com/comm-link" }),
     ev({ id: 3, title: "Server maintenance", kind: "Maintenance", status: "expected", starts_at: dISO(2, 6), ends_at: dISO(2, 8) }),
@@ -60,24 +63,29 @@
     tp({ id: 12, kind: "wtb", item: "Quantanium (raw)", qty: 200, unit: "SCU", price: 22400, location: "Any Stanton refinery", seller: "NovaHex", seller_id: "u3", seller_org: { sid: "PATRIOT", name: "Patriot Industries" }, org_sid: "PATRIOT", age: 2, my_chat: 31 }),
     tp({ id: 13, kind: "wts", item: "FS-9 LMG + 6 magazines", category: "Weapon", price: 38000, location: "Ruin Station, Pyro", seller: "Vex_Ironside", seller_id: "u4", age: 1 }),
     tp({ id: 14, kind: "wts", item: "Escort for hauling runs", category: "Service", price: 25000, location: "Stanton", seller: "Pike_Larsen", seller_id: "u5", age: 4, verified: false }),
-    tp({ id: 15, kind: "wts", item: "Laranite", qty: 32, unit: "SCU", price: 3120, location: "Everus Harbor", seller: "GameplayPatriot", seller_id: "me", mine: true, chats: 1, age: 5 }),
+    tp({ id: 15, kind: "wts", item: "Laranite", qty: 32, unit: "SCU", price: 3120, location: "Everus Harbor", seller: "GameplayPatriot", seller_id: "me", mine: true, chats: 3, age: 5 }),
   ];
   const mockChats = [
     { id: 31, post_id: 12, item: "Quantanium (raw)", kind: "wtb", post_status: "open", i_sell: false, with: "NovaHex", with_id: "u3", last_at: new Date(Date.now() - 600e3).toISOString(), last: "Meet at Levski, pad 3?", unread: true },
-    { id: 32, post_id: 15, item: "Laranite", kind: "wts", post_status: "open", i_sell: true, with: "Kestrel_Rae", with_id: "u6", last_at: new Date(Date.now() - 3600e3).toISOString(), last: "Still have it?", unread: false },
+    { id: 32, post_id: 15, item: "Laranite", kind: "wts", post_status: "open", i_sell: true, with: "Kestrel_Rae", with_id: "u6", with_avatar: "https://cdn.discordapp.com/avatars/demo/a.png", last_at: new Date(Date.now() - 700e3).toISOString(), last: "Can do 3,100 a unit if I take all 32?", unread: true },
+    { id: 33, post_id: 15, item: "Laranite", kind: "wts", post_status: "open", i_sell: true, with: "Sable_Wren", with_id: "u7", with_color: 4, last_at: new Date(Date.now() - 2400e3).toISOString(), last: "Any chance I can buy just 10 SCU?", unread: true },
+    { id: 34, post_id: 15, item: "Laranite", kind: "wts", post_status: "open", i_sell: true, with: "Pike_Larsen", with_id: "u5", last_at: new Date(Date.now() - 7200e3).toISOString(), last: "Yep, at Everus Harbor", unread: false },
   ];
-  const mockMsgs = { 31: [{ id: 1, mine: true, body: "I have 120 SCU now, rest tomorrow", at: new Date(Date.now() - 1800e3).toISOString() }, { id: 2, mine: false, body: "Meet at Levski, pad 3?", at: new Date(Date.now() - 600e3).toISOString() }], 32: [{ id: 3, mine: false, body: "Still have it?", at: new Date(Date.now() - 3600e3).toISOString() }] };
+  const mockMsgs = { 31: [{ id: 1, mine: true, body: "I have 120 SCU now, rest tomorrow", at: new Date(Date.now() - 1800e3).toISOString() }, { id: 2, mine: false, body: "Meet at Levski, pad 3?", at: new Date(Date.now() - 600e3).toISOString() }], 32: [{ id: 3, mine: false, body: "Can do 3,100 a unit if I take all 32?", at: new Date(Date.now() - 700e3).toISOString() }],
+    33: [{ id: 4, mine: false, body: "Any chance I can buy just 10 SCU?", at: new Date(Date.now() - 2400e3).toISOString() }],
+    34: [{ id: 5, mine: false, body: "Still available?", at: new Date(Date.now() - 7300e3).toISOString() }, { id: 6, mine: true, body: "Yep, at Everus Harbor", at: new Date(Date.now() - 7200e3).toISOString() }] };
+  const mockAppFlags = { telemetry_off: { on: false, note: "", at: new Date().toISOString() } };
   const mockFlags = [{ id: 1, kind: "post", ref_id: 14, snapshot: "wts · Escort for hauling runs · Stanton · pay upfront, trust me", reason: "Asked me to pay before the run, then went quiet", status: "open", outcome: null, created_at: new Date(Date.now() - 5400e3).toISOString(), reporter: "Orla_Finch", target: "Pike_Larsen", target_id: "a4", target_reports: 2, target_suspended: false, still_there: true }];
   const mockShare = { presence: true, fleet: true, stats: true, amounts: false };
   const seen = (m) => new Date(Date.now() - m * 60e3).toISOString();
   const mockCrew = [
-    { id: "me", name: "GameplayPatriot", me: true, verified: true, online: "game", seen_at: seen(0), place: "Port Tressler", ship: "Drake Cutlass Black", activity: "Flying", rank: "Founder", role: "admin" },
-    { id: "u2", name: "Vexa_Hauls", verified: true, online: "game", seen_at: seen(1), place: "Lorville", ship: "Drake Caterpillar", activity: "Flying", rank: "Officer", role: "admin" },
+    { id: "me", name: "GameplayPatriot", me: true, avatar: "https://cdn.discordapp.com/avatars/demo/a.png", verified: true, online: "game", seen_at: seen(0), place: "Port Tressler", ship: "Drake Cutlass Black", activity: "Flying", rank: "Founder", role: "admin" },
+    { id: "u2", name: "Vexa_Hauls", avatar: "https://cdn.discordapp.com/avatars/demo/a.png", verified: true, online: "game", seen_at: seen(1), place: "Lorville", ship: "Drake Caterpillar", activity: "Flying", rank: "Officer", role: "admin" },
     { id: "u3", name: "NovaHex", verified: true, online: "app", seen_at: seen(2), place: null, ship: null, activity: null, rank: "Member", role: "member" },
     { id: "u4", name: "MarrowSC", verified: true, online: null, seen_at: seen(300), place: null, ship: null, activity: null, rank: "Recruit", role: "member" },
     { id: "u5", name: "QuietOne", verified: true, online: null, seen_at: null, place: null, ship: null, activity: null, rank: null, role: "member" },
   ];
-  const mockFriends = { friends: [{ id: "f1", name: "Wren_Atlas", online: "game", seen_at: seen(1) }, { id: "f2", name: "Kestrel_Rae", online: null, seen_at: seen(900) }], incoming: [{ id: "f3", name: "Juno_Varga", at: seen(45) }], outgoing: [] };
+  const mockFriends = { friends: [{ id: "f1", name: "Wren_Atlas", avatar: "https://cdn.discordapp.com/avatars/demo/a.png", online: "game", seen_at: seen(1) }, { id: "f2", name: "Kestrel_Rae", online: null, seen_at: seen(900) }], incoming: [{ id: "f3", name: "Juno_Varga", at: seen(45) }], outgoing: [] };
   const mockDir = [
     { sid: "PATRIOT", name: "Patriot Industries", blurb: "Industry, hauling and the odd bunker. Relaxed, organised ops.", recruiting: true, playtimes: "Americas evenings", focus: "Industry and hauling", members: 5, mine: true, asked: false },
     { sid: "HAULERS", name: "Galactic Haulers Guild", blurb: "Cargo runs, trade loops and convoy escorts.", recruiting: true, playtimes: "Any time zone", focus: "Trading", members: 31, mine: false, asked: false },
@@ -285,6 +293,10 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       }) }),
     set_overlay: ({ overlay }) => { settings.overlay = { ...overlay }; emit({ kind: "overlay_changed" }); return settings.overlay; },
     overlay_test: ({ style }) => { emit({ kind: "overlay_test", style }); },
+    overlay_social: (a) => { emit({ kind: "overlay_social", alert: a.alert, title: a.title, sub: a.sub, pill: a.pill, pill_sub: a.pillSub }); window.__ovSocial = (window.__ovSocial || []).concat([a]); },
+    set_telemetry_paused: ({ on }) => { window.__telePaused = on; },
+    set_transaction_amount: ({ id, delta }) => { const t = (window.__mockTxs || []).find((x) => x.id === id); if (t) t.delta = delta; return t || { id, delta }; },
+    player_avatar: ({ url }) => (url ? "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#5865f2"/><circle cx="32" cy="26" r="12" fill="#fff"/><rect x="14" y="42" width="36" height="16" rx="8" fill="#fff"/></svg>') : null),
     overlay_in_front: () => true,
     set_blueprint_wanted: ({ uuid, wanted }) => { if (wanted) mockBpWanted[uuid] = true; else delete mockBpWanted[uuid]; },
     blueprint_import_preview: ({ text }) => {
@@ -401,15 +413,27 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       const a = args || {};
       if (name === "events_list") return mockEvents.filter((e) => mockAuth.signed_in || e.scope === "sc");
       if (name === "event_rsvp") { const e = mockEvents.find((x) => x.id === a.p_id); e.mine = a.p_answer || null; return e; }
-      if (name === "org_event_save") { const p = a.p; if (p.id) { const e = mockEvents.find((x) => x.id === p.id); if (p.starts_at !== e.starts_at) e.was_starts_at = e.starts_at; Object.assign(e, p, { updated_at: new Date().toISOString() }); return e; } const e = ev({ ...p, id: Date.now(), scope: "org", sid: a.p_sid, org: "Patriot Industries", host: "GameplayPatriot", going: 0, maybe: 0, can_edit: true }); mockEvents.push(e); return e; }
+      if (name === "org_event_save") { const p = a.p; if (p.id) { const e = mockEvents.find((x) => x.id === p.id); if (p.starts_at !== e.starts_at && !(e.month_only && !p.month_only && p.starts_at.slice(0, 7) === e.starts_at.slice(0, 7))) { e.was_starts_at = e.starts_at; e.was_month_only = e.month_only; } Object.assign(e, p, { updated_at: new Date().toISOString() }); return e; } const e = ev({ ...p, id: Date.now(), scope: "org", sid: a.p_sid, org: "Patriot Industries", host: "GameplayPatriot", going: 0, maybe: 0, can_edit: true }); mockEvents.push(e); return e; }
       if (name === "org_event_delete") { mockEvents.splice(mockEvents.findIndex((x) => x.id === a.p_id), 1); return null; }
       if (name === "trade_list") return mockPosts.filter((p) => p.status === "open" && (a.p_scope === "all" || p.org_sid === a.p_scope) && (!a.p_kind || p.kind === a.p_kind) && (!a.p_q || (p.item + p.location).toLowerCase().includes(a.p_q.toLowerCase())));
       if (name === "trade_mine") return mockPosts.filter((p) => p.mine);
       if (name === "trade_post") { const p = tp({ ...a.p, id: Date.now(), seller: "GameplayPatriot", seller_id: "me", mine: true, chats: 0, age: 0 }); mockPosts.unshift(p); return p; }
       if (name === "trade_close") { mockPosts.find((p) => p.id === a.p_id).status = "closed"; return null; }
       if (name === "trade_open_chat") { const p = mockPosts.find((x) => x.id === a.p_post); const id = Date.now(); mockChats.unshift({ id, post_id: p.id, item: p.item, kind: p.kind, post_status: "open", i_sell: false, with: p.seller, with_id: p.seller_id, last_at: new Date().toISOString(), last: null, unread: false }); mockMsgs[id] = []; p.my_chat = id; return id; }
+      if (name === "app_flags_get") return mockAppFlags;
       if (name === "trade_chats_list") return mockChats;
-      if (name === "trade_messages_list") { const c = mockChats.find((x) => x.id === a.p_chat); c.unread = false; return { post: mockPosts.find((p) => p.id === c.post_id), with: c.with, with_id: c.with_id, blocked: false, messages: mockMsgs[c.id] || [] }; }
+      if (name === "trade_messages_list") { const c = mockChats.find((x) => x.id === a.p_chat); c.unread = false; return { post: mockPosts.find((p) => p.id === c.post_id), with: c.with, with_id: c.with_id, with_avatar: c.with_avatar || null, with_color: c.with_color || 0, sold_here: !!c.sold_here, blocked: false, messages: mockMsgs[c.id] || [] }; }
+      if (name === "trade_mark_sold") {
+        const c = mockChats.find((x) => x.id === a.p_chat), p = mockPosts.find((x) => x.id === c.post_id);
+        if (p.status !== "open") throw "That post is already closed";
+        p.status = "closed"; p.sold_to = c.with;
+        for (const o of mockChats.filter((x) => x.post_id === p.id)) {
+          o.post_status = "closed"; o.sold_here = o.id === c.id; o.last_at = new Date().toISOString();
+          const body = o.id === c.id ? "The seller marked this as sold to you. Sort out the handover here." : "This post is no longer available: the seller sold it to someone else.";
+          (mockMsgs[o.id] ||= []).push({ id: Date.now() + o.id, mine: false, system: true, body, at: new Date().toISOString() }); o.last = body;
+        }
+        return p;
+      }
       if (name === "trade_send") { const c = mockChats.find((x) => x.id === a.p_chat); (mockMsgs[c.id] ||= []).push({ id: Date.now(), mine: true, body: a.p_body, at: new Date().toISOString() }); c.last = a.p_body; c.last_at = new Date().toISOString(); return null; }
       if (name === "block_player" || name === "flag_submit") return null;
       if (name === "my_blocks") return [];
@@ -458,6 +482,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     staff_role: () => (mockAuth.signed_in ? "owner" : null),
     admin_download_report: ({ id }) => `C:\\Users\\you\\Downloads\\Bastion-report-${id}.zip`,
     admin_call: ({ name, args }) => {
+      if (name === "admin_flag_set") { mockAppFlags.telemetry_off = { on: !!args.p_on, note: args.p_note || "", at: new Date().toISOString() }; return mockAppFlags; }
       if (mockAuth.level !== "aal2") throw "Enter your two-step code to open the admin dashboard.";
       const day = (i) => { const d = new Date(); d.setDate(d.getDate() - i); return d.toISOString().slice(0, 10); };
       const daily = Array.from({ length: 14 }, (_, k) => ({ day: day(13 - k), n: [96, 102, 99, 121, 140, 132, 118, 124, 131, 168, 172, 159, 150, 163][k] }));
@@ -475,7 +500,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       if (name === "admin_decide_org") { mockOrgReqs.splice(mockOrgReqs.findIndex((r) => r.id === args.p_id), 1); return null; }
       if (name === "admin_close_org") return null;
       if (name === "admin_events") return mockEvents.filter((e) => e.scope === "sc");
-      if (name === "admin_event_save") { const p = args.p; if (p.id) { const e = mockEvents.find((x) => x.id === p.id); if (p.starts_at !== e.starts_at) e.was_starts_at = e.starts_at; Object.assign(e, p, { updated_at: new Date().toISOString() }); return e; } const e = ev({ ...p, id: Date.now() }); mockEvents.push(e); return e; }
+      if (name === "admin_event_save") { const p = args.p; if (p.id) { const e = mockEvents.find((x) => x.id === p.id); if (p.starts_at !== e.starts_at && !(e.month_only && !p.month_only && p.starts_at.slice(0, 7) === e.starts_at.slice(0, 7))) { e.was_starts_at = e.starts_at; e.was_month_only = e.month_only; } Object.assign(e, p, { updated_at: new Date().toISOString() }); return e; } const e = ev({ ...p, id: Date.now() }); mockEvents.push(e); return e; }
       if (name === "admin_event_delete") { mockEvents.splice(mockEvents.findIndex((x) => x.id === args.p_id), 1); return null; }
       if (name === "admin_flags") return mockFlags.filter((f) => args.p_status === "all" || f.status === args.p_status);
       if (name === "admin_flag_done") { const f = mockFlags.find((x) => x.id === args.p_id); f.status = "done"; f.outcome = args.p_outcome; return null; }

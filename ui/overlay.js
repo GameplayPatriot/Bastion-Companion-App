@@ -21,6 +21,9 @@ function el(tag, props, ...kids) {
 }
 // Fixed line drawings (no outside text goes into these).
 const ICONS = {
+  calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
+  people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 5a3 3 0 0 1 0 6M18 14c2 .8 3 3 3 6"/>',
   blueprint: '<path d="M4 4h12l4 4v12H4z"/><path d="M16 4v4h4M8 12h8M8 16h5"/>',
   star: '<path d="M12 3.2l2.7 5.5 6 .9-4.4 4.2 1 6-5.3-2.8-5.3 2.8 1-6L3.3 9.6l6-.9z"/>',
   armor: '<path d="M12 3c4 0 7 3 7 7v4h-4v-3H9v3H5v-4c0-4 3-7 7-7z"/><path d="M8 18h8"/><path d="M9 14v4M15 14v4"/>',
@@ -153,6 +156,20 @@ function onBlueprint(ev) {
   });
 }
 
+// ---- Social Tools alerts (sent by the main window) ----
+const SOCIAL_LOOK = {
+  reminder: ["calendar", "blue", "Starting soon"],
+  event_moved: ["calendar", "amber", "Calendar"],
+  trade_msg: ["chat", "blue", "Trade Board"],
+  friend_req: ["people", "green", "Friend request"],
+  join_req: ["people", "amber", "Join request"],
+  friend_online: ["people", "green", "Friend online"],
+};
+function onSocial(ev) {
+  const [ic, color, kicker] = SOCIAL_LOOK[ev.alert] || ["people", "blue", "Bastion"];
+  popup(ev.alert, { icon: ic, color, kicker, title: ev.title, sub: ev.sub || "", pill: ev.pill || ev.title, pillSub: ev.pill_sub || "" });
+}
+
 // ---- Things to watch ----
 const seenTx = new Set();
 let prevSnap = null;
@@ -163,6 +180,7 @@ function onCore(ev) {
   switch (ev.kind) {
     case "overlay_changed": loadSettings(); break;
     case "overlay_test": test(ev.style); break;
+    case "overlay_social": onSocial(ev); break;
     case "blueprint_received": onBlueprint(ev); break;
     case "transaction": {
       if (seenTx.has(ev.id)) break;

@@ -29,6 +29,9 @@ pub enum CoreEvent {
     OverlayChanged,
     /// Ask the overlay to show a sample pop-up in this style.
     OverlayTest { style: String },
+    /// A Social Tools alert from the main window (reminder, trade message,
+    /// friend request, …). `alert` is its overlay setting's name.
+    OverlaySocial { alert: String, title: String, sub: String, pill: String, pill_sub: String },
     /// The theme changed (so the pop-out switches too).
     ThemeChanged { theme: String },
 }
@@ -133,6 +136,10 @@ pub struct Transaction {
     /// "manual" (added by you, not seen in the game) or "" (unknown).
     #[serde(default)]
     pub kind: String,
+    /// Where it came from: "" (a change in the balance telemetry reported),
+    /// or "gamelog" (a Game.log line, while telemetry is paused; no balance).
+    #[serde(default)]
+    pub source: String,
 }
 
 
@@ -162,7 +169,7 @@ mod window_json_tests {
     use super::*;
     #[test]
     fn records_keep_their_own_kind_apart() {
-        let t = Transaction { id: "a".into(), at: "b".into(), delta: -5, balance: 1, location: "".into(), vehicle: None, note: "".into(), kind: "services".into() };
+        let t = Transaction { id: "a".into(), at: "b".into(), delta: -5, balance: 1, location: "".into(), vehicle: None, note: "".into(), kind: "services".into(), source: String::new() };
         let v = to_window_json(&CoreEvent::Transaction(t));
         assert_eq!((v["kind"].as_str(), v["record_kind"].as_str(), v["delta"].as_i64()), (Some("transaction"), Some("services"), Some(-5)));
         let s = serde_json::to_string(&v).unwrap();
