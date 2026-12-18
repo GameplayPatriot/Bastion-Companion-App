@@ -24,6 +24,8 @@ pub struct Contract {
 #[derive(Debug, Default)]
 pub struct Contracts {
     list: Vec<Contract>,
+    /// Contracts you hid on the Dashboard (by id or title), until taken again.
+    hidden: Vec<String>,
 }
 
 /// "Deliver 12/24 SCU of X" and "Deliver 0/24 SCU of X" are the same objective.
@@ -56,6 +58,22 @@ fn count_full(text: &str) -> bool {
 impl Contracts {
     pub fn clear(&mut self) {
         self.list.clear();
+        self.hidden.clear();
+    }
+
+    /// Hide a contract from the Dashboard (Bastion only; the game isn't touched).
+    pub fn hide(&mut self, id: &str, title: &str) {
+        for k in [id, title] {
+            let k = k.trim().to_lowercase();
+            if !k.is_empty() && !self.hidden.contains(&k) {
+                self.hidden.push(k);
+            }
+        }
+        self.list.retain(|c| c.id != id);
+    }
+
+    pub fn is_hidden(&self, id: &str, title: &str) -> bool {
+        [id, title].iter().any(|k| !k.trim().is_empty() && self.hidden.contains(&k.trim().to_lowercase()))
     }
 
     pub fn accepted(&mut self, id: &str, title: &str, at: &str) {
@@ -63,6 +81,9 @@ impl Contracts {
             return;
         }
         self.list.retain(|c| c.id != id);
+        // Taking it again brings it back.
+        let (i, t) = (id.to_lowercase(), title.trim().to_lowercase());
+        self.hidden.retain(|h| *h != i && *h != t);
         self.list.push(Contract { id: id.into(), title: title.into(), accepted_at: at.into(), touched_at: at.into(), objectives: vec![] });
         // Keep it small: a player has at most a handful going.
         if self.list.len() > 12 {
@@ -174,6 +195,13 @@ mod tests {
         c.notice("a", "Contract Failed", "First", "2026-12-18T10:11:00Z");
         assert_eq!(c.current().unwrap()["title"], "Second");
         assert_eq!(c.accepted_at("second").as_deref(), Some("2026-12-18T10:05:00Z"));
+        // Hiding by hand: gone, and a telemetry contract with that title is hidden too.
+        c.hide("b", "Second");
+        assert!(c.current().is_none());
+        assert!(c.is_hidden("", "second") && c.is_hidden("b", ""));
+        c.accepted("b", "Second", "2026-12-18T10:20:00Z");
+        assert!(!c.is_hidden("b", "Second"));
+        assert_eq!(c.current().unwrap()["title"], "Second");
     }
 }
 

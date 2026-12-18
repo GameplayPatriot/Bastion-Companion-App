@@ -1,4 +1,7 @@
 {
+  "0.4.1-beta.4": [
+    "Contract card: a \u2715 hides a contract you're done with (only in Bastion; the game isn't touched). Taking that contract again brings it back"
+  ],
   "0.4.1-beta.3": [
     "Contracts from Game.log: the Dashboard shows the contract you took even when the telemetry doesn't send it (Live, or an untracked contract on the PTU), with every objective ticked off as you go",
     "New overlay alert when you accept a contract. It and \"objective done\" now work on Live too",

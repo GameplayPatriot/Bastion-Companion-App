@@ -680,6 +680,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     import_renames: () => 0,
     add_ship: ({ ship }) => ({ ...ship, id: "f" + Math.random(), added_at: new Date().toISOString() }),
     remove_ship: () => null,
+    hide_contract: () => { snapshot.contract = null; emit({ kind: "telemetry", ...snapshot }); return null; },
     uex: ({ resource, params }) => {
       if (resource === "terminals_distances") {
         const a = +params?.id_terminal_origin, z = +params?.id_terminal_destination, p = RT_POS[a], q = RT_POS[z];

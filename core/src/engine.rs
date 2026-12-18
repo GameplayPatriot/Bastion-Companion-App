@@ -1095,6 +1095,13 @@ impl Engine {
         // Contract: telemetry's tracked one if it sent one, else the one Game.log saw.
         {
             let k = self.contracts.lock().unwrap();
+            let hidden = s.contract.as_ref().map(|c| {
+                let g = |k: &str| c.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+                k.is_hidden(&g("id"), &g("title"))
+            });
+            if hidden == Some(true) {
+                s.contract = None;
+            }
             match s.contract.as_mut() {
                 Some(c) => {
                     let title = c.get("title").and_then(|t| t.as_str()).unwrap_or("").to_string();
@@ -3676,6 +3683,13 @@ impl Engine {
         let s = f.add(ship);
         self.store.save(FLEET, &*f)?;
         Ok(s)
+    }
+
+    /// Hide a contract from the Dashboard card. Only Bastion forgets it.
+    pub fn hide_contract(&self, id: &str, title: &str) {
+        self.contracts.lock().unwrap().hide(id, title);
+        applog::info(&format!("Contract hidden: {title}"));
+        self.publish();
     }
 
     pub fn remove_ship(&self, id: &str) -> Result<()> {

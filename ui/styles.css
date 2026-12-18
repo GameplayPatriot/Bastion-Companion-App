@@ -1840,3 +1840,5 @@ body.nav-folded .rail-bug { display: flex; }
 .obj-list > div.done { color: var(--muted); text-decoration: line-through; }
 .obj-tick { flex: none; width: 15px; height: 15px; margin-top: 1px; border-radius: 4px; border: 1.5px solid var(--line-2); display: grid; place-items: center; font-size: 10px; color: var(--green); }
 .obj-list > div.done .obj-tick { border-color: var(--green); }
+.icon-x { flex: none; width: 22px; height: 22px; padding: 0; border-radius: 5px; background: transparent; border: 1px solid transparent; color: var(--muted); font-size: 12px; line-height: 1; cursor: pointer; }
+.icon-x:hover { border-color: var(--line-2); color: var(--text); }
