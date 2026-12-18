@@ -259,6 +259,7 @@ const soonToast = () => toast("Social Tools is coming soon. Want to try it now? 
 function go(page) {
   if (page === "database") page = S.db?.mode === "ships" ? "dbships" : "shop"; // old name
   if (!socialOpen() && isSocial(SECTION_OF[page])) { soonToast(); if (!S.page || isSocial(SECTION_OF[S.page])) page = "dashboard"; else return; }
+  if (S.page !== page) S.prevPage = S.page;
   S.page = page;
   const sec = SECTION_OF[page];
   if (sec) { lastInSection[sec] = page; showSection(sec); }
@@ -398,7 +399,7 @@ function updateStatusBar() {
 // ---------------------------------------------------------------------------
 const PAL = { open: false, items: [], sel: 0, seq: 0, timer: null };
 const PAGE_WORDS = { kills: "kill feed deaths combat", transactions: "money wallet auec", hangar: "ships fleet", inventory: "items stash",
-  market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", refinery: "refine ore yield", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "options setup theme colours colors look terminal teal industrial mfd start-up startup splash loading screen ptu live eptu version channel", home: "org home social", crew: "members location social org", trade: "board buy sell listings wts wtb chat pickup social", calendar: "calendar events ops operations free fly patch ptu schedule rsvp social", fleet: "org fleet ships social", stats: "org stats leaderboard social", lfg: "lfg looking for group crew social", orgdir: "orgs org directory recruiting social", friends: "friends social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
+  market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", refinery: "refine ore yield", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "options setup theme colours colors look terminal teal industrial mfd start-up startup splash loading screen ptu live eptu version channel", home: "org home social", crew: "members location social org", trade: "board buy sell listings wts wtb chat pickup social", calendar: "calendar events ops operations free fly patch ptu schedule rsvp social", fleet: "org fleet ships social", stats: "org stats leaderboard social", orgdir: "orgs org directory recruiting social", friends: "friends social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
 
 function openPalette(text = "") {
   const back = $("#palette");
@@ -3684,6 +3685,10 @@ function authChanged(s) {
   else if (!wasIn) AUTH.avatar = undefined;
   if (!s?.signed_in || s.needs_code || s.level !== AUTH.lastLevel) { STAFF.role = s?.signed_in ? undefined : null; Object.assign(ADM, { ov: null, acc: null, accSel: null, reps: null, repSel: null, log: null, orgs: null }); if (typeof AEV !== "undefined") { AEV.list = null; AFL.list = null; TR.list = null; TR.chats = null; TR.chat = null; CAL.list = null; } Object.assign(ORGS, { data: null, err: "", hidden: null, open: "", roster: null }); }
   AUTH.lastLevel = s?.level;
+  if (typeof LIVE !== "undefined") {
+    if (!s?.signed_in || s.needs_code) Object.assign(LIVE, { share: null, crew: null, fleet: null, stats: null, friends: null, dir: null, prof: null, listing: null, blocks: undefined });
+    else if (!LIVE.share) shareLoad().then(() => shareTick());
+  }
   render();
 }
 async function authSignIn() {
@@ -3784,6 +3789,7 @@ function renderCorner() {
       item("Settings", () => go("settings"), "App settings"),
       STAFF.role ? item("Admin dashboard", () => go("staff"), STAFF.role === "owner" ? "Owner" : "Staff") : null,
       el("div", { class: "me-sep" }),
+      item("Switch account", switchAccount),
       item("Sign out of Social Tools", authSignOut)) : null,
     open ? el("div", { class: "me-scrim", onclick: close }) : null].filter(Boolean));
 }
@@ -4940,45 +4946,76 @@ function admFlags() {
     el("div", { class: "faint adm-note" }, "Staff see a copy of the one post, message or event that was reported, never the rest of a private chat. To suspend someone, open their account."));
 }
 
-// ---------------------------------------------------------------------------
-// Social Tools: the redesigned org tabs. Calendar and Trade Board are live;
-// Crew, Fleet, Stats, LFG, Orgs and Friends show test data until their
-// server side is built (each says so).
-// ---------------------------------------------------------------------------
-const previewNote = (what) => el("div", { class: "banner" }, el("span", { class: "tag" }, "Preview"), `${what} shows test data for now. Nothing is shared with anyone yet.`);
+// Shared bits for the social tabs.
 const socTile = (label, value, sub, live) => el("div", { class: "card adm-tile" }, el("div", { class: "adm-k" }, label, live ? null : el("span", { class: "soc-prev" }, "preview")), el("div", { class: "adm-v" }, value), el("div", { class: "adm-s" }, sub));
 const socMainOrg = () => (ORGS.data?.orgs || []).find((o) => o.active && o.main) || (ORGS.data?.orgs || []).find((o) => o.active) || null;
-const SOC_SHIPS = {
-  RangerMoss: ["Crusader C2 Hercules", "Drake Caterpillar", "Argo RAFT"], Vex_Ironside: ["Anvil F7C-M Super Hornet", "Anvil Valkyrie"], NovaHex: ["Argo MOLE", "MISC Prospector"],
-  Kestrel_Rae: ["Drake Cutlass Red", "MISC Prospector"], Cmdr_Hale: ["Anvil Carrack", "RSI Constellation Andromeda", "Anvil Pisces"], Dusty_Mule: ["Drake Vulture", "Aegis Reclaimer"],
-  Ironclad77: ["Aegis Avenger Titan"], Quill: ["Drake Cutlass Red"], Pike_Larsen: ["Aegis Redeemer", "Anvil Arrow"], Orla_Finch: ["Drake Caterpillar", "Crusader C2 Hercules"], Sable_Wren: ["Origin 350r"], Tarkin_Bell: ["Anvil Pisces"],
-};
-const SHIP_ROLE = (n) => /MOLE|Prospector/.test(n) ? "Mining" : /Vulture|Reclaimer/.test(n) ? "Salvage" : /Hercules|Caterpillar|RAFT|Hull/.test(n) ? "Cargo" : /Red/.test(n) ? "Medical" : /Carrack|Andromeda/.test(n) ? "Multi-role" : /350r/.test(n) ? "Racing" : /Valkyrie/.test(n) ? "Dropship" : "Combat";
 
-// ---------- Org home ----------
+// ---------------------------------------------------------------------------
+// Social Tools, live: Home, Crew, member profiles, Fleet, Stats, Friends and
+// the Org directory, from Bastion's server. Everything a player shares is off
+// until they turn it on in Social Tools › Sharing settings.
+// ---------------------------------------------------------------------------
+const LIVE = { org: (() => { try { return localStorage.getItem("bastion.liveOrg") || ""; } catch { return ""; } })(), crew: null, crewKey: "", fleet: null, stats: null, friends: null, dir: null, dirQ: "", dirSel: "", listing: null, share: null, prof: null, profId: "", loading: {}, err: "", fhandle: "" };
+const liveOrgs = () => (ORGS.data?.orgs || []).filter((o) => o.active);
+function liveOrg() { const os = liveOrgs(); return os.find((o) => o.sid === LIVE.org) || os.find((o) => o.main) || os[0] || null; }
+async function liveLoad(key, fn, force) {
+  if (LIVE.loading[key] || (!force && LIVE[key] !== null)) return;
+  LIVE.loading[key] = true;
+  try { LIVE[key] = await fn(); LIVE.err = ""; } catch (e) { LIVE.err = String(e); if (LIVE[key] === null) LIVE[key] = undefined; }
+  LIVE.loading[key] = false; render();
+}
+const liveReset = () => Object.assign(LIVE, { crew: null, fleet: null, stats: null, listing: null });
+
+// The gate for every live tab: signed in, two-step done, in an org that's live in Bastion.
+function liveGate(needOrg = true) {
+  const a = AUTH.status;
+  if (!a?.signed_in || a.waiting) return el("div", { style: "max-width:560px" }, signInCard());
+  if (a.needs_code) return el("div", { style: "max-width:560px" }, codeCard());
+  if (!ORGS.data && !ORGS.loading && !ORGS.err) orgsLoad();
+  if (!needOrg) return null;
+  if (!ORGS.data) return el("div", { class: "faint" }, ORGS.err || "Loading your orgs…");
+  if (!liveOrg()) return el("div", { class: "card", style: "max-width:600px" }, el("div", { class: "soc-h" }, "No org yet"),
+    el("p", { style: "margin:0 0 10px;line-height:1.5" }, "Crew, Fleet and Stats are for orgs that are live in Bastion. Check your orgs on your profile, then ask to set yours up (or ask its admins to let you in)."),
+    el("button", { class: "primary", onclick: () => go("profile") }, "Open my profile"));
+  return null;
+}
+function orgPicker() {
+  const os = liveOrgs();
+  if (os.length < 2) return null;
+  return seg(os.map((o) => [o.sid, o.name]), liveOrg()?.sid, (v) => { LIVE.org = v; try { localStorage.setItem("bastion.liveOrg", v); } catch {} liveReset(); render(); });
+}
+const statusOf = (m) => m.online === "game" ? "game" : m.online === "app" ? "app" : "off";
+const STATUS_TXT = { game: ["In game", "var(--green)"], app: ["Bastion open", "var(--blue)"], off: ["Offline", "var(--faint)"] };
+const shareNudge = (what, key) => LIVE.share && !LIVE.share[key]
+  ? el("div", { class: "banner" }, `You're not sharing ${what} yet, so you're not in this list. `, el("button", { class: "small", onclick: () => go("socialsettings") }, "Sharing settings")) : null;
+
+// ---------- Home ----------
 PAGES.home = () => {
-  const so = SOC(), all = socAll(), org = socMainOrg();
-  if (AUTH.status?.signed_in && !AUTH.status.needs_code && !ORGS.data && !ORGS.loading && !ORGS.err) orgsLoad();
+  const gate = liveGate(); if (gate) return el("div", { class: "soc-page" }, el("h1", {}, "Home"), gate);
+  const org = liveOrg();
+  liveLoad("crew", () => sc("org_crew", { p_sid: org.sid }));
   if (!CAL.list && !CAL.loading) calLoad();
-  const inGame = all.filter((m) => m.status === "game"), now = new Date().toISOString(), week = new Date(Date.now() + 7 * 864e5).toISOString();
-  const orgEvents = (CAL.list || []).filter((e) => e.scope === "org" && e.ends_at >= now && e.starts_at <= week && e.status !== "cancelled");
+  const crew = LIVE.crew || [], inGame = crew.filter((m) => statusOf(m) === "game"), open = crew.filter((m) => statusOf(m) === "app");
+  const now = new Date().toISOString(), week = new Date(Date.now() + 7 * 864e5).toISOString();
+  const orgEvents = (CAL.list || []).filter((e) => e.scope === "org" && e.sid === org.sid && e.ends_at >= now && e.starts_at <= week && e.status !== "cancelled");
   const scEvents = (CAL.list || []).filter((e) => e.scope === "sc" && e.ends_at >= now && e.status !== "cancelled").slice(0, 3);
   const next = orgEvents[0];
-  return el("div", { class: "soc-page" },
+  return el("div", { class: "soc-page" }, orgPicker(),
     el("div", { class: "row", style: "gap:12px;flex-wrap:wrap" },
-      el("div", { class: "grow" }, el("h1", { style: "margin:0" }, org?.name || S.state.org_name || "Your org"),
-        el("div", { class: "faint" }, org ? `${fmt(org.members)} member${org.members === 1 ? "" : "s"} in Bastion · ${org.sid}` : "Check your orgs on your profile to bring your org's events in.")),
-      el("button", { onclick: () => { go("trade"); TR.form = { kind: "wts", item: "", category: "Commodity", qty: 1, unit: "SCU", price: "", location: "", note: "", org_sid: org?.sid || "" }; render(); } }, "Post a listing"),
-      org?.role === "admin" ? el("button", { class: "primary", onclick: () => { go("calendar"); CAL.edit = calBlank(org.sid); render(); } }, "+ New event") : null),
+      el("div", { class: "grow" }, el("h1", { style: "margin:0" }, org.name), el("div", { class: "faint" }, `${fmt(org.members)} member${org.members === 1 ? "" : "s"} in Bastion · ${org.sid}${org.role === "admin" ? " · you're an admin" : ""}`)),
+      el("button", { onclick: () => { go("trade"); TR.form = { kind: "wts", item: "", category: "Commodity", qty: 1, unit: "SCU", price: "", location: "", note: "", org_sid: org.sid }; render(); } }, "Post a listing"),
+      org.role === "admin" ? el("button", { class: "primary", onclick: () => { go("calendar"); CAL.edit = calBlank(org.sid); render(); } }, "+ New event") : null),
     el("div", { class: "adm-tiles" },
-      socTile("In game now", String(inGame.length), `${all.filter((m) => m.status === "app").length} more have Bastion open`),
+      socTile("In game now", String(inGame.length), `${open.length} more have Bastion open`, true),
       socTile("Next org event", next ? next.title : "None", next ? eventWhen(next) + ` · ${next.going || 0} going` : "Org admins add them on the Calendar", true),
       socTile("Org events this week", String(orgEvents.length), "from your org's calendar", true),
-      socTile("Earnings this week", "4.8M", "aUEC from 8 members who share stats")),
+      socTile("Members sharing status", `${crew.filter((m) => m.seen_at).length} of ${crew.length}`, "turn yours on in Sharing settings", true)),
     el("div", { class: "adm-two" },
-      el("div", { class: "card" }, el("div", { class: "row" }, el("div", { class: "soc-h grow" }, "Who's on", el("span", { class: "soc-prev" }, "preview")), el("button", { class: "ghost small", onclick: () => go("crew") }, "Open Crew")),
-        inGame.slice(0, 7).map((m) => el("button", { class: "soc-who", onclick: () => { so.sel = m.name; go("member"); } }, socAvatar(m.name, 30),
-          el("span", { class: "grow" }, el("b", {}, m.name), el("small", { class: "faint" }, [socPlace(m) || "Location hidden", m.ship].filter(Boolean).join(" · "))), el("small", { class: "faint" }, m.activity || "")))),
+      el("div", { class: "card" }, el("div", { class: "row" }, el("div", { class: "soc-h grow" }, "Who's on"), el("button", { class: "ghost small", onclick: () => go("crew") }, "Open Crew")),
+        [...inGame, ...open].length ? [...inGame, ...open].slice(0, 8).map((m) => el("button", { class: "soc-who", onclick: () => openMember(m.id) }, socAvatar(m.name, 30),
+          el("span", { class: "grow" }, el("b", {}, m.name, m.me ? el("span", { class: "faint", style: "font-weight:400" }, " (you)") : null),
+            el("small", { class: "faint" }, statusOf(m) === "game" ? [m.place || "In game", m.ship].filter(Boolean).join(" · ") : "Bastion open, not in game")),
+          el("small", { class: "faint" }, m.activity || ""))) : el("div", { class: "faint" }, LIVE.crew ? "Nobody who shares their status is on right now." : "Loading…")),
       el("div", { class: "adm-stack" },
         el("div", { class: "card" }, el("div", { class: "row" }, el("div", { class: "soc-h grow" }, "This week"), el("button", { class: "ghost small", onclick: () => go("calendar") }, "Calendar")),
           orgEvents.length ? orgEvents.map((e) => el("button", { class: "cal-up", onclick: () => { CAL.sel = e.id; go("calendar"); } }, el("i", { style: `background:${evColor(e)}` }),
@@ -4990,196 +5027,263 @@ PAGES.home = () => {
             : el("div", { class: "faint" }, "Nothing announced.")))));
 };
 
-// ---------- Crew (no map) ----------
+// ---------- Crew ----------
 const CREW_VIEW = (() => { try { return JSON.parse(localStorage.getItem("bastion.crewView") || "{}"); } catch { return {}; } })();
 const crewView = () => ({ as: "cards", group: "status", offline: true, ships: true, ...CREW_VIEW });
 const crewSet = (k, v) => { CREW_VIEW[k] = v; try { localStorage.setItem("bastion.crewView", JSON.stringify(CREW_VIEW)); } catch {} render(); };
+const crewQ = { q: "", t: 0, custom: false };
 PAGES.crew = () => {
-  const so = SOC(), v = crewView(), q = so.crewQ.toLowerCase();
-  const all = socAll().filter((m) => v.offline || m.status !== "off").filter((m) => !q || (m.name + " " + (socPlace(m) || "") + " " + (m.ship || "") + " " + m.role).toLowerCase().includes(q));
-  const groups = v.group === "role" ? SOC_ROLES.map((r) => [r, all.filter((m) => m.role === r)]) : [["In game", all.filter((m) => m.status === "game")], ["Bastion open", all.filter((m) => m.status === "app")], ["Offline", all.filter((m) => m.status === "off")]];
-  const line = (m) => m.status === "game" ? [socPlace(m) || "Location hidden", v.ships && m.ship ? m.ship : null].filter(Boolean).join(" · ") : m.status === "app" ? "Not in game" : "Last seen " + ago(m.seen);
-  const open = (m) => { so.sel = m.name; go("member"); };
-  const card = (m) => el("button", { class: "crew-card", onclick: () => open(m) },
-    el("span", { class: "soc-avwrap" }, socAvatar(m.name, 40), el("i", { class: "soc-dot", style: `background:${SOC_STATUS[m.status][1]}` })),
+  const gate = liveGate(); if (gate) return el("div", { class: "soc-page" }, el("h1", {}, "Crew"), gate);
+  const org = liveOrg(), v = crewView(), q = crewQ.q.toLowerCase();
+  liveLoad("crew", () => sc("org_crew", { p_sid: org.sid }));
+  const all = (LIVE.crew || []).filter((m) => v.offline || statusOf(m) !== "off").filter((m) => !q || (m.name + " " + (m.place || "") + " " + (m.ship || "") + " " + (m.rank || "")).toLowerCase().includes(q));
+  const roleName = (m) => m.role === "admin" ? "Org admins" : m.rank || "Members";
+  const groups = v.group === "role" ? [...new Set(all.map(roleName))].map((r) => [r, all.filter((m) => roleName(m) === r)])
+    : [["In game", all.filter((m) => statusOf(m) === "game")], ["Bastion open", all.filter((m) => statusOf(m) === "app")], ["Offline", all.filter((m) => statusOf(m) === "off")]];
+  const line = (m) => statusOf(m) === "game" ? ([m.place, v.ships ? m.ship : null].filter(Boolean).join(" · ") || "In game") : statusOf(m) === "app" ? "Not in game" : m.seen_at ? "Last seen " + ago(m.seen_at) : "Doesn't share status";
+  const card = (m) => el("button", { class: "crew-card", onclick: () => openMember(m.id) },
+    el("span", { class: "soc-avwrap" }, socAvatar(m.name, 40), el("i", { class: "soc-dot", style: `background:${STATUS_TXT[statusOf(m)][1]}` })),
     el("span", { class: "grow", style: "min-width:0" }, el("b", {}, m.name, m.me ? el("span", { class: "faint", style: "font-weight:400" }, " (you)") : null),
-      el("small", { class: "faint" }, [m.role, m.title].filter(Boolean).join(" · ")), el("small", {}, line(m)), m.status === "game" && m.activity ? el("small", { class: "faint" }, m.activity) : null));
-  const row = (m) => el("tr", { class: "adm-row", tabindex: "0", onclick: () => open(m), onkeydown: (e) => { if (e.key === "Enter") open(m); } },
-    el("td", {}, el("span", { class: "row", style: "gap:8px;justify-content:flex-start" }, socAvatar(m.name, 24), el("b", {}, m.name))), el("td", {}, m.role), el("td", {}, line(m)), el("td", { class: "faint" }, m.activity || ""));
-  return el("div", { class: "soc-page" }, previewNote("Crew"),
+      el("small", { class: "faint" }, [m.role === "admin" ? "Org admin" : null, m.rank].filter(Boolean).join(" · ") || "Member"), el("small", {}, line(m)), m.activity ? el("small", { class: "faint" }, m.activity) : null));
+  const row = (m) => el("tr", { class: "adm-row", tabindex: "0", onclick: () => openMember(m.id), onkeydown: (e) => { if (e.key === "Enter") openMember(m.id); } },
+    el("td", {}, el("span", { class: "row", style: "gap:8px;justify-content:flex-start" }, socAvatar(m.name, 24), el("b", {}, m.name))), el("td", {}, m.rank || (m.role === "admin" ? "Org admin" : "Member")), el("td", {}, line(m)), el("td", { class: "faint" }, m.activity || ""));
+  return el("div", { class: "soc-page" }, orgPicker(),
     el("div", { class: "row", style: "gap:10px;flex-wrap:wrap" },
-      el("div", { class: "grow" }, el("h1", { style: "margin:0" }, "Crew"), el("div", { class: "faint" }, `${socAll().length} members · only what each person chooses to share`)),
-      el("input", { type: "search", placeholder: "Search members, places, ships", value: so.crewQ, "aria-label": "Search members", style: "width:260px",
-        oninput: (e) => { so.crewQ = e.target.value; clearTimeout(so.t); so.t = setTimeout(render, 250); } }),
-      el("button", { "aria-expanded": String(!!so.crewCustom), onclick: () => { so.crewCustom = !so.crewCustom; render(); } }, "Customize")),
-    so.crewCustom ? el("div", { class: "card row", style: "gap:18px;flex-wrap:wrap;justify-content:flex-start" },
+      el("div", { class: "grow" }, el("h1", { style: "margin:0" }, "Crew"), el("div", { class: "faint" }, `${(LIVE.crew || []).length} members in Bastion · only what each person chooses to share`)),
+      el("input", { type: "search", placeholder: "Search members, places, ships", value: crewQ.q, "aria-label": "Search members", style: "width:260px",
+        oninput: (e) => { crewQ.q = e.target.value; clearTimeout(crewQ.t); crewQ.t = setTimeout(render, 250); } }),
+      el("button", { class: "ghost small", onclick: () => { LIVE.crew = null; render(); } }, "Refresh"),
+      el("button", { "aria-expanded": String(crewQ.custom), onclick: () => { crewQ.custom = !crewQ.custom; render(); } }, "Customize")),
+    shareNudge("your status", "presence"),
+    crewQ.custom ? el("div", { class: "card row", style: "gap:18px;flex-wrap:wrap;justify-content:flex-start" },
       el("span", { class: "row", style: "gap:8px" }, el("span", { class: "faint" }, "Show as"), seg([["cards", "Cards"], ["list", "List"]], v.as, (x) => crewSet("as", x))),
-      el("span", { class: "row", style: "gap:8px" }, el("span", { class: "faint" }, "Group by"), seg([["status", "Status"], ["role", "Role"]], v.group, (x) => crewSet("group", x))),
+      el("span", { class: "row", style: "gap:8px" }, el("span", { class: "faint" }, "Group by"), seg([["status", "Status"], ["role", "Rank"]], v.group, (x) => crewSet("group", x))),
       el("label", { class: "row", style: "gap:6px" }, el("input", { type: "checkbox", checked: v.offline, onchange: (e) => crewSet("offline", e.target.checked) }), "Show offline members"),
       el("label", { class: "row", style: "gap:6px" }, el("input", { type: "checkbox", checked: v.ships, onchange: (e) => crewSet("ships", e.target.checked) }), "Show what they're flying"),
       el("span", { class: "faint", style: "font-size:12px" }, "Remembered on this PC.")) : null,
+    !LIVE.crew ? el("div", { class: "faint" }, LIVE.err || "Loading…") : null,
     groups.filter(([, ms]) => ms.length).map(([g, ms]) => el("section", {}, el("div", { class: "soc-h" }, `${g} · ${ms.length}`),
       v.as === "cards" ? el("div", { class: "crew-grid" }, ms.map(card))
-        : el("div", { class: "card", style: "padding:0" }, el("table", {}, el("thead", {}, el("tr", {}, ["Name", "Role", "Where", "Doing"].map((h) => el("th", {}, h)))), el("tbody", {}, ms.map(row)))))),
-    el("div", { class: "faint", style: "font-size:12px" }, "Location and ship come from each member's own Game.log or telemetry, and only if they share them in Social Tools › Settings."));
+        : el("div", { class: "card", style: "padding:0" }, el("table", {}, el("thead", {}, el("tr", {}, ["Name", "Rank", "Where", "Doing"].map((h) => el("th", {}, h)))), el("tbody", {}, ms.map(row)))))),
+    el("div", { class: "faint", style: "font-size:12px" }, "Place and ship come from each member's own Game.log or telemetry, about once a minute, and only while they share it."));
 };
 
 // ---------- Member profile ----------
+function openMember(id) { LIVE.profId = id; LIVE.prof = null; go("member"); }
 PAGES.member = () => {
-  const so = SOC(), m = socAll().find((x) => x.name === so.sel) || socMe();
-  const ships = m.me ? ["Drake Cutlass Black"] : SOC_SHIPS[m.name] || [];
-  const posts = so.listings.filter((l) => socWho(l.by) === m.name).slice(0, 3);
-  return el("div", { class: "soc-page" }, previewNote("Member profiles"),
-    el("button", { class: "ghost small", style: "align-self:flex-start", onclick: () => go("crew") }, "‹ Back to Crew"),
+  const gate = liveGate(false); if (gate) return el("div", { class: "soc-page" }, gate);
+  if (!LIVE.profId) return el("div", { class: "faint" }, "Pick someone in Crew or Friends.");
+  if (!LIVE.prof && !LIVE.loading.prof) liveLoad("prof", () => sc("member_profile", { p_user: LIVE.profId }), true);
+  const m = LIVE.prof;
+  const back = el("button", { class: "ghost small", style: "align-self:flex-start", onclick: () => go(S.prevPage && S.prevPage !== "member" ? S.prevPage : "crew") }, "‹ Back");
+  if (!m) return el("div", { class: "soc-page" }, back, el("div", { class: "faint" }, LIVE.err || "Loading…"));
+  const st = statusOf(m), s = m.stats || null;
+  const addFriend = async () => { try { await sc("friend_request", { p_handle: m.name }); toast("Friend request sent", "good"); LIVE.friends = null; } catch (x) { toast(String(x), "error"); } };
+  return el("div", { class: "soc-page" }, back,
     el("div", { class: "card row", style: "gap:16px;justify-content:flex-start;flex-wrap:wrap" }, socAvatar(m.name, 64),
-      el("div", { class: "grow" }, el("div", { class: "row", style: "gap:8px;justify-content:flex-start" }, el("h1", { style: "margin:0" }, m.name), el("span", { class: "badge" }, m.role), el("span", { class: "badge green" }, "RSI handle verified")),
-        el("div", { class: "faint" }, [m.title, "joined " + new Date(m.joined).toLocaleDateString([], { month: "long", year: "numeric" }), "Discord " + m.discord].filter(Boolean).join(" · ")),
-        el("div", { style: `color:${SOC_STATUS[m.status][1]}` }, "● " + (m.status === "game" ? `In game${m.activity ? " · " + m.activity : ""}${socPlace(m) ? " at " + socPlace(m) : ""}${m.ship ? " in a " + m.ship : ""}` : SOC_STATUS[m.status][0]))),
-      m.me ? null : el("div", { class: "row", style: "gap:8px" }, el("button", { onclick: () => go("calendar") }, "Invite to an event"), el("button", { class: "primary", onclick: () => socDiscord(`Message ${m.name}`) }, "Message"))),
-    el("div", { class: "adm-tiles" }, socTile("Events joined", "23", "led 6 of them"), socTile("Hours this month", "41", "from Bastion's session log"), socTile("Missions done", "118", "this month"), socTile("Earned this month", "2.1M", `shared by ${m.name}`)),
+      el("div", { class: "grow" }, el("div", { class: "row", style: "gap:8px;justify-content:flex-start;flex-wrap:wrap" }, el("h1", { style: "margin:0" }, m.name),
+          m.verified ? el("span", { class: "badge green" }, "RSI handle verified") : null, m.friend ? el("span", { class: "badge blue" }, "Friend") : null),
+        el("div", { class: "faint" }, [(m.orgs || []).map((o) => o.name + (o.rank ? ` (${o.rank})` : "")).join(", "), m.joined ? "on Bastion since " + new Date(m.joined).toLocaleDateString([], { month: "long", year: "numeric" }) : null].filter(Boolean).join(" · ")),
+        el("div", { style: `color:${STATUS_TXT[st][1]}` }, "● " + (st === "game" ? `In game${m.activity ? " · " + m.activity : ""}${m.place ? " at " + m.place : ""}${m.ship ? " in a " + m.ship : ""}` : st === "app" ? "Bastion open" : m.seen_at ? "Last seen " + ago(m.seen_at) : "Doesn't share status")),
+        m.bio ? el("p", { style: "margin:6px 0 0" }, m.bio) : null),
+      m.me ? el("button", { onclick: () => go("profile") }, "Edit my profile") : el("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
+        m.friend ? null : el("button", { class: "primary", onclick: addFriend }, "Add friend"),
+        el("button", { class: "ghost small", onclick: () => flagAsk("player", null, m.id, m.name) }, "Report"),
+        el("button", { class: "ghost small", onclick: () => blockPlayer(m.id, m.name) }, "Block"))),
+    el("div", { class: "adm-tiles" },
+      socTile("Org events going", m.events == null ? "—" : String(m.events), "events they said Going to", true),
+      socTile("Missions this week", s ? fmt(s.missions || 0) : "—", s ? "from their Transactions" : "not shared", true),
+      socTile("Kills / deaths", s ? `${s.kills || 0} / ${s.deaths || 0}` : "—", s ? "this week" : "not shared", true),
+      socTile("Earned this week", s && s.earned != null ? fmt(s.earned) : "—", s && s.earned != null ? "aUEC" : "amount not shared", true)),
     el("div", { class: "adm-two" },
-      el("div", { class: "card" }, el("div", { class: "soc-h" }, `Ships · ${ships.length}`), ships.length ? ships.map((s) => el("div", { class: "adm-kv" }, el("span", {}, s), el("span", { class: "faint" }, SHIP_ROLE(s)))) : el("div", { class: "faint" }, "Not shared")),
-      el("div", { class: "card" }, el("div", { class: "soc-h" }, "On the trade board"), posts.length ? posts.map((l) => el("div", { class: "adm-kv" }, el("span", {}, el("span", { class: "tr-kind " + l.type.toLowerCase() }, l.type), " ", l.item), el("span", { class: "faint" }, fmt(l.price)))) : el("div", { class: "faint" }, "Nothing posted"))));
+      el("div", { class: "card" }, el("div", { class: "soc-h" }, `Ships${m.ships ? " · " + m.ships.length : ""}`), m.ships?.length ? m.ships.map((n) => el("div", { class: "adm-kv" }, el("span", {}, n), el("span", { class: "faint" }, SHIP_ROLE(n)))) : el("div", { class: "faint" }, "Not shared")),
+      el("div", { class: "card" }, el("div", { class: "soc-h" }, "On the trade board"), m.posts?.length ? m.posts.map((l) => el("div", { class: "adm-kv" }, el("span", {}, el("span", { class: "tr-kind " + l.kind }, l.kind.toUpperCase()), " ", l.item), el("span", { class: "faint" }, l.price == null ? "Offers" : fmt(l.price)))) : el("div", { class: "faint" }, "Nothing posted"))));
 };
 
 // ---------- Fleet ----------
+const SHIP_ROLE = (n) => /MOLE|Prospector|Golem|Arrastra/i.test(n) ? "Mining" : /Vulture|Reclaimer|Salvation/i.test(n) ? "Salvage" : /Hercules|Caterpillar|RAFT|Hull|Freelancer|C1|Hauler|Raptor/i.test(n) ? "Cargo" : /Red|Apollo|Cutlass Red|Pisces Rescue/i.test(n) ? "Medical" : /Carrack|Andromeda|Constellation|Corsair/i.test(n) ? "Multi-role" : /350r|M50|Razor/i.test(n) ? "Racing" : /Valkyrie|Redeemer/i.test(n) ? "Dropship" : "Combat";
+const fleetQ = { q: "", t: 0 };
 PAGES.fleet = () => {
-  const so = SOC(), q = (so.fleetQ || "").toLowerCase();
+  const gate = liveGate(); if (gate) return el("div", { class: "soc-page" }, el("h1", {}, "Org fleet"), gate);
+  const org = liveOrg(), q = fleetQ.q.toLowerCase();
+  liveLoad("fleet", () => sc("org_fleet", { p_sid: org.sid }));
+  const f = LIVE.fleet || { owners: [], members: 0, sharing: 0 };
   const by = new Map();
-  for (const m of socAll()) for (const s of (m.me ? ["Drake Cutlass Black"] : SOC_SHIPS[m.name] || [])) { const r = by.get(s) || { name: s, role: SHIP_ROLE(s), owners: [], out: 0 }; r.owners.push(m.name); if (m.ship === s && m.status === "game") r.out++; by.set(s, r); }
+  for (const o of f.owners) for (const s of o.ships || []) { const r = by.get(s) || { name: s, role: SHIP_ROLE(s), owners: [], out: 0 }; r.owners.push(o.name); if (o.flying === s) r.out++; by.set(s, r); }
   const rows = [...by.values()].filter((r) => !q || (r.name + " " + r.role).toLowerCase().includes(q)).sort((a, b) => b.owners.length - a.owners.length || a.name.localeCompare(b.name));
-  const total = [...by.values()].reduce((t, r) => t + r.owners.length, 0);
-  return el("div", { class: "soc-page" }, previewNote("Org fleet"),
-    el("div", { class: "row", style: "gap:10px;flex-wrap:wrap" }, el("div", { class: "grow" }, el("h1", { style: "margin:0" }, "Org fleet"), el("div", { class: "faint" }, "Every ship members share from their Hangar")),
-      el("input", { type: "search", placeholder: "Find a ship or role", value: so.fleetQ || "", "aria-label": "Find a ship", style: "width:240px", oninput: (e) => { so.fleetQ = e.target.value; clearTimeout(so.t); so.t = setTimeout(render, 250); } })),
-    el("div", { class: "adm-tiles" }, socTile("Ships", String(total), `${by.size} different models`), socTile("Out right now", String(rows.reduce((t, r) => t + r.out, 0)), "being flown by members"),
-      socTile("Roles covered", String(new Set([...by.values()].map((r) => r.role)).size), "mining, cargo, salvage and more"), socTile("Gaps", "Refining", "no refinery ship shared yet")),
+  const total = [...by.values()].reduce((t, r) => t + r.owners.length, 0), roles = new Set([...by.values()].map((r) => r.role));
+  const missing = ["Mining", "Salvage", "Cargo", "Medical", "Combat"].filter((r) => !roles.has(r));
+  return el("div", { class: "soc-page" }, orgPicker(),
+    el("div", { class: "row", style: "gap:10px;flex-wrap:wrap" }, el("div", { class: "grow" }, el("h1", { style: "margin:0" }, "Org fleet"), el("div", { class: "faint" }, `Ships members share from their Hangar · ${f.sharing} of ${f.members} sharing`)),
+      el("input", { type: "search", placeholder: "Find a ship or role", value: fleetQ.q, "aria-label": "Find a ship", style: "width:240px", oninput: (e) => { fleetQ.q = e.target.value; clearTimeout(fleetQ.t); fleetQ.t = setTimeout(render, 250); } }),
+      el("button", { class: "ghost small", onclick: () => { LIVE.fleet = null; render(); } }, "Refresh")),
+    shareNudge("your ships", "fleet"),
+    el("div", { class: "adm-tiles" }, socTile("Ships", String(total), `${by.size} different models`, true), socTile("Out right now", String(rows.reduce((t, r) => t + r.out, 0)), "being flown by members", true),
+      socTile("Roles covered", String(roles.size), [...roles].slice(0, 3).join(", ") || "none yet", true), socTile("Gaps", missing[0] || "None", missing.length ? "no " + missing.join(", ").toLowerCase() + " ships shared" : "every main role covered", true)),
     el("div", { class: "card", style: "padding:0" }, el("div", { class: "table-wrap" }, el("table", {},
       el("thead", {}, el("tr", {}, ["Ship", "Role", "Count", "Owned by", "Now"].map((h) => el("th", {}, h)))),
-      el("tbody", {}, rows.map((r) => el("tr", {}, el("td", {}, el("b", {}, r.name)), el("td", {}, r.role), el("td", { class: "num" }, String(r.owners.length)),
-        el("td", {}, r.owners.slice(0, 3).join(", ") + (r.owners.length > 3 ? ` +${r.owners.length - 3}` : "")), el("td", { class: r.out ? "pos" : "faint" }, r.out ? `${r.out} out` : "Stored"))))))),
-    el("div", { class: "faint", style: "font-size:12px" }, "Ships stay in each person's own Hangar. Nothing here changes anything in game."));
+      el("tbody", {}, rows.length ? rows.map((r) => el("tr", {}, el("td", {}, el("b", {}, r.name)), el("td", {}, r.role), el("td", { class: "num" }, String(r.owners.length)),
+        el("td", {}, r.owners.slice(0, 3).join(", ") + (r.owners.length > 3 ? ` +${r.owners.length - 3}` : "")), el("td", { class: r.out ? "pos" : "faint" }, r.out ? `${r.out} out` : "Stored")))
+        : el("tr", {}, el("td", { colspan: "5", class: "faint" }, LIVE.fleet ? "Nobody shares their ships yet." : "Loading…")))))),
+    el("div", { class: "faint", style: "font-size:12px" }, "Each list comes from that member's own Hangar page. Nothing here changes anything in game."));
 };
 
 // ---------- Stats ----------
 PAGES.stats = () => {
-  const so = SOC(), metric = so.statMetric || "earned";
-  const names = SOC().members.slice(0, 8).map((m) => m.name);
-  const val = (n, i) => ({ earned: 4100000 - i * 410000, hours: 62 - i * 6, missions: 140 - i * 13, scu: 9200 - i * 880 })[metric];
-  const unit = { earned: " aUEC", hours: " h", missions: "", scu: " SCU" }[metric];
-  return el("div", { class: "soc-page" }, previewNote("Org stats"),
-    el("div", {}, el("h1", { style: "margin:0" }, "Org stats"), el("div", { class: "faint" }, "From members who chose to share stats · this week")),
-    el("div", { class: "adm-tiles" }, socTile("Earned", "4.8M", "aUEC"), socTile("Hours played", "312", "across the org"), socTile("Missions", "604", "completed"), socTile("Hauled", "41,800", "SCU")),
+  const gate = liveGate(); if (gate) return el("div", { class: "soc-page" }, el("h1", {}, "Org stats"), gate);
+  const org = liveOrg(), metric = LIVE.metric || "earned";
+  liveLoad("stats", () => sc("org_stats", { p_sid: org.sid }));
+  const d = LIVE.stats || { rows: [], members: 0 }, rows = d.rows;
+  const sum = (k) => rows.reduce((t, r) => t + (Number(r[k]) || 0), 0);
+  const sorted = [...rows].sort((a, b) => metric === "earned" ? a.earned_pos - b.earned_pos : (Number(b[metric]) || 0) - (Number(a[metric]) || 0));
+  const val = (r) => metric === "earned" ? (r.earned != null ? fmt(r.earned) + " aUEC" : "amount hidden") : metric === "hours" ? (Number(r.hours) || 0).toFixed(1) + " h" : fmt(r[metric] || 0);
+  const toggle = (key, label) => el("label", { class: "row", style: "gap:8px;justify-content:flex-start;padding:6px 0" },
+    el("input", { type: "checkbox", checked: !!LIVE.share?.[key], disabled: !LIVE.share, onchange: (e) => shareSet({ [key]: e.target.checked }) }), label);
+  return el("div", { class: "soc-page" }, orgPicker(),
+    el("div", { class: "row" }, el("div", { class: "grow" }, el("h1", { style: "margin:0" }, "Org stats"), el("div", { class: "faint" }, `Last 7 days · ${rows.length} of ${d.members} members share stats`)),
+      el("button", { class: "ghost small", onclick: () => { LIVE.stats = null; render(); } }, "Refresh")),
+    el("div", { class: "adm-tiles" },
+      socTile("Earned", fmt(sum("earned")), "aUEC, from members who share amounts", true), socTile("Missions", fmt(sum("missions")), "completed", true),
+      socTile("Kills", fmt(sum("kills")), `${fmt(sum("deaths"))} deaths`, true), socTile("Hours played", sum("hours").toFixed(0), "across the org", true)),
     el("div", { class: "adm-two" },
-      el("div", { class: "card" }, el("div", { class: "row" }, el("div", { class: "soc-h grow" }, "Leaderboard"), seg([["earned", "Earned"], ["hours", "Hours"], ["missions", "Missions"], ["scu", "Hauled"]], metric, (v) => { so.statMetric = v; render(); })),
-        names.map((n, i) => el("div", { class: "soc-who" }, el("b", { class: "mono", style: "width:24px" }, String(i + 1)), socAvatar(n, 26), el("span", { class: "grow" }, n), el("b", { class: "mono" }, fmt(val(n, i)) + unit)))),
+      el("div", { class: "card" }, el("div", { class: "row" }, el("div", { class: "soc-h grow" }, "Leaderboard"), seg([["earned", "Earned"], ["missions", "Missions"], ["kills", "Kills"], ["hours", "Hours"]], metric, (v) => { LIVE.metric = v; render(); })),
+        sorted.length ? sorted.map((r, i) => el("button", { class: "soc-who", onclick: () => openMember(r.id) }, el("b", { class: "mono", style: "width:24px" }, String(i + 1)), socAvatar(r.name, 26),
+          el("span", { class: "grow" }, r.name, r.me ? el("span", { class: "faint" }, " (you)") : null), el("b", { class: "mono" }, val(r))))
+          : el("div", { class: "faint" }, LIVE.stats ? "Nobody shares stats yet." : "Loading…")),
       el("div", { class: "card" }, el("div", { class: "soc-h" }, "Your sharing"),
-        ["Count me in org stats", "Show me on leaderboards", "Share my aUEC amounts (not just rank)"].map((l, i) => el("label", { class: "row", style: "gap:8px;justify-content:flex-start;padding:6px 0" }, el("input", { type: "checkbox", checked: i < 2 }), l)),
-        el("div", { class: "faint", style: "font-size:12px;margin-top:6px" }, "Totals come from your own Transactions and Kill Feed."))));
-};
-
-// ---------- LFG ----------
-PAGES.lfg = () => {
-  const so = SOC();
-  so.lfg ||= [
-    { who: "Vex_Ironside", act: "Bunkers / FPS", title: "Two bunkers on Daymar, need 2 more", when: "Now", spots: 2, of: 4 },
-    { who: "NovaHex", act: "Mining", title: "Quant run, have a MOLE seat open", when: "Now", spots: 1, of: 3 },
-    { who: "Orla_Finch", act: "Hauling", title: "Escort wanted for a Pyro run", when: "In 1 hour", spots: 2, of: 2 },
-    { who: "Sable_Wren", act: "Racing", title: "Practice laps at Old Vanderval", when: "Tonight 9 PM", spots: 5, of: 6 },
-  ];
-  return el("div", { class: "soc-page" }, previewNote("Looking for group"),
-    el("div", {}, el("h1", { style: "margin:0" }, "Looking for group"), el("div", { class: "faint" }, "Find crew for right now. Meet-up spots are only shown to people the host accepts.")),
-    el("div", { class: "adm-two" },
-      el("div", { class: "card", style: "padding:0" }, so.lfg.map((g) => el("div", { class: "tr-post" }, el("span", { class: "tr-kind wtb" }, g.act.toUpperCase().slice(0, 8)),
-        el("span", { class: "tr-main" }, el("b", {}, g.title), el("small", { class: "faint" }, `${g.who} · ${g.when}`)), el("span", { class: "faint" }, `${g.spots} of ${g.of} open`),
-        el("button", { class: "small primary", onclick: () => toast(`Asked to join ${g.who}'s group (preview)`, "good") }, "Ask to join")))),
-      el("div", { class: "card cal-edit" }, el("div", { class: "soc-h" }, "Post a group"),
-        el("label", { class: "fl" }, "What are you doing?", el("input", { placeholder: "e.g. Bunker run on Daymar" })),
-        el("label", { class: "fl" }, "Activity", el("select", {}, ["Combat", "Mining", "Salvage", "Hauling", "Bunkers / FPS", "Racing", "Just flying"].map((a) => el("option", {}, a)))),
-        el("label", { class: "fl" }, "Spots", el("input", { type: "number", min: "1", value: "2" })),
-        el("div", { class: "faint", style: "font-size:12px" }, "Only RSI-verified players can join. Groups close after 3 hours or when they fill."),
-        el("button", { class: "primary", onclick: () => toast("Posting groups comes with the LFG update", "good") }, "Post group"))));
-};
-
-// ---------- Org directory ----------
-PAGES.orgdir = () => {
-  const so = SOC();
-  const orgs = [
-    { tag: "PATRIOT", name: "Patriot Industries", size: "15 members", tz: "Americas evenings", rec: "Recruiting", blurb: "Industry, hauling and the odd bunker. Relaxed, organised ops." },
-    { tag: "HAULERS", name: "Galactic Haulers Guild", size: "240 members", tz: "Any time zone", rec: "Recruiting", blurb: "Cargo runs, trade loops and convoy escorts." },
-    { tag: "SCUK", name: "Star Citizen UK", size: "199 members", tz: "Europe evenings", rec: "Recruiting", blurb: "UK-based community org, all play styles." },
-    { tag: "AAA", name: "A³", size: "53 members", tz: "Oceania", rec: "Closed", blurb: "Small combat org focused on Pyro." },
-  ];
-  const sel = orgs.find((o) => o.tag === so.orgSel) || orgs[0];
-  return el("div", { class: "soc-page" }, previewNote("The org directory"),
-    el("div", {}, el("h1", { style: "margin:0" }, "Org directory"), el("div", { class: "faint" }, "Orgs that use Bastion and chose to be listed")),
-    el("div", { class: "adm-split" },
-      el("div", { class: "card", style: "padding:0" }, orgs.map((o) => el("button", { class: "tr-post" + (o.tag === sel.tag ? " on" : ""), onclick: () => { so.orgSel = o.tag; render(); } },
-        el("span", { class: "mono faint", style: "width:80px" }, o.tag), el("span", { class: "tr-main" }, el("b", {}, o.name), el("small", { class: "faint" }, `${o.size} · ${o.tz}`)),
-        el("span", { class: "badge " + (o.rec === "Recruiting" ? "green" : "") }, o.rec)))),
-      el("div", { class: "card cal-detail" }, el("span", { class: "mono faint" }, sel.tag), el("div", { class: "ev-title" }, sel.name), el("span", { class: "badge " + (sel.rec === "Recruiting" ? "green" : "") }, sel.rec),
-        el("p", { style: "margin:0" }, sel.blurb), el("div", { class: "adm-kv" }, el("span", { class: "faint" }, "Members"), el("span", {}, sel.size)), el("div", { class: "adm-kv" }, el("span", { class: "faint" }, "Plays"), el("span", {}, sel.tz)),
-        el("div", { class: "row", style: "gap:8px;justify-content:flex-start" }, el("button", { class: "primary", disabled: sel.rec !== "Recruiting", onclick: () => toast("Applying comes with the org directory update", "good") }, "Apply to join")),
-        el("div", { class: "faint", style: "font-size:12px" }, "Applying sends your public profile to the org's recruiters."))));
+        toggle("stats", "Count me in org stats and leaderboards"), toggle("amounts", "Show my aUEC amounts (not just my place)"),
+        el("div", { class: "faint", style: "font-size:12px;margin-top:6px" }, "Totals come from your own Transactions and Kill Feed, sent every 30 minutes while you share. Your balance is never shared."))));
 };
 
 // ---------- Friends ----------
 PAGES.friends = () => {
-  const so = SOC(), friends = so.members.slice(0, 5);
-  return el("div", { class: "soc-page" }, previewNote("Friends"),
+  const gate = liveGate(false); if (gate) return el("div", { class: "soc-page" }, el("h1", {}, "Friends"), gate);
+  liveLoad("friends", () => sc("friends_list"));
+  const d = LIVE.friends || { friends: [], incoming: [], outgoing: [] };
+  const answer = async (id, yes) => { try { await sc("friend_answer", { p_user: id, p_accept: yes }); LIVE.friends = null; render(); } catch (x) { toast(String(x), "error"); } };
+  const send = async () => { if (!LIVE.fhandle.trim()) return; try { await sc("friend_request", { p_handle: LIVE.fhandle.trim() }); toast("Friend request sent", "good"); LIVE.fhandle = ""; LIVE.friends = null; render(); } catch (x) { toast(String(x), "error"); } };
+  return el("div", { class: "soc-page" },
     el("div", {}, el("h1", { style: "margin:0" }, "Friends"), el("div", { class: "faint" }, "A small crew of your own, for people outside your org")),
     el("div", { class: "adm-two" },
       el("div", { class: "adm-stack" },
-        el("div", { class: "card row", style: "gap:8px" }, el("input", { placeholder: "RSI handle", "aria-label": "Add a friend by RSI handle", style: "flex:1" }), el("button", { class: "primary", onclick: () => toast("Friend requests come with the Friends update", "good") }, "Send request")),
-        el("div", { class: "card" }, el("div", { class: "soc-h" }, "Requests · 1"), el("div", { class: "soc-who" }, socAvatar("Wren_Atlas", 30), el("span", { class: "grow" }, el("b", {}, "Wren_Atlas"), el("small", { class: "faint" }, "RSI verified")), el("button", { class: "small primary" }, "Accept"), el("button", { class: "small ghost" }, "Ignore"))),
-        el("div", { class: "card" }, el("div", { class: "soc-h" }, `Friends · ${friends.length}`), friends.map((m) => el("div", { class: "soc-who" }, socAvatar(m.name, 30), el("span", { class: "grow" }, el("b", {}, m.name), el("small", { class: "faint" }, SOC_STATUS[m.status][0])))))),
+        el("div", { class: "card row", style: "gap:8px" }, el("input", { placeholder: "Their RSI handle", "aria-label": "Add a friend by RSI handle", style: "flex:1", value: LIVE.fhandle, oninput: (e) => (LIVE.fhandle = e.target.value), onkeydown: (e) => { if (e.key === "Enter") send(); } }),
+          el("button", { class: "primary", onclick: send }, "Send request")),
+        d.incoming.length ? el("div", { class: "card" }, el("div", { class: "soc-h" }, `Requests · ${d.incoming.length}`), d.incoming.map((r) => el("div", { class: "soc-who" }, socAvatar(r.name, 30),
+          el("span", { class: "grow" }, el("b", {}, r.name), el("small", { class: "faint" }, "asked " + ago(r.at))), el("button", { class: "small primary", onclick: () => answer(r.id, true) }, "Accept"), el("button", { class: "small ghost", onclick: () => answer(r.id, false) }, "Ignore")))) : null,
+        el("div", { class: "card" }, el("div", { class: "soc-h" }, `Friends · ${d.friends.length}`),
+          d.friends.length ? d.friends.map((m) => el("div", { class: "soc-who" }, el("span", { class: "soc-avwrap" }, socAvatar(m.name, 30), el("i", { class: "soc-dot", style: `background:${STATUS_TXT[statusOf(m)][1]}` })),
+            el("button", { class: "grow tr-rep", style: "text-align:left;color:inherit;font-size:14px;padding:0", onclick: () => openMember(m.id) }, el("b", {}, m.name), el("small", { class: "faint", style: "display:block" }, statusOf(m) !== "off" ? STATUS_TXT[statusOf(m)][0] : m.seen_at ? "Last seen " + ago(m.seen_at) : "Doesn't share status")),
+            el("button", { class: "small ghost", onclick: () => answer(m.id, false) }, "Remove")))
+            : el("div", { class: "faint" }, LIVE.friends ? "No friends yet. Add someone by their RSI handle." : "Loading…")),
+        d.outgoing.length ? el("div", { class: "card" }, el("div", { class: "soc-h" }, "Waiting for them"), d.outgoing.map((r) => el("div", { class: "soc-who" }, socAvatar(r.name, 26), el("span", { class: "grow" }, r.name), el("button", { class: "small ghost", onclick: () => answer(r.id, false) }, "Cancel")))) : null),
       el("div", { class: "card" }, el("div", { class: "soc-h" }, "Who sees what"),
-        [["Your picture, name and RSI badge", "Everyone"], ["Your ships", "Friends and org"], ["Where you are right now", "Org, if you share it"], ["What you're flying now", "Org, if you share it"], ["Your aUEC", "No one"]].map(([a, b]) => el("div", { class: "adm-kv" }, el("span", {}, a), el("span", { class: "faint" }, b))),
-        el("div", { class: "faint", style: "font-size:12px;margin-top:8px" }, "Live location, current ship and aUEC are never public."))));
+        [["Your name and RSI badge", "Everyone"], ["Online or offline", "Friends and org, if you share status"], ["Where you are, what you're flying", "Org only, if you share status"], ["Your ships", "Friends and org, if you share them"], ["Your stats", "Org only, if you share them"], ["Your aUEC balance", "No one, ever"]].map(([a, b]) => el("div", { class: "adm-kv" }, el("span", {}, a), el("span", { class: "faint" }, b))),
+        el("button", { class: "small", style: "margin-top:10px", onclick: () => go("socialsettings") }, "Sharing settings"))));
 };
 
-PAGES.socialsettings = () => {
-  const so = SOC(), st = so.settings, me = socMe(), s = S.state.snapshot || {};
-  const tog = (key, label, sub) => el("label", { class: "soc-set" }, el("span", {}, el("b", {}, label), el("small", { class: "faint" }, sub)),
-    el("input", { type: "checkbox", class: "soc-toggle", checked: st[key], onchange: (e) => { st[key] = e.target.checked; render(); } }));
-  const pick = (key, label, sub, opts) => el("label", { class: "soc-set" }, el("span", {}, el("b", {}, label), el("small", { class: "faint" }, sub)),
-    el("select", { onchange: (e) => { st[key] = e.target.value; render(); } }, opts.map((o) => el("option", { value: o, selected: o === st[key] }, o))));
-  const statusText = [st.statusAct ? (s.vehicle ? "Flying" : "Playing") : null, st.statusLoc && s.location ? "at " + s.location[s.location.length - 1] : st.statusLoc ? "at Port Tressler" : null].filter(Boolean).join(" ");
-  const status2 = [st.statusShip ? (s.vehicle || "Drake Cutlass Black") : null, st.statusOrg ? (S.state.org_name || "Patriot Industries") : null].filter(Boolean).join(" · ");
-  const channels = ["#ops", "#trading", "#general", "#announcements", "#mining", "#hauling"];
-  return el("div", {}, previewBanner(),
-    el("div", { class: "soc-settings" },
-      el("div", { class: "soc-stack" },
-        el("div", {}, el("h1", { style: "margin:0" }, "Settings"), el("div", { class: "faint" }, "Yours, and your org's (admins only)")),
-        accountCard(),
-        el("div", { class: "card" }, el("div", { class: "soc-h" }, "You"),
-          el("div", { class: "row soc-set", style: "justify-content:flex-start;gap:12px" }, socAvatar(me.name, 40),
-            el("span", {}, el("div", { class: "row", style: "gap:8px" }, el("b", {}, me.name), el("span", { class: "badge green" }, "RSI handle verified")), el("small", { class: "faint", style: "display:block" }, `Signed in with Discord as ${me.discord} · ${me.role}`))),
-          pick("share", "Share my location with", "Shown on the Crew map", ["Org", "Officers", "No one"]),
-          tog("shareShip", "Share my ship", "Your current ship next to your location"),
-          tog("shareOffline", "Show when I'm not in game", "Members see Bastion open even when Star Citizen isn't running")),
-        el("div", { class: "card" }, el("div", { class: "soc-h" }, "Discord status"),
-          tog("status", "Show my activity as my Discord status", "Sent from this PC to your Discord app. Nothing goes through a server."),
-          el("div", { class: "row", style: "gap:16px;padding:10px 0;flex-wrap:wrap" },
-            [["statusLoc", "Location"], ["statusShip", "Ship"], ["statusAct", "Activity"], ["statusOrg", "Org name"]].map(([k, t]) => el("label", { class: "check" },
-              el("input", { type: "checkbox", checked: st[k], disabled: !st.status, onchange: (e) => { st[k] = e.target.checked; render(); } }), t))),
-          el("div", { class: "soc-discord", style: st.status ? "" : "opacity:.45" }, el("small", { class: "faint", style: "letter-spacing:.08em" }, "PREVIEW"), el("b", { style: "display:block" }, "Star Citizen"),
-            el("div", {}, statusText || "Playing"), status2 ? el("div", { class: "faint" }, status2) : null))),
-      el("div", { class: "card soc-admin" },
-        el("div", { class: "row", style: "justify-content:space-between" }, el("div", { class: "soc-h", style: "margin:0" }, S.state.org_name || "Patriot Industries"), el("span", { class: "badge red" }, "Admin")),
-        el("div", { class: "soc-set" }, el("span", {}, el("b", {}, "Discord server"), el("small", { class: "faint" }, `Connected · 42 members · ${socAll().length} use Bastion`)),
-          el("button", { class: "small", onclick: () => toast("Reconnecting happens through Discord in the live version (preview)") }, "Reconnect")),
-        el("div", { class: "soc-sub" }, "Post to channels"),
-        pick("chOps", "New ops and changes", "With I'm in and Can't make it buttons", channels),
-        pick("chTrade", "Trade listings", "When the poster ticks Also post", channels),
-        pick("chShares", "Shares from Bastion", "Locations, refinery quotes, cargo layouts", channels),
-        el("div", { class: "soc-sub" }, "Discord roles → Bastion"),
-        SOC_ROLES.map((r) => el("div", { class: "soc-rolemap" }, el("span", { class: "badge" }, "@" + r), el("span", {}, SOC_PERMS[r]),
-          el("span", { class: "faint", style: "font-size:12px;text-align:right" }, `${socAll().filter((m) => m.role === r).length} people`))),
-        el("div", { class: "faint", style: "font-size:12px;line-height:1.5;margin-top:10px" },
-          "Membership comes from your Discord server: people in it can sign in, and anyone who leaves or is kicked loses access within a few minutes. Discord keys stay on Bastion's server, never in anyone's app."),
-        el("button", { class: "ghost small", style: "margin-top:10px;align-self:flex-start", onclick: () => { S.social = null; toast("Test data reset", "good"); render(); } }, "Reset test data"))));
+// ---------- Org directory ----------
+PAGES.orgdir = () => {
+  const gate = liveGate(false); if (gate) return el("div", { class: "soc-page" }, el("h1", {}, "Org directory"), gate);
+  liveLoad("dir", () => sc("org_directory", { p_q: LIVE.dirQ }));
+  const list = LIVE.dir || [], sel = list.find((o) => o.sid === LIVE.dirSel) || list[0];
+  const adminOf = liveOrgs().filter((o) => o.role === "admin");
+  const apply = async (o) => { try { await sc("org_request_join", { p_sid: o.sid, p_note: LIVE.applyNote || "Applied from the org directory" }); toast(`Sent to ${o.name}'s admins`, "good"); LIVE.dir = null; LIVE.applyNote = ""; render(); } catch (x) { toast(String(x), "error"); } };
+  return el("div", { class: "soc-page" },
+    el("div", { class: "row", style: "gap:10px;flex-wrap:wrap" }, el("div", { class: "grow" }, el("h1", { style: "margin:0" }, "Org directory"), el("div", { class: "faint" }, "Orgs that use Bastion and chose to be listed")),
+      el("input", { type: "search", placeholder: "Search orgs", value: LIVE.dirQ, "aria-label": "Search orgs", style: "width:240px", oninput: (e) => { LIVE.dirQ = e.target.value; clearTimeout(LIVE.dt); LIVE.dt = setTimeout(() => { LIVE.dir = null; render(); }, 350); } })),
+    adminOf.length ? orgListingCard(adminOf) : null,
+    el("div", { class: "adm-split" },
+      el("div", { class: "card", style: "padding:0" }, list.length ? list.map((o) => el("button", { class: "tr-post" + (o.sid === sel?.sid ? " on" : ""), onclick: () => { LIVE.dirSel = o.sid; render(); } },
+        el("span", { class: "mono faint", style: "font-size:12px" }, o.sid), el("span", { class: "tr-main" }, el("b", {}, o.name), el("small", { class: "faint" }, [`${o.members} in Bastion`, o.focus, o.playtimes].filter(Boolean).join(" · "))),
+        el("span", { class: "badge " + (o.recruiting ? "green" : "") }, o.recruiting ? "Recruiting" : "Closed"), el("span", {})))
+        : el("div", { class: "faint", style: "padding:16px" }, LIVE.dir ? "No orgs listed yet. Org admins can list theirs here." : "Loading…")),
+      sel ? el("div", { class: "card cal-detail" }, el("span", { class: "mono faint" }, sel.sid), el("div", { class: "ev-title" }, sel.name), el("span", { class: "badge " + (sel.recruiting ? "green" : ""), style: "align-self:flex-start" }, sel.recruiting ? "Recruiting" : "Not recruiting"),
+        sel.blurb ? el("p", { style: "margin:0;line-height:1.5" }, sel.blurb) : null,
+        el("div", { class: "adm-kv" }, el("span", { class: "faint" }, "In Bastion"), el("span", {}, `${sel.members} member${sel.members === 1 ? "" : "s"}`)),
+        sel.focus ? el("div", { class: "adm-kv" }, el("span", { class: "faint" }, "Focus"), el("span", {}, sel.focus)) : null,
+        sel.playtimes ? el("div", { class: "adm-kv" }, el("span", { class: "faint" }, "Plays"), el("span", {}, sel.playtimes)) : null,
+        sel.mine ? el("span", { class: "badge blue", style: "align-self:flex-start" }, "You're in this org")
+          : sel.asked ? el("span", { class: "badge amber", style: "align-self:flex-start" }, "Asked to join · waiting for its admins")
+          : sel.recruiting ? el("div", { class: "adm-stack" }, el("input", { placeholder: "A line about you (optional)", maxlength: "300", value: LIVE.applyNote || "", oninput: (e) => (LIVE.applyNote = e.target.value) }),
+              el("button", { class: "primary", style: "align-self:flex-start", onclick: () => apply(sel) }, "Apply to join"),
+              el("div", { class: "faint", style: "font-size:12px" }, "Its admins see your name, RSI badge and note, and let you in from their org page.")) : null) : el("div", {})));
 };
+function orgListingCard(adminOf) {
+  const sid = LIVE.listSid && adminOf.some((o) => o.sid === LIVE.listSid) ? LIVE.listSid : adminOf[0].sid;
+  if (!LIVE.listing || LIVE.listing.sid !== sid) { if (!LIVE.loading.listing) liveLoad("listing", () => sc("org_listing", { p_sid: sid }), true); return el("div", { class: "card faint" }, "Loading your org's listing…"); }
+  const l = LIVE.listing, open = !!LIVE.listOpen;
+  const save = async () => { try { LIVE.listing = await sc("org_listing_set", { p_sid: sid, p: l }); LIVE.dir = null; toast(l.listed ? "Listing saved. Players can find your org now." : "Saved. Your org isn't listed.", "good"); } catch (x) { toast(String(x), "error"); } };
+  return el("div", { class: "card" }, el("div", { class: "row" }, el("div", { class: "grow" }, el("b", {}, `Your listing · ${l.name}`), el("div", { class: "faint", style: "font-size:12.5px" }, l.listed ? (l.recruiting ? "Listed and recruiting" : "Listed, not recruiting") : "Not listed")),
+      adminOf.length > 1 ? el("select", { onchange: (e) => { LIVE.listSid = e.target.value; LIVE.listing = null; render(); } }, adminOf.map((o) => el("option", { value: o.sid, selected: o.sid === sid }, o.name))) : null,
+      el("button", { class: "small", onclick: () => { LIVE.listOpen = !open; render(); } }, open ? "Close" : "Edit")),
+    open ? el("div", { class: "adm-stack", style: "margin-top:10px" },
+      el("label", { class: "row", style: "gap:8px;justify-content:flex-start" }, el("input", { type: "checkbox", checked: l.listed, onchange: (e) => (l.listed = e.target.checked) }), "Show my org in the directory"),
+      el("label", { class: "row", style: "gap:8px;justify-content:flex-start" }, el("input", { type: "checkbox", checked: l.recruiting, onchange: (e) => (l.recruiting = e.target.checked) }), "Recruiting (players can apply)"),
+      el("label", { class: "fl" }, "About your org", el("textarea", { rows: "2", maxlength: "300", oninput: (e) => (l.blurb = e.target.value) }, l.blurb)),
+      el("div", { class: "cal-2" }, el("label", { class: "fl" }, "Focus", el("input", { maxlength: "60", value: l.focus, placeholder: "e.g. Industry and hauling", oninput: (e) => (l.focus = e.target.value) })),
+        el("label", { class: "fl" }, "When you play", el("input", { maxlength: "60", value: l.playtimes, placeholder: "e.g. Americas evenings", oninput: (e) => (l.playtimes = e.target.value) }))),
+      el("button", { class: "primary", style: "align-self:flex-start", onclick: save }, "Save listing")) : null);
+}
+
+// ---------- Sharing: settings and the once-a-minute sync ----------
+async function shareLoad() { try { LIVE.share = await sc("share_settings"); render(); } catch {} }
+async function shareSet(p) {
+  try { LIVE.share = await sc("share_settings_set", { p }); toast("Saved", "good"); liveReset(); SHARE_SYNC.fleetHash = ""; SHARE_SYNC.statsAt = 0; shareTick(); render(); }
+  catch (x) { toast(String(x), "error"); }
+}
+const SHARE_SYNC = { fleetHash: "", fleetAt: 0, statsAt: 0 };
+function shareStats() {
+  const since = new Date(Date.now() - 7 * 864e5).toISOString();
+  const txs = (S.txs || []).filter((t) => t.at >= since && t.kind !== "manual"), ks = (S.kills || []).filter((k) => k.at >= since);
+  const se = S.state?.session || {};
+  return { earned: txs.filter((t) => t.delta > 0).reduce((a, t) => a + t.delta, 0), missions: txs.filter((t) => t.kind === "mission").length,
+    kills: ks.filter((k) => k.kind === "kill").length, deaths: ks.filter((k) => isDeath(k)).length,
+    hours: se.started_at && new Date(se.started_at).toISOString() >= since ? Math.round((((se.live ? Date.now() : new Date(se.last_at || se.started_at).getTime()) - new Date(se.started_at).getTime()) / 3600e3) * 10) / 10 : 0 };
+}
+async function shareTick() {
+  const a = AUTH.status;
+  if (!socialOpen() || !a?.signed_in || a.needs_code || !LIVE.share) return;
+  const s = S.state?.snapshot || {}, live = !!S.state?.session?.live;
+  try {
+    if (LIVE.share.presence) await sc("presence_update", { p: { status: live ? "game" : "app", place: live && s.location?.length ? s.location[s.location.length - 1] : "", ship: live ? (s.vehicle || "") : "", activity: live ? (s.vehicle ? "Flying" : s.locomotion || "") : "" } });
+    if (LIVE.share.fleet) {
+      const names = (S.fleet?.owned || []).map((x) => x.name).filter(Boolean), h = names.join("|");
+      if (h !== SHARE_SYNC.fleetHash || Date.now() - SHARE_SYNC.fleetAt > 6 * 3600e3) { await sc("fleet_update", { p_ships: names }); SHARE_SYNC.fleetHash = h; SHARE_SYNC.fleetAt = Date.now(); }
+    }
+    if (LIVE.share.stats && Date.now() - SHARE_SYNC.statsAt > 30 * 60e3) { await sc("stats_update", { p: shareStats() }); SHARE_SYNC.statsAt = Date.now(); }
+  } catch {}
+}
+setInterval(() => { if (!document.hidden || S.state?.session?.live) shareTick(); }, 60e3);
+
+PAGES.socialsettings = () => {
+  const gate = liveGate(false); if (gate) return el("div", { class: "soc-page" }, el("h1", {}, "Sharing settings"), gate);
+  if (!LIVE.share) { shareLoad(); return el("div", { class: "faint" }, "Loading…"); }
+  if (LIVE.blocks === undefined) { LIVE.blocks = null; sc("my_blocks").then((b) => { LIVE.blocks = b; render(); }).catch(() => { LIVE.blocks = []; render(); }); }
+  const sh = LIVE.share;
+  const row = (key, label, sub) => srow(label, switchEl(!!sh[key], label, (v) => shareSet({ [key]: v })), sub);
+  return el("div", { class: "soc-page", style: "max-width:820px" },
+    el("div", {}, el("h1", { style: "margin:0" }, "Sharing settings"), el("div", { class: "faint" }, "Everything starts off. Turn on only what you want others to see.")),
+    sgroup("What you share", [
+      row("presence", "My status, place and ship", "Your org sees where you are and what you're flying, about once a minute while you play. Friends only see online or offline"),
+      row("fleet", "My ships", "Your org and friends see the ships on your Hangar page. Nothing else from your hangar"),
+      row("stats", "My stats", "Your org sees this week's missions, kills and hours, and your place on the leaderboard"),
+      row("amounts", "My aUEC amounts in stats", "Shows how much you earned this week, not just your place. Your balance is never shared"),
+    ]),
+    sgroup("Blocked players", [(LIVE.blocks || []).length ? el("div", { class: "set-pad" }, LIVE.blocks.map((b) => el("div", { class: "soc-who" }, socAvatar(b.name, 26), el("span", { class: "grow" }, b.name),
+      el("button", { class: "small ghost", onclick: async () => { await blockPlayer(b.id, b.name, false); LIVE.blocks = undefined; render(); } }, "Unblock"))))
+      : srow("Nobody blocked", null, "Block someone from their trade post, a chat or their profile")]),
+    sgroup("Account", [srow("Switch account", el("button", { onclick: switchAccount }, "Switch account"), "Sign out and sign in with another Discord account, for testing with more than one player")]));
+};
+
+// Switch account: sign out, then start a new sign-in. On Discord's page, use
+// "Not you?" to pick the other account.
+async function switchAccount() {
+  try { await authSignOut(); } catch {}
+  Object.assign(LIVE, { share: null, crew: null, fleet: null, stats: null, friends: null, dir: null, prof: null, blocks: undefined });
+  toast("Signed out. On Discord's page, press \"Not you?\" to pick the other account.", "good");
+  go("profile");
+  setTimeout(() => authSignIn().catch(() => {}), 400);
+}
 
 // ---------------------------------------------------------------------------
 // Settings
