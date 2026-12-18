@@ -26,6 +26,8 @@ const FLEET: &str = "fleet.json";
 const MISSION_PAY_SECS: Duration = Duration::from_secs(180);
 const STASH: &str = "stash.json";
 const SCHEMA: &str = "telemetry.protoset";
+/// StarCitizen.exe's size and time when the schema was read from it.
+const SCHEMA_STAMP: &str = "telemetry.protoset.stamp";
 const MAX_KILLS: usize = 2000;
 
 #[derive(Debug, Clone, Default)]
@@ -271,6 +273,10 @@ pub struct Engine {
     kills: Mutex<Vec<KillRecord>>,
     fleet: Mutex<Fleet>,
     raw: Mutex<Value>,
+    /// Contracts followed from Game.log's notices.
+    contracts: Mutex<crate::contracts::Contracts>,
+    /// The game file stamp a schema refresh was last tried for.
+    schema_tried: Mutex<Option<String>>,
     /// Telemetry-only snapshot, before Game.log info is added.
     tele_snap: Mutex<Snapshot>,
     /// What the user sees: telemetry plus Game.log location etc.
@@ -381,6 +387,8 @@ impl Engine {
                 f
             }),
             raw: Mutex::new(json!({})),
+            contracts: Mutex::new(Default::default()),
+            schema_tried: Mutex::new(None),
             tele_snap: Mutex::new(Snapshot::default()),
             snapshot: Mutex::new(Snapshot::default()),
             log_loc: Mutex::new(LogLocation::default()),
@@ -459,6 +467,58 @@ impl Engine {
         self.emit(CoreEvent::Status(Status { source: source.into(), state, detail: detail.into() }));
     }
 
+    /// StarCitizen.exe's size and time: when they change, the game was patched.
+    fn exe_stamp(&self) -> Option<String> {
+        let m = std::fs::metadata(self.game_dir().join("Bin64").join("StarCitizen.exe")).ok()?;
+        let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+        Some(format!("{}-{t}", m.len()))
+    }
+
+    /// After a game patch, read the telemetry layout from the new game file
+    /// again (once per patch). Returns true if a refresh was started; it
+    /// restarts the services when done.
+    fn refresh_schema_if_patched(self: &Arc<Self>, rt: &tokio::runtime::Handle) -> bool {
+        if !self.settings.read().unwrap().schema_path.trim().is_empty() {
+            return false; // a schema picked by hand: leave it alone
+        }
+        let own = self.hist().path(SCHEMA);
+        let (Some(now), true) = (self.exe_stamp(), own.exists()) else { return false };
+        let stamp_file = self.hist().path(SCHEMA_STAMP);
+        let saved = std::fs::read_to_string(&stamp_file).ok().map(|s| s.trim().to_string());
+        let stale = match saved {
+            Some(s) => s != now,
+            None => {
+                // Set up before Bastion kept a stamp: stale if the game file is newer.
+                let exe_t = std::fs::metadata(self.game_dir().join("Bin64").join("StarCitizen.exe")).and_then(|m| m.modified()).ok();
+                let own_t = std::fs::metadata(&own).and_then(|m| m.modified()).ok();
+                let newer = matches!((exe_t, own_t), (Some(e), Some(o)) if e > o);
+                if !newer {
+                    let _ = std::fs::write(&stamp_file, &now);
+                }
+                newer
+            }
+        };
+        if !stale {
+            return false;
+        }
+        {
+            let mut tried = self.schema_tried.lock().unwrap();
+            if tried.as_deref() == Some(now.as_str()) {
+                return false; // already tried for this patch; don't loop
+            }
+            *tried = Some(now);
+        }
+        applog::info("Star Citizen was updated: reading the telemetry layout again");
+        let me = Arc::clone(self);
+        rt.spawn(async move {
+            if let Err(e) = me.setup_schema().await {
+                applog::error(&format!("Couldn't refresh the telemetry layout: {e:#}"));
+                me.start_services();
+            }
+        });
+        true
+    }
+
     pub fn schema_path(&self) -> PathBuf {
         let s = self.settings.read().unwrap();
         if s.schema_path.trim().is_empty() {
@@ -527,6 +587,10 @@ impl Engine {
             return;
         }
         let path = self.schema_path();
+        if self.refresh_schema_if_patched(&rt) {
+            self.set_status("telemetry", SourceState::Waiting, "Star Citizen was updated: reading its new telemetry layout…");
+            return;
+        }
         if !path.exists() {
             self.set_status(
                 "telemetry",
@@ -1028,6 +1092,20 @@ impl Engine {
         if s.player_name.is_none() {
             s.player_name = self.log_handle.lock().unwrap().clone();
         }
+        // Contract: telemetry's tracked one if it sent one, else the one Game.log saw.
+        {
+            let k = self.contracts.lock().unwrap();
+            match s.contract.as_mut() {
+                Some(c) => {
+                    let title = c.get("title").and_then(|t| t.as_str()).unwrap_or("").to_string();
+                    if let Some(at) = k.accepted_at(&title) {
+                        c["accepted_at"] = json!(at);
+                    }
+                    c["source"] = json!("telemetry");
+                }
+                None => s.contract = k.current(),
+            }
+        }
         if s.updated_at.is_empty() {
             s.updated_at = chrono::Utc::now().to_rfc3339();
         }
@@ -1276,6 +1354,14 @@ impl Engine {
     }
 
     pub fn on_log_event(self: &Arc<Self>, ev: LogEvent) {
+        if let LogEvent::ContractComplete { mission, .. } = &ev {
+            if !mission.is_empty() {
+                self.contracts.lock().unwrap().ended(mission);
+                if !self.is_replaying() {
+                    self.publish();
+                }
+            }
+        }
         match ev {
             LogEvent::Status(s) => self.emit(CoreEvent::Status(s)),
             LogEvent::CatchUp(on) => {
@@ -1396,7 +1482,14 @@ impl Engine {
                     }
                 }
             }
-            LogEvent::ContractAccepted { name, .. } => {
+            LogEvent::ContractAccepted { at, name, mission } => {
+                if !mission.is_empty() {
+                    self.contracts.lock().unwrap().accepted(&mission, &name, &at);
+                    if !self.is_replaying() {
+                        applog::info(&format!("Contract accepted: {name}"));
+                        self.publish();
+                    }
+                }
                 if self.is_replaying() {
                     return;
                 }
@@ -1613,10 +1706,20 @@ impl Engine {
                 *self.log_loc.lock().unwrap() = LogLocation::default();
                 *self.session.lock().unwrap() = SessionInfo::default();
                 self.gear.lock().unwrap().clear();
+                self.contracts.lock().unwrap().clear();
                 self.pending_ops.lock().unwrap().clear();
                 self.emit_gear();
                 self.set_status("gamelog", SourceState::Connected, "New game session");
                 self.publish();
+                // A new session may be a newly patched game.
+                if !self.is_replaying() {
+                    let rt = self.rt.lock().unwrap().clone();
+                    if let Some(rt) = rt {
+                        if self.refresh_schema_if_patched(&rt) {
+                            self.set_status("telemetry", SourceState::Waiting, "Star Citizen was updated: reading its new telemetry layout…");
+                        }
+                    }
+                }
             }
             LogEvent::Location { at, player, code } => {
                 {
@@ -1825,6 +1928,12 @@ impl Engine {
                             self.emit(CoreEvent::InventoryChanged);
                         }
                     }
+                }
+            }
+            LogEvent::ContractNotice { at, mission, phrase, text } => {
+                let changed = self.contracts.lock().unwrap().notice(&mission, &phrase, &text, &at);
+                if changed && !self.is_replaying() {
+                    self.publish();
                 }
             }
             LogEvent::NamedNotice { at, phrase, name, mission } => {
@@ -2239,6 +2348,12 @@ impl Engine {
             me,
             my_ids: ids,
             org: Some(s.org_name.clone()).filter(|o| !o.trim().is_empty()),
+            telemetry_fields: {
+                let mut f = telemetry::field_paths(&self.raw.lock().unwrap());
+                let c = self.snapshot.lock().unwrap().contract.as_ref().and_then(|c| c.get("source").and_then(|x| x.as_str()).map(String::from));
+                f.insert(0, format!("(Dashboard contract from: {})\n", c.as_deref().unwrap_or("nothing")));
+                f
+            },
         }
     }
 
@@ -3585,6 +3700,9 @@ impl Engine {
         let report = match rx.await.map_err(|_| anyhow!("The scan stopped unexpectedly")).and_then(|r| r) {
             Ok(r) => {
                 applog::info(&format!("Telemetry set up: {} › {} ({} schema files)", r.service, r.method, r.files_saved.len()));
+                if let Some(st) = self.exe_stamp() {
+                    let _ = std::fs::write(self.hist().path(SCHEMA_STAMP), st);
+                }
                 r
             }
             Err(e) => {

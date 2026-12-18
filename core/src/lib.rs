@@ -9,6 +9,7 @@ pub mod applog;
 pub mod blueprints;
 pub mod cargo;
 pub mod channels;
+pub mod contracts;
 pub mod playtime;
 pub mod diagnostics;
 pub mod engine;

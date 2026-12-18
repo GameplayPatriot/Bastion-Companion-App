@@ -409,19 +409,25 @@ function crimeSec(s) {
 function contractSec(c) {
   if (!c) return null;
   const left = c.ends_at ? (c.ends_at - Date.now()) / 60e3 : null;
+  const list = Array.isArray(c.objectives) && c.objectives.length > 1 ? c.objectives : null;
+  // Hauling objectives become Route Planner legs: "Deliver 0/24 SCU of X to Y".
+  const legs = (c.objectives || [{ text: c.objective || "" }]).map((o) => /deliver\s+[\d.,]+\s*\/\s*([\d.,]+)\s*scu\s+of\s+(.+?)\s+to\s+(.+)$/i.exec(o.text || "")).filter(Boolean)
+    .map((m) => ({ from: "", to: / system$/i.test(m[3].trim()) ? "" : m[3].trim(), cargo: m[2].trim(), scu: m[1].replace(/,/g, "") }));
   const toRoute = () => {
-    RT.form = { id: null, name: c.title, reward: "", mins: left != null && left > 0 ? Math.floor(left) : "", legs: [{ from: "", to: "", cargo: "", scu: "" }] };
+    RT.form = { id: null, name: c.title, reward: "", mins: left != null && left > 0 ? Math.floor(left) : "", legs: legs.length ? legs : [{ from: "", to: "", cargo: "", scu: "" }] };
     RT.formErr = ""; go("routes");
   };
   return el("div", { class: "now-sec" },
-    el("div", { class: "now-h" }, "Tracked contract"),
+    el("div", { class: "now-h" }, c.source === "gamelog" ? "Contract" : "Tracked contract", c.others ? el("span", { class: "faint", style: "text-transform:none;letter-spacing:0;margin-left:6px" }, `+${c.others} more`) : null),
     el("b", { style: "display:block;line-height:1.3" }, c.title),
     c.giver ? el("div", { class: "faint", style: "font-size:12.5px" }, "From " + c.giver) : null,
-    c.objective ? el("div", { class: "obj-box" }, el("span", { class: "faint", style: "font-size:11px;letter-spacing:.08em" }, c.total ? `OBJECTIVE ${Math.min(c.done + 1, c.total)} OF ${c.total}` : "NOW"), el("div", {}, c.objective)) : null,
-    c.total ? el("div", { class: "obj-dots" }, Array.from({ length: c.total }, (_, i) => el("i", { class: i < c.done ? "done" : i === c.done ? "now" : "" }))) : null,
-    el("div", { class: "row", style: "gap:8px;justify-content:flex-start;margin-top:6px" },
+    list ? el("div", { class: "obj-list" }, list.map((o) => el("div", { class: o.done ? "done" : "" }, el("span", { class: "obj-tick", "aria-hidden": "true" }, o.done ? "✓" : ""), el("span", {}, o.text)))) :
+    c.objective ? el("div", { class: "obj-box" }, el("span", { class: "faint", style: "font-size:11px;letter-spacing:.08em" }, c.total > 1 ? `OBJECTIVE ${Math.min(c.done + 1, c.total)} OF ${c.total}` : "NOW"), el("div", {}, c.objective)) : null,
+    c.total > 1 ? el("div", { class: "obj-dots" }, Array.from({ length: c.total }, (_, i) => el("i", { class: i < c.done ? "done" : i === c.done ? "now" : "" }))) : null,
+    el("div", { class: "row", style: "gap:8px;justify-content:flex-start;margin-top:6px;flex-wrap:wrap" },
       left != null ? el("span", { class: "faint", style: "font-size:12.5px" }, left > 0 ? "Ends in " + fmtMins(left) : "Time's up") : null,
-      el("button", { class: "small", onclick: toRoute, title: "Starts a Route Planner mission with this title and timer" }, "Add to Route Planner")));
+      el("button", { class: "small", onclick: toRoute, title: legs.length ? "Starts a Route Planner mission with these deliveries" : "Starts a Route Planner mission with this title and timer" }, "Add to Route Planner")),
+    c.source === "gamelog" ? el("div", { class: "faint", style: "font-size:11.5px;margin-top:4px" }, "From Game.log: contracts taken this game session.") : null);
 }
 
 function updateRail() {
@@ -1160,7 +1166,7 @@ PAGES.dashboard = () => {
   return el("div", {},
     releaseBanner() || updateBanner(), banner, checkinNote(),
     el("div", { class: "dash" },
-      el("aside", { class: "dash-now" }, where, telePaused() ? null : contractSec(s.contract), wallet, ship, telePaused() ? null : crimeSec(s), telePaused() ? el("div", { class: "now-sec paused" }, el("div", { class: "now-h" }, "Vitals"), pausedNote()) : vitals),
+      el("aside", { class: "dash-now" }, where, telePaused() && s.contract?.source !== "gamelog" ? null : contractSec(s.contract), wallet, ship, telePaused() ? null : crimeSec(s), telePaused() ? el("div", { class: "now-sec paused" }, el("div", { class: "now-h" }, "Vitals"), pausedNote()) : vitals),
       el("div", { class: "dash-main" },
         el("div", { class: "row", style: "justify-content:space-between;align-items:baseline" },
           el("h1", { style: "margin:0" }, s.player_name || S.state.handle ? `Welcome back, ${s.player_name || S.state.handle}` : "Dashboard"),
@@ -6870,7 +6876,8 @@ function releaseSection(s, commit) {
 
 // The in-game overlay: changes save straight away so the test buttons show them.
 const OVERLAY_NEWER = [
-  ["objective", "Contract objective done", ""],
+  ["contract_new", "Contract accepted", "Works on Live too (from Game.log)"],
+  ["objective", "Contract objective done", "Works on Live too (from Game.log)"],
   ["crimestat", "CrimeStat goes up or down", ""],
   ["shield_face", "A shield face goes down", ""],
   ["hull_low", "Hull drops below 25%", ""],
@@ -6925,9 +6932,9 @@ function overlayCard(s) {
   const checkKey = () => call("overlay_hotkey_problem").then((m) => { keyProblem.hidden = !m; keyProblem.textContent = m || ""; }).catch(() => {});
   setTimeout(checkKey, 300);
   function draw() {
-    const kindRow = ([k, label]) => srow(label,
+    const kindRow = ([k, label, hint]) => srow(label,
       el("select", { "aria-label": label, onchange: (e) => { o.events[k] = e.target.value; save(true); } },
-        [["default", "Default style"], ["card", "Card"], ["compact", "Compact"], ["banner", "Banner"], ["off", "Off"]].map(([v, l]) => el("option", { value: v, selected: (o.events[k] || "default") === v }, l))));
+        [["default", "Default style"], ["card", "Card"], ["compact", "Compact"], ["banner", "Banner"], ["off", "Off"]].map(([v, l]) => el("option", { value: v, selected: (o.events[k] || "default") === v }, l))), hint || undefined);
     const social = OVERLAY_SOCIAL.map(kindRow);
     const newer = [
       srow("Quantum countdown", switchEl(o.quantum_countdown !== false, "Quantum countdown", (v) => { o.quantum_countdown = v; save(true); }), "At the top during a jump: aligning, spooling, then the time left"),

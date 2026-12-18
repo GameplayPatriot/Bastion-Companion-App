@@ -165,9 +165,11 @@ pub struct Overlay {
     pub upgraded: u32,
 }
 
-pub const OVERLAY_EVENTS: [(&str, &str); 21] = [
-    // Newer telemetry
+pub const OVERLAY_EVENTS: [(&str, &str); 22] = [
+    // Contracts (Game.log, and the newer telemetry)
+    ("contract_new", "card"),
     ("objective", "card"),
+    // Newer telemetry
     ("crimestat", "card"),
     ("shield_face", "compact"),
     ("hull_low", "banner"),
