@@ -163,6 +163,14 @@ impl Contracts {
         true
     }
 
+    /// A contract with this title ended this session and hasn't been taken again.
+    pub fn ended_title(&self, title: &str) -> bool {
+        let t = title.trim().to_lowercase();
+        !t.is_empty()
+            && self.finished.iter().any(|(n, _, _)| n.trim().to_lowercase() == t)
+            && !self.list.iter().any(|c| c.title.trim().to_lowercase() == t)
+    }
+
     pub fn is_open(&self, id: &str) -> bool {
         self.list.iter().any(|c| c.id == id)
     }

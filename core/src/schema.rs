@@ -167,6 +167,15 @@ pub fn pool_from_files(files: Vec<FileDescriptorProto>) -> Result<DescriptorPool
     Ok(pool)
 }
 
+/// CIG's official telemetry schema (Star Citizen SDK, game 5.0.0), built in.
+/// See core/schema/cig-sdk for the source files and their licence.
+pub const OFFICIAL_SCHEMA: &[u8] = include_bytes!("../schema/official.protoset");
+
+pub fn load_official() -> Result<DescriptorPool> {
+    let set = FileDescriptorSet::decode(OFFICIAL_SCHEMA).context("The built-in schema is broken")?;
+    pool_from_files(set.file)
+}
+
 pub fn load_protoset(path: &Path) -> Result<DescriptorPool> {
     let bytes = std::fs::read(path).with_context(|| format!("Can't read schema file {}", path.display()))?;
     let set = FileDescriptorSet::decode(bytes.as_slice()).context("Schema file is not a valid .protoset")?;
@@ -217,4 +226,19 @@ pub fn extract_from_bytes(data: &[u8], out: &Path) -> Result<ExtractReport> {
         service: method.parent_service().full_name().to_string(),
         method: method.name().to_string(),
     })
+}
+
+#[cfg(test)]
+mod official_tests {
+    #[test]
+    fn the_built_in_schema_is_cigs_official_one() {
+        let pool = super::load_official().unwrap();
+        let m = super::find_stream_method(&pool).unwrap();
+        assert_eq!(m.parent_service().full_name(), "sc.game.telemetry.v1.GameTelemetryService");
+        assert_eq!(m.name(), "TelemetryStream");
+        let out = m.output();
+        for f in ["header", "actor", "vehicle", "game", "events"] {
+            assert!(out.get_field_by_name(f).is_some(), "{f}");
+        }
+    }
 }

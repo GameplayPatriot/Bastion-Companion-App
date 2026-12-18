@@ -5735,7 +5735,7 @@ PAGES.crew = () => {
     el("span", { class: "soc-avwrap" }, socAvatar(m.name, 40, m), el("i", { class: "soc-dot", style: `background:${STATUS_TXT[statusOf(m)][1]}` })),
     el("span", { class: "grow", style: "min-width:0" }, el("b", {}, m.name, m.me ? el("span", { class: "faint", style: "font-weight:400" }, " (you)") : null),
       el("small", { class: "faint" }, [m.role === "admin" ? "Org admin" : null, m.rank].filter(Boolean).join(" · ") || "Member"), el("small", {}, line(m)), m.activity ? el("small", { class: "faint" }, m.activity) : null,
-        !m.me && m.shard && m.shard === S.state?.snapshot?.game?.debug?.shard ? el("span", { class: "badge green", title: "You're on the same server: " + m.shard }, "Same shard") : null));
+        null));
   const row = (m) => el("tr", { class: "adm-row", tabindex: "0", onclick: () => openMember(m.id), onkeydown: (e) => { if (e.key === "Enter") openMember(m.id); } },
     el("td", {}, el("span", { class: "row", style: "gap:8px;justify-content:flex-start" }, socAvatar(m.name, 24, m), el("b", {}, m.name))), el("td", {}, m.rank || (m.role === "admin" ? "Org admin" : "Member")), el("td", {}, line(m)), el("td", { class: "faint" }, m.activity || ""));
   return el("div", { class: "soc-page" }, orgPicker(),
@@ -5936,7 +5936,9 @@ async function shareTick() {
   if (!socialOpen() || !a?.signed_in || a.needs_code || !LIVE.share) return;
   const s = S.state?.snapshot || {}, live = !!S.state?.session?.live;
   try {
-    if (LIVE.share.presence) await sc("presence_update", { p: { status: live ? "game" : "app", place: live && s.location?.length ? s.location[s.location.length - 1] : "", ship: live ? (s.vehicle || "") : "", activity: live ? (s.doing || (s.vehicle ? "Flying" : s.locomotion || "")) : "", shard: live ? (s.game?.debug?.shard || "") : "" } });
+    if (LIVE.share.presence) await sc("presence_update", { p: { status: live ? "game" : "app", place: live ? (s.log_place || "") : "", ship: "", activity: "", shard: "" } });
+    // Only Game.log's place is shared. CIG's Developer Terms keep telemetry
+    // (ship, activity, shard, telemetry location) on the player's own PC.
     if (LIVE.share.fleet) {
       const names = (S.fleet?.owned || []).map((x) => x.name).filter(Boolean), h = names.join("|");
       if (h !== SHARE_SYNC.fleetHash || Date.now() - SHARE_SYNC.fleetAt > 6 * 3600e3) { await sc("fleet_update", { p_ships: names }); SHARE_SYNC.fleetHash = h; SHARE_SYNC.fleetAt = Date.now(); }
@@ -5955,7 +5957,7 @@ PAGES.socialsettings = () => {
   return el("div", { class: "soc-page", style: "max-width:820px" },
     el("div", {}, el("h1", { style: "margin:0" }, "Sharing settings"), el("div", { class: "faint" }, "Everything starts off. Turn on only what you want others to see.")),
     sgroup("What you share", [
-      row("presence", "My status, place and ship", "Your org sees where you are and what you're flying, about once a minute while you play. Friends only see online or offline"),
+      row("presence", "My status and place", "Your org sees whether you're in game and where you are (from Game.log), about once a minute while you play. Nothing from the game's telemetry is shared. Friends only see online or offline"),
       row("fleet", "My ships", "Your org and friends see the ships on your Hangar page. Nothing else from your hangar"),
       row("stats", "My stats", "Your org sees this week's missions, kills and hours, and your place on the leaderboard"),
       row("amounts", "My aUEC amounts in stats", "Shows how much you earned this week, not just your place. Your balance is never shared"),
@@ -6043,7 +6045,8 @@ function tourSteps() {
         el("div", { class: "set-sub" }, "Your Star Citizen companion: where you are, your wallet, deaths and ships, blueprints, cargo, refinery jobs and more.")),
       el("div", { class: "tour-bullets" },
         bullet("setup", "It reads, it never touches", "Bastion reads the game's own log and telemetry. No injection, nothing in the game's memory."),
-        bullet("data", "Stays on your PC", "Your history and settings live on this computer."),
+        bullet("data", "Stays on your PC", "Your history and settings live on this computer. The game's telemetry never leaves it. Social Tools are optional and only share what you turn on."),
+        el("div", { class: "faint", style: "font-size:12px;margin-top:8px;line-height:1.45" }, "Bastion is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games. Questions or privacy requests: Report a bug, or an issue on Bastion's GitHub page."),
         bullet("help", "About two minutes", "A quick check of your setup, then a short look around.")),
     ], next: "Start the tour", skip: "Skip, I'll explore" },
     { kind: "modal", label: "Setup", body: () => {
@@ -6054,7 +6057,6 @@ function tourSteps() {
         const b = e.currentTarget; b.disabled = true; b.textContent = "Turning it on…";
         try {
           await call("enable_game_telemetry");
-          await call("setup_schema");
           S.state = await call("get_state"); updateStatus();
           toast("Telemetry is set up", "good");
         } catch (x) { toast(String(x), "error"); }
@@ -6290,22 +6292,6 @@ function settingsView(s) {
     const notes = await call("enable_game_telemetry").finally(() => (btn.disabled = false));
     setKids(out, ...notes.map((n) => el("li", {}, n)));
   };
-  const scan = async (btn) => {
-    btn.disabled = true;
-    const was = btn.textContent;
-    btn.textContent = "Reading game files…";
-    try {
-      await call("save_settings", { settings: s });
-      const r = await call("setup_schema");
-      setKids(out, el("li", { class: "pos" }, `Found ${r.service} › ${r.method}.`),
-        el("li", {}, `Saved ${r.files_saved.length} schema file(s) out of ${r.files_found} found in the game.`));
-      toast("Telemetry is set up", "good");
-      S.state = await call("get_state");
-      updateStatus();
-    } catch (e) { setKids(out, el("li", { class: "neg" }, String(e))); }
-    finally { btn.disabled = false; btn.textContent = was; }
-  };
-
   // What still needs you, for the Setup checklist and the sidebar.
   const checks = () => {
     const st = S.state || {};
@@ -6314,7 +6300,7 @@ function settingsView(s) {
     return [
       { ok: (st.installs || []).length > 0, title: "Star Citizen found", sub: (st.installs || []).length ? (st.installs || []).map((i) => i.channel).join(" and ") : "Set the game folder below" },
       { ok: !!st.handle, title: st.handle ? `Your handle: ${st.handle}` : "Your handle", sub: st.handle ? (s.handle ? "Typed in below" : "Read from Game.log") : "Found the first time you play with Bastion open" },
-      { ok: !!telOn, title: telOn ? "Telemetry on" : "Telemetry isn't set up", sub: telOn ? (tel?.detail || "Live location, aUEC and ship") : "Two steps below: live location, aUEC and your ship" },
+      { ok: !!telOn, title: telOn ? "Telemetry on" : "Telemetry isn't set up", sub: telOn ? (tel?.detail || "Live location, aUEC and ship") : "Turn it on below: live location, aUEC and your ship" },
     ];
   };
   const needs = () => checks().filter((c) => !c.ok).length;
@@ -6344,8 +6330,8 @@ function settingsView(s) {
               onchange: (e) => { s.telemetry_passphrases = { ...(s.telemetry_passphrases || {}), [ch]: e.target.value.trim() }; if (!e.target.value.trim()) delete s.telemetry_passphrases[ch]; commit("Telemetry passphrase"); } }),
             "Star Citizen: Options › Comms, FOIP, VR & Head Tracking › Game Telemetry Passphrase. If you press Regenerate there, paste the new one here. It only goes to the game on this PC"); })(),
         srow("Read Game.log", sw("gamelog_enabled", "Read Game.log", true), "Deaths, ships, blueprints, inventory and where you are"),
-        srow("1 · Turn telemetry on in the game", el("button", { onclick: (e) => enable(e.currentTarget) }, "Turn on"), "Changes a setting in the game's user.cfg. Once is enough"),
-        srow("2 · Read its format", el("button", { class: needs() ? "primary" : "", onclick: (e) => scan(e.currentTarget) }, "Set up"), "From StarCitizen.exe. Run again after big game patches"),
+        srow("Turn telemetry on in the game", el("button", { class: needs() ? "primary" : "", onclick: (e) => enable(e.currentTarget) }, "Turn on"), "Changes a setting in the game's user.cfg. Once is enough. Or turn on Game Telemetry in the game's options"),
+        srow("Telemetry format", el("span", { class: "faint" }, "Built in"), "CIG's official telemetry schema from the Star Citizen SDK (game 5.0), used under the Star Citizen Developer Terms"),
         el("div", { style: "padding:0 0 4px" }, out),
       ]),
     ] },
@@ -6383,7 +6369,11 @@ function settingsView(s) {
     { id: "updates", label: "Updates", status: () => {
       const st = S.release?.status;
       return st === "ready" ? ["Ready", "pos"] : st === "available" ? ["New version", "warn"] : st === "current" ? ["Up to date", "muted"] : null;
-    }, draw: () => [releaseSection(s, commit)] },
+    }, draw: () => [releaseSection(s, commit), sgroup("About Bastion", [el("div", { class: "set-pad", style: "line-height:1.55;font-size:13px" },
+      el("p", { style: "margin:0 0 8px" }, "Bastion is a free, fan-made companion app for Star Citizen. It reads the game's Game.log, keybindings and telemetry, and never changes the game."),
+      el("p", { style: "margin:0 0 8px" }, el("b", {}, "Your data: "), "everything Bastion reads from the game stays on this PC; the game's telemetry never leaves it. Social Tools are optional: if you sign in, Bastion's server keeps your profile, org, trade posts, messages and calendar events, and your org sees your in-game status and Game.log place only if you turn status sharing on. Bug reports are sent only when you choose, with your tokens, passphrases and personal details removed."),
+      el("p", { style: "margin:0 0 8px" }, el("b", {}, "Contact: "), "Report a bug in the sidebar, or an issue on Bastion's GitHub page, for support, privacy questions or to have your Social Tools data deleted."),
+      el("p", { class: "faint", style: "margin:0" }, "Bastion is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games. Star Citizen is a trademark of Cloud Imperium Games. Telemetry is read with CIG's official schema from the Star Citizen SDK, under the Star Citizen Developer Terms and Licence."))])] },
     { id: "data", label: "Names & data", draw: () => [
       namesSection(),
       sgroup("Prices", [srow("UEX Corp API token", text("uex_token", "UEX token", "Only if lookups start failing", { type: "password", w: 260 }),
@@ -8784,7 +8774,7 @@ PAGES.session = () => {
       el("div", { class: "ses-tiles two" },
         tile("Server FPS", d.server_fps ? Math.round(d.server_fps) : "—", d.server_fps && d.server_fps < 15 ? "slow server, not your PC" : "", d.server_fps && d.server_fps < 15 ? "warn" : ""),
         tile("Hitches", d.hitches != null ? Math.round(d.hitches) : "—", "")),
-      el("div", { class: "faint", style: "font-size:12.5px" }, "Your org sees \"Same shard\" on Crew when you're on the same server, if you both share your status.")]);
+      el("div", { class: "faint", style: "font-size:12.5px" }, "Only you see this. The game's telemetry stays on your PC.")]);
   return el("div", { class: "rt" },
     el("div", {}, el("h1", { style: "margin:0" }, "Session"), el("div", { class: "faint" }, se.live ? "This session: " + fmtMins((Date.now() - new Date(se.started_at)) / 60e3) : "Not playing right now")),
     el("div", { class: "ses-grid" }, perfCard, actCard, serverCard));

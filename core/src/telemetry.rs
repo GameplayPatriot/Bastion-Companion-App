@@ -242,8 +242,7 @@ const ZERO_WHEN_PARENT_SENT: [(&[&str], &str, fn() -> Value); 14] = [
 ];
 /// Blocks that are replaced, not merged, when sent: a contract you stop
 /// tracking or a jump that ends must not leave old values behind.
-const REPLACE_WHEN_SENT: [&[&str]; 3] = [
-    &["actor", "state", "trackedContract"],
+const REPLACE_WHEN_SENT: [&[&str]; 2] = [
     &["vehicle", "state", "quantumTravel"],
     &["vehicle", "state", "shields"],
 ];
@@ -274,7 +273,27 @@ pub fn merge_message(raw: &mut Value, msg: &Value, newer: bool) {
             m.entry(key.to_string()).or_insert_with(zero);
         }
     }
+    // The tracked contract's details come once per revision (CIG's docs: "keep
+    // the last details received until the revision changes"). Frames after that
+    // carry only the revision, so keep what we have until it changes.
+    const TC: [&str; 3] = ["actor", "state", "trackedContract"];
+    let kept = crate::json::get_path(raw, &TC).cloned();
+    let sent = crate::json::get_path(&msg, &TC).cloned();
     crate::json::deep_merge(raw, &msg);
+    if let Some(sent) = sent {
+        let rev = |v: &Value| v.get("revision").cloned().unwrap_or(Value::Null);
+        let mut next = sent.clone();
+        if sent.get("details").is_none() {
+            if let Some(old) = kept.as_ref().filter(|o| rev(o) == rev(&sent)) {
+                if let (Some(d), Some(m)) = (old.get("details"), next.as_object_mut()) {
+                    m.insert("details".into(), d.clone());
+                }
+            }
+        }
+        if let Some(Value::Object(m)) = path_mut(raw, &TC[..2]) {
+            m.insert("trackedContract".into(), next);
+        }
+    }
     for path in REPLACE_WHEN_SENT {
         if let Some(v) = crate::json::get_path(&msg, path) {
             let (last, parent) = path.split_last().unwrap();
@@ -401,6 +420,7 @@ pub fn snapshot_from_state(state: &Value) -> Snapshot {
         vehicle_manufacturer: crate::json::get_path(state, &["vehicle", "state", "manufacturer"]).and_then(as_label),
         qt_destination: s(&["vehicle", "state", "quantumTravel", "destination"]),
         location_source: None,
+        log_place: None,
         location_at: None,
         locomotion: enum_word(crate::json::get_path(state, &["actor", "state", "locomotion"]), "ACTOR_LOCOMOTION_STATE_"),
         vitals: crate::json::get_path(state, &["actor", "vitals"]).cloned(),
@@ -582,9 +602,16 @@ mod frame_tests {
         assert_eq!(s.location, vec!["Stanton"], "not in this frame, so kept");
         assert_eq!(s.player_name.as_deref(), Some("Me"));
         assert!(s.contract.is_some(), "not in this frame, so kept");
-        // The contract block is sent again, now empty: no contract.
+        // Later frames carry only the revision: the details are kept (sent once per revision).
+        merge_message(&mut raw, &json!({"actor": {"state": {"trackedContract": {"revision": 1}}}}), true);
+        assert_eq!(snapshot_from_state(&raw).contract.unwrap()["title"], "Haul");
+        // A new revision without details yet: no contract until they come.
         merge_message(&mut raw, &json!({"actor": {"state": {"trackedContract": {"revision": 2}}}}), true);
         assert!(snapshot_from_state(&raw).contract.is_none());
+        merge_message(&mut raw, &json!({"actor": {"state": {"trackedContract": {"revision": 2, "details": {"title": "Next one", "currentObjective": {"text": "Go"}}}}}}), true);
+        merge_message(&mut raw, &json!({"actor": {"state": {"trackedContract": {"revision": 2}}}}), true);
+        let c = snapshot_from_state(&raw).contract.unwrap();
+        assert_eq!((c["title"].as_str(), c["objective"].as_str()), (Some("Next one"), Some("Go")));
         assert!((s.ship.unwrap()["hull"].as_f64().unwrap() - 0.3).abs() < 1e-9, "vehicle frame kept");
     }
 

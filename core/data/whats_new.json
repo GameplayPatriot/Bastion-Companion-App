@@ -1,4 +1,11 @@
 {
+  "0.4.2": [
+    "Bastion now reads the game's telemetry with CIG's official schema from the Star Citizen SDK. No more \"Set up telemetry\" step and no more reading StarCitizen.exe: just turn telemetry on in the game",
+    "Status sharing no longer sends anything from the game's telemetry, as CIG's developer terms ask. Your org sees whether you're in game and your place from Game.log; your ship, activity and shard aren't shared any more, and \"Same shard\" is gone",
+    "Fixed: a contract you track in the game now shows from the telemetry (title, giver, objective, time left). The game sends its details once and Bastion was dropping them on the next update",
+    "A tracked contract that Game.log says has ended no longer lingers on the card",
+    "New About box in Settings \u203a Updates: what Bastion does, how it uses your data and how to reach us. Bastion is unofficial and independent, and neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games"
+  ],
   "0.4.1": [
     "Telemetry passphrase: newer Star Citizen builds ask for one. Paste it in Settings \u203a Setup \u203a Telemetry (each version, LIVE and PTU, keeps its own). It only goes to the game on your PC, never to Bastion's server or bug reports",
     "Contracts: the Dashboard card and a new Pilot \u203a Contracts page show what you've taken this game session, each objective ticked off as you go, and what ended (completed, abandoned, failed) with the reward. Works on Live from Game.log. A \u2715 hides one in Bastion only",

@@ -233,18 +233,17 @@ async fn full_flow() {
     let events: Arc<Mutex<Vec<CoreEvent>>> = Arc::default();
     let ev2 = events.clone();
     let engine = Engine::new(&data, move |e| ev2.lock().unwrap().push(e)).unwrap();
+    // The fake game uses its own small schema: hand it to Bastion the way a
+    // schema file picked in Settings is (the built-in one is CIG's official).
+    let schema_file = root.path().join("fake.protoset");
+    std::fs::write(&schema_file, prost::Message::encode_to_vec(&set)).unwrap();
     let settings = Settings {
         sc_path: live.to_string_lossy().into(),
         grpc_addr: format!("http://{addr}"),
+        schema_path: schema_file.to_string_lossy().into(),
         ..Settings::default()
     };
     engine.save_settings(settings).unwrap();
-
-    let report = engine.setup_schema().await.expect("schema extraction");
-    assert_eq!(report.service, "sc.game.telemetry.v1.GameTelemetryService");
-    assert_eq!(report.method, "TelemetryStream");
-    assert!(report.files_saved.contains(&"sc/game/telemetry/v1/types.proto".to_string()));
-    assert!(!report.files_saved.iter().any(|f| f == "unrelated.proto"));
 
     let wait_for = |pred: Box<dyn Fn(&[CoreEvent]) -> bool>| {
         let events = events.clone();
