@@ -991,7 +991,8 @@ PAGES.dashboard = () => {
     ? el("div", { class: "banner warn" }, "Telemetry isn't set up yet, so location and aUEC won't show.",
         el("button", { class: "small", onclick: () => goSettings("setup") }, "Set it up"))
     : tel && tel.state !== "connected"
-      ? el("div", { class: "banner" }, tel.detail)
+      ? el("div", { class: "banner" + (/passphrase/i.test(tel.detail || "") ? " warn" : "") }, tel.detail,
+          /passphrase/i.test(tel.detail || "") ? el("button", { class: "small", style: "margin-left:8px", onclick: () => goSettings("setup") }, "Add passphrase") : null)
       : null;
 
   // ---- Now column ----
@@ -6264,6 +6265,11 @@ function settingsView(s) {
       ]),
       sgroup("Telemetry", [
         telePaused() ? srow("Use the game's telemetry", el("span", { class: "faint" }, "Paused by Bastion"), "Paused by Bastion while Star Citizen has telemetry off. It comes back on its own") : srow("Use the game's telemetry", sw("telemetry_enabled", "Use telemetry", true), "Live location, aUEC and your ship"),
+        (() => { const ch = S.state?.channel || "LIVE", cur = (s.telemetry_passphrases || {})[ch] || "";
+          return srow(`Telemetry passphrase (${ch})`,
+            el("input", { class: "mono", value: cur, placeholder: "e.g. quartz-ultra-voyager", "aria-label": `Telemetry passphrase for ${ch}`, style: "width:240px", spellcheck: "false", autocomplete: "off",
+              onchange: (e) => { s.telemetry_passphrases = { ...(s.telemetry_passphrases || {}), [ch]: e.target.value.trim() }; if (!e.target.value.trim()) delete s.telemetry_passphrases[ch]; commit("Telemetry passphrase"); } }),
+            "Star Citizen: Options › Comms, FOIP, VR & Head Tracking › Game Telemetry Passphrase. If you press Regenerate there, paste the new one here. It only goes to the game on this PC"); })(),
         srow("Read Game.log", sw("gamelog_enabled", "Read Game.log", true), "Deaths, ships, blueprints, inventory and where you are"),
         srow("1 · Turn telemetry on in the game", el("button", { onclick: (e) => enable(e.currentTarget) }, "Turn on"), "Changes a setting in the game's user.cfg. Once is enough"),
         srow("2 · Read its format", el("button", { class: needs() ? "primary" : "", onclick: (e) => scan(e.currentTarget) }, "Set up"), "From StarCitizen.exe. Run again after big game patches"),

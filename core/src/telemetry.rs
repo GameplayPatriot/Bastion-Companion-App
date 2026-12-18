@@ -76,6 +76,7 @@ fn status(state: SourceState, detail: impl Into<String>) -> TelemetryMsg {
 /// Connect, stream, and reconnect until cancelled.
 pub async fn run(
     addr: String,
+    passphrase: Option<String>,
     method: MethodDescriptor,
     tx: UnboundedSender<TelemetryMsg>,
     cancel: CancellationToken,
@@ -85,19 +86,50 @@ pub async fn run(
         let _ = tx.send(status(SourceState::Waiting, format!("Connecting to {addr}…")));
         let result = tokio::select! {
             _ = cancel.cancelled() => return,
-            r = stream_once(&addr, &method, &tx) => r,
+            r = stream_once(&addr, passphrase.as_deref(), &method, &tx) => r,
         };
-        let detail = match result {
-            Ok(()) => "Stream ended (game closed?). Retrying…".to_string(),
-            Err(e) => friendly_error(&e),
+        let (state, detail) = match result {
+            Ok(()) => (SourceState::Waiting, "Stream ended (game closed?). Retrying…".to_string()),
+            Err(e) if is_passphrase_error(&e) => (SourceState::Error, passphrase_message(passphrase.is_some())),
+            Err(e) => (SourceState::Waiting, friendly_error(&e)),
         };
-        let _ = tx.send(status(SourceState::Waiting, detail));
+        let _ = tx.send(status(state, detail));
         tokio::select! {
             _ = cancel.cancelled() => return,
             _ = tokio::time::sleep(delay) => {}
         }
         delay = (delay * 2).min(Duration::from_secs(10));
     }
+}
+
+/// The game refused us: no passphrase, or not the one it has now.
+fn is_passphrase_error(e: &anyhow::Error) -> bool {
+    if let Some(st) = e.downcast_ref::<tonic::Status>() {
+        if st.code() == tonic::Code::Unauthenticated {
+            return true;
+        }
+    }
+    let s = format!("{e:#}").to_lowercase();
+    s.contains("unauthenticated") || s.contains("passphrase")
+}
+
+pub const PASSPHRASE_WHERE: &str = "In Star Citizen: Options › Comms, FOIP, VR & Head Tracking › Game Telemetry Passphrase";
+
+fn passphrase_message(had_one: bool) -> String {
+    if had_one {
+        format!("The telemetry passphrase doesn't match (was it regenerated?). Paste the current one in Bastion's Settings. {PASSPHRASE_WHERE}.")
+    } else {
+        format!("The game wants a telemetry passphrase. Paste it in Bastion's Settings. {PASSPHRASE_WHERE}.")
+    }
+}
+
+/// The header the game asks for. None when the passphrase can't be sent as-is.
+pub fn auth_header(passphrase: &str) -> Option<tonic::metadata::MetadataValue<tonic::metadata::Ascii>> {
+    let p = passphrase.trim();
+    if p.is_empty() || p.len() > 200 {
+        return None;
+    }
+    format!("Bearer {p}").parse().ok()
 }
 
 fn friendly_error(e: &anyhow::Error) -> String {
@@ -109,7 +141,7 @@ fn friendly_error(e: &anyhow::Error) -> String {
     }
 }
 
-async fn stream_once(addr: &str, method: &MethodDescriptor, tx: &UnboundedSender<TelemetryMsg>) -> Result<()> {
+async fn stream_once(addr: &str, passphrase: Option<&str>, method: &MethodDescriptor, tx: &UnboundedSender<TelemetryMsg>) -> Result<()> {
     let channel = Endpoint::from_shared(addr.to_string())?
         .connect_timeout(Duration::from_secs(3))
         .connect()
@@ -122,7 +154,15 @@ async fn stream_once(addr: &str, method: &MethodDescriptor, tx: &UnboundedSender
         method.parent_service().full_name(),
         method.name()
     ))?;
-    let request = tonic::Request::new(DynamicMessage::new(method.input()));
+    let mut request = tonic::Request::new(DynamicMessage::new(method.input()));
+    if let Some(p) = passphrase {
+        match auth_header(p) {
+            Some(v) => {
+                request.metadata_mut().insert("authorization", v);
+            }
+            None => anyhow::bail!("passphrase can't be sent: use the one the game shows (letters, numbers and dashes)"),
+        }
+    }
     let codec = DynCodec { response: method.output() };
     let mut stream = grpc.server_streaming(request, path, codec).await?.into_inner();
     let _ = tx.send(status(SourceState::Connected, "Live telemetry"));
@@ -228,5 +268,28 @@ mod tests {
         assert_eq!(s.vehicle.as_deref(), Some("Drake Cutlass Black"));
         assert_eq!(pretty_enum("ACTOR_LOCOMOTION_STATE_ON_FOOT", "ACTOR_LOCOMOTION_STATE_"), "On foot");
         assert_eq!(s.armistice, Some(true));
+    }
+}
+
+#[cfg(test)]
+mod passphrase_tests {
+    use super::*;
+
+    #[test]
+    fn sends_the_header_the_game_asks_for() {
+        assert_eq!(auth_header(" quartz-ultra-voyager ").unwrap().to_str().unwrap(), "Bearer quartz-ultra-voyager");
+        assert!(auth_header("").is_none());
+        assert!(auth_header("bad\nline").is_none(), "a newline can't go in a header");
+    }
+
+    #[test]
+    fn spots_the_games_refusal() {
+        let st = tonic::Status::unauthenticated("Missing or wrong telemetry passphrase. Send 'authorization: Bearer <passphrase>'.");
+        let e: anyhow::Error = st.into();
+        assert!(is_passphrase_error(&e));
+        assert!(!is_passphrase_error(&anyhow::anyhow!("tcp connect error: Connection refused")));
+        assert!(passphrase_message(false).contains("wants a telemetry passphrase"));
+        assert!(passphrase_message(true).contains("doesn't match"));
+        assert!(passphrase_message(true).contains("Comms, FOIP, VR & Head Tracking"));
     }
 }

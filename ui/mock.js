@@ -175,7 +175,7 @@
     overlay: { on: mq.has("overlay"), style: "card", corner: "top-right", banner_at: "top", seconds: 6, size: "medium", opacity: 90, hotkey: "Alt+Shift+O", session_bar: true, bar_at: "auto", game_front_only: true, money_min: 1000,
       events: { blueprint: "default", wanted: "banner", set_done: "banner", money: "compact", refinery: "default", kills: "off", armistice: "off", quantum: "off", hourly: "off" } },
     sc_path: "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE", game_log_path: "", grpc_addr: "http://127.0.0.1:2942",
-    schema_path: "", handle: "", uex_token: "", telemetry_enabled: true, gamelog_enabled: true, org_name: "Patriot Industries", game_version: "",
+    schema_path: "", handle: "", uex_token: "", telemetry_enabled: true, telemetry_passphrases: {}, gamelog_enabled: true, org_name: "Patriot Industries", game_version: "",
   };
 
   const term = (name, station, planet, sys = "Stanton") => ({ terminal_name: name, space_station_name: station, planet_name: planet, star_system_name: sys, date_modified: (now / 1000) - 3600 * 5 });

@@ -540,7 +540,8 @@ impl Engine {
             }
         };
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-        tokio::spawn(telemetry::run(settings.grpc_addr.clone(), method, tx, cancel.clone()));
+        let passphrase = settings.telemetry_passphrases.get(&self.channel()).map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
+        tokio::spawn(telemetry::run(settings.grpc_addr.clone(), passphrase, method, tx, cancel.clone()));
         let me = Arc::clone(self);
         tokio::spawn(async move {
             while let Some(msg) = rx.recv().await {
@@ -2162,6 +2163,9 @@ impl Engine {
     pub fn export_diagnostics(&self, app_version: &str) -> Result<std::path::PathBuf> {
         let settings = self.settings();
         let mut sj = serde_json::to_value(&settings)?;
+        if !settings.telemetry_passphrases.is_empty() {
+            sj["telemetry_passphrases"] = json!("(removed)");
+        }
         if !settings.uex_token.trim().is_empty() {
             sj["uex_token"] = json!("(removed)");
         }
@@ -2213,6 +2217,10 @@ impl Engine {
             if sj.get(k).and_then(|v| v.as_str()).map(|v| !v.trim().is_empty()).unwrap_or(false) {
                 sj[k] = json!("(removed)");
             }
+        }
+        // Passphrases: say which channels have one, never the words.
+        if let Some(m) = sj.get("telemetry_passphrases").and_then(|v| v.as_object()).cloned() {
+            sj["telemetry_passphrases"] = json!(m.iter().map(|(k, v)| (k.clone(), json!(if v.as_str().unwrap_or("").trim().is_empty() { "(empty)" } else { "(set)" }))).collect::<serde_json::Map<_, _>>());
         }
         let mut ids: Vec<String> = self.deaths.lock().unwrap().my_ids.iter().cloned().collect();
         ids.sort();
@@ -4257,5 +4265,18 @@ mod catchup_tests {
         assert_eq!(e.transactions().len(), 1);
         bal(81_000);
         assert_eq!(e.transactions().len(), 2);
+    }
+
+    #[test]
+    fn bug_reports_never_carry_the_telemetry_passphrase() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = Arc::new(Engine::new(dir.path(), |_| {}).unwrap());
+        let mut s = e.settings();
+        s.telemetry_passphrases.insert("PTU".into(), "quartz-ultra-voyager".into());
+        *e.settings.write().unwrap() = s;
+        let inputs = e.bug_report_inputs("test", "what happened");
+        let text = serde_json::to_string(&inputs.settings_json).unwrap();
+        assert!(!text.contains("quartz"), "{text}");
+        assert!(text.contains("(set)"));
     }
 }
