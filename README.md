@@ -4,7 +4,7 @@ A desktop companion app for Star Citizen, built in Rust with [Tauri 2](https://t
 
 It only **reads**: the game's own telemetry stream, `Game.log` and your keybindings file. It never touches game memory, injects anything or sends anything to the game. The one file it writes is `user.cfg`, to add the telemetry line, and only when you ask it to.
 
-> **Bastion is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games.** It is a free, fan-made tool for Star Citizen. Star Citizen is a trademark of Cloud Imperium Games.
+> **Bastion is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games.** It is a free, fan-made tool for Star Citizen, with no ads, paid features or paywalls. Star Citizen is a trademark of Cloud Imperium Games.
 
 ## Your data and privacy
 
@@ -12,12 +12,13 @@ Read this before installing.
 
 - **What stays on your PC:** everything Bastion reads from the game (its telemetry, `Game.log` and keybindings) and everything it works out from them (your history, transactions, inventory, settings). The game's telemetry never leaves your PC.
 - **Social Tools (optional, off until you sign in):** if you sign in with Discord, Bastion's server keeps your profile (name, picture, RSI handle if you verify it), your org membership, trade posts and messages, and calendar events. Status sharing is off until you turn it on; when on, your org sees whether you're in game and the place from your `Game.log`. Nothing from the telemetry is shared. Your aUEC is never shared.
+- **Anonymous check-ins:** while it runs, Bastion tells its server every few hours that an install is in use (counted once a day), with a random install ID, Bastion's version, the game channel (LIVE or PTU) and the Windows version. Nothing that identifies you. Turn it off in Settings › Help & diagnostics.
 - **Bug reports:** only sent when you choose to. They include your recent `Game.log` and Bastion's own log, with your UEX token, telemetry passphrase and personal details removed.
 - **Deleting your data:** Social Tools › Sharing settings › **Delete account** removes everything Bastion's server keeps about you, at once. Uninstalling and deleting `%APPDATA%\com.patriotindustries.bastion\` removes everything on your PC.
-- **Limits:** Bastion only knows what the game writes to `Game.log` and sends through its telemetry. Some things the game doesn't share (for example who killed you on foot since patch 4.4), and the telemetry is only available in game versions that have it.
+- **Limits:** Bastion only knows what the game writes to `Game.log` and sends through its telemetry. Some things the game doesn't share (for example who killed you on foot since patch 4.4, or where a hauling contract's cargo is picked up), and the newer telemetry fields only come from game versions that send them.
 - **Support and privacy contact:** open an issue on this repository, or use **Report a bug** in the app.
 
-Bastion reads the game's telemetry with CIG's official telemetry schema from the [Star Citizen SDK](https://github.com/cig-oss/starcitizen-sdk), used under the Star Citizen Developer Terms and Licence (see `core/schema/cig-sdk/`).
+Bastion reads the game's telemetry with CIG's official telemetry schema from the [Star Citizen SDK](https://github.com/cig-oss/starcitizen-sdk), used under the Star Citizen Developer Terms and Licence. See [Licences and credits](#licences-and-credits).
 
 ## How to install
 
@@ -27,6 +28,7 @@ Bastion reads the game's telemetry with CIG's official telemetry schema from the
 2. Run it. If Windows SmartScreen says "Windows protected your PC", choose **More info**, then **Run anyway**. Windows does this for new apps that don't have a paid signing certificate.
 3. Click through the installer. It installs for your Windows user only (no admin rights needed) and adds Bastion to the Start menu.
 4. Bastion opens with a short tour. It finds your Star Citizen folder by itself and can turn on the game's telemetry for you (then fully restart the RSI Launcher and the game).
+5. On game versions that ask for one, copy the **Game Telemetry Passphrase** from the game (Options › Comms, FOIP, VR & Head Tracking) into Settings › Setup › Telemetry passphrase. It only goes to the game on your PC.
 
 **Updating:** Bastion updates itself. It checks for new versions, downloads them in the background and installs when you choose **Restart to update** or when you close it, never mid-game. Settings › Updates shows your version and what's new.
 
@@ -40,6 +42,12 @@ Bastion reads the game's telemetry with CIG's official telemetry schema from the
 - **Kill Feed**: your deaths (on foot and in ships), revives, ships you lost and ships you destroyed or disabled. Since patch 4.4 the game doesn't log who killed whom, so player and NPC kills can't be counted.
 - **Inventory**: your places down the left (All items, what's on you, each station, Lost on death) and a table of items for whatever you pick. All items shows every place an item is in, with a total; a station shows what's there and where else you have the same thing. Filter by type, sort, search, add items by hand.
 - **Hangar**: your ships, plus ones you've flown recently that you can add with one click.
+- **Contracts**: every contract you've taken this game session with its objectives ticked off as you go, the one you track in game, and the ones that ended (completed, abandoned, failed) with the reward. Add one to the Route Planner in one click.
+- **Session**: time spent on each activity, plus FPS, frame times, video memory, ping and the server's performance (needs Game Telemetry Debug Info turned on in the game).
+- **Route Planner**: enter your hauling missions and get the order of stops.
+
+**Social Tools** (optional, sign in with Discord)
+- **Profiles** with RSI handle verification, **friends**, your **org** (crew, fleet, stats), a **trade board** with private chats, and a **calendar** of game and org events. Everything you share starts off and is up to you (Sharing settings), and you can delete your account there.
 
 **Database**
 - **Commodities**: where to buy and sell any commodity. **Sale estimate**: list what's in your hold (several commodities) and see what it sells for at the best place for each, and at the best single stop.
@@ -51,7 +59,7 @@ Bastion reads the game's telemetry with CIG's official telemetry schema from the
 - **Keybinds**: search any action for its key and where it is in the game's keybinding menu, with your own changes, your sticks, and a keyboard map.
 
 **Also**
-- **In-game overlay**: pop-ups over the game (blueprints, ships lost, aUEC, Armistice and more) and a session bar.
+- **In-game overlay**: pop-ups over the game (blueprints, ships lost, aUEC, Armistice, contracts accepted and objectives done, CrimeStat, shields and hull, and more), a quantum travel countdown and a session bar.
 - **Pop-out**: a small always-on-top window with your location and wallet (Alt+Shift+P).
 - **Themes**: Bastion, Terminal, Teal Terminal, Industrial and MFD. The app icon follows the theme.
 - **First-run tour**: a short tour for new users; replay it from Settings › Help & diagnostics.
@@ -64,6 +72,8 @@ Bastion reads the game's telemetry with CIG's official telemetry schema from the
 | Feature | Source |
 |---|---|
 | aUEC, current ship, vitals | The game's local gRPC telemetry (`127.0.0.1:2942`) |
+| CrimeStat, what you're doing, shields, hull, quantum travel, tracked contract, performance | The telemetry, on game versions that send it (5.0 and later) |
+| Contracts and objectives | `Game.log` contract notices, and the tracked contract from the telemetry |
 | Location, jurisdiction, Armistice, your handle | `Game.log` |
 | Deaths, revives, ships lost and destroyed | `Game.log` (see "Deaths and ships") |
 | Transactions | Telemetry balance changes, labelled with the item when Game.log has a matching shop line |
@@ -75,7 +85,7 @@ Bastion reads the game's telemetry with CIG's official telemetry schema from the
 | Prices, shops, ships for sale | [UEX Corp API](https://uexcorp.space/api) |
 | Owned pledge ships | Entered by you (RSI has no hangar API) |
 
-CIG hasn't documented the telemetry API, and it may change with any patch. The **Telemetry inspector** in Settings shows the raw stream.
+CIG documents the telemetry in its [developer docs](https://developers.robertsspaceindustries.com/sc/sdk/5.0.0/telemetry/) and publishes the schema in the [Star Citizen SDK](https://github.com/cig-oss/starcitizen-sdk); Bastion has that schema built in. It may still change between game releases. The **Telemetry inspector** in Settings shows the raw stream. Bastion only reads the telemetry: it never uses Game Telemetry Actions, and nothing from the telemetry leaves your PC.
 
 ## First run
 
@@ -83,7 +93,7 @@ The first time Bastion opens, a short tour checks your setup (game folder, handl
 
 1. **Settings › Setup**: check the game folder (the `LIVE` folder by default).
 2. **Turn telemetry on**. This sets the `GRPC_CLIENT_SERVER_ENABLED=true` Windows user variable and adds `server.game.telemetry.enabled = 1` to `user.cfg`. If `user.cfg` is under Program Files and the app can't write to it, add that line yourself.
-3. **Set up**. This reads the telemetry format out of `StarCitizen.exe` and saves it as a `.protoset`, since the game doesn't publish its schema. Run it again after big patches.
+3. On game versions that ask for one, paste the game's **Game Telemetry Passphrase** into **Telemetry passphrase** (each install, LIVE or PTU, keeps its own). Keep the game's **Local Services Access** on **Local Only**.
 4. Fully quit the RSI Launcher, including its tray icon, then start it and the game. The two dots in the bottom-left of the app turn green.
 
 ## Updates
@@ -123,7 +133,8 @@ Logs: the app's activity log (last 7 days) is in `%APPDATA%\com.patriotindustrie
 
 ```
 core/            Rust library: all the logic, no UI (testable on its own)
-  src/schema.rs     finds the telemetry schema embedded in StarCitizen.exe
+  schema/           CIG's official telemetry schema (cig-sdk/, with its licence) and its compiled form
+  src/schema.rs     loads the built-in telemetry schema
   src/telemetry.rs  gRPC client (dynamic messages via prost-reflect + tonic)
   src/gamelog.rs    Game.log tailer and line parser
   src/engine.rs     ties it together, stores data as JSON in the app data folder
@@ -142,7 +153,7 @@ ui/              HTML/CSS/JS interface (no build step)
 site/            the download page (published to GitHub Pages)
 ```
 
-App data (settings, transactions, deaths, inventory, fleet, schema) is stored in `%APPDATA%\com.patriotindustries.bastion\`.
+App data (settings, transactions, deaths, inventory, fleet) is stored in `%APPDATA%\com.patriotindustries.bastion\`.
 
 ## Layout and search
 
@@ -277,7 +288,7 @@ Each kind of pop-up uses the default style (card, compact pill or banner), its o
 
 `core/src/channels.rs` finds the installs (LIVE, PTU, EPTU, TECH-PREVIEW, HOTFIX) next to the game folder setting and in the default RSI location. Settings `channel_mode` is `auto` (follow the one being played; it switches when another starts writing its log) or a channel to stick to. Pick it from the version pill in the status bar or Settings › Setup.
 
-Each install keeps its own history: LIVE's in the data folder, the others in `channels/<CHANNEL>/` (transactions, deaths, inventory, play time, and its own telemetry schema if set up there). Blueprints received only count on LIVE; "Turn telemetry on" writes user.cfg for every install. In the browser demo, add `?channel=PTU`.
+Each install keeps its own history: LIVE's in the data folder, the others in `channels/<CHANNEL>/` (transactions, deaths, inventory, play time; each install also has its own telemetry passphrase). Blueprints received only count on LIVE; "Turn telemetry on" writes user.cfg for every install. In the browser demo, add `?channel=PTU`.
 
 ## Sessions and play time
 
@@ -305,9 +316,18 @@ The installer gives Bastion's shortcuts the app ID `com.patriotindustries.bastio
 
 The logo is a red outline shield with the BASTION wordmark, in Barlow Semi Condensed Bold, bundled in `ui/fonts/` under the SIL Open Font License (`ui/fonts/OFL-Barlow.txt`). App icons are in `src-tauri/icons/`; the installer images are `src-tauri/installer/sidebar.bmp` and `header.bmp`.
 
+## Licences and credits
+
+- **Star Citizen telemetry schema:** `core/schema/cig-sdk/api.proto` and `types.proto` are unmodified copies from the official [Star Citizen SDK](https://github.com/cig-oss/starcitizen-sdk) (release for game 5.0.0), used under the **Star Citizen Developer Terms and Licence** ([`core/schema/cig-sdk/LICENSE`](core/schema/cig-sdk/LICENSE)), with CIG's [`NOTICE`](core/schema/cig-sdk/NOTICE). Changes: none to the files; `core/schema/official.protoset` is the same schema compiled, and it's built into the app. The licence and notice are also in the app (Settings › Updates › About Bastion) and in `ui/legal/`.
+- **How Bastion follows those terms:** it is free with no ads or paid features; it only reads the telemetry, never sends game actions and never automates gameplay; it keeps the telemetry on your PC (nothing from it is shared with other players or sent to Bastion's server); it explains what it does and how it uses data before you install (above, and on the download page); and it says plainly that it's unofficial. It uses its own name and logo, not CIG's.
+- **Trademarks:** Star Citizen®, Squadron 42, Roberts Space Industries and Cloud Imperium are trademarks of Cloud Imperium Games. Bastion is compatible with Star Citizen and uses those names only to say so.
+- **Star Citizen Wiki:** item data, names and pictures from the [Star Citizen Wiki API](https://api.star-citizen.wiki), credited here and in the app; commercial use isn't allowed. Default keybinds from the Wiki's [Guide:Controls](https://starcitizen.tools/Guide:Controls) are CC BY-SA 4.0. Item and ship pictures belong to Cloud Imperium Games.
+- **UEX Corp:** prices, shops and ships for sale from the [UEX Corp API](https://uexcorp.space/api).
+- **Fonts:** Barlow Semi Condensed, SIL Open Font License (`ui/fonts/OFL-Barlow.txt`).
+
+**Bastion is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games.**
+
 ## Notes
 
 - Release builds use `lto = "thin"` and `codegen-units = 16` (root `Cargo.toml`) so updates compile faster. For a fully optimized public build, set `lto = true` and `codegen-units = 1`.
-- Item data from the Star Citizen Wiki API needs credit in public projects, and commercial use isn't allowed. Default keybinds from the Star Citizen Wiki are CC BY-SA 4.0.
 - Market data is crowd-sourced by UEX Corp and can be out of date.
-- Bastion is a fan-made tool, not affiliated with or endorsed by Cloud Imperium Games or Roberts Space Industries. Star Citizen® is a trademark of Cloud Imperium Rights LLC.

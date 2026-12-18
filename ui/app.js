@@ -6399,7 +6399,11 @@ function settingsView(s) {
       el("p", { style: "margin:0 0 8px" }, "Bastion is a free, fan-made companion app for Star Citizen. It reads the game's Game.log, keybindings and telemetry, and never changes the game."),
       el("p", { style: "margin:0 0 8px" }, el("b", {}, "Your data: "), "everything Bastion reads from the game stays on this PC; the game's telemetry never leaves it. Social Tools are optional: if you sign in, Bastion's server keeps your profile, org, trade posts, messages and calendar events, and your org sees your in-game status and Game.log place only if you turn status sharing on. Bug reports are sent only when you choose, with your tokens, passphrases and personal details removed."),
       el("p", { style: "margin:0 0 8px" }, el("b", {}, "Contact: "), "Report a bug in the sidebar, or an issue on Bastion's GitHub page, for support and privacy questions. To delete your Social Tools account and its data yourself: Social Tools › Sharing settings › Delete account."),
-      el("p", { class: "faint", style: "margin:0" }, "Bastion is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games. Star Citizen is a trademark of Cloud Imperium Games. Telemetry is read with CIG's official schema from the Star Citizen SDK, under the Star Citizen Developer Terms and Licence."))])] },
+      el("p", { class: "faint", style: "margin:0" }, "Bastion is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games. Star Citizen is a trademark of Cloud Imperium Games. Telemetry is read with CIG's official schema from the Star Citizen SDK, under the Star Citizen Developer Terms and Licence."),
+      el("div", { class: "row", style: "gap:8px;justify-content:flex-start;margin-top:10px" },
+        el("button", { class: "small", onclick: () => showLegal("cig-sdk-LICENSE.txt", "Star Citizen Developer Terms and Licence") }, "CIG's licence"),
+        el("button", { class: "small", onclick: () => showLegal("cig-sdk-NOTICE.txt", "Star Citizen SDK notice") }, "CIG's notice")),
+      LEGAL.name ? el("div", { class: "legal-box" }, el("b", {}, LEGAL.title), el("pre", {}, LEGAL.text || "Loading…")) : null)])] },
     { id: "data", label: "Names & data", draw: () => [
       namesSection(),
       sgroup("Prices", [srow("UEX Corp API token", text("uex_token", "UEX token", "Only if lookups start failing", { type: "password", w: 260 }),
@@ -8857,3 +8861,12 @@ PAGES.contracts = () => {
         })) : el("div", { class: "card faint" }, "Completed, failed and abandoned contracts show here."))));
 };
 
+// The licence and notice for CIG's telemetry schema, shipped with the app.
+const LEGAL = { name: null, title: "", text: "" };
+async function showLegal(name, title) {
+  if (LEGAL.name === name) { LEGAL.name = null; render(); return; }
+  Object.assign(LEGAL, { name, title, text: "" });
+  render();
+  try { LEGAL.text = await (await fetch("legal/" + name)).text(); } catch (e) { LEGAL.text = "Couldn't open it: " + e; }
+  render();
+}
