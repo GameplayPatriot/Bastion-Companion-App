@@ -159,8 +159,8 @@ function readNav() {
   SECTION_OF.ops = "cal"; // old name for Calendar
 }
 const isSocial = (sec) => sec === "org" || sec === "all" || sec === "cal";
-// Social Tools is open in admin mode, and for anyone on the beta update channel.
-const socialOpen = () => !isPublic() || !!S.betaChannel;
+// Social Tools is open to everyone. (Admin mode only adds the developer's own tools.)
+const socialOpen = () => true;
 function applyGate() {
   const open = socialOpen();
   document.documentElement.dataset.social = open ? "open" : "locked";
@@ -254,7 +254,7 @@ function adminSection() {
       async (v) => { try { await call("set_admin_ask", { on: v }); S.state.admin_ask = v; } catch (err) { toast(String(err), "error"); } })),
   ]);
 }
-const soonToast = () => toast("Social Tools is coming soon. Want to try it now? Switch to Beta in Settings › Updates.");
+const soonToast = () => toast("Social Tools isn't available right now.");
 
 function go(page) {
   if (page === "database") page = S.db?.mode === "ships" ? "dbships" : "shop"; // old name
@@ -3765,7 +3765,7 @@ function profileAvatar(size) {
 function renderCorner() {
   const box = document.getElementById("me-corner");
   if (!box) return;
-  if (MINI || isPublic()) { box.replaceChildren(); box.hidden = true; return; }
+  if (MINI) { box.replaceChildren(); box.hidden = true; return; }
   box.hidden = false;
   const a = AUTH.status;
   if (!a) { authRefresh(); box.replaceChildren(); return; }
