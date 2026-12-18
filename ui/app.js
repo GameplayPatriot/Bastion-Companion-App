@@ -410,9 +410,14 @@ function contractSec(c, onPage) {
   if (!c) return null;
   const left = c.ends_at ? (c.ends_at - Date.now()) / 60e3 : null;
   const list = Array.isArray(c.objectives) && c.objectives.length > 1 ? c.objectives : null;
-  // Hauling objectives become Route Planner legs: "Deliver 0/24 SCU of X to Y".
-  const legs = (c.objectives || [{ text: c.objective || "" }]).map((o) => /deliver\s+[\d.,]+\s*\/\s*([\d.,]+)\s*scu\s+of\s+(.+?)\s+to\s+(.+)$/i.exec(o.text || "")).filter(Boolean)
-    .map((m) => ({ from: "", to: / system$/i.test(m[3].trim()) ? "" : m[3].trim(), cargo: m[2].trim(), scu: m[1].replace(/,/g, "") }));
+  // Objectives become Route Planner legs: "Collect X From A" + "Deliver X To B",
+  // or hauling's "Deliver 0/24 SCU of X to B". A place that's only a system isn't a stop.
+  const stop = (p) => (p = (p || "").trim(), / system$/i.test(p) ? "" : p);
+  const texts = (c.objectives || [{ text: c.objective || "" }]).map((o) => o.text || "");
+  const from = {};
+  texts.forEach((t) => { const m = /^(?:collect|pick ?up|retrieve)\s+(?:[\d.,]+\s*(?:\/\s*[\d.,]+\s*)?scu\s+of\s+)?(.+?)\s+from\s+(.+)$/i.exec(t); if (m) from[m[1].trim().toLowerCase()] = stop(m[2]); });
+  const legs = texts.map((t) => /^deliver\s+(?:[\d.,]+\s*\/\s*([\d.,]+)\s*scu\s+of\s+)?(.+?)\s+to\s+(.+)$/i.exec(t)).filter(Boolean)
+    .map((m) => ({ from: from[m[2].trim().toLowerCase()] || "", to: stop(m[3]), cargo: m[2].trim(), scu: (m[1] || "").replace(/,/g, "") }));
   const toRoute = () => {
     RT.form = { id: null, name: c.title, reward: "", mins: left != null && left > 0 ? Math.floor(left) : "", legs: legs.length ? legs : [{ from: "", to: "", cargo: "", scu: "" }] };
     RT.formErr = ""; go("routes");

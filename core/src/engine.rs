@@ -275,6 +275,8 @@ pub struct Engine {
     raw: Mutex<Value>,
     /// Contracts followed from Game.log's notices.
     contracts: Mutex<crate::contracts::Contracts>,
+    pub_seq: std::sync::atomic::AtomicU64,
+    pub_last: Mutex<u64>,
     /// The game file stamp a schema refresh was last tried for.
     schema_tried: Mutex<Option<String>>,
     /// Telemetry-only snapshot, before Game.log info is added.
@@ -389,6 +391,8 @@ impl Engine {
             raw: Mutex::new(json!({})),
             contracts: Mutex::new(Default::default()),
             schema_tried: Mutex::new(None),
+            pub_seq: std::sync::atomic::AtomicU64::new(0),
+            pub_last: Mutex::new(0),
             tele_snap: Mutex::new(Snapshot::default()),
             snapshot: Mutex::new(Snapshot::default()),
             log_loc: Mutex::new(LogLocation::default()),
@@ -1149,6 +1153,9 @@ impl Engine {
 
     fn publish(&self) {
         self.settle_claim_guess();
+        // Game.log and telemetry publish from different threads: number each
+        // snapshot so an older one can't land after a newer one.
+        let seq = self.pub_seq.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
         let snap = self.compose();
         let prev = self.snapshot.lock().unwrap().clone();
 
@@ -1220,6 +1227,13 @@ impl Engine {
             s.environment = None;
             s
         };
+        // Held to the end, so check, store and send happen in order.
+        let mut order = self.pub_last.lock().unwrap();
+        if seq < *order {
+            return; // a newer snapshot already went out
+        }
+        *order = seq;
+        let prev = self.snapshot.lock().unwrap().clone();
         let important = strip(&prev) != strip(&snap);
         let vitals_changed = prev.vitals != snap.vitals || prev.environment != snap.environment;
         *self.snapshot.lock().unwrap() = snap.clone();
@@ -1229,6 +1243,7 @@ impl Engine {
             drop(last);
             self.emit(CoreEvent::Telemetry(snap));
         }
+        drop(order);
     }
 
     /// Telemetry death events carry no names. If Game.log doesn't report the

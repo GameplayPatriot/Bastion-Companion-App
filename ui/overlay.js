@@ -264,7 +264,8 @@ function newerAlerts(a, b) {
   }
   const ca = a.contract, cb = b.contract;
   // A contract you just took.
-  if (cb && cb.accepted_at && (!ca || ca.id !== cb.id) && Date.now() - new Date(cb.accepted_at).getTime() < 120e3) {
+  if (cb && cb.accepted_at && (!ca || ca.id !== cb.id) && !announced.has(cb.id) && Date.now() - new Date(cb.accepted_at).getTime() < 120e3) {
+    announced.add(cb.id);
     const n = cb.total || (cb.objectives || []).length;
     popup("contract_new", { icon: "check", color: "blue", kicker: "Contract accepted", title: cb.title,
       sub: cb.objective ? (n > 1 ? `${n} objectives · ` : "") + cb.objective : "", pill: "Contract accepted", pillSub: cb.title });
@@ -291,6 +292,9 @@ function newerAlerts(a, b) {
       popup("master_mode", { icon: "target", color: "blue", kicker: "Ship mode", title: `${sb.mode} mode`, sub: sb.mode === "NAV" ? "Shields and weapons are off for speed" : "", pill: `${sb.mode} mode` });
   }
 }
+
+// Contracts already announced, so one never pops up twice.
+const announced = new Set();
 
 // Countdown at the top during a quantum jump.
 let qtFrom = null;
