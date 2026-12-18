@@ -68,6 +68,22 @@
   ];
   const mockMsgs = { 31: [{ id: 1, mine: true, body: "I have 120 SCU now, rest tomorrow", at: new Date(Date.now() - 1800e3).toISOString() }, { id: 2, mine: false, body: "Meet at Levski, pad 3?", at: new Date(Date.now() - 600e3).toISOString() }], 32: [{ id: 3, mine: false, body: "Still have it?", at: new Date(Date.now() - 3600e3).toISOString() }] };
   const mockFlags = [{ id: 1, kind: "post", ref_id: 14, snapshot: "wts · Escort for hauling runs · Stanton · pay upfront, trust me", reason: "Asked me to pay before the run, then went quiet", status: "open", outcome: null, created_at: new Date(Date.now() - 5400e3).toISOString(), reporter: "Orla_Finch", target: "Pike_Larsen", target_id: "a4", target_reports: 2, target_suspended: false, still_there: true }];
+  const mockShare = { presence: true, fleet: true, stats: true, amounts: false };
+  const seen = (m) => new Date(Date.now() - m * 60e3).toISOString();
+  const mockCrew = [
+    { id: "me", name: "GameplayPatriot", me: true, verified: true, online: "game", seen_at: seen(0), place: "Port Tressler", ship: "Drake Cutlass Black", activity: "Flying", rank: "Founder", role: "admin" },
+    { id: "u2", name: "Vexa_Hauls", verified: true, online: "game", seen_at: seen(1), place: "Lorville", ship: "Drake Caterpillar", activity: "Flying", rank: "Officer", role: "admin" },
+    { id: "u3", name: "NovaHex", verified: true, online: "app", seen_at: seen(2), place: null, ship: null, activity: null, rank: "Member", role: "member" },
+    { id: "u4", name: "MarrowSC", verified: true, online: null, seen_at: seen(300), place: null, ship: null, activity: null, rank: "Recruit", role: "member" },
+    { id: "u5", name: "QuietOne", verified: true, online: null, seen_at: null, place: null, ship: null, activity: null, rank: null, role: "member" },
+  ];
+  const mockFriends = { friends: [{ id: "f1", name: "Wren_Atlas", online: "game", seen_at: seen(1) }, { id: "f2", name: "Kestrel_Rae", online: null, seen_at: seen(900) }], incoming: [{ id: "f3", name: "Juno_Varga", at: seen(45) }], outgoing: [] };
+  const mockDir = [
+    { sid: "PATRIOT", name: "Patriot Industries", blurb: "Industry, hauling and the odd bunker. Relaxed, organised ops.", recruiting: true, playtimes: "Americas evenings", focus: "Industry and hauling", members: 5, mine: true, asked: false },
+    { sid: "HAULERS", name: "Galactic Haulers Guild", blurb: "Cargo runs, trade loops and convoy escorts.", recruiting: true, playtimes: "Any time zone", focus: "Trading", members: 31, mine: false, asked: false },
+    { sid: "SCUK", name: "Star Citizen UK", blurb: "UK-based community org, all play styles.", recruiting: false, playtimes: "Europe evenings", focus: "Everything", members: 12, mine: false, asked: false },
+  ];
+  const mockListing = { sid: "PATRIOT", name: "Patriot Industries", listed: true, recruiting: true, blurb: "Industry, hauling and the odd bunker. Relaxed, organised ops.", playtimes: "Americas evenings", focus: "Industry and hauling" };
   const mockOrgs = { checked_at: null, orgs: [
     { sid: "PATRIOT", name: "Patriot Industries", rank: "Founder", main: true, source: "rsi", role: "admin", active: true, admins: 1, members: 4, pending_joins: 1 },
     { sid: "HAULERS", name: "Galactic Haulers Guild", rank: "Associate", main: false, source: "rsi", role: "member", active: true, admins: 2, members: 31, pending_joins: null },
@@ -386,6 +402,28 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       if (name === "trade_messages_list") { const c = mockChats.find((x) => x.id === a.p_chat); c.unread = false; return { post: mockPosts.find((p) => p.id === c.post_id), with: c.with, with_id: c.with_id, blocked: false, messages: mockMsgs[c.id] || [] }; }
       if (name === "trade_send") { const c = mockChats.find((x) => x.id === a.p_chat); (mockMsgs[c.id] ||= []).push({ id: Date.now(), mine: true, body: a.p_body, at: new Date().toISOString() }); c.last = a.p_body; c.last_at = new Date().toISOString(); return null; }
       if (name === "block_player" || name === "flag_submit") return null;
+      if (name === "my_blocks") return [];
+      if (name === "share_settings") return mockShare;
+      if (name === "share_settings_set") { Object.assign(mockShare, a.p); return mockShare; }
+      if (name === "presence_update" || name === "fleet_update" || name === "stats_update") return null;
+      if (name === "org_crew") return mockCrew;
+      if (name === "org_fleet") return { members: mockCrew.length, sharing: 4, owners: [
+        { name: "GameplayPatriot", id: "me", ships: ["Drake Cutlass Black", "Crusader C2 Hercules"], flying: "Drake Cutlass Black" },
+        { name: "Vexa_Hauls", id: "u2", ships: ["Drake Caterpillar", "Crusader C2 Hercules", "Anvil Valkyrie"], flying: "Drake Caterpillar" },
+        { name: "NovaHex", id: "u3", ships: ["Argo MOLE", "MISC Prospector"], flying: null },
+        { name: "MarrowSC", id: "u4", ships: ["Aegis Vulture", "Drake Cutlass Black"], flying: null }] };
+      if (name === "org_stats") return { members: mockCrew.length, rows: [
+        { name: "Vexa_Hauls", id: "u2", earned: 2140000, earned_pos: 1, missions: 31, kills: 4, deaths: 2, hours: 22.5 },
+        { name: "GameplayPatriot", id: "me", me: true, earned: 1380000, earned_pos: 2, missions: 18, kills: 7, deaths: 3, hours: 14 },
+        { name: "NovaHex", id: "u3", earned: null, earned_pos: 3, missions: 9, kills: 0, deaths: 1, hours: 11.2 }] };
+      if (name === "member_profile") { const m = mockCrew.find((x) => x.id === a.p_user) || mockCrew[0]; return { ...m, bio: "Hauler and part-time medic.", joined: "2026-12-05T00:00:00Z", friend: false, orgs: [{ sid: "PATRIOT", name: "Patriot Industries", rank: m.rank }], ships: ["Drake Caterpillar", "Crusader C2 Hercules"], stats: { missions: 31, kills: 4, deaths: 2, earned: 2140000, hours: 22.5 }, events: 6, posts: [{ id: 11, kind: "wts", item: "Gold", price: 6050 }] }; }
+      if (name === "friends_list") return mockFriends;
+      if (name === "friend_request") { mockFriends.outgoing.push({ id: "x" + Date.now(), name: a.p_handle, at: new Date().toISOString() }); return null; }
+      if (name === "friend_answer") { const i = mockFriends.incoming.findIndex((r) => r.id === a.p_user); if (i >= 0) { const r = mockFriends.incoming.splice(i, 1)[0]; if (a.p_accept) mockFriends.friends.push({ id: r.id, name: r.name, online: "app", seen_at: new Date().toISOString() }); } else { mockFriends.friends = mockFriends.friends.filter((f) => f.id !== a.p_user); mockFriends.outgoing = mockFriends.outgoing.filter((f) => f.id !== a.p_user); } return null; }
+      if (name === "org_directory") return mockDir.filter((o) => !a.p_q || (o.name + o.blurb).toLowerCase().includes(a.p_q.toLowerCase()));
+      if (name === "org_listing") return { ...mockListing };
+      if (name === "org_listing_set") { Object.assign(mockListing, a.p); return { ...mockListing }; }
+      if (name === "org_request_join") { const o = mockDir.find((x) => x.sid === a.p_sid); if (o) o.asked = true; return null; }
       if (name === "my_orgs") return { ...mockOrgs };
       throw "Unknown action";
     },

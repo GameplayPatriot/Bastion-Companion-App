@@ -1,4 +1,12 @@
 {
+  "0.4.0-beta.10": [
+    "Social Tools is live: Home, Crew, member profiles, Fleet, Stats, Friends and the Org directory now use real players instead of test data",
+    "Sharing settings: choose whether your org sees your status, place and ship, your ships, and your stats. Everything starts off",
+    "Friends: add people outside your org by their RSI handle",
+    "Org directory: org admins can list their org and turn recruiting on; players can apply to join",
+    "Switch account in your picture's menu, for testing with more than one Discord account",
+    "LFG is out for now"
+  ],
   "0.4.0-beta.9": [
     "New look: a side rail for Pilot, Database, My org, Everyone and Calendar, with each section's pages next to it",
     "A live status card on top: in game or not, your ship and place, and this session's aUEC and kills",
