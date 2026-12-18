@@ -515,6 +515,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       throw "Unknown admin action";
     },
     auth_cancel: () => { const c = mockAuth.cancel; mockAuth.cancel = null; if (c) c(); },
+    auth_delete_account: () => { mockAuth.signed_in = false; mockAuth.user = null; mockAuth.level = null; return mockAuth; },
     auth_sign_out: () => { mockAuth.signed_in = false; mockAuth.user = null; mockAuth.level = null; return mockAuth; },
     play_time: ({ channel }) => mockPlay(channel),
     rescan_play_time: ({ channel }) => mockPlay(channel),

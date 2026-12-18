@@ -5965,8 +5965,34 @@ PAGES.socialsettings = () => {
     sgroup("Blocked players", [(LIVE.blocks || []).length ? el("div", { class: "set-pad" }, LIVE.blocks.map((b) => el("div", { class: "soc-who" }, socAvatar(b.name, 26), el("span", { class: "grow" }, b.name),
       el("button", { class: "small ghost", onclick: async () => { await blockPlayer(b.id, b.name, false); LIVE.blocks = undefined; render(); } }, "Unblock"))))
       : srow("Nobody blocked", null, "Block someone from their trade post, a chat or their profile")]),
-    sgroup("Account", [srow("Switch account", el("button", { onclick: switchAccount }, "Switch account"), "Sign out and sign in with another Discord account, for testing with more than one player")]));
+    sgroup("Account", [srow("Switch account", el("button", { onclick: switchAccount }, "Switch account"), "Sign out and sign in with another Discord account, for testing with more than one player"),
+      deleteAccountRow()]));
 };
+
+// Delete the Social Tools account and everything Bastion's server keeps about
+// the player. Nothing on this PC is touched.
+const DEL = { open: false, text: "", busy: false };
+function deleteAccountRow() {
+  if (!DEL.open) return srow("Delete my Social Tools account", el("button", { class: "danger", onclick: () => { DEL.open = true; DEL.text = ""; render(); } }, "Delete account…"),
+    "Removes your profile, org memberships, friends, trade posts and messages, sharing and calendar RSVPs from Bastion's server, and bug reports sent with your name. Your history on this PC stays");
+  const ok = DEL.text.trim() === "DELETE";
+  return el("div", { class: "set-pad del-box", role: "group", "aria-label": "Delete account" },
+    el("b", {}, "Delete your Social Tools account?"),
+    el("div", { class: "faint", style: "margin:4px 0 8px;line-height:1.5" },
+      "This can't be undone. Bastion's server removes your profile, RSI verification, org memberships and requests, friends, blocks, status sharing, trade posts with their chats, messages you sent, calendar RSVPs, reports you made and bug reports sent with your name. Events you created for an org stay for the org without your name. Everything on this PC stays, and you can sign in again later as a new player."),
+    el("div", { class: "row", style: "gap:8px;justify-content:flex-start;flex-wrap:wrap" },
+      el("input", { value: DEL.text, placeholder: "Type DELETE", "aria-label": "Type DELETE to confirm", spellcheck: "false", autocomplete: "off", style: "width:160px",
+        oninput: (e) => { DEL.text = e.target.value; const b = e.target.parentNode.querySelector(".del-go"); if (b) b.disabled = DEL.busy || e.target.value.trim() !== "DELETE"; } }),
+      el("button", { class: "danger del-go", disabled: !ok || DEL.busy, onclick: async () => {
+        DEL.busy = true; render();
+        try {
+          authChanged(await api.invoke("auth_delete_account"));
+          Object.assign(DEL, { open: false, text: "", busy: false });
+          toast("Your Social Tools account and its data were deleted", "good");
+        } catch (e) { DEL.busy = false; toast(String(e), "error"); render(); }
+      } }, DEL.busy ? "Deleting…" : "Delete everything"),
+      el("button", { class: "ghost", disabled: DEL.busy, onclick: () => { Object.assign(DEL, { open: false, text: "" }); render(); } }, "Cancel")));
+}
 
 // Switch account: sign out, then start a new sign-in. On Discord's page, use
 // "Not you?" to pick the other account.
@@ -6372,7 +6398,7 @@ function settingsView(s) {
     }, draw: () => [releaseSection(s, commit), sgroup("About Bastion", [el("div", { class: "set-pad", style: "line-height:1.55;font-size:13px" },
       el("p", { style: "margin:0 0 8px" }, "Bastion is a free, fan-made companion app for Star Citizen. It reads the game's Game.log, keybindings and telemetry, and never changes the game."),
       el("p", { style: "margin:0 0 8px" }, el("b", {}, "Your data: "), "everything Bastion reads from the game stays on this PC; the game's telemetry never leaves it. Social Tools are optional: if you sign in, Bastion's server keeps your profile, org, trade posts, messages and calendar events, and your org sees your in-game status and Game.log place only if you turn status sharing on. Bug reports are sent only when you choose, with your tokens, passphrases and personal details removed."),
-      el("p", { style: "margin:0 0 8px" }, el("b", {}, "Contact: "), "Report a bug in the sidebar, or an issue on Bastion's GitHub page, for support, privacy questions or to have your Social Tools data deleted."),
+      el("p", { style: "margin:0 0 8px" }, el("b", {}, "Contact: "), "Report a bug in the sidebar, or an issue on Bastion's GitHub page, for support and privacy questions. To delete your Social Tools account and its data yourself: Social Tools › Sharing settings › Delete account."),
       el("p", { class: "faint", style: "margin:0" }, "Bastion is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games. Star Citizen is a trademark of Cloud Imperium Games. Telemetry is read with CIG's official schema from the Star Citizen SDK, under the Star Citizen Developer Terms and Licence."))])] },
     { id: "data", label: "Names & data", draw: () => [
       namesSection(),

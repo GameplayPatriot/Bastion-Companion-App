@@ -807,6 +807,14 @@ impl Auth {
         Ok(pick(&v, &PROFILE_FIELDS))
     }
 
+    /// Delete this player's Social Tools account and everything Bastion's
+    /// server keeps about them, then forget the sign-in on this PC.
+    pub async fn delete_account(&self) -> Result<Status, String> {
+        self.call(reqwest::Method::POST, "/functions/v1/delete-account", Some(serde_json::json!({ "confirm": "DELETE" })), false).await?;
+        self.forget();
+        Ok(self.status())
+    }
+
     /// The RSI handle check: "start" (with a handle) gives a code for the RSI
     /// bio; "check" looks for it on the public RSI profile.
     pub async fn rsi(&self, action: &str, handle: Option<String>) -> Result<Value, String> {

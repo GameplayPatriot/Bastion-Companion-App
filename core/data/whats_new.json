@@ -4,6 +4,7 @@
     "Status sharing no longer sends anything from the game's telemetry, as CIG's developer terms ask. Your org sees whether you're in game and your place from Game.log; your ship, activity and shard aren't shared any more, and \"Same shard\" is gone",
     "Fixed: a contract you track in the game now shows from the telemetry (title, giver, objective, time left). The game sends its details once and Bastion was dropping them on the next update",
     "A tracked contract that Game.log says has ended no longer lingers on the card",
+    "New: delete your Social Tools account and everything Bastion's server keeps about you, in Social Tools \u203a Sharing settings \u203a Delete account. Your history on this PC stays",
     "New About box in Settings \u203a Updates: what Bastion does, how it uses your data and how to reach us. Bastion is unofficial and independent, and neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games"
   ],
   "0.4.1": [
