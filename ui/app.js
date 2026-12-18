@@ -358,6 +358,7 @@ function updateRail() {
   const hints = {};
   function hintsToday() { if (typeof CAL === "undefined" || !CAL.list) return ""; const today = dayKey(new Date()); const ev = CAL.list.find((e) => e.status !== "cancelled" && !e.all_day && (() => { const [a, b] = eventDays(e); return today >= a && today <= b; })()); return ev ? (new Date(ev.starts_at).getHours() >= 17 ? "tonight" : "today") : ""; }
   const ships = (S.state.hangar || S.hangar || []).length; if (ships) hints.hangar = `${ships} ship${ships === 1 ? "" : "s"}`;
+  try { const n = RT.missions.filter((m) => m.on && !rtDelivered(m)).length; if (n) hints.routes = `${n} mission${n === 1 ? "" : "s"}`; } catch {}
   if (typeof CAL !== "undefined" && CAL.list) {
     const today = dayKey(new Date());
     const todays = CAL.list.filter((e) => e.status !== "cancelled" && (() => { const [a, b] = eventDays(e); return today >= a && today <= b; })() && !e.all_day);
@@ -398,7 +399,7 @@ function updateStatusBar() {
 // Ctrl K search: pages, commodities, refining, ships and items in one place
 // ---------------------------------------------------------------------------
 const PAL = { open: false, items: [], sel: 0, seq: 0, timer: null };
-const PAGE_WORDS = { kills: "kill feed deaths combat", transactions: "money wallet auec", hangar: "ships fleet", inventory: "items stash",
+const PAGE_WORDS = { kills: "kill feed deaths combat", transactions: "money wallet auec", hangar: "ships fleet", routes: "route planner hauling haul contracts missions delivery cargo stops pickup drop off", inventory: "items stash",
   market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", refinery: "refine ore yield", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "options setup theme colours colors look terminal teal industrial mfd start-up startup splash loading screen ptu live eptu version channel", home: "org home social", crew: "members location social org", trade: "board buy sell listings wts wtb chat pickup social", calendar: "calendar events ops operations free fly patch ptu schedule rsvp social", fleet: "org fleet ships social", stats: "org stats leaderboard social", orgdir: "orgs org directory recruiting social", friends: "friends social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
 
 function openPalette(text = "") {
@@ -2861,6 +2862,358 @@ function kbMatch(r, q) {
   return q.split(/\s+/).filter(Boolean).every((w) => hay.includes(w) || (KB_SYN[w] || []).some(whole) ||
     Object.entries(KB_SYN).some(([k, v]) => k.startsWith(w) && w.length >= 3 && v.some(whole)));
 }
+
+// ---------------------------------------------------------------------------
+// Route Planner: type in hauling contracts and get the shortest order of
+// pickups and drop-offs that never overfills the hold. Places and distances
+// come from UEX (terminals with freight elevators, terminals_distances).
+// Everything is saved on this PC only.
+// ---------------------------------------------------------------------------
+const RT_COLORS = ["#6aa4ff", "#f0b341", "#3ccf8e", "#c58bf2", "#f07a5a", "#5fd3e0", "#e88fb4", "#a3c95a"];
+const RT_STOP_MIN = 6;        // landing, freight elevator, take-off
+const RT_MIN_PER_GM = 0.4;    // rough quantum travel
+const RT_GUESS_GM = 30;       // same system, no UEX distance yet
+const RT_CROSS_GM = 250;      // another system, no UEX distance
+const RT_DIST_DAYS = 14;
+const RT = (() => {
+  let saved = {}, dist = {};
+  try { saved = JSON.parse(localStorage.getItem("bastion.routePlanner") || "{}") || {}; } catch {}
+  try { dist = JSON.parse(localStorage.getItem("bastion.routeDist") || "{}") || {}; } catch {}
+  return {
+    missions: saved.missions || [], ship: saved.ship || "", scu: saved.scu || 0, start: saved.start || "",
+    done: saved.done || {}, doneLog: saved.doneLog || [], nextId: saved.nextId || 1,
+    form: null, formErr: "", places: null, placesErr: "", loadingPlaces: false, vehicles: null,
+    dist, pending: new Set(),
+  };
+})();
+function rtSave() {
+  try { localStorage.setItem("bastion.routePlanner", JSON.stringify({ missions: RT.missions, ship: RT.ship, scu: RT.scu, start: RT.start, done: RT.done, doneLog: RT.doneLog, nextId: RT.nextId })); } catch {}
+}
+// Re-draw unless the person is typing in the mission form.
+const rtRedraw = () => { if (S.page === "routes" && !RT.form) render(); };
+
+function rtLoadPlaces() {
+  if (RT.loadingPlaces) return;
+  RT.loadingPlaces = true; RT.placesErr = "";
+  uexCached("terminals").then((rows) => {
+    rows = rows || [];
+    let use = rows.filter((t) => +t.has_freight_elevator === 1 && +t.is_available_live !== 0);
+    if (!use.length) use = rows.filter((t) => t.type === "commodity"); // older data without the elevator flag
+    const map = new Map();
+    for (const t of use) {
+      const place = t.space_station_name || t.outpost_name || t.city_name || t.displayname || t.name;
+      if (!place) continue;
+      const sys = t.star_system_name || "", k = (place + "|" + sys).toLowerCase(), cur = map.get(k);
+      if (!cur || (t.type === "commodity" && cur.type !== "commodity"))
+        map.set(k, { id: +t.id, place, sys, type: t.type, near: t.moon_name || t.planet_name || t.orbit_name || "" });
+    }
+    const list = [...map.values()], count = new Map();
+    list.forEach((p) => count.set(p.place.toLowerCase(), (count.get(p.place.toLowerCase()) || 0) + 1));
+    list.forEach((p) => { p.label = count.get(p.place.toLowerCase()) > 1 && p.sys ? `${p.place} (${p.sys})` : p.place; });
+    RT.places = list.sort((a, b) => a.sys.localeCompare(b.sys) || a.label.localeCompare(b.label));
+  }).catch((e) => { RT.placesErr = String(e); })
+    .finally(() => { RT.loadingPlaces = false; if (S.page === "routes") render(); });
+}
+const rtPlace = (label) => { const l = String(label || "").trim().toLowerCase(); return l ? (RT.places || []).find((p) => p.label.toLowerCase() === l) || null : null; };
+
+const rtKey = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+function rtDist(a, b) {
+  if (!a || !b || a.id === b.id) return { d: 0, known: true };
+  const c = RT.dist[rtKey(a.id, b.id)];
+  if (c && c.d != null) return { d: c.d, known: true };
+  return { d: a.sys && b.sys && a.sys !== b.sys ? RT_CROSS_GM : RT_GUESS_GM, known: false };
+}
+// Ask UEX for any pair we don't have yet (three at a time), then re-plan.
+function rtFetchDists(places) {
+  const ids = [...new Set(places.filter(Boolean).map((p) => p.id))], todo = [], now = Date.now();
+  for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+    const k = rtKey(ids[i], ids[j]), c = RT.dist[k];
+    if ((!c || now - c.at > RT_DIST_DAYS * 864e5) && !RT.pending.has(k)) todo.push([ids[i], ids[j], k]);
+  }
+  if (!todo.length) return;
+  todo.forEach((t) => RT.pending.add(t[2]));
+  let next = 0;
+  const worker = async () => {
+    while (next < todo.length) {
+      const [a, b, k] = todo[next++];
+      try {
+        const v = await call("uex", { resource: "terminals_distances", params: { id_terminal_origin: String(a), id_terminal_destination: String(b) } });
+        const row = Array.isArray(v) ? v[0] : v, d = row && row.distance != null && isFinite(+row.distance) ? +row.distance : null;
+        RT.dist[k] = { d, at: Date.now() };
+      } catch {
+        RT.dist[k] = { d: null, at: Date.now() - (RT_DIST_DAYS * 864e5 - 6 * 36e5) }; // try again in about 6 hours
+      } finally { RT.pending.delete(k); }
+    }
+  };
+  Promise.all([worker(), worker(), worker()]).then(() => {
+    try { localStorage.setItem("bastion.routeDist", JSON.stringify(RT.dist)); } catch {}
+    rtRedraw();
+  });
+}
+
+// Best order: shortest total distance, hold never over capacity.
+// legs: [{ key, m, from, to, scu, cargo, picked }]; start: place or null.
+function rtSolve(legs, cap, start) {
+  if (!legs.length) return { stops: [], gm: 0, mins: 0 };
+  const big = legs.find((l) => l.scu > cap);
+  if (big) return { err: `${fmt(big.scu)} SCU of ${big.cargo} won't fit in ${fmt(cap)} SCU. Pick a bigger ship, or split that contract.` };
+  const aboard = legs.filter((l) => l.picked).reduce((a, l) => a + l.scu, 0);
+  if (aboard > cap) return { err: `You already have ${fmt(aboard)} SCU aboard, more than this ship's ${fmt(cap)} SCU. Check the ship.` };
+  const n = legs.length, total = legs.reduce((a, l) => a + (l.picked ? 1 : 2), 0);
+  const D = (a, b) => rtDist(a, b).d;
+  const moves = (picked, dropped, load) => {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      if (!picked[i] && load + legs[i].scu <= cap) out.push([i, "load"]);
+      else if (picked[i] && !dropped[i]) out.push([i, "drop"]);
+    }
+    return out;
+  };
+  // Nearest-next first: a good route straight away and a bound for the search.
+  let best = (() => {
+    const picked = legs.map((l) => !!l.picked), dropped = legs.map(() => false), path = [];
+    let loc = start, load = aboard, d = 0;
+    while (path.length < total) {
+      const opts = moves(picked, dropped, load);
+      if (!opts.length) return null;
+      let pick = opts[0], pd = Infinity;
+      for (const o of opts) { const to = o[1] === "load" ? legs[o[0]].from : legs[o[0]].to, dd = D(loc, to); if (dd < pd) { pd = dd; pick = o; } }
+      const [i, act] = pick, L = legs[i];
+      if (act === "load") { picked[i] = true; load += L.scu; loc = L.from; } else { dropped[i] = true; load -= L.scu; loc = L.to; }
+      d += pd; path.push(pick);
+    }
+    return { d, path };
+  })();
+  const picked = legs.map((l) => !!l.picked), dropped = legs.map(() => false), path = [];
+  let tries = 0;
+  const dfs = (loc, load, d, done) => {
+    if (++tries > 300000 || (best && d >= best.d - 1e-9)) return;
+    if (done === total) { best = { d, path: path.slice() }; return; }
+    for (const [i, act] of moves(picked, dropped, load)) {
+      const L = legs[i];
+      if (act === "load") { picked[i] = true; path.push([i, act]); dfs(L.from, load + L.scu, d + D(loc, L.from), done + 1); path.pop(); picked[i] = false; }
+      else { dropped[i] = true; path.push([i, act]); dfs(L.to, load - L.scu, d + D(loc, L.to), done + 1); path.pop(); dropped[i] = false; }
+    }
+  };
+  dfs(start, aboard, 0, 0);
+  if (!best) return { err: "No order fits this hold. Try a bigger ship." };
+  // Group into stops.
+  const stops = []; let prev = start, t = 0, gm = 0, hold = legs.filter((l) => l.picked), guessed = false;
+  for (const [i, act] of best.path) {
+    const L = legs[i], at = act === "load" ? L.from : L.to;
+    let s = stops[stops.length - 1];
+    if (!s || s.at.id !== at.id) {
+      const dd = rtDist(prev, at); gm += dd.d; t += dd.d * RT_MIN_PER_GM + RT_STOP_MIN; if (!dd.known) guessed = true;
+      s = { at, gm: dd.d, known: dd.known, first: !prev, t, acts: [] }; stops.push(s); prev = at;
+    }
+    s.acts.push({ act, leg: L });
+    hold = act === "load" ? [...hold, L] : hold.filter((x) => x !== L);
+    s.hold = hold;
+  }
+  const dropStop = new Map(), finish = new Map();
+  stops.forEach((s, si) => s.acts.forEach((a) => { if (a.act === "drop") { dropStop.set(a.leg, si); finish.set(a.leg.m, s.t); } }));
+  stops.forEach((s) => { s.packing = s.acts.filter((a) => a.act === "load").map((a) => a.leg).sort((a, b) => dropStop.get(b) - dropStop.get(a)); });
+  return { stops, gm, mins: t, finish, guessed };
+}
+
+const rtColor = (m) => RT_COLORS[(m.c || 0) % RT_COLORS.length];
+const rtLegDone = (m, li, act) => !!RT.done[`${m.id}:${li}:${act}`];
+const rtDelivered = (m) => m.legs.length > 0 && m.legs.every((_, li) => rtLegDone(m, li, "drop"));
+const rtLeft = (m) => (m.mins ? m.mins - (Date.now() - (m.added || Date.now())) / 60e3 : null);
+function rtVehicle(name) {
+  const n = normName(name), vs = RT.vehicles || [];
+  return vs.find((x) => normName(x.name_full || x.name) === n) || vs.find((x) => normName(x.name) === n) || vs.find((x) => n.endsWith(" " + normName(x.name))) || null;
+}
+
+function rtForm() {
+  const F = RT.form, places = RT.places || [];
+  const leg = (l, i) => el("div", { class: "rt-fleg" },
+    el("div", { class: "row", style: "gap:8px" }, el("span", { class: "faint grow", style: "font-size:12.5px" }, F.legs.length > 1 ? `Cargo ${i + 1}` : "Cargo"),
+      el("button", { class: "ghost small", "aria-label": "Remove this cargo line", title: "Remove this cargo line", disabled: F.legs.length === 1, onclick: () => { F.legs.splice(i, 1); render(); } }, "×")),
+    el("input", { list: "rt-places", placeholder: "Pick up at", "aria-label": "Pick up at", value: l.from, oninput: (e) => { l.from = e.target.value; } }),
+    el("input", { list: "rt-places", placeholder: "Deliver to", "aria-label": "Deliver to", value: l.to, oninput: (e) => { l.to = e.target.value; } }),
+    el("div", { class: "rt-fleg-row two" },
+      el("input", { placeholder: "Cargo, e.g. Agricium", "aria-label": "Cargo", value: l.cargo, oninput: (e) => { l.cargo = e.target.value; } }),
+      el("input", { type: "number", min: "1", step: "1", inputmode: "numeric", placeholder: "SCU", "aria-label": "SCU", value: l.scu, oninput: (e) => { l.scu = e.target.value; } })));
+  const save = () => {
+    const legs = F.legs.map((l) => ({ from: rtPlace(l.from)?.label || l.from.trim(), to: rtPlace(l.to)?.label || l.to.trim(), cargo: l.cargo.trim() || "Cargo", scu: Math.floor(+l.scu || 0) }));
+    const unknown = legs.flatMap((l) => [l.from, l.to]).find((p) => p && !rtPlace(p));
+    if (legs.some((l) => !l.from || !l.to || l.scu <= 0)) { RT.formErr = "Each cargo line needs a pickup, a drop-off and an SCU amount."; return render(); }
+    if (legs.some((l) => l.from === l.to)) { RT.formErr = "A pickup and its drop-off can't be the same place."; return render(); }
+    if (unknown) { RT.formErr = `"${unknown}" isn't in the list of places with a freight elevator. Pick one from the list as you type.`; return render(); }
+    const m = { id: F.id || RT.nextId, c: F.c ?? (RT.nextId - 1), name: F.name.trim() || `Mission ${F.id || RT.nextId}`, reward: Math.floor(+String(F.reward).replace(/[^0-9]/g, "") || 0),
+      mins: Math.floor(+F.mins || 0), added: Date.now(), on: true, legs };
+    if (F.id) {
+      const old = RT.missions.find((x) => x.id === F.id);
+      if (old && JSON.stringify(old.legs) !== JSON.stringify(legs)) Object.keys(RT.done).forEach((k) => { if (k.startsWith(F.id + ":")) delete RT.done[k]; });
+      m.on = old ? old.on : true;
+      RT.missions = RT.missions.map((x) => (x.id === F.id ? m : x));
+    } else { RT.missions.push(m); RT.nextId++; }
+    RT.form = null; RT.formErr = ""; rtSave(); render();
+  };
+  return el("div", { class: "rt-form" },
+    el("b", {}, F.id ? "Edit mission" : "New mission"),
+    el("input", { placeholder: "Name, e.g. Covalex Hurston run", "aria-label": "Mission name", value: F.name, oninput: (e) => { F.name = e.target.value; } }),
+    el("div", { class: "rt-fleg-row two" },
+      el("label", { class: "rt-lab" }, el("span", { class: "faint" }, "Reward (aUEC)"), el("input", { inputmode: "numeric", value: F.reward, oninput: (e) => { F.reward = e.target.value; } })),
+      el("label", { class: "rt-lab" }, el("span", { class: "faint" }, "Time left (minutes)"), el("input", { type: "number", min: "0", step: "1", inputmode: "numeric", placeholder: "No timer", value: F.mins, oninput: (e) => { F.mins = e.target.value; } }))),
+    !places.length ? el("div", { class: "faint" }, RT.loadingPlaces ? "Loading places from UEX…" : "No places loaded from UEX yet.") : null,
+    F.legs.map(leg),
+    el("button", { class: "ghost small", style: "align-self:flex-start", onclick: () => { F.legs.push({ from: F.legs[F.legs.length - 1]?.from || "", to: "", cargo: "", scu: "" }); render(); } }, "+ Another pickup or drop-off"),
+    RT.formErr ? el("div", { class: "warn", style: "font-size:13px" }, RT.formErr) : null,
+    el("div", { class: "row", style: "gap:8px;justify-content:flex-start" },
+      el("button", { class: "primary", onclick: save }, F.id ? "Save mission" : "Add mission"),
+      el("button", { onclick: () => { RT.form = null; RT.formErr = ""; render(); } }, "Cancel")),
+    el("datalist", { id: "rt-places" }, places.map((p) => el("option", { value: p.label }, [p.near, p.sys].filter(Boolean).join(" · ")))));
+}
+
+PAGES.routes = () => {
+  if (!RT.places && !RT.loadingPlaces && !RT.placesErr) rtLoadPlaces();
+  if (!RT.vehicles) { RT.vehicles = []; uexCached("vehicles").then((v) => { RT.vehicles = v || []; rtRedraw(); }).catch(() => {}); }
+
+  // Ship: the one you're flying, then your hangar, then every ship with cargo.
+  const cur = S.state?.snapshot?.vehicle || "";
+  const owned = (S.fleet?.owned || []).map((x) => x.name);
+  const withScu = (RT.vehicles || []).filter((v) => +v.scu > 0).map((v) => v.name_full || v.name);
+  if (!RT.ship) {
+    const first = [cur, ...owned].find((n) => n && +rtVehicle(n)?.scu > 0);
+    if (first) { RT.ship = first; RT.scu = +rtVehicle(first).scu; }
+  }
+  const opt = (n, label) => el("option", { value: n, selected: n === RT.ship }, label || n);
+  const scuOf = (n) => { const v = rtVehicle(n); return v && +v.scu ? ` · ${fmt(+v.scu)} SCU` : ""; };
+  const groups = [
+    cur ? el("optgroup", { label: "Flying now" }, opt(cur, cur + scuOf(cur))) : null,
+    owned.length ? el("optgroup", { label: "Your hangar" }, [...new Set(owned)].map((n) => opt(n, n + scuOf(n)))) : null,
+    withScu.length ? el("optgroup", { label: "All ships with cargo" }, [...new Set(withScu)].sort().map((n) => opt(n, n + scuOf(n)))) : null,
+  ];
+  const known = [cur, ...owned, ...withScu].includes(RT.ship);
+  const shipSel = el("select", { "aria-label": "Ship", style: "width:290px", onchange: (e) => { RT.ship = e.target.value; const v = rtVehicle(RT.ship); if (v && +v.scu) RT.scu = +v.scu; rtSave(); render(); } },
+    !RT.ship ? el("option", { value: "", selected: true }, "Pick your ship") : null, RT.ship && !known ? opt(RT.ship) : null, groups);
+  const scuIn = el("input", { type: "number", min: "1", step: "1", inputmode: "numeric", value: RT.scu || "", "aria-label": "Hold size in SCU", title: "Hold size in SCU. Change it if your ship carries more or less.", style: "width:90px",
+    onchange: (e) => { RT.scu = Math.max(0, Math.floor(+e.target.value || 0)); rtSave(); render(); } });
+
+  const places = RT.places || [];
+  const bySys = new Map(); places.forEach((p) => { if (!bySys.has(p.sys)) bySys.set(p.sys, []); bySys.get(p.sys).push(p); });
+  const startSel = el("select", { "aria-label": "Starting at", style: "width:220px", disabled: RT.doneLog.length > 0, title: RT.doneLog.length ? "The route goes on from your last finished stop" : "",
+    onchange: (e) => { RT.start = e.target.value; rtSave(); render(); } },
+    el("option", { value: "", selected: !RT.start }, "Your first pickup"),
+    [...bySys].map(([sys, list]) => el("optgroup", { label: sys || "Other" }, list.map((p) => el("option", { value: p.label, selected: p.label === RT.start }, p.label)))));
+
+  // Legs still to do, from ticked-on missions.
+  const active = RT.missions.filter((m) => m.on && !rtDelivered(m));
+  const missing = new Set(), legs = [];
+  for (const m of active) m.legs.forEach((l, li) => {
+    if (rtLegDone(m, li, "drop")) return;
+    const from = rtPlace(l.from), to = rtPlace(l.to);
+    if (places.length && (!from || !to)) { missing.add(!from ? l.from : l.to); return; }
+    if (!from || !to) return;
+    legs.push({ key: `${m.id}:${li}`, m, li, from, to, scu: l.scu, cargo: l.cargo, picked: rtLegDone(m, li, "load") });
+  });
+  const lastDone = RT.doneLog.length ? rtPlace(RT.doneLog[RT.doneLog.length - 1].at) : null;
+  const start = lastDone || rtPlace(RT.start);
+  if (places.length) rtFetchDists([start, ...legs.flatMap((l) => [l.from, l.to])]);
+  const cap = RT.scu || 0;
+  const R = !places.length ? { stops: [] } : !cap ? { err: "Pick your ship, or type its hold size in SCU." } : rtSolve(legs, cap, start);
+  const stops = R.stops || [];
+  const waiting = RT.pending.size;
+
+  const tick = (s) => {
+    const keys = s.acts.map((a) => `${a.leg.key}:${a.act}`);
+    keys.forEach((k) => { RT.done[k] = true; });
+    RT.doneLog.push({ at: s.at.label, keys, what: s.acts.map((a) => (a.act === "load" ? "+" : "−") + a.leg.scu + " " + a.leg.cargo).join(", ") });
+    rtSave(); render();
+  };
+  const undo = () => { const last = RT.doneLog.pop(); if (last) last.keys.forEach((k) => delete RT.done[k]); rtSave(); render(); };
+
+  // ---- missions column ----
+  const delivered = RT.missions.filter(rtDelivered);
+  const mission = (m) => {
+    const left = rtLeft(m), done = rtDelivered(m);
+    return el("div", { class: "rt-m" + (m.on && !done ? "" : " off") },
+      el("div", { class: "rt-m-top" },
+        el("input", { type: "checkbox", checked: m.on, disabled: done, "aria-label": "Include in the route", title: "Include in the route", onchange: () => { m.on = !m.on; rtSave(); render(); } }),
+        el("span", { class: "rt-dot", style: `background:${rtColor(m)}` }),
+        el("b", { class: "grow rt-ell" }, m.name),
+        done ? el("span", { class: "badge pos" }, "Delivered") : el("button", { class: "ghost small", onclick: () => { RT.form = { id: m.id, c: m.c, name: m.name, reward: m.reward || "", mins: left != null ? Math.max(0, Math.round(left)) : "", legs: m.legs.map((l) => ({ ...l, scu: String(l.scu) })) }; RT.formErr = ""; render(); } }, "Edit"),
+        el("button", { class: "ghost small", "aria-label": "Remove mission", title: "Remove mission", onclick: () => { RT.missions = RT.missions.filter((x) => x !== m); Object.keys(RT.done).forEach((k) => { if (k.startsWith(m.id + ":")) delete RT.done[k]; }); RT.doneLog = RT.doneLog.filter((d) => !d.keys.some((k) => k.startsWith(m.id + ":"))); rtSave(); render(); } }, "×")),
+      el("div", { class: "faint rt-m-meta" }, [m.reward ? fmt(m.reward) + " aUEC" : null, left == null ? null : left > 0 ? fmtMins(left) + " left" : "time's up", fmt(m.legs.reduce((a, l) => a + l.scu, 0)) + " SCU"].filter(Boolean).join(" · ")),
+      m.legs.map((l, li) => el("div", { class: "rt-m-leg" + (rtLegDone(m, li, "drop") ? " done" : "") },
+        rtLegDone(m, li, "drop") ? "✓ " : rtLegDone(m, li, "load") ? "▸ " : "", l.from, " → ", l.to, el("span", { class: "faint" }, ` · ${fmt(l.scu)} SCU ${l.cargo}`))));
+  };
+  const missionsCol = el("div", { class: "card rt-col" },
+    el("div", { class: "row" }, el("span", { class: "rt-k grow" }, "Missions"), el("span", { class: "faint", style: "font-size:12.5px" }, RT.missions.length ? `${active.length} in the route` : "")),
+    RT.form ? rtForm() : [
+      RT.missions.length ? null : el("div", { class: "faint", style: "line-height:1.5" }, "Add the hauling contracts you've accepted: where each load is picked up, where it goes, and how many SCU."),
+      el("div", { class: "rt-mlist" }, RT.missions.map(mission)),
+      el("button", { class: "rt-add", onclick: () => { RT.form = { id: null, name: "", reward: "", mins: "", legs: [{ from: "", to: "", cargo: "", scu: "" }] }; RT.formErr = ""; render(); } }, "+ Add mission"),
+      delivered.length ? el("button", { class: "ghost small", style: "align-self:flex-start", onclick: () => {
+        const gone = new Set(delivered.map((m) => m.id + ":"));
+        RT.missions = RT.missions.filter((m) => !rtDelivered(m));
+        Object.keys(RT.done).forEach((k) => { if ([...gone].some((g) => k.startsWith(g))) delete RT.done[k]; });
+        RT.doneLog = RT.doneLog.filter((d) => !d.keys.some((k) => [...gone].some((g) => k.startsWith(g))));
+        rtSave(); render(); } }, `Clear ${delivered.length} delivered`) : null,
+    ]);
+
+  // ---- route column ----
+  const stop = (s, i) => el("div", { class: "rt-stop" + (i === 0 ? " next" : "") },
+    el("div", { class: "rt-rail" }, el("span", { class: "rt-line" }), el("span", { class: "rt-num" }, String(i + 1)), el("span", { class: "rt-line grow" })),
+    el("div", { class: "rt-body" },
+      el("div", { class: "rt-stop-top" },
+        el("b", { class: "rt-place" }, s.at.label),
+        el("span", { class: "mono faint", style: "font-size:12px", title: s.known ? "" : "UEX has no distance for this pair yet, so this is a guess" }, s.first ? "start" : s.gm < 1 ? "same area" : (s.known ? "" : "~") + s.gm.toFixed(1) + " Gm"),
+        el("span", { class: "grow" }),
+        el("span", { class: "faint", style: "font-size:12.5px" }, "about " + fmtMins(s.t) + " in"),
+        i === 0 ? el("button", { class: "small", onclick: () => tick(s), title: "Mark everything at this stop as done" }, "✓ Done here") : null),
+      el("div", { class: "rt-acts" }, s.acts.map((a) => { const c = rtColor(a.leg.m); return el("span", { class: "rt-act", style: `background:${c}22;border-color:${c}55` }, el("b", { style: `color:${c}` }, a.act === "load" ? "Load" : "Drop"), ` ${fmt(a.leg.scu)} SCU ${a.leg.cargo}`); })),
+      el("div", { class: "rt-holdrow" },
+        el("div", { class: "rt-hold" }, s.hold.map((l) => el("span", { style: `width:${(l.scu / cap) * 100}%;background:${rtColor(l.m)}` }))),
+        el("span", { class: "mono faint", style: "font-size:11.5px;min-width:96px;text-align:right" }, `${fmt(s.hold.reduce((a, l) => a + l.scu, 0))} / ${fmt(cap)} SCU`))));
+  const routeCol = el("div", { class: "card rt-col" },
+    el("div", { class: "row" }, el("span", { class: "rt-k grow" }, "Best route"),
+      el("span", { class: "faint", style: "font-size:12.5px" }, waiting ? `Getting distances from UEX… ${waiting} left` : stops.length ? `${stops.length} stop${stops.length === 1 ? "" : "s"} · ${fmt(cap)} SCU hold` : "")),
+    RT.placesErr ? el("div", { class: "banner" }, "Couldn't load places from UEX: ", RT.placesErr, " ", el("button", { class: "small", onclick: () => { RT.placesErr = ""; delete S.uex["terminals{}"]; rtLoadPlaces(); } }, "Try again")) : null,
+    !places.length && !RT.placesErr ? el("div", { class: "faint" }, "Loading places from UEX…") : null,
+    missing.size ? el("div", { class: "banner" }, `Not in UEX's list any more: ${[...missing].join(", ")}. Edit those missions.`) : null,
+    R.err ? el("div", { class: "banner warn" }, R.err) : null,
+    RT.doneLog.length ? el("div", { class: "rt-done" },
+      el("span", { class: "pos" }, "✓"), el("span", { class: "grow" }, `${RT.doneLog.length} stop${RT.doneLog.length === 1 ? "" : "s"} done · last: ${RT.doneLog[RT.doneLog.length - 1].at}`),
+      el("button", { class: "ghost small", onclick: undo }, "Undo")) : null,
+    places.length && !legs.length && !R.err ? el("div", { class: "faint", style: "padding:14px 0" }, RT.missions.length ? (delivered.length === RT.missions.length ? "All delivered. Nice run." : "Tick a mission on the left to plan its route.") : "Add a mission to see the best route.") : null,
+    el("div", { class: "rt-stops" },
+      stops.length && start ? el("div", { class: "rt-startrow" }, el("span", { class: "rt-startdot" }, "▲"), el("b", {}, start.label), el("span", { class: "faint" }, lastDone ? "your last stop" : "you start here")) : null,
+      stops.map(stop)));
+
+  // ---- side column ----
+  const reward = active.reduce((a, m) => a + (m.reward || 0), 0);
+  const stat = (k, v, cls2) => el("div", {}, el("div", { class: "rt-k" }, k), el("div", { class: "rt-big " + (cls2 || "") }, v));
+  const timers = active.filter((m) => R.finish?.has(m));
+  const packs = stops.filter((s) => s.packing.length);
+  const sideCol = el("div", { class: "rt-side" },
+    el("div", { class: "card rt-stats" },
+      stat("Distance", stops.length ? (R.guessed ? "~" : "") + R.gm.toFixed(1) + " Gm" : "—"),
+      stat("Time", stops.length ? "~" + fmtMins(R.mins) : "—"),
+      stat("Reward", reward ? fmt(reward) + " aUEC" : "—"),
+      stat("Per hour", stops.length && reward && R.mins ? fmt(reward / (R.mins / 60)) + " /h" : "—", "pos")),
+    timers.length ? el("div", { class: "card rt-col" }, el("span", { class: "rt-k" }, "Timers"),
+      timers.map((m) => {
+        const left = rtLeft(m), t = R.finish.get(m), late = left != null && t > left;
+        return el("div", { class: "row", style: "gap:8px" }, el("span", { class: "rt-dot", style: `background:${rtColor(m)}` }), el("span", { class: "grow rt-ell", style: "font-size:13.5px" }, m.name),
+          el("span", { class: late ? "warn" : "pos", style: "font-size:12.5px;white-space:nowrap" }, left == null ? "no timer" : late ? `late by ~${fmtMins(t - left)}` : `~${fmtMins(left - t)} spare`));
+      })) : null,
+    packs.length ? el("div", { class: "card rt-col" }, el("span", { class: "rt-k" }, "Packing order"),
+      el("div", { class: "faint", style: "font-size:12.5px" }, "Load the deepest first, so the first drop-off sits by the door."),
+      packs.map((s) => el("div", { style: "font-size:13px" }, el("b", {}, s.at.label),
+        el("div", { class: "faint", style: "color:var(--text-2)" }, s.packing.length === 1 ? `${fmt(s.packing[0].scu)} SCU ${s.packing[0].cargo}`
+          : s.packing.map((l, i) => `${i === 0 ? "Deep: " : i === s.packing.length - 1 ? "By the door: " : ""}${fmt(l.scu)} ${l.cargo}`).join(" → "))))) : null,
+    el("div", { class: "faint", style: "font-size:11.5px;line-height:1.5" }, "Places and distances: UEX Corp (uexcorp.space). Times are rough: about 6 minutes a stop plus quantum travel. Saved on this PC only."));
+
+  return el("div", { class: "rt" },
+    el("div", { class: "row", style: "gap:12px;flex-wrap:wrap;align-items:flex-end" },
+      el("div", { style: "flex:1 1 380px;min-width:0" }, el("h1", { style: "margin:0" }, "Route Planner"), el("div", { class: "faint" }, "Type in your hauling contracts. Bastion finds the shortest order that fits your hold.")),
+      el("label", { class: "rt-lab" }, el("span", { class: "rt-k" }, "Ship"), el("div", { class: "row", style: "gap:6px" }, shipSel, scuIn, el("span", { class: "faint" }, "SCU"))),
+      el("label", { class: "rt-lab" }, el("span", { class: "rt-k" }, "Starting at"), startSel)),
+    el("div", { class: "rt-grid" }, missionsCol, routeCol, sideCol));
+};
 
 PAGES.keybinds = () => {
   const wrap = el("div", { class: "kb-page" });

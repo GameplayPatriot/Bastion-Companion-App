@@ -20,6 +20,7 @@ const ALLOWED: &[&str] = &[
     "vehicles_purchases_prices",
     "vehicles_rentals_prices",
     "terminals",
+    "terminals_distances",
     "star_systems",
     "refineries_methods",
     "refineries_yields",
@@ -164,6 +165,11 @@ mod tests {
             "https://api.uexcorp.uk/2.0/items_prices?id_item=42"
         );
         assert!(build_url("../user", &[]).is_err());
+        // Route Planner: one distance per pair of terminals.
+        assert_eq!(
+            build_url("terminals_distances", &[("id_terminal_origin".into(), "12".into()), ("id_terminal_destination".into(), "34".into())]).unwrap(),
+            "https://api.uexcorp.uk/2.0/terminals_distances?id_terminal_origin=12&id_terminal_destination=34"
+        );
     }
 
     #[test]
