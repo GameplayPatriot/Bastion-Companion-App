@@ -139,12 +139,13 @@ function renderNow() {
   $("#main").replaceChildren(fn());
   $("#main").scrollTop = scroll;
   renderCorner();
+  updateRail();
 }
 
 // Pages by section (top tabs). Settings sits on its own, in the top bar.
-const NAV_LINKS = () => document.querySelectorAll(".pagenav a[data-page], .topbar [data-page]");
+const NAV_LINKS = () => document.querySelectorAll(".pagenav a[data-page], .topbar [data-page], .rail [data-page]");
 const SECTION_OF = {};
-const SECTION_PAGES = { pilot: [], lookup: [], org: [] };
+const SECTION_PAGES = { pilot: [], lookup: [], org: [], all: [] };
 const lastInSection = {};
 function readNav() {
   document.querySelectorAll(".pagenav a[data-page]").forEach((a) => {
@@ -157,9 +158,37 @@ function readNav() {
   SECTION_OF.member = "org"; // a member's profile, from Crew
   SECTION_OF.ops = "org"; // old name for Calendar
 }
+const isSocial = (sec) => sec === "org" || sec === "all";
+// Social Tools is open in admin mode, and for anyone on the beta update channel.
+const socialOpen = () => !isPublic() || !!S.betaChannel;
+function applyGate() {
+  const open = socialOpen();
+  document.documentElement.dataset.social = open ? "open" : "locked";
+  document.querySelectorAll('#sections [data-section="org"], #sections [data-section="all"]').forEach((b) => {
+    b.setAttribute("aria-disabled", String(!open)); b.title = open ? "" : "Social Tools is coming soon (switch to Beta updates to try it)";
+  });
+  if (!open && isSocial(SECTION_OF[S.page])) go("dashboard");
+}
+const SIDE_INFO = {
+  pilot: ["Pilot", () => "From your own game"],
+  lookup: ["Database", () => "Look things up"],
+  org: ["My org", () => (typeof socMainOrg === "function" && socMainOrg()?.name) || S.state?.org_name || "Your org"],
+  all: ["Everyone", () => "Everyone on Bastion"],
+};
+function sideAction(sec) {
+  if (sec === "lookup") return ["Search the database", () => openPalette()];
+  if (sec === "org" && typeof ORGS !== "undefined" && (ORGS.data?.orgs || []).some((o) => o.active && o.role === "admin"))
+    return ["+ New org event", () => { const o = ORGS.data.orgs.find((x) => x.active && x.role === "admin"); go("calendar"); CAL.edit = calBlank(o.sid); render(); }];
+  if (sec === "all") return ["+ New trade post", () => { go("trade"); TR.form = { kind: "wts", item: "", category: "Commodity", qty: 1, unit: "SCU", price: "", location: "", note: "", org_sid: "" }; TR.sel = null; render(); }];
+  return null;
+}
 function showSection(sec) {
   if (!sec || !$("#sections")) return;
   S.section = sec;
+  const info = SIDE_INFO[sec];
+  if (info && $("#side-title")) { $("#side-title").textContent = info[0]; $("#side-sub").textContent = info[1](); }
+  const act = sideAction(sec), ab = $("#side-action");
+  if (ab) { ab.hidden = !act; if (act) { ab.textContent = act[0]; ab.onclick = act[1]; } }
   document.querySelectorAll("#sections [data-section]").forEach((b) => {
     b.classList.toggle("on", b.dataset.section === sec);
     b.setAttribute("aria-pressed", String(b.dataset.section === sec));
@@ -194,9 +223,7 @@ function applyEdition(ed) {
   const e = ed === "admin" ? "admin" : "public";
   document.documentElement.dataset.edition = e;
   try { localStorage.setItem("bastion.edition", e); } catch {}
-  const b = document.querySelector('#sections [data-section="org"]');
   const pub = e !== "admin";
-  if (b) { b.setAttribute("aria-disabled", String(pub)); b.title = pub ? "Social Tools is coming soon" : ""; }
   const tag = document.getElementById("admin-tag");
   if (tag) {
     tag.hidden = !canAdmin();
@@ -205,7 +232,7 @@ function applyEdition(ed) {
     tag.title = pub ? "Public view: what everyone else sees. Click for admin mode" : "Admin mode. Click to see the public view";
   }
   if (!canAdmin()) S.update = null;
-  if (pub && SECTION_OF[S.page] === "org") go("dashboard");
+  applyGate();
   fitTopbar();
 }
 async function setAdminMode(on) {
@@ -226,14 +253,15 @@ function adminSection() {
       async (v) => { try { await call("set_admin_ask", { on: v }); S.state.admin_ask = v; } catch (err) { toast(String(err), "error"); } })),
   ]);
 }
-const soonToast = () => toast("Social Tools is coming soon: crew map, trade board and org ops, tied into your Discord.");
+const soonToast = () => toast("Social Tools is coming soon. Want to try it now? Switch to Beta in Settings › Updates.");
 
 function go(page) {
   if (page === "database") page = S.db?.mode === "ships" ? "dbships" : "shop"; // old name
-  if (isPublic() && SECTION_OF[page] === "org") { soonToast(); if (!S.page || SECTION_OF[S.page] === "org") page = "dashboard"; else return; }
+  if (!socialOpen() && isSocial(SECTION_OF[page])) { soonToast(); if (!S.page || isSocial(SECTION_OF[S.page])) page = "dashboard"; else return; }
   S.page = page;
   const sec = SECTION_OF[page];
   if (sec) { lastInSection[sec] = page; showSection(sec); }
+  if (page === "kills") markKillsSeen();
   NAV_LINKS().forEach((a) => {
     const on = a.dataset.page === page || (page === "ships" && a.dataset.page === "hangar");
     a.classList.toggle("active", on);
@@ -292,7 +320,59 @@ function channelMenu(anchor) {
   menu.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { menu.remove(); anchor.focus(); } });
 }
 
+// ---- The rail and page list: live status card, badges and hints ----
+let KILLS_SEEN = (() => { try { return localStorage.getItem("bastion.killsSeen") || ""; } catch { return ""; } })();
+if (!KILLS_SEEN) { KILLS_SEEN = new Date().toISOString(); try { localStorage.setItem("bastion.killsSeen", KILLS_SEEN); } catch {} }
+function markKillsSeen() { KILLS_SEEN = new Date().toISOString(); try { localStorage.setItem("bastion.killsSeen", KILLS_SEEN); } catch {} }
+function updateRail() {
+  const box = $("#side-status");
+  if (!box || !S.state) return;
+  const s = S.state.snapshot || {}, se = S.state.session || {}, live = !!se.live;
+  const started = se.started_at ? new Date(se.started_at).getTime() : null;
+  const endAt = live ? Date.now() : se.last_at ? new Date(se.last_at).getTime() : started;
+  const mins = started ? Math.max(0, (endAt - started) / 60e3) : null;
+  const sinceIso = se.started_at || new Date().toISOString();
+  const sk = (S.kills || []).filter((k) => k.at >= sinceIso);
+  const kills = sk.filter((k) => k.kind === "kill").length, deaths = sk.filter((k) => isDeath(k)).length;
+  const net = S.state.session_net;
+  const place = s.location?.length ? s.location[s.location.length - 1] : null;
+  const netEl = (cls2) => el("div", { class: "ss-v " + cls2 + (net == null ? "" : net >= 0 ? " pos" : " neg") }, net == null ? "—" : signed(net));
+  setKids(box,
+    el("div", { class: "ss-top" }, el("span", { class: "ss-dot" + (live ? " on" : "") }), el("b", { class: "grow" }, live ? "In game" : "Not in game"),
+      mins != null ? el("span", { class: "mono faint", style: "font-size:11px" }, (live ? "" : "last ") + fmtDur(mins)) : null),
+    live ? el("div", { class: "ss-ship" }, s.vehicle || s.locomotion || "On foot") : null,
+    live ? el("div", { class: "ss-where" }, [place || "Location not known yet", s.armistice === true ? "Armistice" : s.armistice === false ? "Weapons free" : null].filter(Boolean).join(" · ")) : el("div", { class: "ss-where" }, se.started_at ? "Last session's totals" : "Start Star Citizen to see your session here"),
+    el("div", { class: "ss-nums" }, el("div", {}, el("div", { class: "ss-k" }, "SESSION"), netEl("")), el("div", {}, el("div", { class: "ss-k" }, "KILLS"), el("div", { class: "ss-v" }, `${kills} / ${deaths}`))));
+  const mini = $("#rail-mini");
+  if (mini) { setKids(mini, el("span", { class: "ss-dot" + (live ? " on" : "") }), netEl(""), el("span", { class: "ss-v faint", style: "font-size:10px" }, `${kills} / ${deaths}`)); mini.title = live ? `In game · ${s.vehicle || s.locomotion || "On foot"}${place ? " · " + place : ""}` : "Not in game"; }
+  // Badges: new kills since you last opened the Kill Feed, unread trade chats.
+  const newKills = (S.kills || []).filter((k) => k.kind === "kill" && k.at > KILLS_SEEN).length;
+  const unread = typeof TR !== "undefined" && socialOpen() ? (TR.chats || []).filter((c) => c.unread).length : 0;
+  const badges = { kills: S.page === "kills" ? 0 : newKills, trade: unread };
+  document.querySelectorAll(".pn-badge").forEach((b) => { const n = badges[b.dataset.badge] || 0; b.hidden = !n; b.textContent = n > 99 ? "99+" : String(n); });
+  const dots = { pilot: !!badges.kills, all: !!badges.trade };
+  document.querySelectorAll("#sections [data-section]").forEach((b) => { const d = b.querySelector(".rail-dot"); if (d) d.hidden = !dots[b.dataset.section] || S.section === b.dataset.section; });
+  // Hints: ships in your hangar, today's events.
+  const hints = {};
+  const ships = (S.state.hangar || S.hangar || []).length; if (ships) hints.hangar = `${ships} ship${ships === 1 ? "" : "s"}`;
+  if (typeof CAL !== "undefined" && CAL.list) {
+    const today = dayKey(new Date());
+    const todays = CAL.list.filter((e) => e.status !== "cancelled" && (() => { const [a, b] = eventDays(e); return today >= a && today <= b; })() && !e.all_day);
+    if (todays.length) hints.calendar = new Date(todays[0].starts_at).getHours() >= 17 ? "tonight" : "today";
+  }
+  document.querySelectorAll(".pn-hint").forEach((h) => { h.textContent = hints[h.dataset.hint] || ""; });
+}
+// Folding the page list (remembered); narrow windows fold it by themselves.
+const NAV_FOLD = { pref: (() => { try { return localStorage.getItem("bastion.navFolded"); } catch { return null; } })() };
+function applyFold() {
+  const folded = NAV_FOLD.pref === "1" || (NAV_FOLD.pref == null && window.innerWidth < 1100);
+  document.body.classList.toggle("nav-folded", folded);
+}
+function setFold(on) { NAV_FOLD.pref = on ? "1" : "0"; try { localStorage.setItem("bastion.navFolded", NAV_FOLD.pref); } catch {} applyFold(); }
+window.addEventListener("resize", () => { if (NAV_FOLD.pref == null) applyFold(); });
+
 function updateStatusBar() {
+  updateRail();
   if (!$("#statusbar")) return;
   setKids($("#sb-game"), gameVersionChip());
   const s = S.state?.snapshot || {};
@@ -378,7 +458,7 @@ async function searchPalette(q) {
   const has = (txt) => words.every((w) => txt.toLowerCase().includes(w));
   // Pages (instant)
   const pageItems = [...document.querySelectorAll(".pagenav a[data-page]"), { dataset: { page: "settings", section: "" }, textContent: "Settings" }]
-    .filter((a) => !(isPublic() && a.dataset.section === "org"))
+    .filter((a) => !(!socialOpen() && isSocial(a.dataset.section)))
     .filter((a) => !q || has(a.textContent + " " + (PAGE_WORDS[a.dataset.page] || "")))
     .slice(0, q ? 4 : 12)
     .map((a) => ({ group: "Go to", label: a.textContent.trim(), hint: { pilot: "Pilot", lookup: "Database", org: "Social Tools" }[a.dataset.section] || "",
@@ -5395,6 +5475,7 @@ function settingsView(s) {
       saving = saving.then(async () => {
         try {
           await call("save_settings", { settings: s });
+          if (S.betaChannel !== (s.update_channel === "beta")) { S.betaChannel = s.update_channel === "beta"; applyGate(); }
           S.state = await call("get_state");
           updateStatus();
           setKids(savedAt, el("span", { class: "pos" }, "✓ Saved"), what ? " · " + what : "");
@@ -7721,9 +7802,20 @@ PAGES.cargo = () => {
   NAV_LINKS().forEach((a) => a.addEventListener("click", () => go(a.dataset.page)));
   document.querySelectorAll("#sections [data-section]").forEach((b) => b.addEventListener("click", () => {
     const sec = b.dataset.section;
-    if (sec === "org" && isPublic()) return soonToast();
+    if (isSocial(sec) && !socialOpen()) return soonToast();
     go(lastInSection[sec] || SECTION_PAGES[sec][0]);
   }));
+  $("#nav-fold")?.addEventListener("click", () => setFold(true));
+  $("#nav-unfold")?.addEventListener("click", () => setFold(false));
+  $("#side-bug")?.addEventListener("click", () => openBugReport());
+  $("#rail-bug")?.addEventListener("click", () => openBugReport());
+  applyFold();
+  call("get_settings").then((st) => { S.betaChannel = st.update_channel === "beta"; applyGate(); updateRail(); }).catch(() => {});
+  // Unread trade chats for the badge, once a minute when signed in.
+  setInterval(() => {
+    if (!socialOpen() || !AUTH.status?.signed_in || AUTH.status.needs_code || document.hidden) return;
+    sc("trade_chats_list").then((c) => { TR.chats = c; updateRail(); }).catch(() => {});
+  }, 60e3);
   wirePalette();
   wireWindowButtons();
   wireTooltips();
