@@ -82,6 +82,7 @@ pub async fn run(
     cancel: CancellationToken,
 ) {
     let mut delay = Duration::from_secs(2);
+    let mut refused = 0u32;
     loop {
         let _ = tx.send(status(SourceState::Waiting, format!("Connecting to {addr}…")));
         let result = tokio::select! {
@@ -89,9 +90,18 @@ pub async fn run(
             r = stream_once(&addr, passphrase.as_deref(), &method, &tx) => r,
         };
         let (state, detail) = match result {
-            Ok(()) => (SourceState::Waiting, "Stream ended (game closed?). Retrying…".to_string()),
-            Err(e) if is_passphrase_error(&e) => (SourceState::Error, passphrase_message(passphrase.is_some())),
-            Err(e) => (SourceState::Waiting, friendly_error(&e)),
+            Ok(()) => {
+                refused = 0;
+                (SourceState::Waiting, "Stream ended (game closed?). Retrying…".to_string())
+            }
+            Err(e) if is_passphrase_error(&e) => {
+                refused += 1;
+                refusal(refused, passphrase.is_some())
+            }
+            Err(e) => {
+                refused = 0;
+                (SourceState::Waiting, friendly_error(&e))
+            }
         };
         let _ = tx.send(status(state, detail));
         tokio::select! {
@@ -99,6 +109,43 @@ pub async fn run(
             _ = tokio::time::sleep(delay) => {}
         }
         delay = (delay * 2).min(Duration::from_secs(10));
+    }
+}
+
+/// The names of the fields in a telemetry message, for bug reports: no values.
+pub fn field_paths(v: &Value) -> Vec<String> {
+    fn walk(v: &Value, pre: &str, out: &mut Vec<String>, depth: usize) {
+        match v {
+            Value::Object(m) if depth < 8 => {
+                for (k, x) in m {
+                    let p = if pre.is_empty() { k.clone() } else { format!("{pre}.{k}") };
+                    walk(x, &p, out, depth + 1);
+                }
+            }
+            Value::Array(a) => match a.first() {
+                Some(first @ Value::Object(_)) => walk(first, &format!("{pre}[{}]", a.len()), out, depth + 1),
+                _ => out.push(format!("{pre}[{}]", a.len())),
+            },
+            _ => out.push(pre.to_string()),
+        }
+    }
+    let mut out = vec![];
+    walk(v, "", &mut out, 0);
+    out.retain(|p| !p.is_empty());
+    out.sort();
+    out
+}
+
+/// While the game is starting it refuses everyone for a moment, before it has
+/// read its passphrase setting. Only say the passphrase is wrong once it keeps
+/// refusing.
+const REFUSALS_BEFORE_WARNING: u32 = 3;
+
+fn refusal(count: u32, had_one: bool) -> (SourceState, String) {
+    if count < REFUSALS_BEFORE_WARNING {
+        (SourceState::Waiting, "The game isn't ready yet. Retrying…".to_string())
+    } else {
+        (SourceState::Error, passphrase_message(had_one))
     }
 }
 
@@ -271,13 +318,15 @@ fn doing(state: &Value) -> Option<String> {
 
 fn contract(state: &Value) -> Option<Value> {
     let d = crate::json::get_path(state, &["actor", "state", "trackedContract", "details"])?;
-    let title = d.get("title").and_then(as_label)?;
+    // Some contracts come with no title: still show them if there's anything to show.
+    let objective = crate::json::get_path(d, &["currentObjective", "text"]).and_then(as_label);
+    let title = d.get("title").and_then(as_label).or_else(|| objective.as_ref().map(|_| "Contract".to_string()))?;
     let ends = d.get("endsAtUnixMs").and_then(as_i64).filter(|t| *t > 0);
     Some(serde_json::json!({
         "id": d.get("contractId").and_then(as_label),
         "title": title,
         "giver": d.get("giverName").and_then(as_label),
-        "objective": crate::json::get_path(d, &["currentObjective", "text"]).and_then(as_label),
+        "objective": objective,
         "done": d.get("objectivesCompleted").and_then(as_i64).unwrap_or(0),
         "total": d.get("objectivesTotal").and_then(as_i64).unwrap_or(0),
         "ends_at": ends,
@@ -454,6 +503,15 @@ mod passphrase_tests {
         assert!(passphrase_message(false).contains("wants a telemetry passphrase"));
         assert!(passphrase_message(true).contains("doesn't match"));
         assert!(passphrase_message(true).contains("Comms, FOIP, VR & Head Tracking"));
+        // Bug reports get field names, never values.
+        let f = field_paths(&serde_json::json!({"actor": {"state": {"playerName": "Secret", "crimeStat": 2}}, "vehicle": {"state": {"shields": {"faces": [0.5, 1]}}}}));
+        assert_eq!(f, vec!["actor.state.crimeStat", "actor.state.playerName", "vehicle.state.shields.faces[2]"]);
+        assert!(!f.join(" ").contains("Secret"));
+        // One or two refusals while the game starts aren't worth a warning.
+        assert_eq!(refusal(1, true).0, SourceState::Waiting);
+        assert_eq!(refusal(2, true).0, SourceState::Waiting);
+        assert_eq!(refusal(3, true).0, SourceState::Error);
+        assert!(refusal(3, true).1.contains("doesn't match"));
     }
 }
 

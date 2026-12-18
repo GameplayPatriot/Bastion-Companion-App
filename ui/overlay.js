@@ -262,8 +262,14 @@ function newerAlerts(a, b) {
     popup("crimestat", { icon: "shield", color: up ? "amber" : "green", kicker: "CrimeStat", title: b.crime_stat ? `CrimeStat is now ${b.crime_stat}` : "CrimeStat cleared",
       sub: up ? "Security may come looking for you" : "", pill: b.crime_stat ? `CrimeStat ${b.crime_stat}` : "CrimeStat cleared" });
   }
-  // An objective of the tracked contract got done.
   const ca = a.contract, cb = b.contract;
+  // A contract you just took.
+  if (cb && cb.accepted_at && (!ca || ca.id !== cb.id) && Date.now() - new Date(cb.accepted_at).getTime() < 120e3) {
+    const n = cb.total || (cb.objectives || []).length;
+    popup("contract_new", { icon: "check", color: "blue", kicker: "Contract accepted", title: cb.title,
+      sub: cb.objective ? (n > 1 ? `${n} objectives · ` : "") + cb.objective : "", pill: "Contract accepted", pillSub: cb.title });
+  }
+  // An objective of the tracked contract got done.
   if (ca && cb && ca.id === cb.id && cb.done > ca.done) {
     popup("objective", { icon: "check", color: "green", kicker: "Contract", title: cb.total && cb.done >= cb.total ? "All objectives done" : `Objective ${cb.done} of ${cb.total} done`,
       sub: cb.objective ? "Next: " + cb.objective : cb.title, pill: `Objective ${cb.done}/${cb.total}`, pillSub: cb.title });

@@ -78,7 +78,10 @@ pub enum LogEvent {
     VehicleSeen { vehicle_id: String, class: String },
     /// `Added notification "Contract Accepted:  Claim #64382: Origin 315p Salvage Rights: "`
     /// (English game text). Some contracts cost money to take, like salvage rights.
-    ContractAccepted { at: String, name: String },
+    ContractAccepted { at: String, name: String, mission: String },
+    /// Any other notice about a contract or its objectives: "New Objective: …",
+    /// "Objective Complete: …", "Contract Failed: …", "Contract Abandoned: …".
+    ContractNotice { at: String, mission: String, phrase: String, text: String },
     /// "Contract Complete: Retake Boarded Vessel:" (the reward follows).
     ContractComplete { at: String, name: String, mission: String },
 }
@@ -375,7 +378,16 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
         }
         if let Some(rest) = t.strip_prefix("Contract Accepted:") {
             let name = rest.trim().trim_end_matches(':').trim().to_string();
-            return Some(LogEvent::ContractAccepted { at: at(), name });
+            return Some(LogEvent::ContractAccepted { at: at(), name, mission });
+        }
+        if !mission.is_empty() {
+            if let Some((p, rest)) = t.split_once(':') {
+                let pl = p.to_lowercase();
+                if pl.contains("objective") || pl.starts_with("contract ") {
+                    let text = rest.trim().trim_end_matches(':').trim().to_string();
+                    return Some(LogEvent::ContractNotice { at: at(), mission, phrase: p.trim().to_string(), text });
+                }
+            }
         }
         if let Some(name) = blueprint_from_notification(t) {
             return Some(LogEvent::BlueprintReceived { at: at(), name, mission });
@@ -558,7 +570,17 @@ mod tests {
     fn contract_accepted() {
         // From a real 4.10.2 log (15 Dec 2026): a salvage rights contract, which cost 150 aUEC.
         let l = r#"<2026-12-15T17:43:40.182Z> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Accepted:  Claim #64382: Origin 315p Salvage Rights: " [3] to queue. New queue size: 1, MissionId: [3aa461eb-b50d-4e80-8348-d7d99d54ae6f], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#;
-        assert_eq!(parse_line(l), Some(LogEvent::ContractAccepted { at: "2026-12-15T17:43:40.182Z".into(), name: "Claim #64382: Origin 315p Salvage Rights".into() }));
+        assert_eq!(parse_line(l), Some(LogEvent::ContractAccepted { at: "2026-12-15T17:43:40.182Z".into(), name: "Claim #64382: Origin 315p Salvage Rights".into(), mission: "3aa461eb-b50d-4e80-8348-d7d99d54ae6f".into() }));
+    }
+
+    #[test]
+    fn contract_objectives() {
+        // From a real 5.0 PTU log (18 Dec 2026).
+        let l = r#"<2026-12-18T10:40:15.153Z> [Notice] <SHUDEvent_OnNotification> Added notification "New Objective: Deliver 0/24 SCU of Distilled Spirits to Stanton System: " [4] to queue. New queue size: 2, MissionId: [dbf3a40f-a5ea-4ce8-b709-74b0a9b66f35], ObjectiveId: [dropoff_6b98ba] [Team_CoreGameplayFeatures][Missions][Comms]"#;
+        assert_eq!(parse_line(l), Some(LogEvent::ContractNotice { at: "2026-12-18T10:40:15.153Z".into(), mission: "dbf3a40f-a5ea-4ce8-b709-74b0a9b66f35".into(), phrase: "New Objective".into(), text: "Deliver 0/24 SCU of Distilled Spirits to Stanton System".into() }));
+        // Notices with no contract (all zeros) aren't contract notices.
+        let l = r#"<2026-12-18T10:38:25.545Z> [Notice] <SHUDEvent_OnNotification> Added notification "Objective Thing: x: " [0] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#;
+        assert!(!matches!(parse_line(l), Some(LogEvent::ContractNotice { .. })));
     }
 
     #[test]

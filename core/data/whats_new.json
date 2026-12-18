@@ -1,4 +1,12 @@
 {
+  "0.4.1-beta.3": [
+    "Contracts from Game.log: the Dashboard shows the contract you took even when the telemetry doesn't send it (Live, or an untracked contract on the PTU), with every objective ticked off as you go",
+    "New overlay alert when you accept a contract. It and \"objective done\" now work on Live too",
+    "Add to Route Planner fills in the cargo and SCU of each hauling delivery",
+    "After a Star Citizen patch, Bastion reads the game's new telemetry layout by itself",
+    "No more false \"passphrase doesn't match\" for a moment while the game starts",
+    "Bug reports list which telemetry fields the game sent (names only, no values) to help track down missing info"
+  ],
   "0.4.1-beta.2": [
     "Newer telemetry (PTU now, Live when it gets there): the Dashboard shows your tracked contract (objective, progress, time left, and a button to add it to the Route Planner), your CrimeStat, and what you're doing (mining, salvage, combat and so on)",
     "Ship card: NAV / SCM / Stealth, shields with each face, hull, hydrogen and quantum fuel, and the quantum jump in progress",

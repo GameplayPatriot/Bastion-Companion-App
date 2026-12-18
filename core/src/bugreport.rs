@@ -144,6 +144,8 @@ pub struct Inputs<'a> {
     pub me: Option<String>,
     pub my_ids: Vec<String>,
     pub org: Option<String>,
+    /// The names of the telemetry fields the game sent (no values).
+    pub telemetry_fields: Vec<String>,
 }
 
 /// The cleaned logs, for the preview and the zip.
@@ -231,6 +233,10 @@ pub fn export(inputs: &Inputs, out: &Path) -> Result<PathBuf> {
     );
     add("report.txt", info.as_bytes())?;
     add("settings.json", serde_json::to_string_pretty(&inputs.settings_json)?.as_bytes())?;
+    if !inputs.telemetry_fields.is_empty() {
+        let text = format!("Telemetry fields the game sent (names only, no values):\n\n{}\n", inputs.telemetry_fields.join("\n"));
+        add("telemetry fields.txt", text.as_bytes())?;
+    }
     add(&format!("Game.log (last {GAME_LOG_LINES} lines).txt"), c.game_log.as_bytes())?;
     for (name, text) in &c.app_logs {
         add(&format!("bastion-log/{name}"), text.as_bytes())?;
@@ -289,6 +295,7 @@ mod tests {
             app_version: "0.3.9".into(),
             game_version: "4.10.2".into(),
             settings_json: serde_json::json!({"theme": "teal"}),
+            telemetry_fields: vec!["actor.state.crimeStat".into()],
             what_happened: "GameplayPatriot's repair didn't show".into(),
             me: Some("GameplayPatriot".into()),
             my_ids: vec![],
@@ -325,6 +332,7 @@ mod real_logs {
             app_version: "0.3.9".into(),
             game_version: "4.10.2".into(),
             settings_json: serde_json::json!({}),
+            telemetry_fields: vec![],
             what_happened: String::new(),
             me: Some("GameplayPatriot".into()),
             my_ids: vec!["204727352568".into()],
