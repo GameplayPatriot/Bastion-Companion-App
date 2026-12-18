@@ -326,6 +326,8 @@ pub struct Engine {
     tele_paused: std::sync::atomic::AtomicBool,
     /// The telemetry reader's latest status, shown again when the pause ends.
     tele_status: Mutex<Option<Status>>,
+    /// The loaded telemetry format has the newer fields (PTU, Dec 2026+).
+    tele_newer: std::sync::atomic::AtomicBool,
     /// The services start whose Game.log reader is catching up on old lines
     /// (0: none). Kept per start, so a reader that was replaced part-way
     /// through can't leave live updates switched off.
@@ -417,6 +419,7 @@ impl Engine {
             services_gen: std::sync::atomic::AtomicU64::new(0),
             tele_paused: std::sync::atomic::AtomicBool::new(false),
             tele_status: Mutex::new(None),
+            tele_newer: std::sync::atomic::AtomicBool::new(false),
             catchup_gen: std::sync::atomic::AtomicU64::new(0),
             catchup_started: Mutex::new(None),
             rt: Mutex::new(tokio::runtime::Handle::try_current().ok()),
@@ -540,6 +543,7 @@ impl Engine {
             }
         };
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        self.tele_newer.store(telemetry::has_newer_fields(&method), std::sync::atomic::Ordering::Relaxed);
         let passphrase = settings.telemetry_passphrases.get(&self.channel()).map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
         tokio::spawn(telemetry::run(settings.grpc_addr.clone(), passphrase, method, tx, cancel.clone()));
         let me = Arc::clone(self);
@@ -614,7 +618,7 @@ impl Engine {
         let events = telemetry::take_events(&mut msg);
         let base = {
             let mut raw = self.raw.lock().unwrap();
-            crate::json::deep_merge(&mut raw, &msg);
+            telemetry::merge_message(&mut raw, &msg, self.tele_newer.load(std::sync::atomic::Ordering::Relaxed));
             telemetry::snapshot_from_state(&raw)
         };
         if let Some(h) = base.vitals.as_ref().and_then(|v| v.get("health")) {

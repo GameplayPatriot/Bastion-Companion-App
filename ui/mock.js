@@ -133,6 +133,14 @@
     vitals: { health: { current: 100, max: 100 }, oxygen: { current: 1, max: 1 }, hunger: { current: 72, max: 100 }, thirst: { current: 41, max: 100 }, heartRate: 61.2, bodyTemperature: { current: 36.5, max: 100 }, gravity: 1.0 },
     environment: { breathableAtmosphere: true, externalTemperature: 21 },
   };
+  // Newer telemetry (PTU): add ?newer to the demo address to see it.
+  if (mq.has("newer")) Object.assign(snapshot, {
+    location_source: "telemetry", crime_stat: 1, doing: "Mining",
+    contract: { id: "c1", title: "Covalex: Hurston to ArcCorp", giver: "Covalex Shipping", objective: "Deliver Agricium to Baijini Point", done: 2, total: 4, ends_at: now + 102 * 60e3 },
+    ship: { shields: 0.82, faces: [1, 0.9, 0.35, 0.95], hull: 0.64, mode: "SCM", spooled: true,
+      quantum: { state: "Traveling", spool: 1, calibration: 1, destination: "ARC-L1 Wide Forest Station", eta_s: 42, left_m: 9.8e9 }, hydrogen: 0.72, quantum_fuel: 0.58, speed: 0, landed: false },
+    game: { state: "In game", menu_open: false, mode: "PU", debug: { fps: 58, frame_ms: 16.9, main_ms: 12.1, render_ms: 9.4, gpu_ms: 14.8, vram_used_mb: 9900, vram_budget_mb: 12288, ping_ms: 41, loss_pct: 0.2, bps_in: 310000, bps_out: 42000, server_fps: 12, hitches: 7, shard: "US-East-042" } },
+  });
   const txs = [
     { id: "t1", at: iso(95 * 60e3), delta: 48200, balance: 1270450, location: "Stanton › ArcCorp › Area18 › TDD", vehicle: "Drake Cutlass Black", note: "Sold 32 SCU Laranite" },
     { id: "t2", at: iso(70 * 60e3), delta: -3450, balance: 1267000, location: "Stanton › ArcCorp › Area18", vehicle: null, note: "" },
@@ -172,8 +180,8 @@
     },
   };
   const settings = { update_auto_download: true, update_install_on_close: true, update_channel: "stable",
-    overlay: { on: mq.has("overlay"), style: "card", corner: "top-right", banner_at: "top", seconds: 6, size: "medium", opacity: 90, hotkey: "Alt+Shift+O", session_bar: true, bar_at: "auto", game_front_only: true, money_min: 1000,
-      events: { blueprint: "default", wanted: "banner", set_done: "banner", money: "compact", refinery: "default", kills: "off", armistice: "off", quantum: "off", hourly: "off" } },
+    overlay: { on: mq.has("overlay"), style: "card", corner: "top-right", banner_at: "top", seconds: 6, size: "medium", opacity: 90, hotkey: "Alt+Shift+O", session_bar: true, bar_at: "auto", game_front_only: true, money_min: 1000, quantum_countdown: true, perf_strip: false, wait_in_menus: true,
+      events: { blueprint: "default", wanted: "banner", set_done: "banner", money: "compact", refinery: "default", kills: "off", armistice: "off", quantum: "off", hourly: "off", objective: "card", crimestat: "card", shield_face: "compact", hull_low: "banner", master_mode: "off" } },
     sc_path: "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE", game_log_path: "", grpc_addr: "http://127.0.0.1:2942",
     schema_path: "", handle: "", uex_token: "", telemetry_enabled: true, telemetry_passphrases: {}, gamelog_enabled: true, org_name: "Patriot Industries", game_version: "",
   };

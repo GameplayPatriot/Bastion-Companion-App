@@ -21,6 +21,8 @@ function el(tag, props, ...kids) {
 }
 // Fixed line drawings (no outside text goes into these).
 const ICONS = {
+  check: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/>',
+  hull: '<path d="M4 15l2-6h12l2 6"/><path d="M3 15h18l-2 4H5z"/><path d="M12 9V5"/>',
   calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
   chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
   people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M16 5a3 3 0 0 1 0 6M18 14c2 .8 3 3 3 6"/>',
@@ -79,8 +81,14 @@ function applySettings() {
 // p: { icon, color, title, sub, tags, kicker, pic }
 // What the overlay shows (or skips) goes in Bastion's log, for bug reports.
 const note = (text) => { if (!PREVIEW) call("overlay_note", { text: String(text).slice(0, 200) }).catch(() => {}); };
+// While a game menu is open (newer telemetry), pop-ups wait and show after.
+let held = [];
+// The newest snapshot decides: an alert that comes with the menu opening waits too.
+let nowSnap = null;
+const menuOpen = () => { const sn = nowSnap || prevSnap; return !!(O && O.wait_in_menus !== false && sn && sn.game && sn.game.menu_open); };
 function popup(kind, p, forceStyle) {
   if (!O) return note(`not ready, skipped ${kind}: ${p.title}`);
+  if (menuOpen() && !forceStyle) { held.push([kind, p]); held = held.slice(-4); return note(`menu open, holding ${kind}: ${p.title}`); }
   let style = forceStyle || (O.events || {})[kind] || "default";
   if (style === "off") return note(`${kind} is off, skipped: ${p.title}`);
   note(`${kind}: ${p.title}${document.hidden ? " (overlay hidden)" : ""}`);
@@ -223,13 +231,18 @@ function onCore(ev) {
     case "telemetry": {
       const { kind, ...snap } = ev;
       const where = (snap.location || []).slice(-1)[0] || "";
+      const wasMenu = menuOpen();
+      nowSnap = snap;
       if (prevSnap) {
         if (prevSnap.armistice != null && snap.armistice != null && prevSnap.armistice !== snap.armistice)
           popup("armistice", { icon: "shield", color: snap.armistice ? "green" : "amber", kicker: "Armistice", title: snap.armistice ? "Entered Armistice" : "Left Armistice", sub: where, pill: snap.armistice ? "Armistice" : "Left Armistice", pillSub: where });
         if (prevSnap.qt_destination && !snap.qt_destination)
           popup("quantum", { icon: "quantum", color: "blue", kicker: "Quantum", title: "Quantum jump arrived", sub: prevSnap.qt_destination, pill: "Arrived", pillSub: prevSnap.qt_destination });
+        newerAlerts(prevSnap, snap);
       }
       prevSnap = snap;
+      if (wasMenu && !menuOpen() && held.length) { const h = held; held = []; h.forEach(([k, p]) => popup(k, p)); }
+      drawQuantum(snap); drawPerf(snap);
       if (state) { state.snapshot = snap; drawBar(); }
       break;
     }
@@ -239,6 +252,69 @@ function onCore(ev) {
         sub: "It installs when you close Bastion. Nothing changes mid-game.", pill: `Bastion ${ev.version} ready`, pillSub: "installs when you close Bastion" });
       break;
   }
+}
+
+// ---- Newer telemetry (PTU, Dec 2026+): alerts from what changed ----
+function newerAlerts(a, b) {
+  // CrimeStat went up or down.
+  if (a.crime_stat != null && b.crime_stat != null && a.crime_stat !== b.crime_stat) {
+    const up = b.crime_stat > a.crime_stat;
+    popup("crimestat", { icon: "shield", color: up ? "amber" : "green", kicker: "CrimeStat", title: b.crime_stat ? `CrimeStat is now ${b.crime_stat}` : "CrimeStat cleared",
+      sub: up ? "Security may come looking for you" : "", pill: b.crime_stat ? `CrimeStat ${b.crime_stat}` : "CrimeStat cleared" });
+  }
+  // An objective of the tracked contract got done.
+  const ca = a.contract, cb = b.contract;
+  if (ca && cb && ca.id === cb.id && cb.done > ca.done) {
+    popup("objective", { icon: "check", color: "green", kicker: "Contract", title: cb.total && cb.done >= cb.total ? "All objectives done" : `Objective ${cb.done} of ${cb.total} done`,
+      sub: cb.objective ? "Next: " + cb.objective : cb.title, pill: `Objective ${cb.done}/${cb.total}`, pillSub: cb.title });
+  }
+  const sa = a.ship, sb = b.ship;
+  if (sa && sb) {
+    // A shield face dropped to nothing.
+    const fa = sa.faces || [], fb = sb.faces || [];
+    const down = fb.filter((v, i) => v <= 0.02 && (fa[i] ?? 1) > 0.02).length;
+    if (down && fb.length) {
+      const up = fb.filter((v) => v > 0.02).length;
+      popup("shield_face", { icon: "shield", color: "red", kicker: "Shields", title: "A shield face is down", sub: `${up} of ${fb.length} faces still up`, pill: "Shield face down", pillSub: `${up}/${fb.length} up` });
+    }
+    // Hull fell below a quarter.
+    if (sa.hull != null && sb.hull != null && sa.hull >= 0.25 && sb.hull < 0.25)
+      popup("hull_low", { icon: "hull", color: "red", kicker: "Hull", title: `Hull ${Math.round(sb.hull * 100)}%`, sub: "Get clear, or get ready to bail", pill: `Hull ${Math.round(sb.hull * 100)}%` });
+    // NAV / SCM / Stealth.
+    if (sa.mode && sb.mode && sa.mode !== sb.mode)
+      popup("master_mode", { icon: "target", color: "blue", kicker: "Ship mode", title: `${sb.mode} mode`, sub: sb.mode === "NAV" ? "Shields and weapons are off for speed" : "", pill: `${sb.mode} mode` });
+  }
+}
+
+// Countdown at the top during a quantum jump.
+let qtFrom = null;
+function drawQuantum(snap) {
+  const box = document.getElementById("qt");
+  const q = snap && snap.ship && snap.ship.quantum;
+  const live = q && ["Aligning", "Spooling", "Traveling"].includes(q.state);
+  if (!O || !O.on || O.quantum_countdown === false || !live || menuOpen()) { box.hidden = true; if (!live) qtFrom = null; return; }
+  if (q.state === "Traveling" && q.left_m > 0 && (!qtFrom || q.left_m > qtFrom)) qtFrom = q.left_m;
+  const eta = q.eta_s > 0 ? `${Math.floor(q.eta_s / 60)}:${String(Math.round(q.eta_s % 60)).padStart(2, "0")}` : "";
+  const pct = q.state === "Traveling" ? (qtFrom ? 100 * (1 - q.left_m / qtFrom) : 0) : 100 * (q.state === "Aligning" ? (q.calibration || 0) : (q.spool || 0));
+  const gm = q.left_m > 0 ? (q.left_m / 1e9).toFixed(1) + " Gm" : "";
+  box.hidden = false;
+  box.className = "ov-qt" + (O.banner_at === "top" && document.getElementById("banner").children.length ? " past-banner" : "");
+  box.replaceChildren(
+    el("div", { class: "row" }, el("span", { class: "k" }, q.state === "Aligning" ? "ALIGNING · CALIBRATING" : q.state === "Spooling" ? "SPOOLING" : "QUANTUM TRAVEL"), el("span", { class: "eta" }, eta)),
+    el("div", { class: "to" }, [q.destination ? "To " + q.destination : "", gm ? gm + " left" : ""].filter(Boolean).join(" · ")),
+    el("div", { class: "track" }, el("div", { class: "fill", style: `width:${Math.max(0, Math.min(100, pct))}%` })));
+}
+
+// Small FPS / ping / server strip (needs "Game Telemetry Debug Info: Yes").
+function drawPerf(snap) {
+  const box = document.getElementById("perf");
+  const d = snap && snap.game && snap.game.debug;
+  if (!O || !O.on || !O.perf_strip || !d || !d.fps) { box.hidden = true; return; }
+  box.hidden = false;
+  box.replaceChildren(
+    el("span", { class: d.fps < 30 ? "bad" : "" }, `${Math.round(d.fps)} FPS`),
+    d.ping_ms ? el("span", { class: d.ping_ms > 150 ? "bad" : "" }, `${Math.round(d.ping_ms)} ms`) : null,
+    d.server_fps ? el("span", { class: d.server_fps < 15 ? "bad" : "" }, `SRV ${Math.round(d.server_fps)}`) : null);
 }
 
 async function checkJobs() {

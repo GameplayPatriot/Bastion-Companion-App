@@ -79,3 +79,18 @@ body.preview { background: #04060b radial-gradient(circle at 22% 118%, #1b2a3a 0
 .ov-bar .money.neg { color: var(--red); }
 .ov-bar .muted { color: var(--muted); }
 .ov-bar .safe { color: var(--green); }
+
+/* Newer telemetry: quantum countdown and the FPS strip */
+.ov-qt { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); width: calc(420px * var(--s)); padding: calc(10px * var(--s)) calc(16px * var(--s)); border-radius: 10px;
+  background: var(--panel); border: 1px solid color-mix(in srgb, #c58bf2 55%, transparent); box-shadow: 0 10px 30px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 6px; }
+.ov-qt .row { display: flex; align-items: baseline; gap: 10px; }
+.ov-qt .k { flex: 1; font-size: calc(11px * var(--s)); letter-spacing: .1em; color: #c58bf2; font-weight: 700; }
+.ov-qt .eta { font: 700 calc(22px * var(--s)) var(--mono); }
+.ov-qt .to { font-weight: 600; }
+.ov-qt .track { height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
+.ov-qt .fill { height: 100%; background: #c58bf2; transition: width .4s linear; }
+.ov-qt.past-banner { top: 110px; }
+.ov-perf { position: fixed; left: 12px; top: 12px; display: flex; gap: 12px; padding: 5px 10px; border-radius: 7px; background: var(--panel); border: 1px solid var(--edge);
+  font: 600 calc(12px * var(--s)) var(--mono); color: var(--muted); }
+.ov-perf .bad { color: var(--amber); }
+.ov-qt[hidden], .ov-perf[hidden] { display: none; }

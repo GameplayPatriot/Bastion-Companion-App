@@ -367,6 +367,63 @@ function flagsNotice() {
   document.body.append(back);
 }
 
+// ---- Newer telemetry on the Dashboard (PTU, Dec 2026+). Each part only shows
+// when the game sends it, so Live looks the same as before.
+const pctTxt = (r) => (r == null ? "—" : Math.round(r * 100) + "%");
+function nbar(label, r, color, warnBelow) {
+  if (r == null) return null;
+  const low = warnBelow != null && r < warnBelow;
+  return el("div", { class: "vbar" },
+    el("div", { class: "row", style: "justify-content:space-between" }, el("span", { class: "faint" }, label), el("span", { class: "mono" + (low ? " neg" : "") }, pctTxt(r))),
+    el("div", { class: "ses-track" }, el("i", { style: `width:${Math.max(0, Math.min(100, r * 100))}%;background:${low ? "var(--red)" : color}` })));
+}
+function shipLive(sh) {
+  const q = sh.quantum, qLive = q && ["Aligning", "Spooling", "Traveling", "Cooldown"].includes(q.state);
+  const faces = (sh.faces || []);
+  const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, "0")}`;
+  return el("div", { class: "ship-new" },
+    sh.mode ? el("div", { class: "row", style: "gap:6px;justify-content:flex-start;margin:6px 0 2px" },
+      ["NAV", "SCM", "Stealth"].map((m) => el("span", { class: "mode-pill" + (m === sh.mode ? " on " + m.toLowerCase() : "") }, m)),
+      sh.spooled === false && sh.mode !== "SCM" ? el("span", { class: "faint", style: "font-size:12px" }, "spooling…") : null) : null,
+    nbar("Shields", sh.shields, "var(--blue)"),
+    faces.length ? el("div", { class: "faces", title: "Each shield face" }, faces.map((f, i) => el("span", { class: "face" + (f <= 0.02 ? " down" : f < 0.35 ? " low" : ""), title: `Face ${i + 1}: ${pctTxt(f)}` }, el("i", { style: `height:${Math.round(f * 100)}%` })))) : null,
+    nbar("Hull", sh.hull, "var(--green)", 0.25),
+    qLive ? el("div", { class: "qt-mini" },
+      el("div", { class: "row", style: "justify-content:space-between" }, el("b", {}, q.state === "Traveling" ? "In quantum" : q.state), el("span", { class: "mono" }, q.eta_s > 0 ? mmss(q.eta_s) : "")),
+      el("div", { class: "faint", style: "font-size:12.5px" }, [q.destination ? "To " + q.destination : "", q.left_m > 0 ? (q.left_m / 1e9).toFixed(1) + " Gm left" : ""].filter(Boolean).join(" · ")),
+      el("div", { class: "ses-track" }, el("i", { style: `width:${Math.round(100 * (q.state === "Aligning" ? q.calibration || 0 : q.state === "Spooling" ? q.spool || 0 : 1))}%;background:#c58bf2` }))) : null,
+    sh.hydrogen != null || sh.quantum_fuel != null ? el("div", { class: "row", style: "gap:10px;align-items:flex-start" },
+      el("div", { class: "grow" }, nbar("Hydrogen", sh.hydrogen, "var(--blue)", 0.15)), el("div", { class: "grow" }, nbar("Quantum fuel", sh.quantum_fuel, "#c58bf2", 0.15))) : null,
+    sh.speed != null || sh.landed != null ? el("div", { class: "faint", style: "font-size:12.5px" }, [sh.landed ? "Landed" : sh.speed != null ? `${Math.round(sh.speed)} m/s` : ""].filter(Boolean).join(" · ")) : null);
+}
+function crimeSec(s) {
+  if (s.crime_stat == null && !s.doing) return null;
+  const cs = s.crime_stat;
+  return el("div", { class: "now-sec" },
+    cs != null ? el("div", {}, el("div", { class: "now-h" }, "CrimeStat"),
+      el("div", { class: "row", style: "gap:10px;justify-content:flex-start" },
+        el("b", { class: cs ? (cs > 2 ? "neg" : "warn") : "pos", style: "font-size:20px" }, cs ? String(cs) : "Clean"),
+        el("span", { class: "cs-pips" }, [1, 2, 3, 4, 5].map((i) => el("i", { class: i <= cs ? (cs > 2 ? "hi" : "on") : "" }))))) : null,
+    s.doing ? el("div", { style: cs != null ? "margin-top:10px" : "" }, el("div", { class: "now-h" }, "Doing"), el("span", { class: "badge" }, s.doing)) : null);
+}
+function contractSec(c) {
+  if (!c) return null;
+  const left = c.ends_at ? (c.ends_at - Date.now()) / 60e3 : null;
+  const toRoute = () => {
+    RT.form = { id: null, name: c.title, reward: "", mins: left != null && left > 0 ? Math.floor(left) : "", legs: [{ from: "", to: "", cargo: "", scu: "" }] };
+    RT.formErr = ""; go("routes");
+  };
+  return el("div", { class: "now-sec" },
+    el("div", { class: "now-h" }, "Tracked contract"),
+    el("b", { style: "display:block;line-height:1.3" }, c.title),
+    c.giver ? el("div", { class: "faint", style: "font-size:12.5px" }, "From " + c.giver) : null,
+    c.objective ? el("div", { class: "obj-box" }, el("span", { class: "faint", style: "font-size:11px;letter-spacing:.08em" }, c.total ? `OBJECTIVE ${Math.min(c.done + 1, c.total)} OF ${c.total}` : "NOW"), el("div", {}, c.objective)) : null,
+    c.total ? el("div", { class: "obj-dots" }, Array.from({ length: c.total }, (_, i) => el("i", { class: i < c.done ? "done" : i === c.done ? "now" : "" }))) : null,
+    el("div", { class: "row", style: "gap:8px;justify-content:flex-start;margin-top:6px" },
+      left != null ? el("span", { class: "faint", style: "font-size:12.5px" }, left > 0 ? "Ends in " + fmtMins(left) : "Time's up") : null,
+      el("button", { class: "small", onclick: toRoute, title: "Starts a Route Planner mission with this title and timer" }, "Add to Route Planner")));
+}
+
 function updateRail() {
   const box = $("#side-status");
   if (!box || !S.state) return;
@@ -440,7 +497,7 @@ function updateStatusBar() {
 // Ctrl K search: pages, commodities, refining, ships and items in one place
 // ---------------------------------------------------------------------------
 const PAL = { open: false, items: [], sel: 0, seq: 0, timer: null };
-const PAGE_WORDS = { kills: "kill feed deaths combat", transactions: "money wallet auec", hangar: "ships fleet", routes: "route planner hauling haul contracts missions delivery cargo stops pickup drop off", inventory: "items stash",
+const PAGE_WORDS = { kills: "kill feed deaths combat", transactions: "money wallet auec", hangar: "ships fleet", session: "session performance fps frame time gpu vram ping packet loss server shard activity mining", routes: "route planner hauling haul contracts missions delivery cargo stops pickup drop off", inventory: "items stash",
   market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", refinery: "refine ore yield", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "options setup theme colours colors look terminal teal industrial mfd start-up startup splash loading screen ptu live eptu version channel", home: "org home social", crew: "members location social org", trade: "board buy sell listings wts wtb chat pickup social", calendar: "calendar events ops operations free fly patch ptu schedule rsvp social", fleet: "org fleet ships social", stats: "org stats leaderboard social", orgdir: "orgs org directory recruiting social", friends: "friends social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
 
 function openPalette(text = "") {
@@ -1037,13 +1094,14 @@ PAGES.dashboard = () => {
   const ship = telePaused() ? el("div", { class: "now-sec paused" }, el("div", { class: "now-h" }, "Ship"), pausedNote()) : el("div", { class: "now-sec" },
     el("div", { class: "now-h" }, "Ship"),
     el("div", { class: "now-ship" }, s.vehicle || el("span", { class: "faint" }, s.locomotion || "On foot")),
-    s.vehicle ? el("div", { class: "faint", id: "dash-ship-sub" }, s.vehicle_manufacturer || "") : null);
+    s.vehicle ? el("div", { class: "faint", id: "dash-ship-sub" }, s.vehicle_manufacturer || "") : null,
+    !telePaused() && s.vehicle && s.ship ? shipLive(s.ship) : null);
 
   const pct = (o) => (o && o.max ? Math.round((o.current / o.max) * 100) : null);
   const v = s.vitals, env = s.environment;
   const bar = (label, p, color) => p == null ? null : el("div", { class: "vbar" },
     el("div", { class: "row", style: "justify-content:space-between" }, el("span", { class: "faint" }, label), el("span", { class: "mono" + (p < 25 ? " neg" : "") }, p + "%")),
-    el("div", { class: "vbar-track" }, el("i", { style: `width:${Math.max(0, Math.min(100, p))}%;background:${p < 25 ? "var(--red)" : color}` })));
+    el("div", { class: "ses-track" }, el("i", { style: `width:${Math.max(0, Math.min(100, p))}%;background:${p < 25 ? "var(--red)" : color}` })));
   const num = (x, dd = 0) => (typeof x === "number" ? x.toFixed(dd) : null);
   const extras = [num(v?.bodyTemperature?.current, 1) && `Body ${num(v.bodyTemperature.current, 1)} °C`, num(v?.heartRate) && `Heart ${num(v.heartRate)} bpm`,
     env?.breathableAtmosphere === true ? "Air: breathable" : env?.breathableAtmosphere === false ? "Air: not breathable" : null,
@@ -1102,7 +1160,7 @@ PAGES.dashboard = () => {
   return el("div", {},
     releaseBanner() || updateBanner(), banner, checkinNote(),
     el("div", { class: "dash" },
-      el("aside", { class: "dash-now" }, where, wallet, ship, telePaused() ? el("div", { class: "now-sec paused" }, el("div", { class: "now-h" }, "Vitals"), pausedNote()) : vitals),
+      el("aside", { class: "dash-now" }, where, telePaused() ? null : contractSec(s.contract), wallet, ship, telePaused() ? null : crimeSec(s), telePaused() ? el("div", { class: "now-sec paused" }, el("div", { class: "now-h" }, "Vitals"), pausedNote()) : vitals),
       el("div", { class: "dash-main" },
         el("div", { class: "row", style: "justify-content:space-between;align-items:baseline" },
           el("h1", { style: "margin:0" }, s.player_name || S.state.handle ? `Welcome back, ${s.player_name || S.state.handle}` : "Dashboard"),
@@ -5662,7 +5720,8 @@ PAGES.crew = () => {
   const card = (m) => el("button", { class: "crew-card", onclick: () => openMember(m.id) },
     el("span", { class: "soc-avwrap" }, socAvatar(m.name, 40, m), el("i", { class: "soc-dot", style: `background:${STATUS_TXT[statusOf(m)][1]}` })),
     el("span", { class: "grow", style: "min-width:0" }, el("b", {}, m.name, m.me ? el("span", { class: "faint", style: "font-weight:400" }, " (you)") : null),
-      el("small", { class: "faint" }, [m.role === "admin" ? "Org admin" : null, m.rank].filter(Boolean).join(" · ") || "Member"), el("small", {}, line(m)), m.activity ? el("small", { class: "faint" }, m.activity) : null));
+      el("small", { class: "faint" }, [m.role === "admin" ? "Org admin" : null, m.rank].filter(Boolean).join(" · ") || "Member"), el("small", {}, line(m)), m.activity ? el("small", { class: "faint" }, m.activity) : null,
+        !m.me && m.shard && m.shard === S.state?.snapshot?.game?.debug?.shard ? el("span", { class: "badge green", title: "You're on the same server: " + m.shard }, "Same shard") : null));
   const row = (m) => el("tr", { class: "adm-row", tabindex: "0", onclick: () => openMember(m.id), onkeydown: (e) => { if (e.key === "Enter") openMember(m.id); } },
     el("td", {}, el("span", { class: "row", style: "gap:8px;justify-content:flex-start" }, socAvatar(m.name, 24, m), el("b", {}, m.name))), el("td", {}, m.rank || (m.role === "admin" ? "Org admin" : "Member")), el("td", {}, line(m)), el("td", { class: "faint" }, m.activity || ""));
   return el("div", { class: "soc-page" }, orgPicker(),
@@ -5863,7 +5922,7 @@ async function shareTick() {
   if (!socialOpen() || !a?.signed_in || a.needs_code || !LIVE.share) return;
   const s = S.state?.snapshot || {}, live = !!S.state?.session?.live;
   try {
-    if (LIVE.share.presence) await sc("presence_update", { p: { status: live ? "game" : "app", place: live && s.location?.length ? s.location[s.location.length - 1] : "", ship: live ? (s.vehicle || "") : "", activity: live ? (s.vehicle ? "Flying" : s.locomotion || "") : "" } });
+    if (LIVE.share.presence) await sc("presence_update", { p: { status: live ? "game" : "app", place: live && s.location?.length ? s.location[s.location.length - 1] : "", ship: live ? (s.vehicle || "") : "", activity: live ? (s.doing || (s.vehicle ? "Flying" : s.locomotion || "")) : "", shard: live ? (s.game?.debug?.shard || "") : "" } });
     if (LIVE.share.fleet) {
       const names = (S.fleet?.owned || []).map((x) => x.name).filter(Boolean), h = names.join("|");
       if (h !== SHARE_SYNC.fleetHash || Date.now() - SHARE_SYNC.fleetAt > 6 * 3600e3) { await sc("fleet_update", { p_ships: names }); SHARE_SYNC.fleetHash = h; SHARE_SYNC.fleetAt = Date.now(); }
@@ -6810,6 +6869,13 @@ function releaseSection(s, commit) {
 }
 
 // The in-game overlay: changes save straight away so the test buttons show them.
+const OVERLAY_NEWER = [
+  ["objective", "Contract objective done", ""],
+  ["crimestat", "CrimeStat goes up or down", ""],
+  ["shield_face", "A shield face goes down", ""],
+  ["hull_low", "Hull drops below 25%", ""],
+  ["master_mode", "Ship switches NAV / SCM / Stealth", ""],
+];
 const OVERLAY_SOCIAL = [
   ["reminder", "Event reminder (30 min before)", ""],
   ["event_moved", "An event moved, got a date, or was cancelled", ""],
@@ -6863,6 +6929,12 @@ function overlayCard(s) {
       el("select", { "aria-label": label, onchange: (e) => { o.events[k] = e.target.value; save(true); } },
         [["default", "Default style"], ["card", "Card"], ["compact", "Compact"], ["banner", "Banner"], ["off", "Off"]].map(([v, l]) => el("option", { value: v, selected: (o.events[k] || "default") === v }, l))));
     const social = OVERLAY_SOCIAL.map(kindRow);
+    const newer = [
+      srow("Quantum countdown", switchEl(o.quantum_countdown !== false, "Quantum countdown", (v) => { o.quantum_countdown = v; save(true); }), "At the top during a jump: aligning, spooling, then the time left"),
+      ...OVERLAY_NEWER.map(kindRow),
+      srow("FPS and ping strip", switchEl(!!o.perf_strip, "FPS and ping strip", (v) => { o.perf_strip = v; save(true); }), "Small, top-left. Needs \"Game Telemetry Debug Info: Yes\" in the game"),
+      srow("Wait while a menu is open", switchEl(o.wait_in_menus !== false, "Wait while a menu is open", (v) => { o.wait_in_menus = v; save(true); }), "Pop-ups show when you close the game's menu"),
+    ];
     const kinds = OVERLAY_KINDS.map(([k, label, extra]) => srow(label,
       el("select", { "aria-label": label, onchange: (e) => { o.events[k] = e.target.value; save(true); } },
         [["default", "Default style"], ["card", "Card"], ["compact", "Compact"], ["banner", "Banner"], ["off", "Off"]].map(([v, l]) => el("option", { value: v, selected: (o.events[k] || "default") === v }, l))),
@@ -6895,6 +6967,7 @@ function overlayCard(s) {
         srow("Only while the game is in front", swO("game_front_only", "Only while the game is in front"), "Hides when you alt-tab away"),
       ]) : null,
       o.on ? sgroup("What it tells you, and how", kinds, "Each one can use any style or be turned off. \"Default style\" follows the style above.") : null,
+      o.on ? sgroup("From the newer telemetry", newer, S.state?.snapshot?.crime_stat != null || S.state?.snapshot?.game ? "Your game sends these." : "Newer game versions (the PTU now) send these. On Live they stay quiet until it does.") : null,
       o.on ? sgroup("Social Tools alerts", [...social, srow("Try one", el("button", { onclick: () => ovSocial("trade_msg", "New message from NovaHex", "Your post: Laranite", "Message: NovaHex", "Laranite") }, "Show a sample"))],
         socialOpen() && AUTH.status?.signed_in ? "Bastion checks about once a minute, also while you play. Trade alerts never show what the message says." : "Sign in to Social Tools to get these. Event reminders work without an account.") : null,
       o.on ? sgroup("", [srow("Try it", el("div", { class: "row", style: "gap:6px" },
@@ -8554,6 +8627,7 @@ PAGES.cargo = () => {
   $("#rail-bug")?.addEventListener("click", () => openBugReport());
   applyFold();
   call("get_settings").then((st) => { S.betaChannel = st.update_channel === "beta"; applyGate(); updateRail(); if (socialOpen()) setTimeout(() => calLoad(), 3000); }).catch(() => {});
+  setInterval(sessSample, 5e3);
   // Bastion-wide switches: the last known answer now, the server's soon after, then every 15 minutes.
   flagsApply(true);
   setTimeout(flagsCheck, 4000);
@@ -8625,3 +8699,76 @@ PAGES.cargo = () => {
   setInterval(recheck, 10 * 60e3);
   window.addEventListener("focus", recheck);
 })();
+
+// ---------------------------------------------------------------------------
+// Session: time per activity and how the game runs (newer telemetry). Sampled
+// here every 5 s while you play; kept for the current session only.
+// ---------------------------------------------------------------------------
+const SESS = { key: null, act: {}, perf: [], lastPerf: 0 };
+function sessSample() {
+  const se = S.state?.session, s = S.state?.snapshot || {};
+  if (!se?.live || !se.started_at) return;
+  if (SESS.key !== se.started_at) {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem("bastion.sessionAct") || "null"); } catch {}
+    Object.assign(SESS, { key: se.started_at, act: saved && saved.key === se.started_at ? saved.act : {}, perf: [], lastPerf: 0 });
+  }
+  if (s.doing && !s.game?.menu_open) {
+    SESS.act[s.doing] = (SESS.act[s.doing] || 0) + 5;
+    try { localStorage.setItem("bastion.sessionAct", JSON.stringify({ key: SESS.key, act: SESS.act })); } catch {}
+  }
+  const d = s.game?.debug;
+  if (d?.fps && Date.now() - SESS.lastPerf >= 10e3) {
+    SESS.lastPerf = Date.now();
+    SESS.perf.push({ t: Date.now(), ...d });
+    if (SESS.perf.length > 60) SESS.perf.shift();
+  }
+  if (S.page === "session" && !document.hidden) render();
+}
+const ACT_COLORS = { Mining: "#f0b341", Flight: "#4c8df6", Quantum: "#c58bf2", Combat: "#d23545", Turret: "#f07a5a", Missiles: "#e88fb4", Scanning: "#5fd3e0", Refuel: "#3ccf8e", Salvage: "#a3c95a" };
+PAGES.session = () => {
+  const s = S.state?.snapshot || {}, se = S.state?.session || {}, d = s.game?.debug;
+  const acts = Object.entries(SESS.act).sort((a, b) => b[1] - a[1]);
+  const total = acts.reduce((a, [, v]) => a + v, 0);
+  const hm = (sec) => (sec < 60 ? Math.round(sec) + "s" : fmtMins(sec / 60));
+  const newer = s.crime_stat != null || s.game || s.doing;
+  const actCard = el("div", { class: "card ses-col" },
+    el("div", { class: "row" }, el("span", { class: "rt-k grow" }, "What you did this session"), total ? el("span", { class: "faint" }, hm(total)) : null),
+    total ? [
+      el("div", { class: "ses-stack" }, acts.map(([k, v]) => el("i", { title: `${k}: ${hm(v)}`, style: `width:${(v / total) * 100}%;background:${ACT_COLORS[k] || "var(--muted)"}` }))),
+      acts.map(([k, v]) => el("div", { class: "ses-row" }, el("span", { class: "rt-dot", style: `background:${ACT_COLORS[k] || "var(--muted)"}` }), el("span", { class: "grow" }, k), el("b", { class: "mono" }, hm(v)), el("span", { class: "faint", style: "width:44px;text-align:right" }, Math.round((v / total) * 100) + "%"))),
+    ] : el("div", { class: "faint", style: "line-height:1.5" }, se.live ? "Nothing yet. Bastion notes what you're doing every few seconds while you play." : "Start Star Citizen. Bastion notes what you're doing (flying, mining, salvage…) while you play."),
+    !newer ? el("div", { class: "faint", style: "font-size:12.5px" }, "Needs a newer game version (the PTU now). Live doesn't send this yet.") : null);
+  const P = SESS.perf, fpsMax = Math.max(60, ...P.map((x) => x.fps || 0));
+  const avg = (k) => (P.length ? P.reduce((a, x) => a + (x[k] || 0), 0) / P.length : null);
+  const low = P.length ? [...P].sort((a, b) => a.fps - b.fps)[Math.floor(P.length * 0.05)].fps : null;
+  const fr = d ? [["Whole frame", d.frame_ms], ["Main thread", d.main_ms], ["Render thread", d.render_ms], ["GPU", d.gpu_ms]].filter(([, v]) => v > 0) : [];
+  const slow = fr.filter(([k]) => k !== "Whole frame").sort((a, b) => b[1] - a[1])[0];
+  const tile = (k, v, sub, cls2) => el("div", {}, el("div", { class: "rt-k" }, k), el("div", { class: "rt-big " + (cls2 || "") }, v), sub ? el("div", { class: "faint", style: "font-size:12px" }, sub) : null);
+  const perfCard = el("div", { class: "card ses-col ses-perf" },
+    el("div", { class: "row" }, el("span", { class: "rt-k grow" }, "Performance · last 10 minutes")),
+    !d ? el("div", { class: "faint", style: "line-height:1.5" }, "Turn on ", el("b", {}, "Game Telemetry Debug Info"), " in Star Citizen (Options › Comms, FOIP, VR & Head Tracking) to see FPS, frame times, video memory, ping and the server here.") : [
+      el("div", { class: "ses-tiles" },
+        tile("Average FPS", P.length ? Math.round(avg("fps")) : Math.round(d.fps), "last 10 min"),
+        tile("5% low", low != null ? Math.round(low) : "—", "the worst moments", low != null && low < 30 ? "neg" : ""),
+        tile(slow ? slow[0] : "Frame", slow ? slow[1].toFixed(1) + " ms" : "—", slow ? "slowest part" : "", "warn"),
+        tile("Ping", d.ping_ms ? Math.round(d.ping_ms) + " ms" : "—", d.loss_pct != null ? d.loss_pct.toFixed(1) + "% loss" : "")),
+      el("div", { class: "rt-k", style: "margin-top:4px" }, "FPS"),
+      el("div", { class: "ses-fps", role: "img", "aria-label": `FPS over the last ${P.length * 10} seconds` }, P.map((x) => el("i", { title: `${Math.round(x.fps)} FPS`, style: `height:${(x.fps / fpsMax) * 100}%;background:${x.fps < 30 ? "var(--red)" : "var(--blue)"}` }))),
+      el("div", { class: "ses-two" },
+        el("div", {}, el("div", { class: "rt-k" }, "Frame time (ms)"), fr.map(([k, v]) => el("div", { class: "ses-bar" }, el("span", { class: "faint" }, k), el("div", { class: "ses-track" }, el("i", { style: `width:${Math.min(100, (v / 33) * 100)}%;background:${slow && k === slow[0] ? "var(--amber)" : "var(--blue)"}` })), el("b", { class: "mono" }, v.toFixed(1))))),
+        el("div", {}, el("div", { class: "rt-k" }, "Video memory and network"),
+          d.vram_budget_mb ? el("div", { class: "ses-bar" }, el("span", { class: "faint" }, "VRAM"), el("div", { class: "ses-track" }, el("i", { style: `width:${Math.min(100, (d.vram_used_mb / d.vram_budget_mb) * 100)}%;background:${d.vram_used_mb / d.vram_budget_mb > 0.9 ? "var(--red)" : "var(--amber)"}` })), el("b", { class: "mono" }, `${(d.vram_used_mb / 1024).toFixed(1)}/${(d.vram_budget_mb / 1024).toFixed(0)} GB`)) : null,
+          d.bps_in != null ? el("div", { class: "ses-bar" }, el("span", { class: "faint" }, "Data in / out"), el("span"), el("b", { class: "mono" }, `${Math.round((d.bps_in || 0) / 1000)}/${Math.round((d.bps_out || 0) / 1000)} kb/s`)) : null))]);
+  const serverCard = el("div", { class: "card ses-col" },
+    el("div", { class: "rt-k" }, "Server"),
+    !d ? el("div", { class: "faint" }, "Also needs Game Telemetry Debug Info.") : [
+      el("b", { style: "font-size:17px" }, d.shard || "—"),
+      el("div", { class: "ses-tiles two" },
+        tile("Server FPS", d.server_fps ? Math.round(d.server_fps) : "—", d.server_fps && d.server_fps < 15 ? "slow server, not your PC" : "", d.server_fps && d.server_fps < 15 ? "warn" : ""),
+        tile("Hitches", d.hitches != null ? Math.round(d.hitches) : "—", "")),
+      el("div", { class: "faint", style: "font-size:12.5px" }, "Your org sees \"Same shard\" on Crew when you're on the same server, if you both share your status.")]);
+  return el("div", { class: "rt" },
+    el("div", {}, el("h1", { style: "margin:0" }, "Session"), el("div", { class: "faint" }, se.live ? "This session: " + fmtMins((Date.now() - new Date(se.started_at)) / 60e3) : "Not playing right now")),
+    el("div", { class: "ses-grid" }, perfCard, actCard, serverCard));
+};
