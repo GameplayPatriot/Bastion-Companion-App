@@ -841,8 +841,6 @@ html[data-theme="mfd"] .badge.green { background: var(--accent-main); color: var
 /* Editions: Social Tools is "coming soon" in the public build; the admin build is labelled. */
 .tag-soon, .tag-admin[hidden] { display: none; }
 html[data-social="locked"] .tag-soon { display: inline-block; }
-html[data-edition="public"] #sections [data-section="org"] { opacity: .5; cursor: not-allowed; }
-html[data-edition="public"] #sections [data-section="org"]:hover { color: var(--muted); }
 .tag-admin { margin-left: 4px; vertical-align: 1px; }
 
 /* ---------- Start-up screens (splash.html, previews) ---------- */
