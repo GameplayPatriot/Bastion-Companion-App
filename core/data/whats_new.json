@@ -3,7 +3,8 @@
     "New Pilot \u203a Contracts page: every contract you've taken this game session with its objectives, which one the game has tracked, and the ones that ended (completed, failed, abandoned) with the reward",
     "Contract card: a \u2715 hides a contract you're done with (only in Bastion; the game isn't touched). Taking that contract again brings it back",
     "Add to Route Planner fills in pickups and drop-offs when the mission names them (like courier runs: \"Collect \u2026 From A\", \"Deliver \u2026 To B\")",
-    "Fixed: the \"Contract accepted\" pop-up could show three times"
+    "Fixed: the \"Contract accepted\" pop-up could show three times",
+    "Abandoned and failed contracts now leave the card and the Contracts page by themselves (the game does log it)"
   ],
   "0.4.1-beta.3": [
     "Contracts from Game.log: the Dashboard shows the contract you took even when the telemetry doesn't send it (Live, or an untracked contract on the PTU), with every objective ticked off as you go",

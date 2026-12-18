@@ -1952,6 +1952,25 @@ impl Engine {
                     }
                 }
             }
+            LogEvent::ContractEnded { at, mission, how } => {
+                let word = match how.to_ascii_lowercase().as_str() {
+                    "complete" | "completed" => "Complete".to_string(),
+                    "abandon" | "abandoned" => "Abandoned".to_string(),
+                    "fail" | "failed" => "Failed".to_string(),
+                    _ => how.clone(),
+                };
+                let mut k = self.contracts.lock().unwrap();
+                // "Contract Complete" may already have closed it.
+                let open = k.is_open(&mission);
+                if open {
+                    k.finished(&mission, "", &word, &at);
+                }
+                drop(k);
+                if open && !self.is_replaying() {
+                    applog::info(&format!("Contract ended: {word}"));
+                    self.publish();
+                }
+            }
             LogEvent::ContractNotice { at, mission, phrase, text } => {
                 let changed = self.contracts.lock().unwrap().notice(&mission, &phrase, &text, &at);
                 if changed && !self.is_replaying() {

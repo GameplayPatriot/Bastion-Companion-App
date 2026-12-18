@@ -163,6 +163,10 @@ impl Contracts {
         true
     }
 
+    pub fn is_open(&self, id: &str) -> bool {
+        self.list.iter().any(|c| c.id == id)
+    }
+
     pub fn accepted_at(&self, title: &str) -> Option<String> {
         let t = title.trim().to_lowercase();
         self.list.iter().rev().find(|c| c.title.trim().to_lowercase() == t).map(|c| c.accepted_at.clone())
