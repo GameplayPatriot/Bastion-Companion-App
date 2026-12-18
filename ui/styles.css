@@ -1840,3 +1840,13 @@ body.nav-folded .rail-bug { display: flex; }
 .obj-list > div.done { color: var(--muted); text-decoration: line-through; }
 .obj-tick { flex: none; width: 15px; height: 15px; margin-top: 1px; border-radius: 4px; border: 1.5px solid var(--line-2); display: grid; place-items: center; font-size: 10px; color: var(--green); }
 .obj-list > div.done .obj-tick { border-color: var(--green); }
+.icon-x { flex: none; width: 22px; height: 22px; padding: 0; border-radius: 5px; background: transparent; border: 1px solid transparent; color: var(--muted); font-size: 12px; line-height: 1; cursor: pointer; }
+.icon-x:hover { border-color: var(--line-2); color: var(--text); }
+/* Contracts page */
+.ct-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.ct-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ct-card.tracked { border-color: color-mix(in srgb, var(--blue) 55%, transparent); }
+.ct-card .now-sec { border: 0; padding: 0; margin: 0; }
+.ct-done { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line-soft); }
+.ct-done:last-child { border-bottom: 0; }
+@media (max-width: 980px) { .ct-grid { grid-template-columns: minmax(0, 1fr); } }

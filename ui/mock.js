@@ -180,7 +180,7 @@
     },
   };
   const settings = { update_auto_download: true, update_install_on_close: true, update_channel: "stable",
-    overlay: { on: mq.has("overlay"), style: "card", corner: "top-right", banner_at: "top", seconds: 6, size: "medium", opacity: 90, hotkey: "Alt+Shift+O", session_bar: true, bar_at: "auto", game_front_only: true, money_min: 1000, quantum_countdown: true, perf_strip: false, wait_in_menus: true,
+    overlay: { on: mq.has("overlay"), style: "card", corner: "top-right", banner_at: "top", seconds: 6, size: "medium", opacity: 90, hotkey: "Alt+Shift+O", session_bar: true, bar_at: "auto", game_front_only: true, money_min: 1000, quantum_countdown: true, quantum_style: "top", perf_strip: false, wait_in_menus: true,
       events: { blueprint: "default", wanted: "banner", set_done: "banner", money: "compact", refinery: "default", kills: "off", armistice: "off", quantum: "off", hourly: "off", contract_new: "card", objective: "card", crimestat: "card", shield_face: "compact", hull_low: "banner", master_mode: "off" } },
     sc_path: "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE", game_log_path: "", grpc_addr: "http://127.0.0.1:2942",
     schema_path: "", handle: "", uex_token: "", telemetry_enabled: true, telemetry_passphrases: {}, gamelog_enabled: true, org_name: "Patriot Industries", game_version: "",
@@ -680,6 +680,13 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     import_renames: () => 0,
     add_ship: ({ ship }) => ({ ...ship, id: "f" + Math.random(), added_at: new Date().toISOString() }),
     remove_ship: () => null,
+    contracts: () => ({
+      tracked: snapshot.contract || null,
+      active: [{ id: "m1", title: "Cargo Hauling Opportunity with Ling Hauling", accepted_at: iso(20 * 60e3), touched_at: iso(4 * 60e3), source: "gamelog", done: 1, total: 4, objective: "Deliver 0/12 SCU of Party Favors to Stanton System",
+        objectives: [{ text: "Deliver 24/24 SCU of Distilled Spirits to Stanton System", done: true }, { text: "Deliver 0/12 SCU of Party Favors to Stanton System", done: false }, { text: "Deliver 0/3 SCU of Audio-Visual Equipment to Stanton System", done: false }, { text: "Deliver 0/3 SCU of Souvenirs to Stanton System", done: false }] }],
+      finished: [{ title: "Rookie Hauler Needed for Direct Bulk Shipment", how: "Complete", at: iso(50 * 60e3) }, { title: "Retake Boarded Vessel", how: "Failed", at: iso(80 * 60e3) }],
+    }),
+    hide_contract: () => { snapshot.contract = null; emit({ kind: "telemetry", ...snapshot }); return null; },
     uex: ({ resource, params }) => {
       if (resource === "terminals_distances") {
         const a = +params?.id_terminal_origin, z = +params?.id_terminal_destination, p = RT_POS[a], q = RT_POS[z];

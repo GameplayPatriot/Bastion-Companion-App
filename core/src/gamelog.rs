@@ -82,6 +82,9 @@ pub enum LogEvent {
     /// Any other notice about a contract or its objectives: "New Objective: …",
     /// "Objective Complete: …", "Contract Failed: …", "Contract Abandoned: …".
     ContractNotice { at: String, mission: String, phrase: String, text: String },
+    /// `<EndMission> Ending mission for player. MissionId[…] … CompletionType[Abandon] Reason[Player left]`:
+    /// how a contract ended (Complete, Abandon, Fail, …). Live 4.10 and 5.0 both write it.
+    ContractEnded { at: String, mission: String, how: String },
     /// "Contract Complete: Retake Boarded Vessel:" (the reward follows).
     ContractComplete { at: String, name: String, mission: String },
 }
@@ -172,6 +175,8 @@ static LOCATION: Lazy<Regex> = Lazy::new(|| {
 static NOTIFY: Lazy<Regex> =
     Lazy::new(|| Regex::new(r#"<SHUDEvent_OnNotification> Added notification "(?P<t>[^"]*)""#).unwrap());
 static NAMED: Lazy<Regex> = Lazy::new(|| Regex::new(r"^(?P<p>[^:]{2,60}):\s+(?P<n>[^:]+?):\s*$").unwrap());
+static END_MISSION: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"<EndMission> .*?MissionId\[(?P<m>[0-9a-fA-F-]+)\].*?CompletionType\[(?P<h>[A-Za-z]+)\]").unwrap());
 static MISSION: Lazy<Regex> = Lazy::new(|| Regex::new(r"MissionId: \[(?P<m>[0-9a-fA-F-]+)\]").unwrap());
 static JURIS: Lazy<Regex> = Lazy::new(|| Regex::new(r"^Entered (?P<j>.+?) Jurisdiction").unwrap());
 static SHOP: Lazy<Regex> =
@@ -229,6 +234,11 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
             .map(|t| t[1].to_string())
             .unwrap_or_else(|| chrono::Utc::now().to_rfc3339())
     };
+    if line.contains("<EndMission>") {
+        if let Some(c) = END_MISSION.captures(line) {
+            return Some(LogEvent::ContractEnded { at: at(), mission: c["m"].to_string(), how: c["h"].to_string() });
+        }
+    }
     // Deaths since 4.4 (no kill lines): cheap checks first, these are rare.
     if line.contains("Emergency Services Are En Route") && DOWNED.is_match(line) {
         return Some(LogEvent::Downed { at: at() });
@@ -571,6 +581,13 @@ mod tests {
         // From a real 4.10.2 log (15 Dec 2026): a salvage rights contract, which cost 150 aUEC.
         let l = r#"<2026-12-15T17:43:40.182Z> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Accepted:  Claim #64382: Origin 315p Salvage Rights: " [3] to queue. New queue size: 1, MissionId: [3aa461eb-b50d-4e80-8348-d7d99d54ae6f], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#;
         assert_eq!(parse_line(l), Some(LogEvent::ContractAccepted { at: "2026-12-15T17:43:40.182Z".into(), name: "Claim #64382: Origin 315p Salvage Rights".into(), mission: "3aa461eb-b50d-4e80-8348-d7d99d54ae6f".into() }));
+    }
+
+    #[test]
+    fn contract_ended() {
+        // From a real 5.0 PTU log (18 Dec 2026): abandoning a contract.
+        let l = "<2026-12-18T10:44:23.591Z> [Notice] <EndMission> Ending mission for player. MissionId[dbf3a40f-a5ea-4ce8-b709-74b0a9b66f35] Player[Someone] PlayerId[201990715813] CompletionType[Abandon] Reason[Player left] [Team_MissionFeatures][Missions]";
+        assert_eq!(parse_line(l), Some(LogEvent::ContractEnded { at: "2026-12-18T10:44:23.591Z".into(), mission: "dbf3a40f-a5ea-4ce8-b709-74b0a9b66f35".into(), how: "Abandon".into() }));
     }
 
     #[test]

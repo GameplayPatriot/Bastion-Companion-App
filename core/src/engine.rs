@@ -275,6 +275,8 @@ pub struct Engine {
     raw: Mutex<Value>,
     /// Contracts followed from Game.log's notices.
     contracts: Mutex<crate::contracts::Contracts>,
+    pub_seq: std::sync::atomic::AtomicU64,
+    pub_last: Mutex<u64>,
     /// The game file stamp a schema refresh was last tried for.
     schema_tried: Mutex<Option<String>>,
     /// Telemetry-only snapshot, before Game.log info is added.
@@ -389,6 +391,8 @@ impl Engine {
             raw: Mutex::new(json!({})),
             contracts: Mutex::new(Default::default()),
             schema_tried: Mutex::new(None),
+            pub_seq: std::sync::atomic::AtomicU64::new(0),
+            pub_last: Mutex::new(0),
             tele_snap: Mutex::new(Snapshot::default()),
             snapshot: Mutex::new(Snapshot::default()),
             log_loc: Mutex::new(LogLocation::default()),
@@ -1095,6 +1099,13 @@ impl Engine {
         // Contract: telemetry's tracked one if it sent one, else the one Game.log saw.
         {
             let k = self.contracts.lock().unwrap();
+            let hidden = s.contract.as_ref().map(|c| {
+                let g = |k: &str| c.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+                k.is_hidden(&g("id"), &g("title"))
+            });
+            if hidden == Some(true) {
+                s.contract = None;
+            }
             match s.contract.as_mut() {
                 Some(c) => {
                     let title = c.get("title").and_then(|t| t.as_str()).unwrap_or("").to_string();
@@ -1142,6 +1153,9 @@ impl Engine {
 
     fn publish(&self) {
         self.settle_claim_guess();
+        // Game.log and telemetry publish from different threads: number each
+        // snapshot so an older one can't land after a newer one.
+        let seq = self.pub_seq.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
         let snap = self.compose();
         let prev = self.snapshot.lock().unwrap().clone();
 
@@ -1213,6 +1227,13 @@ impl Engine {
             s.environment = None;
             s
         };
+        // Held to the end, so check, store and send happen in order.
+        let mut order = self.pub_last.lock().unwrap();
+        if seq < *order {
+            return; // a newer snapshot already went out
+        }
+        *order = seq;
+        let prev = self.snapshot.lock().unwrap().clone();
         let important = strip(&prev) != strip(&snap);
         let vitals_changed = prev.vitals != snap.vitals || prev.environment != snap.environment;
         *self.snapshot.lock().unwrap() = snap.clone();
@@ -1222,6 +1243,7 @@ impl Engine {
             drop(last);
             self.emit(CoreEvent::Telemetry(snap));
         }
+        drop(order);
     }
 
     /// Telemetry death events carry no names. If Game.log doesn't report the
@@ -1354,9 +1376,9 @@ impl Engine {
     }
 
     pub fn on_log_event(self: &Arc<Self>, ev: LogEvent) {
-        if let LogEvent::ContractComplete { mission, .. } = &ev {
+        if let LogEvent::ContractComplete { mission, name, at } = &ev {
             if !mission.is_empty() {
-                self.contracts.lock().unwrap().ended(mission);
+                self.contracts.lock().unwrap().finished(mission, name, "Complete", at);
                 if !self.is_replaying() {
                     self.publish();
                 }
@@ -1928,6 +1950,25 @@ impl Engine {
                             self.emit(CoreEvent::InventoryChanged);
                         }
                     }
+                }
+            }
+            LogEvent::ContractEnded { at, mission, how } => {
+                let word = match how.to_ascii_lowercase().as_str() {
+                    "complete" | "completed" => "Complete".to_string(),
+                    "abandon" | "abandoned" => "Abandoned".to_string(),
+                    "fail" | "failed" => "Failed".to_string(),
+                    _ => how.clone(),
+                };
+                let mut k = self.contracts.lock().unwrap();
+                // "Contract Complete" may already have closed it.
+                let open = k.is_open(&mission);
+                if open {
+                    k.finished(&mission, "", &word, &at);
+                }
+                drop(k);
+                if open && !self.is_replaying() {
+                    applog::info(&format!("Contract ended: {word}"));
+                    self.publish();
                 }
             }
             LogEvent::ContractNotice { at, mission, phrase, text } => {
@@ -3676,6 +3717,22 @@ impl Engine {
         let s = f.add(ship);
         self.store.save(FLEET, &*f)?;
         Ok(s)
+    }
+
+    /// For the Contracts page: contracts going now and those that ended this session.
+    pub fn contracts(&self) -> Value {
+        let mut v = self.contracts.lock().unwrap().all();
+        // The telemetry's tracked contract, if it sent one.
+        let t = self.tele_snap.lock().unwrap().contract.clone();
+        v["tracked"] = t.unwrap_or(Value::Null);
+        v
+    }
+
+    /// Hide a contract from the Dashboard card. Only Bastion forgets it.
+    pub fn hide_contract(&self, id: &str, title: &str) {
+        self.contracts.lock().unwrap().hide(id, title);
+        applog::info(&format!("Contract hidden: {title}"));
+        self.publish();
     }
 
     pub fn remove_ship(&self, id: &str) -> Result<()> {

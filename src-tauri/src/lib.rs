@@ -892,6 +892,17 @@ fn add_ship(engine: Eng, ship: OwnedShip) -> Res<OwnedShip> {
 }
 
 #[tauri::command]
+fn contracts(engine: Eng) -> Res<Value> {
+    Ok(engine.contracts())
+}
+
+#[tauri::command]
+fn hide_contract(engine: Eng, id: String, title: String) -> Res<()> {
+    engine.hide_contract(&id, &title);
+    Ok(())
+}
+
+#[tauri::command]
 fn remove_ship(engine: Eng, id: String) -> Res<()> {
     engine.remove_ship(&id).map_err(err)
 }
@@ -1231,6 +1242,8 @@ pub fn run() {
             get_fleet,
             add_ship,
             remove_ship,
+            hide_contract,
+            contracts,
             uex,
         ])
         .build(tauri::generate_context!())

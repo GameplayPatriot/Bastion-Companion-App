@@ -1,4 +1,22 @@
 {
+  "0.4.1": [
+    "Telemetry passphrase: newer Star Citizen builds ask for one. Paste it in Settings \u203a Setup \u203a Telemetry (each version, LIVE and PTU, keeps its own). It only goes to the game on your PC, never to Bastion's server or bug reports",
+    "Contracts: the Dashboard card and a new Pilot \u203a Contracts page show what you've taken this game session, each objective ticked off as you go, and what ended (completed, abandoned, failed) with the reward. Works on Live from Game.log. A \u2715 hides one in Bastion only",
+    "Add to Route Planner fills in pickups, drop-offs, cargo and SCU when the mission names them",
+    "Overlay: \"Contract accepted\" and \"Objective done\" alerts",
+    "Newer telemetry (PTU now, Live when it gets there): CrimeStat, what you're doing, ship mode, shields per face, hull, fuel and the quantum jump on the Dashboard; overlay alerts for CrimeStat, shield face down, hull below 25% and ship mode; a quantum countdown (top bar, card, compact, banner or off); pop-ups wait while a game menu is open; an optional FPS / ping strip",
+    "New Pilot \u203a Session page: time on each activity, FPS, the 5% low, frame times, video memory, ping, and the server's FPS and shard (needs Game Telemetry Debug Info in the game)",
+    "Crew: org-mates who share their status see what you're doing and a \"Same shard\" tag",
+    "After a Star Citizen patch, Bastion reads the game's new telemetry layout by itself. No false passphrase warning while the game starts. Bug reports list which telemetry fields the game sent (names only)"
+  ],
+  "0.4.1-beta.4": [
+    "New Pilot \u203a Contracts page: every contract you've taken this game session with its objectives, which one the game has tracked, and the ones that ended (completed, failed, abandoned) with the reward",
+    "Contract card: a \u2715 hides a contract you're done with (only in Bastion; the game isn't touched). Taking that contract again brings it back",
+    "Add to Route Planner fills in pickups and drop-offs when the mission names them (like courier runs: \"Collect \u2026 From A\", \"Deliver \u2026 To B\")",
+    "Fixed: the \"Contract accepted\" pop-up could show three times",
+    "Abandoned and failed contracts now leave the card and the Contracts page by themselves (the game does log it)",
+    "Overlay: the quantum countdown can now be the bar at the top, a card, a compact pill, a banner, or off (Settings \u203a Overlay). It stays up for the whole jump with time and distance left"
+  ],
   "0.4.1-beta.3": [
     "Contracts from Game.log: the Dashboard shows the contract you took even when the telemetry doesn't send it (Live, or an untracked contract on the PTU), with every objective ticked off as you go",
     "New overlay alert when you accept a contract. It and \"objective done\" now work on Live too",

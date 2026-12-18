@@ -94,3 +94,6 @@ body.preview { background: #04060b radial-gradient(circle at 22% 118%, #1b2a3a 0
   font: 600 calc(12px * var(--s)) var(--mono); color: var(--muted); }
 .ov-perf .bad { color: var(--amber); }
 .ov-qt[hidden], .ov-perf[hidden] { display: none; }
+.ov-qlive { animation: none; }
+.ov-qtrack { height: 4px; margin-top: 6px; border-radius: 2px; background: rgba(255,255,255,.1); overflow: hidden; }
+.ov-qtrack > div { height: 100%; background: #c58bf2; transition: width .4s linear; }
