@@ -96,6 +96,28 @@ pub struct Snapshot {
     /// Raw vitals and environment blocks from telemetry (health, oxygen, …).
     pub vitals: Option<serde_json::Value>,
     pub environment: Option<serde_json::Value>,
+    /// Newer telemetry (PTU, December 2026 and later). All None when the game
+    /// doesn't send them (Live at the time of writing).
+    /// Your CrimeStat.
+    #[serde(default)]
+    pub crime_stat: Option<u32>,
+    /// What you're doing: "Flight", "Combat", "Turret", "Missiles", "Scanning",
+    /// "Mining", "Quantum", "Refuel" or "Salvage".
+    #[serde(default)]
+    pub doing: Option<String>,
+    /// The contract tracked in the game: title, giver, objective, done, total, ends_at (ms).
+    #[serde(default)]
+    pub contract: Option<serde_json::Value>,
+    /// Ship details: shields (0–1) and faces, hull (0–1), mode, spooled,
+    /// quantum (state, spool, calibration, destination, eta_s, left_m),
+    /// hydrogen, quantum_fuel (0–1), speed (m/s), landed.
+    #[serde(default)]
+    pub ship: Option<serde_json::Value>,
+    /// Game: state ("In game", "Loading", "Main menu"), menu_open, mode, and
+    /// debug (fps, frame/main/render/gpu ms, vram, ping, loss, bps, server fps,
+    /// hitches, shard) when "Game Telemetry Debug Info" is on.
+    #[serde(default)]
+    pub game: Option<serde_json::Value>,
     pub updated_at: String,
 }
 

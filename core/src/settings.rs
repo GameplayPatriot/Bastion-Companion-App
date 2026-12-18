@@ -153,13 +153,25 @@ pub struct Overlay {
     pub money_min: i64,
     /// Each kind of pop-up: "default" (the style above), "card", "compact", "banner" or "off".
     pub events: std::collections::BTreeMap<String, String>,
+    /// Newer telemetry: a countdown at the top during quantum jumps.
+    pub quantum_countdown: bool,
+    /// Newer telemetry (debug info): a small FPS / ping / server strip.
+    pub perf_strip: bool,
+    /// Newer telemetry: hold pop-ups while a game menu is open, show them after.
+    pub wait_in_menus: bool,
     /// Settings upgrades already done (1: the old Ctrl+Shift+O default, which
     /// other apps' overlays also use, moved to Alt+Shift+O).
     #[serde(default)]
     pub upgraded: u32,
 }
 
-pub const OVERLAY_EVENTS: [(&str, &str); 16] = [
+pub const OVERLAY_EVENTS: [(&str, &str); 21] = [
+    // Newer telemetry
+    ("objective", "card"),
+    ("crimestat", "card"),
+    ("shield_face", "compact"),
+    ("hull_low", "banner"),
+    ("master_mode", "off"),
     // Social Tools
     ("reminder", "card"),
     ("event_moved", "banner"),
@@ -195,6 +207,9 @@ impl Default for Overlay {
             game_front_only: true,
             money_min: 1000,
             events: OVERLAY_EVENTS.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+            quantum_countdown: true,
+            perf_strip: false,
+            wait_in_menus: true,
             upgraded: 1,
         }
     }

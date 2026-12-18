@@ -174,6 +174,165 @@ async fn stream_once(addr: &str, passphrase: Option<&str>, method: &MethodDescri
     Ok(())
 }
 
+/// Values where "zero" or "off" matters. Zero values are left out of the
+/// JSON (so frames that only carry changes don't wipe what we have), so when
+/// the block they live in is sent, a missing value here means zero/off.
+const ZERO_WHEN_PARENT_SENT: [(&[&str], &str, fn() -> Value); 14] = [
+    (&["actor", "state"], "crimeStat", || Value::from(0)),
+    (&["actor", "state"], "operatorMode", || Value::from("ACTOR_OPERATOR_MODE_UNSPECIFIED")),
+    (&["actor", "state", "trackedContract", "details"], "objectivesCompleted", || Value::from(0)),
+    (&["vehicle", "state", "masterMode"], "spooled", || Value::from(false)),
+    (&["vehicle", "state", "masterMode"], "mode", || Value::from("VEHICLE_MASTER_MODE_UNSPECIFIED")),
+    (&["vehicle", "state", "quantumTravel"], "state", || Value::from("QUANTUM_TRAVEL_STATE_UNSPECIFIED")),
+    (&["vehicle", "state", "quantumTravel"], "spoolRatio", || Value::from(0.0)),
+    (&["vehicle", "state", "quantumTravel"], "calibrationRatio", || Value::from(0.0)),
+    (&["vehicle", "state", "quantumTravel"], "etaSeconds", || Value::from(0.0)),
+    (&["vehicle", "state", "quantumTravel"], "remainingDistanceM", || Value::from(0.0)),
+    (&["vehicle", "state", "shields"], "level", || Value::from(0.0)),
+    (&["vehicle", "state", "flight", "state"], "isLanded", || Value::from(false)),
+    (&["game"], "menuOpen", || Value::from(false)),
+    (&["game"], "state", || Value::from("GAME_STATE_UNSPECIFIED")),
+];
+/// Blocks that are replaced, not merged, when sent: a contract you stop
+/// tracking or a jump that ends must not leave old values behind.
+const REPLACE_WHEN_SENT: [&[&str]; 3] = [
+    &["actor", "state", "trackedContract"],
+    &["vehicle", "state", "quantumTravel"],
+    &["vehicle", "state", "shields"],
+];
+
+fn path_mut<'a>(v: &'a mut Value, path: &[&str]) -> Option<&'a mut Value> {
+    let mut cur = v;
+    for k in path {
+        cur = cur.get_mut(*k)?;
+    }
+    Some(cur)
+}
+
+/// Whether the game's telemetry format has the newer fields (CrimeStat,
+/// contracts, game state, …). Only then do missing values mean zero.
+pub fn has_newer_fields(method: &MethodDescriptor) -> bool {
+    method.output().get_field_by_name("game").is_some()
+}
+
+/// Fold one telemetry message into the running state. `newer`: the format
+/// has the newer fields (see has_newer_fields).
+pub fn merge_message(raw: &mut Value, msg: &Value, newer: bool) {
+    let mut msg = msg.clone();
+    for (parent, key, zero) in ZERO_WHEN_PARENT_SENT.iter() {
+        if !newer {
+            break;
+        }
+        if let Some(Value::Object(m)) = path_mut(&mut msg, parent) {
+            m.entry(key.to_string()).or_insert_with(zero);
+        }
+    }
+    crate::json::deep_merge(raw, &msg);
+    for path in REPLACE_WHEN_SENT {
+        if let Some(v) = crate::json::get_path(&msg, path) {
+            let (last, parent) = path.split_last().unwrap();
+            if let Some(Value::Object(m)) = path_mut(raw, parent) {
+                m.insert(last.to_string(), v.clone());
+            }
+        }
+    }
+}
+
+/// An enum value as words, or None when the game left it unset.
+fn enum_word(v: Option<&Value>, prefix: &str) -> Option<String> {
+    let s = v?.as_str()?;
+    if s.is_empty() || s.ends_with("_UNSPECIFIED") {
+        return None;
+    }
+    Some(pretty_enum(s, prefix))
+}
+/// 0–1 from a value that might be 0–1 or 0–100.
+fn ratio(v: Option<&Value>) -> Option<f64> {
+    let x = v.and_then(as_f64)?;
+    Some(if x > 1.5 { (x / 100.0).clamp(0.0, 1.0) } else { x.clamp(0.0, 1.0) })
+}
+fn as_f64(v: &Value) -> Option<f64> {
+    match v {
+        Value::Number(n) => n.as_f64(),
+        Value::String(s) => s.parse().ok(),
+        _ => None,
+    }
+}
+
+fn doing(state: &Value) -> Option<String> {
+    let w = enum_word(lookup(state, &["actor", "state", "operatorMode"]), "ACTOR_OPERATOR_MODE_")?;
+    Some(match w.as_str() {
+        "Inactive" => return None,
+        "Missile" => "Missiles".into(),
+        "Quantum navigation" => "Quantum".into(),
+        _ => w,
+    })
+}
+
+fn contract(state: &Value) -> Option<Value> {
+    let d = crate::json::get_path(state, &["actor", "state", "trackedContract", "details"])?;
+    let title = d.get("title").and_then(as_label)?;
+    let ends = d.get("endsAtUnixMs").and_then(as_i64).filter(|t| *t > 0);
+    Some(serde_json::json!({
+        "id": d.get("contractId").and_then(as_label),
+        "title": title,
+        "giver": d.get("giverName").and_then(as_label),
+        "objective": crate::json::get_path(d, &["currentObjective", "text"]).and_then(as_label),
+        "done": d.get("objectivesCompleted").and_then(as_i64).unwrap_or(0),
+        "total": d.get("objectivesTotal").and_then(as_i64).unwrap_or(0),
+        "ends_at": ends,
+    }))
+}
+
+fn ship(state: &Value) -> Option<Value> {
+    let v = crate::json::get_path(state, &["vehicle", "state"])?;
+    v.get("name").and_then(as_label)?;
+    let qt = v.get("quantumTravel");
+    let qstate = enum_word(qt.and_then(|q| q.get("state")), "QUANTUM_TRAVEL_STATE_");
+    let ins = crate::json::get_path(v, &["flight", "instruments"]);
+    let faces: Vec<f64> = v.get("shields").and_then(|s| s.get("faces")).and_then(|f| f.as_array())
+        .map(|a| a.iter().filter_map(|x| ratio(Some(x))).collect()).unwrap_or_default();
+    Some(serde_json::json!({
+        "shields": v.get("shields").and_then(|s| ratio(s.get("level"))),
+        "faces": faces,
+        "hull": ratio(v.get("health")).filter(|_| v.get("health").is_some()),
+        "mode": enum_word(crate::json::get_path(v, &["masterMode", "mode"]), "VEHICLE_MASTER_MODE_").map(|m| if m == "Scm" { "SCM".to_string() } else if m == "Navigation" { "NAV".to_string() } else { m }),
+        "spooled": crate::json::get_path(v, &["masterMode", "spooled"]).and_then(|b| b.as_bool()),
+        "quantum": qt.map(|q| serde_json::json!({
+            "state": qstate,
+            "spool": ratio(q.get("spoolRatio")),
+            "calibration": ratio(q.get("calibrationRatio")),
+            "destination": q.get("destination").and_then(as_label),
+            "eta_s": q.get("etaSeconds").and_then(as_f64),
+            "left_m": q.get("remainingDistanceM").and_then(as_f64),
+        })),
+        "hydrogen": ins.and_then(|i| ratio(i.get("hydrogenFuel"))),
+        "quantum_fuel": ins.and_then(|i| ratio(i.get("quantumFuel"))),
+        "speed": ins.and_then(|i| i.get("speed")).and_then(as_f64),
+        "landed": crate::json::get_path(v, &["flight", "state", "isLanded"]).and_then(|b| b.as_bool()),
+    }))
+}
+
+fn game(state: &Value) -> Option<Value> {
+    let g = state.get("game")?;
+    let d = g.get("debug");
+    let f = |k: &str| d.and_then(|d| crate::json::get_path(d, &k.split('.').collect::<Vec<_>>())).and_then(as_f64);
+    let has_debug = f("fps").map(|x| x > 0.0).unwrap_or(false);
+    Some(serde_json::json!({
+        "state": enum_word(g.get("state"), "GAME_STATE_").map(|s| match s.as_str() { "Front end" => "Main menu".to_string(), _ => s }),
+        "menu_open": g.get("menuOpen").and_then(|b| b.as_bool()).unwrap_or(false),
+        "mode": g.get("gameMode").and_then(as_label),
+        "debug": if has_debug { serde_json::json!({
+            "fps": f("fps"), "frame_ms": f("frameTimeMs"), "main_ms": f("mainThreadMs"), "render_ms": f("renderThreadMs"), "gpu_ms": f("gpuMs"),
+            "vram_used_mb": f("vram.usedMb"), "vram_budget_mb": f("vram.budgetMb"),
+            "ping_ms": f("network.pingMs"), "loss_pct": f("network.packetLossPercent"),
+            "bps_in": f("network.bitsPerSecondIn"), "bps_out": f("network.bitsPerSecondOut"),
+            "server_fps": f("server.fps"), "server_max_ms": f("server.maxFrameTimeMs"), "hitches": f("server.hitchCount"),
+            "shard": d.and_then(|d| d.get("shardName")).and_then(as_label).or_else(|| d.and_then(|d| d.get("shardId")).and_then(as_label)),
+        }) } else { Value::Null },
+    }))
+}
+
 /// Pull the fields the app uses out of the merged telemetry state.
 pub fn snapshot_from_state(state: &Value) -> Snapshot {
     let s = |path: &[&str]| lookup(state, path).and_then(as_label);
@@ -194,11 +353,15 @@ pub fn snapshot_from_state(state: &Value) -> Snapshot {
         qt_destination: s(&["vehicle", "state", "quantumTravel", "destination"]),
         location_source: None,
         location_at: None,
-        locomotion: crate::json::get_path(state, &["actor", "state", "locomotion"])
-            .and_then(as_label)
-            .map(|l| pretty_enum(&l, "ACTOR_LOCOMOTION_STATE_")),
+        locomotion: enum_word(crate::json::get_path(state, &["actor", "state", "locomotion"]), "ACTOR_LOCOMOTION_STATE_"),
         vitals: crate::json::get_path(state, &["actor", "vitals"]).cloned(),
         environment: crate::json::get_path(state, &["actor", "environment"]).cloned(),
+        // Only newer games send a CrimeStat; with zeros kept, its presence says so.
+        crime_stat: lookup(state, &["actor", "state", "crimeStat"]).and_then(as_i64).map(|n| n.max(0) as u32),
+        doing: doing(state),
+        contract: contract(state),
+        ship: ship(state),
+        game: game(state),
         updated_at: chrono::Utc::now().to_rfc3339(),
     }
 }
@@ -291,5 +454,88 @@ mod passphrase_tests {
         assert!(passphrase_message(false).contains("wants a telemetry passphrase"));
         assert!(passphrase_message(true).contains("doesn't match"));
         assert!(passphrase_message(true).contains("Comms, FOIP, VR & Head Tracking"));
+    }
+}
+
+
+#[cfg(test)]
+mod ptu_probe {
+    use super::*;
+    #[test]
+    fn ptu_fields_flow_through() {
+        // Needs a PTU schema extracted from the game, which isn't kept in the repo.
+        let Ok(path) = std::env::var("BASTION_PTU_PROTOSET") else { return };
+        let pool = crate::schema::load_protoset(std::path::Path::new(&path)).unwrap();
+        let d = pool.get_message_by_name("sc.game.telemetry.v1.TelemetryStreamResponse").unwrap();
+        let sample = serde_json::json!({
+          "header": {"sequence": "7", "gameTimeUnixMs": "1797590000000"},
+          "actor": {"state": {"uecBalance": "125000", "playerName": "PatriotPilot", "operatorMode": "ACTOR_OPERATOR_MODE_MINING", "crimeStat": 2,
+              "location": {"hierarchy": [{"id": "stanton", "displayName": "Stanton"}, {"id": "crusader", "displayName": "Crusader"}], "jurisdiction": {"displayName": "Crusader Industries"}, "armisticeZone": true},
+              "trackedContract": {"revision": 3, "details": {"contractId": "c1", "title": "Covalex: Hurston to ArcCorp", "giverName": "Covalex", "currentObjective": {"text": "Deliver Agricium"}, "objectivesCompleted": 0, "objectivesTotal": 4, "endsAtUnixMs": "1797596000000"}}}},
+          "vehicle": {"state": {"name": "Drake Cutlass Black", "shields": {"level": 0.8, "faces": [1.0, 0.0, 0.6, 0.9]}, "health": 0.42,
+              "masterMode": {"mode": "VEHICLE_MASTER_MODE_SCM", "spooled": true},
+              "quantumTravel": {"state": "QUANTUM_TRAVEL_STATE_TRAVELING", "spoolRatio": 1.0, "calibrationRatio": 1.0, "destination": {"displayName": "ARC-L1"}, "etaSeconds": 42.0, "remainingDistanceM": 9800000000.0},
+              "flight": {"instruments": {"speed": 120.0, "hydrogenFuel": 0.72, "quantumFuel": 0.58}, "state": {"isLanded": false}}}},
+          "game": {"state": "GAME_STATE_IN_GAME", "menuOpen": false, "gameMode": "PU", "debug": {"fps": 58.0, "gpuMs": 14.8, "vram": {"usedMb": 9900, "budgetMb": 12000}, "network": {"pingMs": 41.0, "packetLossPercent": 0.2}, "server": {"fps": 28.0, "hitchCount": 7}, "shardName": "US-East-042"}}
+        });
+        let msg = prost_reflect::DynamicMessage::deserialize(d.clone(), sample).expect("every field name exists in the PTU format");
+        let mut raw = Value::Null;
+        merge_message(&mut raw, &message_to_json(&msg), true);
+        let s = snapshot_from_state(&raw);
+        assert_eq!(s.crime_stat, Some(2));
+        assert_eq!(s.doing.as_deref(), Some("Mining"));
+        assert_eq!(s.location, vec!["Stanton", "Crusader"]);
+        assert_eq!(s.qt_destination.as_deref(), Some("ARC-L1"));
+        let c = s.contract.unwrap(); assert_eq!(c["done"], 0); assert_eq!(c["total"], 4);
+        let sh = s.ship.unwrap(); assert_eq!(sh["faces"][1], 0.0); assert_eq!(sh["mode"], "SCM"); assert_eq!(sh["quantum"]["state"], "Traveling");
+        assert_eq!(s.game.unwrap()["debug"]["shard"], "US-East-042");
+        // Next frame: CrimeStat cleared, the contract sent again but empty.
+        let next = serde_json::json!({"actor": {"state": {"uecBalance": "125000", "crimeStat": 0, "trackedContract": {"revision": 4}}}});
+        let msg2 = prost_reflect::DynamicMessage::deserialize(d, next).unwrap();
+        merge_message(&mut raw, &message_to_json(&msg2), true);
+        let s2 = snapshot_from_state(&raw);
+        assert_eq!(s2.crime_stat, Some(0));
+        assert!(s2.contract.is_none());
+        assert_eq!(s2.location, vec!["Stanton", "Crusader"], "location wasn't in that frame, so it's kept");
+        assert!(s2.ship.is_some(), "the vehicle frame wasn't in this message, so it stays");
+    }
+}
+
+#[cfg(test)]
+mod frame_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn whole_frames_replace_and_zeros_stick() {
+        let mut raw = Value::Null;
+        merge_message(&mut raw, &json!({"actor": {"state": {"crimeStat": 3, "uecBalance": "10", "playerName": "Me",
+            "location": {"hierarchy": [{"displayName": "Stanton"}]}, "operatorMode": "ACTOR_OPERATOR_MODE_QUANTUM_NAVIGATION",
+            "trackedContract": {"revision": 1, "details": {"title": "Haul", "objectivesTotal": 2}}}},
+            "vehicle": {"state": {"name": "Drake Cutlass Black", "health": 0.3}}}), true);
+        let s = snapshot_from_state(&raw);
+        assert_eq!((s.crime_stat, s.doing.as_deref()), (Some(3), Some("Quantum")));
+        assert_eq!(s.contract.unwrap()["done"], 0);
+        // A frame with only changes: CrimeStat back to 0 (left out as a zero), doing nothing.
+        merge_message(&mut raw, &json!({"actor": {"state": {"uecBalance": "20", "operatorMode": "ACTOR_OPERATOR_MODE_INACTIVE"}}}), true);
+        let s = snapshot_from_state(&raw);
+        assert_eq!(s.crime_stat, Some(0), "a zero isn't sent, but the block was");
+        assert!(s.doing.is_none());
+        assert_eq!(s.location, vec!["Stanton"], "not in this frame, so kept");
+        assert_eq!(s.player_name.as_deref(), Some("Me"));
+        assert!(s.contract.is_some(), "not in this frame, so kept");
+        // The contract block is sent again, now empty: no contract.
+        merge_message(&mut raw, &json!({"actor": {"state": {"trackedContract": {"revision": 2}}}}), true);
+        assert!(snapshot_from_state(&raw).contract.is_none());
+        assert!((s.ship.unwrap()["hull"].as_f64().unwrap() - 0.3).abs() < 1e-9, "vehicle frame kept");
+    }
+
+    #[test]
+    fn older_games_have_none_of_the_new_fields() {
+        let mut raw = Value::Null;
+        merge_message(&mut raw, &json!({"actor": {"state": {"uecBalance": "10", "locomotion": "ACTOR_LOCOMOTION_STATE_ON_FOOT"}}}), false);
+        let s = snapshot_from_state(&raw);
+        assert_eq!(s.locomotion.as_deref(), Some("On foot"));
+        assert!(s.crime_stat.is_none() && s.doing.is_none() && s.contract.is_none() && s.ship.is_none() && s.game.is_none());
     }
 }
