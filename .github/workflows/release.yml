@@ -11,6 +11,10 @@
 #   5. refreshes the "beta-channel" release that Beta users read
 #   6. copies site/ to this repo's gh-pages branch (the download page)
 #
+# "Download page only" (a box on the Run workflow button): skips 1-5 and only
+# refreshes the download page for the version in tauri.conf.json, which must
+# already have a release. For when the last step failed (GitHub hiccup).
+#
 # Secrets (Settings > Secrets and variables > Actions):
 #   TAURI_SIGNING_PRIVATE_KEY           the private half of the update key
 #   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password (leave out if none)
@@ -21,6 +25,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      page_only:
+        description: "Download page only (the release already exists)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -45,26 +54,40 @@ jobs:
             if ($v -ne $tag) { throw "tauri.conf.json says $v but the tag is v$tag. Bump the version first." }
           }
           gh release view "v$v" --repo $env:PUBLIC_REPO *> $null
-          if ($LASTEXITCODE -eq 0) { throw "Bastion $v already has a release. Bump the version in src-tauri/tauri.conf.json and src-tauri/Cargo.toml first." }
+          $exists = $LASTEXITCODE -eq 0
           $global:LASTEXITCODE = 0
+          if ("${{ inputs.page_only }}" -eq "true") {
+            if (-not $exists) { throw "Bastion $v has no release yet, so there's no download page to refresh. Run Release without 'Download page only'." }
+            if ($v -match '-') { throw "$v is a beta; the download page only shows stable versions." }
+            "VERSION=$v" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+            "BETA=false" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+            "Refreshing the download page for Bastion $v"
+            exit 0
+          }
+          if ($exists) { throw "Bastion $v already has a release. Bump the version in src-tauri/tauri.conf.json and src-tauri/Cargo.toml first. (If only the download page failed, run Release with 'Download page only' ticked.)" }
           if ((Get-Content src-tauri/updater-pubkey.txt -Raw).Trim() -eq "") { throw "src-tauri/updater-pubkey.txt is empty: paste the update key's public half into it first." }
           "VERSION=$v" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "BETA=$(if ($v -match '-') { 'true' } else { 'false' })" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "Releasing Bastion $v"
 
       - uses: dtolnay/rust-toolchain@stable
+        if: ${{ !inputs.page_only }}
       - uses: Swatinem/rust-cache@v2
+        if: ${{ !inputs.page_only }}
 
       # A ready-made Tauri build tool (falls back to building it if there's none).
       - name: Install the Tauri build tool
+        if: ${{ !inputs.page_only }}
         uses: taiki-e/install-action@v2
         with:
           tool: tauri-cli@2
 
       - name: Tests
+        if: ${{ !inputs.page_only }}
         run: cargo test --workspace
 
       - name: Build and sign Setup.exe
+        if: ${{ !inputs.page_only }}
         working-directory: src-tauri
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -72,6 +95,7 @@ jobs:
         run: cargo tauri build --config tauri.release.conf.json
 
       - name: Write latest.json and the release notes
+        if: ${{ !inputs.page_only }}
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
@@ -99,6 +123,7 @@ jobs:
           Get-Content out/latest.json
 
       - name: Publish the release
+        if: ${{ !inputs.page_only }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -122,10 +147,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git clone --depth 1 --branch gh-pages "https://x-access-token:$env:GH_TOKEN@github.com/$env:PUBLIC_REPO.git" pages 2>$null
-          if ($LASTEXITCODE -ne 0) {
+          $origin = "https://x-access-token:$env:GH_TOKEN@github.com/$env:PUBLIC_REPO.git"
+          # GitHub sometimes answers 503 for a moment: try each step a few times.
+          function Retry([scriptblock]$what, [string]$label) {
+            for ($i = 1; $i -le 4; $i++) {
+              & $what
+              if ($LASTEXITCODE -eq 0) { return }
+              "$label failed (try $i of 4), waiting…"
+              Start-Sleep -Seconds (10 * $i)
+            }
+            throw "$label kept failing. The release itself is published; run Release again with 'Download page only' ticked."
+          }
+          # Does gh-pages exist? Only a clear "no" makes a new branch: a failed
+          # lookup must never start the page over.
+          $heads = $null
+          Retry { $script:heads = git ls-remote --heads $origin gh-pages } "Looking up the gh-pages branch"
+          if ($heads) {
+            Retry { if (Test-Path pages) { Remove-Item pages -Recurse -Force }; git clone --depth 1 --branch gh-pages $origin pages } "Downloading the current page"
+          } else {
             git init pages; git -C pages checkout -b gh-pages
-            git -C pages remote add origin "https://x-access-token:$env:GH_TOKEN@github.com/$env:PUBLIC_REPO.git"
+            git -C pages remote add origin $origin
           }
           Get-ChildItem pages -Exclude .git | Remove-Item -Recurse -Force
           Copy-Item site/* pages -Recurse
@@ -136,5 +177,4 @@ jobs:
           git -C pages diff --cached --quiet
           if ($LASTEXITCODE -eq 0) { "The download page is already up to date."; exit 0 }
           git -C pages commit -m "Download page for $env:VERSION"
-          git -C pages push origin gh-pages
-          if ($LASTEXITCODE -ne 0) { throw "Couldn't publish the download page." }
+          Retry { git -C pages push origin gh-pages } "Publishing the download page"
