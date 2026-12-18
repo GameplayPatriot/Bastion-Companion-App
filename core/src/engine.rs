@@ -1101,7 +1101,9 @@ impl Engine {
             let k = self.contracts.lock().unwrap();
             let hidden = s.contract.as_ref().map(|c| {
                 let g = |k: &str| c.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
-                k.is_hidden(&g("id"), &g("title"))
+                // Hidden by hand, or Game.log says it ended (the game keeps
+                // telemetry details until the next revision).
+                k.is_hidden(&g("id"), &g("title")) || k.ended_title(&g("title"))
             });
             if hidden == Some(true) {
                 s.contract = None;

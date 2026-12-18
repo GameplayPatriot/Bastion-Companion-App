@@ -1,4 +1,8 @@
 {
+  "0.4.2-beta.1": [
+    "Fixed: a contract tracked in the game now shows from the telemetry (title, giver, objective, time left). The game sends its details once and Bastion was throwing them away on the next update",
+    "A tracked contract that Game.log says has ended no longer lingers on the card"
+  ],
   "0.4.1": [
     "Telemetry passphrase: newer Star Citizen builds ask for one. Paste it in Settings \u203a Setup \u203a Telemetry (each version, LIVE and PTU, keeps its own). It only goes to the game on your PC, never to Bastion's server or bug reports",
     "Contracts: the Dashboard card and a new Pilot \u203a Contracts page show what you've taken this game session, each objective ticked off as you go, and what ended (completed, abandoned, failed) with the reward. Works on Live from Game.log. A \u2715 hides one in Bastion only",
