@@ -145,7 +145,7 @@ function renderNow() {
 // Pages by section (top tabs). Settings sits on its own, in the top bar.
 const NAV_LINKS = () => document.querySelectorAll(".pagenav a[data-page], .topbar [data-page], .rail [data-page]");
 const SECTION_OF = {};
-const SECTION_PAGES = { pilot: [], lookup: [], org: [], all: [] };
+const SECTION_PAGES = { pilot: [], lookup: [], org: [], all: [], cal: [] };
 const lastInSection = {};
 function readNav() {
   document.querySelectorAll(".pagenav a[data-page]").forEach((a) => {
@@ -156,15 +156,15 @@ function readNav() {
   SECTION_OF.profile = "org"; // your profile, opened from your picture
   SECTION_OF.staff = "org"; // the admin dashboard, from the corner menu
   SECTION_OF.member = "org"; // a member's profile, from Crew
-  SECTION_OF.ops = "org"; // old name for Calendar
+  SECTION_OF.ops = "cal"; // old name for Calendar
 }
-const isSocial = (sec) => sec === "org" || sec === "all";
+const isSocial = (sec) => sec === "org" || sec === "all" || sec === "cal";
 // Social Tools is open in admin mode, and for anyone on the beta update channel.
 const socialOpen = () => !isPublic() || !!S.betaChannel;
 function applyGate() {
   const open = socialOpen();
   document.documentElement.dataset.social = open ? "open" : "locked";
-  document.querySelectorAll('#sections [data-section="org"], #sections [data-section="all"]').forEach((b) => {
+  document.querySelectorAll('#sections [data-section="org"], #sections [data-section="all"], #sections [data-section="cal"]').forEach((b) => {
     b.setAttribute("aria-disabled", String(!open)); b.title = open ? "" : "Social Tools is coming soon (switch to Beta updates to try it)";
   });
   if (!open && isSocial(SECTION_OF[S.page])) go("dashboard");
@@ -174,10 +174,11 @@ const SIDE_INFO = {
   lookup: ["Database", () => "Look things up"],
   org: ["My org", () => (typeof socMainOrg === "function" && socMainOrg()?.name) || S.state?.org_name || "Your org"],
   all: ["Everyone", () => "Everyone on Bastion"],
+  cal: ["Calendar", () => "Star Citizen and org events"],
 };
 function sideAction(sec) {
   if (sec === "lookup") return ["Search the database", () => openPalette()];
-  if (sec === "org" && typeof ORGS !== "undefined" && (ORGS.data?.orgs || []).some((o) => o.active && o.role === "admin"))
+  if ((sec === "org" || sec === "cal") && typeof ORGS !== "undefined" && (ORGS.data?.orgs || []).some((o) => o.active && o.role === "admin"))
     return ["+ New org event", () => { const o = ORGS.data.orgs.find((x) => x.active && x.role === "admin"); go("calendar"); CAL.edit = calBlank(o.sid); render(); }];
   if (sec === "all") return ["+ New trade post", () => { go("trade"); TR.form = { kind: "wts", item: "", category: "Commodity", qty: 1, unit: "SCU", price: "", location: "", note: "", org_sid: "" }; TR.sel = null; render(); }];
   return null;
@@ -350,10 +351,11 @@ function updateRail() {
   const unread = typeof TR !== "undefined" && socialOpen() ? (TR.chats || []).filter((c) => c.unread).length : 0;
   const badges = { kills: S.page === "kills" ? 0 : newKills, trade: unread };
   document.querySelectorAll(".pn-badge").forEach((b) => { const n = badges[b.dataset.badge] || 0; b.hidden = !n; b.textContent = n > 99 ? "99+" : String(n); });
-  const dots = { pilot: !!badges.kills, all: !!badges.trade };
+  const dots = { pilot: !!badges.kills, all: !!badges.trade, cal: !!hintsToday() };
   document.querySelectorAll("#sections [data-section]").forEach((b) => { const d = b.querySelector(".rail-dot"); if (d) d.hidden = !dots[b.dataset.section] || S.section === b.dataset.section; });
   // Hints: ships in your hangar, today's events.
   const hints = {};
+  function hintsToday() { if (typeof CAL === "undefined" || !CAL.list) return ""; const today = dayKey(new Date()); const ev = CAL.list.find((e) => e.status !== "cancelled" && !e.all_day && (() => { const [a, b] = eventDays(e); return today >= a && today <= b; })()); return ev ? (new Date(ev.starts_at).getHours() >= 17 ? "tonight" : "today") : ""; }
   const ships = (S.state.hangar || S.hangar || []).length; if (ships) hints.hangar = `${ships} ship${ships === 1 ? "" : "s"}`;
   if (typeof CAL !== "undefined" && CAL.list) {
     const today = dayKey(new Date());
@@ -7810,7 +7812,7 @@ PAGES.cargo = () => {
   $("#side-bug")?.addEventListener("click", () => openBugReport());
   $("#rail-bug")?.addEventListener("click", () => openBugReport());
   applyFold();
-  call("get_settings").then((st) => { S.betaChannel = st.update_channel === "beta"; applyGate(); updateRail(); }).catch(() => {});
+  call("get_settings").then((st) => { S.betaChannel = st.update_channel === "beta"; applyGate(); updateRail(); if (socialOpen()) setTimeout(() => calLoad(), 3000); }).catch(() => {});
   // Unread trade chats for the badge, once a minute when signed in.
   setInterval(() => {
     if (!socialOpen() || !AUTH.status?.signed_in || AUTH.status.needs_code || document.hidden) return;
