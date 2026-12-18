@@ -582,6 +582,13 @@ fn auth_cancel(auth: AuthState) {
 }
 
 #[tauri::command]
+async fn auth_delete_account(app: tauri::AppHandle, auth: AuthState<'_>) -> Res<auth::Status> {
+    let s = auth.delete_account().await?;
+    let _ = app.emit("auth-changed", s.clone());
+    Ok(s)
+}
+
+#[tauri::command]
 async fn auth_sign_out(app: tauri::AppHandle, auth: AuthState<'_>) -> Res<auth::Status> {
     let s = auth.sign_out().await;
     let _ = app.emit("auth-changed", s.clone());
@@ -1214,6 +1221,7 @@ pub fn run() {
             rsi_verify,
             open_rsi_profile,
             auth_sign_out,
+            auth_delete_account,
             play_time,
             set_play_estimate,
             rescan_play_time,

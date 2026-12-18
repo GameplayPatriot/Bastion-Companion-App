@@ -13,7 +13,7 @@ Read this before installing.
 - **What stays on your PC:** everything Bastion reads from the game (its telemetry, `Game.log` and keybindings) and everything it works out from them (your history, transactions, inventory, settings). The game's telemetry never leaves your PC.
 - **Social Tools (optional, off until you sign in):** if you sign in with Discord, Bastion's server keeps your profile (name, picture, RSI handle if you verify it), your org membership, trade posts and messages, and calendar events. Status sharing is off until you turn it on; when on, your org sees whether you're in game and the place from your `Game.log`. Nothing from the telemetry is shared. Your aUEC is never shared.
 - **Bug reports:** only sent when you choose to. They include your recent `Game.log` and Bastion's own log, with your UEX token, telemetry passphrase and personal details removed.
-- **Deleting your data:** to have everything Bastion's server keeps about you deleted, ask through an issue on this repository or **Report a bug** in the app. Uninstalling and deleting `%APPDATA%\com.patriotindustries.bastion\` removes everything on your PC.
+- **Deleting your data:** Social Tools › Sharing settings › **Delete account** removes everything Bastion's server keeps about you, at once. Uninstalling and deleting `%APPDATA%\com.patriotindustries.bastion\` removes everything on your PC.
 - **Limits:** Bastion only knows what the game writes to `Game.log` and sends through its telemetry. Some things the game doesn't share (for example who killed you on foot since patch 4.4), and the telemetry is only available in game versions that have it.
 - **Support and privacy contact:** open an issue on this repository, or use **Report a bug** in the app.
 
