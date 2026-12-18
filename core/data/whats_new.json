@@ -2,7 +2,14 @@
   "0.4.0-beta.13": [
     "Calendar: events can have just a month (\"Sometime in January\") until the date is announced. They sit in a strip above the month instead of on a day",
     "When the date is set, it moves onto its day. Setting the date inside that month isn't counted as a move",
-    "On a month-only event, \"Tell me when it's dated\" lets you know as soon as it gets a date"
+    "On a month-only event, \"Tell me when it's dated\" lets you know as soon as it gets a date",
+    "Trade Board: a new layout with posts, the post and your chat side by side. On your own post, see everyone messaging you and switch between them with tabs",
+    "Trade Board: \"Sold to\" closes your post for one buyer and tells everyone else it's no longer available",
+    "Overlay: Social Tools alerts for event reminders, moved events, trade messages (never the text), friend requests, join requests and friends coming online. Each one can be turned off or restyled in Settings, In-game overlay",
+    "Bastion checks the calendar in the background every 15 minutes, so reminders follow moved events even if you never open the Calendar",
+    "Profile pictures: players who chose their Discord picture now show it on Crew, Friends, Stats, profiles and the Trade Board",
+    "RSI handle box: paste your profile link or @handle, hidden characters are removed, and display names get a warning. On a second account it no longer fills in your game's handle",
+    "Telemetry-off mode: if Star Citizen ships without telemetry, the Bastion team can pause what needs it. Shop purchases and finished missions still reach Transactions from Game.log, and the rest comes back on its own when telemetry does"
   ],
   "0.4.0-beta.12": [
     "Route Planner (Pilot): type in your hauling contracts and Bastion plans the shortest order of pickups and drop-offs that fits your hold",

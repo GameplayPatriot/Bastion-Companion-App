@@ -522,6 +522,13 @@ async fn auth_avatar(auth: AuthState<'_>) -> Res<Option<String>> {
     Ok(auth.avatar().await)
 }
 
+/// Another player's Discord picture as a data: address. Only
+/// cdn.discordapp.com addresses are fetched; answers are kept for the run.
+#[tauri::command]
+async fn player_avatar(url: String) -> Res<Option<String>> {
+    Ok(auth::player_avatar(&url).await)
+}
+
 /// Start adding an authenticator app: the QR code to scan.
 #[tauri::command]
 async fn auth_mfa_enroll(auth: AuthState<'_>, name: String) -> Res<auth::Enrollment> {
@@ -755,6 +762,12 @@ fn overlay_test(style: String, engine: Eng) {
     engine.overlay_test(&style);
 }
 
+/// A Social Tools alert for the overlay (the main window knows about these).
+#[tauri::command]
+fn overlay_social(engine: Eng, alert: String, title: String, sub: Option<String>, pill: Option<String>, pill_sub: Option<String>) {
+    engine.overlay_social(&alert, &title, sub.as_deref().unwrap_or(""), pill.as_deref().unwrap_or(""), pill_sub.as_deref().unwrap_or(""));
+}
+
 #[tauri::command]
 fn overlay_in_front() -> bool {
     windows::game_in_front()
@@ -844,6 +857,18 @@ fn add_transaction(engine: Eng, delta: i64, note: String, location: String, at: 
 #[tauri::command]
 fn set_transaction_kind(engine: Eng, id: String, kind: String) -> Res<pi_core::events::Transaction> {
     engine.set_transaction_kind(&id, &kind).map_err(err)
+}
+
+/// The amount of a mission entry made from Game.log (telemetry-off mode).
+#[tauri::command]
+fn set_transaction_amount(engine: Eng, id: String, delta: i64) -> Res<pi_core::events::Transaction> {
+    engine.set_transaction_amount(&id, delta).map_err(err)
+}
+
+/// Telemetry-off mode, from the Bastion-wide switch.
+#[tauri::command]
+fn set_telemetry_paused(engine: Eng, on: bool) {
+    engine.set_telemetry_paused(on);
 }
 
 #[tauri::command]
@@ -1125,6 +1150,7 @@ pub fn run() {
             toggle_mini,
             set_overlay,
             overlay_test,
+            overlay_social,
             overlay_in_front,
             overlay_ping,
             overlay_note,
@@ -1168,6 +1194,7 @@ pub fn run() {
             admin_download_report,
             auth_cancel,
             auth_avatar,
+            player_avatar,
             auth_mfa_enroll,
             auth_mfa_verify,
             auth_mfa_remove,
@@ -1197,6 +1224,8 @@ pub fn run() {
             annotate_transaction,
             clear_transactions,
             add_transaction,
+            set_transaction_amount,
+            set_telemetry_paused,
             remove_transaction,
             set_transaction_kind,
             get_fleet,

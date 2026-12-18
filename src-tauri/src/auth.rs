@@ -821,6 +821,27 @@ impl Auth {
 }
 
 /// Download a Discord picture (128 px, at most 512 KB) as a data: address.
+/// Other players' pictures, kept for the run (at most 300; misses too, so a
+/// broken address isn't asked for again and again).
+static AVATARS: std::sync::LazyLock<Mutex<std::collections::HashMap<String, Option<String>>>> =
+    std::sync::LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
+
+pub async fn player_avatar(url: &str) -> Option<String> {
+    if url.len() > 300 || !url.starts_with("https://cdn.discordapp.com/") {
+        return None;
+    }
+    if let Some(v) = AVATARS.lock().unwrap().get(url) {
+        return v.clone();
+    }
+    let data = fetch_avatar(url).await;
+    let mut m = AVATARS.lock().unwrap();
+    if m.len() >= 300 {
+        m.clear();
+    }
+    m.insert(url.to_string(), data.clone());
+    data
+}
+
 async fn fetch_avatar(url: &str) -> Option<String> {
     if !url.starts_with("https://cdn.discordapp.com/") {
         return None;

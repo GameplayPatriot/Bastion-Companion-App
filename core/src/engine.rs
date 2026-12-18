@@ -134,6 +134,8 @@ fn jurisdiction_planet(j: &str) -> Option<&'static str> {
 
 /// Is a Game.log timestamp within `secs` of now? (Old lines are replayed
 /// when the app starts, and must not label new purchases.)
+const PAUSED_DETAIL: &str = "Paused by Bastion while Star Citizen has telemetry off";
+
 fn is_recent(at: &str, secs: i64) -> bool {
     chrono::DateTime::parse_from_rfc3339(at)
         .map(|t| (chrono::Utc::now() - t.with_timezone(&chrono::Utc)).num_seconds().abs() <= secs)
@@ -319,6 +321,11 @@ pub struct Engine {
     replaying: std::sync::atomic::AtomicBool,
     /// Which start of the services is running now (bumped by every restart).
     services_gen: std::sync::atomic::AtomicU64,
+    /// Telemetry-off mode (a Bastion-wide switch): telemetry is ignored and
+    /// shop and contract lines from Game.log become transactions.
+    tele_paused: std::sync::atomic::AtomicBool,
+    /// The telemetry reader's latest status, shown again when the pause ends.
+    tele_status: Mutex<Option<Status>>,
     /// The services start whose Game.log reader is catching up on old lines
     /// (0: none). Kept per start, so a reader that was replaced part-way
     /// through can't leave live updates switched off.
@@ -408,6 +415,8 @@ impl Engine {
             services: Mutex::new(None),
             replaying: std::sync::atomic::AtomicBool::new(false),
             services_gen: std::sync::atomic::AtomicU64::new(0),
+            tele_paused: std::sync::atomic::AtomicBool::new(false),
+            tele_status: Mutex::new(None),
             catchup_gen: std::sync::atomic::AtomicU64::new(0),
             catchup_started: Mutex::new(None),
             rt: Mutex::new(tokio::runtime::Handle::try_current().ok()),
@@ -536,11 +545,60 @@ impl Engine {
         tokio::spawn(async move {
             while let Some(msg) = rx.recv().await {
                 match msg {
-                    TelemetryMsg::Status(s) => me.emit(CoreEvent::Status(s)),
-                    TelemetryMsg::Message(v) => me.on_telemetry(v),
+                    TelemetryMsg::Status(s) => {
+                        *me.tele_status.lock().unwrap() = Some(s.clone());
+                        if !me.telemetry_paused() {
+                            me.emit(CoreEvent::Status(s));
+                        }
+                    }
+                    TelemetryMsg::Message(v) => {
+                        if !me.telemetry_paused() {
+                            me.on_telemetry(v);
+                        }
+                    }
                 }
             }
         });
+        if self.telemetry_paused() {
+            self.set_status("telemetry", SourceState::Disabled, PAUSED_DETAIL);
+        }
+    }
+
+    pub fn telemetry_paused(&self) -> bool {
+        self.tele_paused.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Telemetry-off mode on or off (from the Bastion-wide switch). Takes
+    /// effect at once; Game.log keeps running.
+    pub fn set_telemetry_paused(&self, on: bool) {
+        let was = self.tele_paused.swap(on, std::sync::atomic::Ordering::SeqCst);
+        if was == on {
+            return;
+        }
+        applog::info(&format!("Telemetry-off mode {}", if on { "on" } else { "off" }));
+        // The next balance reading starts fresh, so nothing logged while
+        // paused is counted twice.
+        self.ledger.lock().unwrap().last_balance = None;
+        if on {
+            *self.tele_snap.lock().unwrap() = Snapshot::default();
+            *self.raw.lock().unwrap() = Value::Null;
+            self.set_status("telemetry", SourceState::Disabled, PAUSED_DETAIL);
+        } else {
+            let last = self.tele_status.lock().unwrap().clone();
+            match last {
+                Some(s) => self.emit(CoreEvent::Status(s)),
+                None => self.set_status("telemetry", SourceState::Waiting, "Waiting for the game"),
+            }
+        }
+        self.publish();
+    }
+
+    /// Set the amount of a mission entry made from Game.log.
+    pub fn set_transaction_amount(&self, id: &str, delta: i64) -> Result<Transaction> {
+        let t = self.ledger.lock().unwrap().set_amount(id, delta).ok_or_else(|| anyhow!("Only entries from Game.log can have their amount set"))?;
+        self.save_ledger();
+        self.emit(CoreEvent::Transaction(t.clone()));
+        Ok(t)
     }
 
     pub fn stop_services(&self) {
@@ -1354,6 +1412,16 @@ impl Engine {
                     None => self.money_ctx.lock().unwrap().contract = Some((std::time::Instant::now(), name)),
                 }
             }
+            LogEvent::ContractComplete { at, name, .. } if self.telemetry_paused() => {
+                // Telemetry-off mode: the mission goes in with no amount; you add it.
+                if self.is_replaying() || !is_recent(&at, 600) {
+                    return;
+                }
+                let here = self.compose().location.last().cloned().unwrap_or_default();
+                let t = self.ledger.lock().unwrap().add_from_log(0, &format!("Mission: {name}"), "mission", &here, &at);
+                self.save_ledger();
+                self.emit(CoreEvent::Transaction(t));
+            }
             LogEvent::ContractComplete { at, name, .. } => {
                 // The reward that came with it: a rise in your balance from 15 s
                 // before the notice to 3 minutes after. Matching by the log's
@@ -1813,6 +1881,17 @@ impl Engine {
                         self.lookup_item_name(g, shop.item.clone(), desc.clone());
                     }
                 }
+                // Telemetry-off mode: the shop line's price is the transaction.
+                if self.telemetry_paused() {
+                    if let Some(price) = shop.price.filter(|p| p.is_finite() && *p > 0.0) {
+                        let delta = if shop.kind == "buy" { -(price.round() as i64) } else { price.round() as i64 };
+                        let here = self.compose().location.last().cloned().unwrap_or_default();
+                        let t = self.ledger.lock().unwrap().add_from_log(delta, &desc, "shop", &here, &shop.at);
+                        self.save_ledger();
+                        self.emit(CoreEvent::Transaction(t));
+                    }
+                    return;
+                }
                 // If the balance already changed in the last 30s, label that entry.
                 let recent = {
                     let l = self.ledger.lock().unwrap();
@@ -2218,6 +2297,16 @@ impl Engine {
     /// A sample pop-up on the overlay, from Settings.
     pub fn overlay_test(&self, style: &str) {
         self.emit(CoreEvent::OverlayTest { style: style.to_string() });
+    }
+
+    /// A Social Tools alert for the overlay. Only known alerts, short text.
+    pub fn overlay_social(&self, alert: &str, title: &str, sub: &str, pill: &str, pill_sub: &str) {
+        const SOCIAL: [&str; 6] = ["reminder", "event_moved", "trade_msg", "friend_req", "join_req", "friend_online"];
+        if !SOCIAL.contains(&alert) {
+            return;
+        }
+        let cut = |t: &str, n: usize| t.chars().filter(|c| !c.is_control()).take(n).collect::<String>();
+        self.emit(CoreEvent::OverlaySocial { alert: alert.into(), title: cut(title, 90), sub: cut(sub, 140), pill: cut(pill, 60), pill_sub: cut(pill_sub, 40) });
     }
 
     /// Switch the theme. Saved straight away; nothing else restarts.
@@ -4136,5 +4225,37 @@ mod catchup_tests {
         assert!(e.log_event_from(2, LogEvent::CatchUp(true)));
         assert!(!e.log_event_from(1, LogEvent::CatchUp(false)));
         assert!(e.is_replaying(), "still catching up for the current start");
+    }
+
+    #[test]
+    fn telemetry_off_mode_logs_shops_and_missions_from_game_log() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = Arc::new(Engine::new(dir.path(), |_| {}).unwrap());
+        let bal = |b: i64| e.on_telemetry(json!({"actor": {"state": {"uecBalance": b.to_string()}}}));
+        bal(100_000);
+        e.set_telemetry_paused(true);
+        assert!(e.telemetry_paused());
+        // Telemetry is ignored while paused.
+        bal(90_000);
+        assert!(e.transactions().is_empty());
+        let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        let line = format!("<{now}> [Notice] <CEntityComponentShopUIProvider::SendShopBuyRequest> Sending SShopBuyRequest - playerId[1] shopId[2] shopName[SCShop_GarrityDefense_PortTressler] kioskId[3] client_price[4675.000000] itemClassGUID[x] itemName[behr_rifle_ballistic_01] quantity[1]");
+        e.on_log_event(crate::gamelog::parse_line(&line).unwrap());
+        e.on_log_event(LogEvent::ContractComplete { at: now.clone(), name: "Retake Boarded Vessel".into(), mission: String::new() });
+        let t = e.transactions();
+        assert_eq!(t.len(), 2);
+        let shop = t.iter().find(|x| x.kind == "shop").unwrap();
+        assert_eq!((shop.delta, shop.source.as_str()), (-4675, "gamelog"));
+        let m = t.iter().find(|x| x.kind == "mission").unwrap();
+        assert_eq!((m.delta, m.note.as_str()), (0, "Mission: Retake Boarded Vessel"));
+        assert_eq!(e.set_transaction_amount(&m.id, 25_000).unwrap().delta, 25_000);
+        assert!(e.set_transaction_amount(&shop.id, 1).is_ok(), "any Game.log entry can be corrected");
+        e.remove_transaction(&shop.id).unwrap();
+        // Back on: the first reading is a fresh start, not a 10,000 aUEC "change".
+        e.set_telemetry_paused(false);
+        bal(80_000);
+        assert_eq!(e.transactions().len(), 1);
+        bal(81_000);
+        assert_eq!(e.transactions().len(), 2);
     }
 }
