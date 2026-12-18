@@ -1,4 +1,9 @@
 {
+  "0.4.0-beta.13": [
+    "Calendar: events can have just a month (\"Sometime in January\") until the date is announced. They sit in a strip above the month instead of on a day",
+    "When the date is set, it moves onto its day. Setting the date inside that month isn't counted as a move",
+    "On a month-only event, \"Tell me when it's dated\" lets you know as soon as it gets a date"
+  ],
   "0.4.0-beta.12": [
     "Route Planner (Pilot): type in your hauling contracts and Bastion plans the shortest order of pickups and drop-offs that fits your hold",
     "It checks each contract's timer, suggests a packing order so the first drop-off sits by the door, and shows how full your hold is after every stop",

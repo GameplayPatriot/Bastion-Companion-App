@@ -44,8 +44,11 @@
   // Calendar and trade board (demo data).
   const dISO = (days, h, m = 0) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.toISOString(); };
   const dDay = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); };
-  const ev = (o) => ({ scope: "sc", sid: null, org: null, kind: "", status: "confirmed", all_day: false, was_starts_at: null, about: "", note: "", rally: "", link: "", host: null, updated_at: new Date(Date.now() - 2 * 3600e3).toISOString(), updated_by: "GameplayPatriot", going: null, maybe: null, mine: null, can_edit: false, ...o });
+  const ev = (o) => ({ scope: "sc", sid: null, org: null, kind: "", status: "confirmed", all_day: false, month_only: false, was_starts_at: null, was_month_only: false, about: "", note: "", rally: "", link: "", host: null, updated_at: new Date(Date.now() - 2 * 3600e3).toISOString(), updated_by: "GameplayPatriot", going: null, maybe: null, mine: null, can_edit: false, ...o });
+  const monthOf = (n) => { const d = new Date(); const m = new Date(Date.UTC(d.getFullYear(), d.getMonth() + n, 1)); const e = new Date(Date.UTC(d.getFullYear(), d.getMonth() + n + 1, 0)); return [m.toISOString().slice(0, 10) + "T00:00:00Z", e.toISOString().slice(0, 10) + "T23:59:59Z"]; };
   const mockEvents = [
+    ev({ id: 8, title: "Ship showcase", kind: "Studio news", status: "expected", all_day: true, month_only: true, starts_at: monthOf(0)[0], ends_at: monthOf(0)[1], note: "Announced for this month; date to follow" }),
+    ev({ id: 9, title: "Invictus Launch Week", kind: "In-game event", status: "expected", all_day: true, month_only: true, starts_at: monthOf(2)[0], ends_at: monthOf(2)[1] }),
     ev({ id: 1, title: "Luminalia", kind: "In-game event", all_day: true, starts_at: dDay(-16) + "T00:00:00Z", ends_at: dDay(14) + "T23:59:59Z", about: "The holiday event in the verse.", link: "https://robertsspaceindustries.com/comm-link" }),
     ev({ id: 2, title: "Free Fly week", kind: "Free Fly", status: "moved", starts_at: dISO(1, 11), ends_at: dISO(7, 11), was_starts_at: dISO(-1, 11), about: "Anyone can play for free and try a rotating set of ships.", note: "New dates from the latest announcement", link: "https://robertsspaceindustries.com/comm-link" }),
     ev({ id: 3, title: "Server maintenance", kind: "Maintenance", status: "expected", starts_at: dISO(2, 6), ends_at: dISO(2, 8) }),
@@ -401,7 +404,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       const a = args || {};
       if (name === "events_list") return mockEvents.filter((e) => mockAuth.signed_in || e.scope === "sc");
       if (name === "event_rsvp") { const e = mockEvents.find((x) => x.id === a.p_id); e.mine = a.p_answer || null; return e; }
-      if (name === "org_event_save") { const p = a.p; if (p.id) { const e = mockEvents.find((x) => x.id === p.id); if (p.starts_at !== e.starts_at) e.was_starts_at = e.starts_at; Object.assign(e, p, { updated_at: new Date().toISOString() }); return e; } const e = ev({ ...p, id: Date.now(), scope: "org", sid: a.p_sid, org: "Patriot Industries", host: "GameplayPatriot", going: 0, maybe: 0, can_edit: true }); mockEvents.push(e); return e; }
+      if (name === "org_event_save") { const p = a.p; if (p.id) { const e = mockEvents.find((x) => x.id === p.id); if (p.starts_at !== e.starts_at && !(e.month_only && !p.month_only && p.starts_at.slice(0, 7) === e.starts_at.slice(0, 7))) { e.was_starts_at = e.starts_at; e.was_month_only = e.month_only; } Object.assign(e, p, { updated_at: new Date().toISOString() }); return e; } const e = ev({ ...p, id: Date.now(), scope: "org", sid: a.p_sid, org: "Patriot Industries", host: "GameplayPatriot", going: 0, maybe: 0, can_edit: true }); mockEvents.push(e); return e; }
       if (name === "org_event_delete") { mockEvents.splice(mockEvents.findIndex((x) => x.id === a.p_id), 1); return null; }
       if (name === "trade_list") return mockPosts.filter((p) => p.status === "open" && (a.p_scope === "all" || p.org_sid === a.p_scope) && (!a.p_kind || p.kind === a.p_kind) && (!a.p_q || (p.item + p.location).toLowerCase().includes(a.p_q.toLowerCase())));
       if (name === "trade_mine") return mockPosts.filter((p) => p.mine);
@@ -475,7 +478,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       if (name === "admin_decide_org") { mockOrgReqs.splice(mockOrgReqs.findIndex((r) => r.id === args.p_id), 1); return null; }
       if (name === "admin_close_org") return null;
       if (name === "admin_events") return mockEvents.filter((e) => e.scope === "sc");
-      if (name === "admin_event_save") { const p = args.p; if (p.id) { const e = mockEvents.find((x) => x.id === p.id); if (p.starts_at !== e.starts_at) e.was_starts_at = e.starts_at; Object.assign(e, p, { updated_at: new Date().toISOString() }); return e; } const e = ev({ ...p, id: Date.now() }); mockEvents.push(e); return e; }
+      if (name === "admin_event_save") { const p = args.p; if (p.id) { const e = mockEvents.find((x) => x.id === p.id); if (p.starts_at !== e.starts_at && !(e.month_only && !p.month_only && p.starts_at.slice(0, 7) === e.starts_at.slice(0, 7))) { e.was_starts_at = e.starts_at; e.was_month_only = e.month_only; } Object.assign(e, p, { updated_at: new Date().toISOString() }); return e; } const e = ev({ ...p, id: Date.now() }); mockEvents.push(e); return e; }
       if (name === "admin_event_delete") { mockEvents.splice(mockEvents.findIndex((x) => x.id === args.p_id), 1); return null; }
       if (name === "admin_flags") return mockFlags.filter((f) => args.p_status === "all" || f.status === args.p_status);
       if (name === "admin_flag_done") { const f = mockFlags.find((x) => x.id === args.p_id); f.status = "done"; f.outcome = args.p_outcome; return null; }

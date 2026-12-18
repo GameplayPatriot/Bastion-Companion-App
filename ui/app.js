@@ -4836,13 +4836,16 @@ function isoToZoned(iso, zone) {
 const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 // The days (local, or UTC dates for all-day events) an event covers.
 function eventDays(e) {
+  if (e.month_only) return ["9999-99-99", "0000-00-00"]; // on no day: shown in the month's "date to be announced" strip
   if (e.all_day) return [e.starts_at.slice(0, 10), e.ends_at.slice(0, 10)];
   const end = new Date(new Date(e.ends_at).getTime() - (e.ends_at === e.starts_at ? 0 : 1));
   return [isoToZoned(e.starts_at, "local").date, isoToZoned(end.toISOString(), "local").date];
 }
 const fmtDay = (iso, utc) => new Date(iso).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", ...(utc ? { timeZone: "UTC" } : {}) });
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const fmtMonth = (iso) => new Date(iso).toLocaleDateString([], { month: "long", year: "numeric", timeZone: "UTC" });
 function eventWhen(e) {
+  if (e.month_only) return `Sometime in ${fmtMonth(e.starts_at)} · date TBA`;
   if (e.all_day) {
     const a = e.starts_at.slice(0, 10), b = e.ends_at.slice(0, 10);
     return (a === b ? fmtDay(e.starts_at, true) : `${fmtDay(e.starts_at, true)} – ${fmtDay(e.ends_at, true)}`) + " · all day";
@@ -4860,13 +4863,15 @@ const evColor = (e) => (e.scope === "sc" ? "var(--blue)" : socColor(e.sid || "")
 const REM = (() => { try { return JSON.parse(localStorage.getItem("bastion.reminders") || "{}"); } catch { return {}; } })();
 const remSave = () => { try { localStorage.setItem("bastion.reminders", JSON.stringify(REM)); } catch {} };
 function remToggle(e) {
-  if (REM[e.id]) delete REM[e.id]; else REM[e.id] = { at: e.starts_at, title: e.title, fired: false };
+  if (REM[e.id]) delete REM[e.id]; else REM[e.id] = { at: e.starts_at, title: e.title, fired: false, month: !!e.month_only };
   remSave(); render();
 }
 function remCheckMoves(list) {
   for (const e of list) {
     const r = REM[e.id];
-    if (r && r.at !== e.starts_at) { toast(`${e.title} moved: now ${eventWhen(e)}`, "good"); r.at = e.starts_at; r.fired = false; remSave(); }
+    if (r && r.month && !e.month_only) { toast(`${e.title} now has a date: ${eventWhen(e)}`, "good"); r.month = false; r.at = e.starts_at; r.fired = false; remSave(); }
+    else if (r && !r.month && e.month_only) { r.month = true; r.at = e.starts_at; remSave(); }
+    else if (r && r.at !== e.starts_at) { toast(`${e.title} moved: now ${eventWhen(e)}`, "good"); r.at = e.starts_at; r.fired = false; remSave(); }
     if (r && e.status === "cancelled" && !r.cancelled) { toast(`${e.title} was cancelled`, "error"); r.cancelled = true; remSave(); }
   }
 }
@@ -4874,8 +4879,8 @@ setInterval(() => {
   const now = Date.now();
   for (const [id, r] of Object.entries(REM)) {
     const t = new Date(r.at).getTime();
-    if (!r.fired && !r.cancelled && t - now <= 30 * 60e3 && t > now) { r.fired = true; remSave(); toast(`${r.title} starts at ${fmtTime(r.at)}`, "good"); }
-    if (t < now - 7 * 864e5) { delete REM[id]; remSave(); }
+    if (!r.month && !r.fired && !r.cancelled && t - now <= 30 * 60e3 && t > now) { r.fired = true; remSave(); toast(`${r.title} starts at ${fmtTime(r.at)}`, "good"); }
+    if (t < now - (r.month ? 40 : 7) * 864e5) { delete REM[id]; remSave(); }
   }
 }, 60e3);
 
@@ -4919,6 +4924,8 @@ PAGES.calendar = () => {
         style: `--c:${evColor(e)}`, title: `${e.title} · ${eventWhen(e)}`, onclick: () => { CAL.sel = e.id; CAL.edit = null; render(); } }, e.title)),
       evs.length > 3 ? el("div", { class: "faint", style: "font-size:11.5px;padding-left:4px" }, `+${evs.length - 3} more`) : null));
   }
+  const mk = dayKey(CAL.month).slice(0, 7);
+  const tba = list.filter((e) => e.month_only && e.starts_at.slice(0, 7) === mk);
   const now = new Date().toISOString();
   const upcoming = list.filter((e) => e.ends_at >= now && e.status !== "cancelled").slice(0, 6);
   const sel = (CAL.list || []).find((e) => e.id === CAL.sel) || upcoming[0] || null;
@@ -4938,6 +4945,9 @@ PAGES.calendar = () => {
     !AUTH.status?.signed_in ? el("div", { class: "banner" }, "Showing Star Citizen events. Sign in and check your orgs (your profile) to see your org's events too.") : null,
     el("div", { class: "cal-wrap" },
       el("div", { class: "card cal-month" },
+        tba.length ? el("div", { class: "cal-tba" }, el("span", { class: "faint" }, "This month · date to be announced"),
+          tba.map((e) => el("button", { class: "cal-ev" + (CAL.sel === e.id ? " on" : "") + (e.status === "cancelled" ? " cancelled" : ""), style: `--c:${evColor(e)}`,
+            title: `${e.title} · ${eventWhen(e)}`, onclick: () => { CAL.sel = e.id; CAL.edit = null; render(); } }, e.title))) : null,
         el("div", { class: "cal-head" }, ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => el("div", {}, d))),
         el("div", { class: "cal-grid" }, cells)),
       el("aside", { class: "cal-side" },
@@ -4945,7 +4955,7 @@ PAGES.calendar = () => {
         el("div", { class: "card" }, el("div", { class: "soc-h" }, "Coming up"),
           upcoming.length ? upcoming.map((e) => el("button", { class: "cal-up", onclick: () => { CAL.sel = e.id; CAL.edit = null; render(); } },
             el("i", { style: `background:${evColor(e)}` }),
-            el("span", { class: "grow" }, el("b", {}, e.title), el("small", { class: "faint" }, (e.starts_at <= now ? "On now · " : "") + eventWhen(e))),
+            el("span", { class: "grow" }, el("b", {}, e.title), el("small", { class: "faint" }, (e.starts_at <= now && !e.month_only ? "On now · " : "") + eventWhen(e))),
             e.status !== "confirmed" ? statusChip(e.status) : null)) : el("div", { class: "faint" }, "Nothing coming up.")),
         el("div", { class: "faint", style: "font-size:12px;line-height:1.5" }, `Times are in your time zone (${TZ_NAME}). Star Citizen dates are kept up to date by the Bastion team and can move; moved ones get a Moved tag. Org events come from your org's admins.`))));
 };
@@ -4953,13 +4963,13 @@ PAGES.ops = PAGES.calendar;
 
 function calDetail(e) {
   const isOrg = e.scope === "org";
-  const was = e.was_starts_at && e.was_starts_at !== e.starts_at ? `Moved: it was ${e.all_day ? fmtDay(e.was_starts_at, true) : fmtDay(e.was_starts_at) + ", " + fmtTime(e.was_starts_at)}.` : "";
+  const was = e.was_starts_at && e.was_starts_at !== e.starts_at ? `Moved: it was ${e.was_month_only ? "sometime in " + fmtMonth(e.was_starts_at) : e.all_day ? fmtDay(e.was_starts_at, true) : fmtDay(e.was_starts_at) + ", " + fmtTime(e.was_starts_at)}.` : "";
   const rsvp = async (a) => { try { await sc("event_rsvp", { p_id: e.id, p_answer: e.mine === a ? "" : a }); await calLoad(true); } catch (x) { toast(String(x), "error"); } };
   return el("div", { class: "card cal-detail" },
     el("div", { class: "row", style: "gap:8px;flex-wrap:wrap;justify-content:flex-start" },
       el("span", { class: "ev-kind", style: `--c:${evColor(e)}` }, (isOrg ? (e.org || e.sid) : "Star Citizen") + (e.kind ? " · " + e.kind : "")), statusChip(e.status)),
     el("div", { class: "ev-title" }, e.title),
-    el("div", {}, el("b", {}, eventWhen(e)), el("div", { class: "faint", style: "font-size:12.5px" }, e.all_day ? "Same dates for everyone" : "Your time (" + TZ_NAME + ")")),
+    el("div", {}, el("b", {}, eventWhen(e)), el("div", { class: "faint", style: "font-size:12.5px" }, e.month_only ? "The exact date isn't announced yet" : e.all_day ? "Same dates for everyone" : "Your time (" + TZ_NAME + ")")),
     was ? el("div", { class: "cal-moved" }, was) : null,
     e.note ? el("div", { class: "cal-moved info" }, e.note) : null,
     e.about ? el("p", { style: "margin:0;line-height:1.5" }, e.about) : null,
@@ -4968,7 +4978,7 @@ function calDetail(e) {
     isOrg ? el("div", { class: "row", role: "group", "aria-label": "Are you going?", style: "gap:6px;justify-content:flex-start;flex-wrap:wrap" },
       [["going", "Going"], ["maybe", "Maybe"], ["no", "Can't make it"]].map(([k, l]) => el("button", { class: "small" + (e.mine === k ? " on-green" : ""), "aria-pressed": String(e.mine === k), onclick: () => rsvp(k) }, l))) : null,
     el("div", { class: "row", style: "gap:8px;justify-content:flex-start;flex-wrap:wrap" },
-      e.status !== "cancelled" && e.ends_at > new Date().toISOString() ? el("button", { class: REM[e.id] ? "on-green" : "", "aria-pressed": String(!!REM[e.id]), onclick: () => remToggle(e) }, REM[e.id] ? "✓ Reminder · 30 min before" : "Remind me") : null,
+      e.status !== "cancelled" && e.ends_at > new Date().toISOString() ? el("button", { class: REM[e.id] ? "on-green" : "", "aria-pressed": String(!!REM[e.id]), onclick: () => remToggle(e) }, e.month_only ? (REM[e.id] ? "✓ I'll tell you when it's dated" : "Tell me when it's dated") : REM[e.id] ? "✓ Reminder · 30 min before" : "Remind me") : null,
       e.link ? el("button", { onclick: () => api.invoke("open_event_link", { url: e.link }).catch((x) => toast(String(x), "error")) }, "Official post ↗") : null,
       isOrg && e.can_edit ? el("button", { onclick: () => { CAL.edit = calDraft(e); render(); } }, "Edit") : null,
       isOrg && !e.can_edit ? el("button", { class: "ghost small", onclick: () => flagAsk("event", e.id, null, e.title) }, "Report") : null),
@@ -4984,12 +4994,33 @@ function calBlank(sid) {
 function calDraft(e) {
   const a = e.all_day ? { date: e.starts_at.slice(0, 10), time: "" } : isoToZoned(e.starts_at, "local");
   const b = e.all_day ? { date: e.ends_at.slice(0, 10), time: "" } : isoToZoned(e.ends_at, "local");
-  return { id: e.id, sid: e.sid, title: e.title, kind: e.kind, status: e.status, all_day: e.all_day, sd: a.date, st: a.time, ed: b.date, et: b.time, rally: e.rally, about: e.about, note: e.note };
+  return { id: e.id, sid: e.sid, title: e.title, kind: e.kind, status: e.status, all_day: e.all_day, month_only: !!e.month_only, mon: e.starts_at.slice(0, 7), sd: a.date, st: a.time, ed: b.date, et: b.time, rally: e.rally, about: e.about, note: e.note };
 }
 function eventPayload(d, zone) {
+  if (d.month_only) {
+    if (!/^\d{4}-\d{2}$/.test(d.mon || "")) throw new Error("Pick a month");
+    const [y, m] = d.mon.split("-").map(Number), last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return { ...(d.id ? { id: d.id } : {}), title: d.title, kind: d.kind, status: d.status, all_day: true, month_only: true, starts_at: `${d.mon}-01T00:00:00Z`, ends_at: `${d.mon}-${String(last).padStart(2, "0")}T23:59:59Z`, about: d.about || "", note: d.note || "", rally: d.rally || "", link: d.link || "" };
+  }
   const starts = d.all_day ? `${d.sd}T00:00:00Z` : zonedToIso(d.sd, d.st, zone);
   const ends = d.all_day ? `${d.ed || d.sd}T23:59:59Z` : zonedToIso(d.ed || d.sd, d.et || d.st, zone);
-  return { ...(d.id ? { id: d.id } : {}), title: d.title, kind: d.kind, status: d.status, all_day: !!d.all_day, starts_at: starts, ends_at: ends, about: d.about || "", note: d.note || "", rally: d.rally || "", link: d.link || "" };
+  return { ...(d.id ? { id: d.id } : {}), title: d.title, kind: d.kind, status: d.status, all_day: !!d.all_day, month_only: false, starts_at: starts, ends_at: ends, about: d.about || "", note: d.note || "", rally: d.rally || "", link: d.link || "" };
+}
+// When: a set time, all day, or only the month (narrow it down later).
+function evWhenFields(d, f, redraw) {
+  const mode = d.month_only ? "month" : d.all_day ? "day" : "time";
+  const setMode = (m) => {
+    if (m === "month") d.mon = d.mon || (d.sd || dayKey(new Date())).slice(0, 7);
+    else if (mode === "month" && d.mon && (d.sd || "").slice(0, 7) !== d.mon) { d.sd = `${d.mon}-01`; d.ed = d.sd; }
+    if (m === "time" && !d.st) { d.st = "17:00"; d.et = "19:00"; }
+    d.month_only = m === "month"; d.all_day = m !== "time"; redraw();
+  };
+  return [
+    el("div", { class: "fl" }, "When", seg([["time", "Set time"], ["day", "All day"], ["month", "Month only"]], mode, setMode)),
+    mode === "month"
+      ? el("label", { class: "fl" }, "Month", el("input", { type: "month", value: d.mon || "", oninput: (e) => { d.mon = e.target.value; }, onchange: () => redraw() }))
+      : el("div", { class: "cal-2" }, f("sd", "Starts", { type: "date" }), mode === "day" ? null : f("st", "at", { type: "time" }), f("ed", "Ends", { type: "date" }), mode === "day" ? null : f("et", "at", { type: "time" })),
+  ];
 }
 function calEditor(adminOf) {
   const d = CAL.edit;
@@ -5008,9 +5039,8 @@ function calEditor(adminOf) {
     adminOf.length > 1 && !d.id ? el("label", { class: "fl" }, "Org", el("select", { onchange: (e) => (d.sid = e.target.value) }, adminOf.map((o) => el("option", { value: o.sid, selected: o.sid === d.sid }, o.name)))) : null,
     f("title", "Title", { maxlength: "100", placeholder: "e.g. Mining night" }),
     el("label", { class: "fl" }, "Type", el("select", { onchange: (e) => (d.kind = e.target.value) }, ["Org op", "Org meeting", "Training", "Social", "Other"].map((k) => el("option", { selected: k === d.kind }, k)))),
-    el("label", { class: "row", style: "gap:8px;justify-content:flex-start" }, el("input", { type: "checkbox", checked: !!d.all_day, onchange: (e) => { d.all_day = e.target.checked; render(); } }), "All day"),
-    el("div", { class: "cal-2" }, f("sd", "Starts", { type: "date" }), d.all_day ? null : f("st", "at", { type: "time" }), f("ed", "Ends", { type: "date" }), d.all_day ? null : f("et", "at", { type: "time" })),
-    el("div", { class: "faint", style: "font-size:12px" }, d.all_day ? "Same dates for every member." : `In your time (${TZ_NAME}). Members see it in theirs.`),
+    evWhenFields(d, f, render),
+    el("div", { class: "faint", style: "font-size:12px" }, d.month_only ? "Members see \"Sometime in\" that month until you edit it and set the date." : d.all_day ? "Same dates for every member." : `In your time (${TZ_NAME}). Members see it in theirs.`),
     d.id ? el("label", { class: "fl" }, "Status", el("select", { onchange: (e) => (d.status = e.target.value) }, Object.entries(STATUS_NAME).map(([k, l]) => el("option", { value: k, selected: k === d.status }, l)))) : null,
     f("rally", "Meet at", { maxlength: "80", placeholder: "e.g. Lorville, Teasa Spaceport" }),
     el("label", { class: "fl" }, "About", el("textarea", { rows: "3", maxlength: "600", oninput: (e) => (d.about = e.target.value) }, d.about || "")),
@@ -5214,7 +5244,7 @@ function aevDraft(e) {
   const z = AEV.tz;
   if (!e) { const k = dayKey(new Date()); return { title: "", kind: "In-game event", status: "expected", all_day: true, sd: k, st: "", ed: k, et: "", link: "", note: "", about: "" }; }
   const a = e.all_day ? { date: e.starts_at.slice(0, 10), time: "" } : isoToZoned(e.starts_at, z), b = e.all_day ? { date: e.ends_at.slice(0, 10), time: "" } : isoToZoned(e.ends_at, z);
-  return { id: e.id, title: e.title, kind: e.kind, status: e.status, all_day: e.all_day, sd: a.date, st: a.time, ed: b.date, et: b.time, link: e.link, note: e.note, about: e.about, orig: e };
+  return { id: e.id, title: e.title, kind: e.kind, status: e.status, all_day: e.all_day, month_only: !!e.month_only, mon: e.starts_at.slice(0, 7), sd: a.date, st: a.time, ed: b.date, et: b.time, link: e.link, note: e.note, about: e.about, orig: e };
 }
 function admEvents() {
   if (!AEV.list) { aevLoad(); return el("div", { class: "faint" }, "Loading…"); }
@@ -5230,12 +5260,14 @@ function admEvents() {
     if (!AEV.sure) { AEV.sure = true; render(); setTimeout(() => { AEV.sure = false; render(); }, 4000); return; }
     try { await adm("admin_event_delete", { p_id: d.id }); AEV.d = null; AEV.sure = false; AEV.list = null; ADM.log = null; CAL.list = null; toast("Deleted", "good"); } catch (x) { toast(String(x), "error"); }
   };
-  let moved = "", preview = "";
+  let moved = "", preview = "", narrowing = false;
   if (d) {
     try {
       const p = eventPayload(d, AEV.tz);
       preview = eventWhen({ ...p, all_day: d.all_day });
-      if (d.orig && p.starts_at !== d.orig.starts_at) moved = `Date changed from ${eventWhen(d.orig)}. Save as Moved so players see the old date, and anyone with a reminder is told.`;
+      narrowing = d.orig?.month_only && !d.month_only && p.starts_at.slice(0, 7) === d.orig.starts_at.slice(0, 7);
+      if (narrowing) moved = `Setting the date for ${fmtMonth(d.orig.starts_at)}. This isn't a move: players who asked will be told the new date.`;
+      else if (d.orig && p.starts_at !== d.orig.starts_at) moved = `Date changed from ${eventWhen(d.orig)}. Save as Moved so players see the old date, and anyone with a reminder is told.`;
     } catch { preview = "Check the dates"; }
   }
   const zones = [["UTC", "UTC"], ["America/Los_Angeles", "Pacific (RSI posts)"], ["local", `Your time (${TZ_NAME})`]];
@@ -5260,12 +5292,11 @@ function admEvents() {
         el("label", { class: "fl" }, "Typing times in", el("select", { onchange: (e) => { const keep = eventPayload(d, AEV.tz); AEV.tz = e.target.value; if (!d.all_day) { const a = isoToZoned(keep.starts_at, AEV.tz), b = isoToZoned(keep.ends_at, AEV.tz); Object.assign(d, { sd: a.date, st: a.time, ed: b.date, et: b.time }); } render(); } },
           zones.map(([v, l]) => el("option", { value: v, selected: v === AEV.tz }, l))))),
       el("div", { class: "fl" }, "Status", seg(Object.entries(STATUS_NAME), d.status, (v) => { d.status = v; render(); })),
-      el("label", { class: "row", style: "gap:8px;justify-content:flex-start" }, el("input", { type: "checkbox", checked: !!d.all_day, onchange: (e) => { d.all_day = e.target.checked; if (!d.all_day && !d.st) { d.st = "17:00"; d.et = "17:00"; } render(); } }), "All day (no set time)"),
-      el("div", { class: "cal-2" }, f("sd", "Starts", { type: "date" }), d.all_day ? null : f("st", "at", { type: "time" }), f("ed", "Ends", { type: "date" }), d.all_day ? null : f("et", "at", { type: "time" })),
+      evWhenFields(d, f, render),
       f("link", "Official link", { placeholder: "https://robertsspaceindustries.com/comm-link/…" }),
       f("note", "Note to players", { maxlength: "300", placeholder: "e.g. Date from the latest Inside Star Citizen" }),
       el("label", { class: "fl" }, "About", el("textarea", { rows: "2", maxlength: "600", oninput: (e) => (d.about = e.target.value) }, d.about || "")),
-      moved ? el("div", { class: "cal-moved" }, moved, " ", d.status !== "moved" ? el("button", { class: "small", onclick: () => { d.status = "moved"; render(); } }, "Mark as Moved") : null) : null,
+      moved ? el("div", { class: "cal-moved" + (narrowing ? " info" : "") }, moved, " ", d.status !== "moved" && !narrowing ? el("button", { class: "small", onclick: () => { d.status = "moved"; render(); } }, "Mark as Moved") : null) : null,
       el("div", { class: "tr-prev" }, el("div", { class: "faint", style: "font-size:11px;letter-spacing:.1em" }, "YOU'LL SEE"), el("b", {}, d.title || "Untitled"), " ", statusChip(d.status), el("div", { class: "faint" }, preview + (d.all_day ? "" : ". Everyone sees their own time."))),
       el("div", { class: "row", style: "gap:8px;justify-content:flex-start" }, el("button", { class: "primary", onclick: save }, "Save"),
         d.id ? el("button", { onclick: () => { AEV.d = { ...d, id: undefined, orig: null, title: d.title + " (copy)" }; render(); } }, "Duplicate") : null,
@@ -5376,7 +5407,7 @@ PAGES.home = () => {
             : el("div", { class: "faint" }, "No org events this week.")),
         el("div", { class: "card" }, el("div", { class: "soc-h" }, "Star Citizen"),
           scEvents.length ? scEvents.map((e) => el("button", { class: "cal-up", onclick: () => { CAL.sel = e.id; go("calendar"); } }, el("i", { style: "background:var(--blue)" }),
-            el("span", { class: "grow" }, el("b", {}, e.title), el("small", { class: "faint" }, (e.starts_at <= now ? "On now · " : "") + eventWhen(e))), e.status !== "confirmed" ? statusChip(e.status) : null))
+            el("span", { class: "grow" }, el("b", {}, e.title), el("small", { class: "faint" }, (e.starts_at <= now && !e.month_only ? "On now · " : "") + eventWhen(e))), e.status !== "confirmed" ? statusChip(e.status) : null))
             : el("div", { class: "faint" }, "Nothing announced.")))));
 };
 
