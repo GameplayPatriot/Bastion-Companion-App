@@ -6945,7 +6945,9 @@ function overlayCard(s) {
         [["default", "Default style"], ["card", "Card"], ["compact", "Compact"], ["banner", "Banner"], ["off", "Off"]].map(([v, l]) => el("option", { value: v, selected: (o.events[k] || "default") === v }, l))), hint || undefined);
     const social = OVERLAY_SOCIAL.map(kindRow);
     const newer = [
-      srow("Quantum countdown", switchEl(o.quantum_countdown !== false, "Quantum countdown", (v) => { o.quantum_countdown = v; save(true); }), "At the top during a jump: aligning, spooling, then the time left"),
+      srow("Quantum countdown", el("select", { "aria-label": "Quantum countdown", onchange: (e) => { o.quantum_style = e.target.value; o.quantum_countdown = true; save(true); } },
+        [["top", "Bar at the top"], ["card", "Card"], ["compact", "Compact"], ["banner", "Banner"], ["off", "Off"]].map(([v, l]) => el("option", { value: v, selected: (o.quantum_style || (o.quantum_countdown === false ? "off" : "top")) === v }, l))),
+        "Time and distance left, for the whole jump"),
       ...OVERLAY_NEWER.map(kindRow),
       srow("FPS and ping strip", switchEl(!!o.perf_strip, "FPS and ping strip", (v) => { o.perf_strip = v; save(true); }), "Small, top-left. Needs \"Game Telemetry Debug Info: Yes\" in the game"),
       srow("Wait while a menu is open", switchEl(o.wait_in_menus !== false, "Wait while a menu is open", (v) => { o.wait_in_menus = v; save(true); }), "Pop-ups show when you close the game's menu"),

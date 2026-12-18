@@ -4,7 +4,8 @@
     "Contract card: a \u2715 hides a contract you're done with (only in Bastion; the game isn't touched). Taking that contract again brings it back",
     "Add to Route Planner fills in pickups and drop-offs when the mission names them (like courier runs: \"Collect \u2026 From A\", \"Deliver \u2026 To B\")",
     "Fixed: the \"Contract accepted\" pop-up could show three times",
-    "Abandoned and failed contracts now leave the card and the Contracts page by themselves (the game does log it)"
+    "Abandoned and failed contracts now leave the card and the Contracts page by themselves (the game does log it)",
+    "Overlay: the quantum countdown can now be the bar at the top, a card, a compact pill, a banner, or off (Settings \u203a Overlay). It stays up for the whole jump with time and distance left"
   ],
   "0.4.1-beta.3": [
     "Contracts from Game.log: the Dashboard shows the contract you took even when the telemetry doesn't send it (Live, or an untracked contract on the PTU), with every objective ticked off as you go",

@@ -120,7 +120,7 @@ function popup(kind, p, forceStyle) {
   }
   slot.prepend(node);
   // Up to three at once; older ones fade a little.
-  const kids = [...slot.children].filter((k) => !k.classList.contains("ov-out"));
+  const kids = [...slot.children].filter((k) => !k.classList.contains("ov-out") && k.id !== "qt-live");
   kids.forEach((k, i) => k.classList.toggle("ov-old", i > 0));
   kids.slice(3).forEach((k) => k.remove());
   setTimeout(() => { node.classList.add("ov-out"); setTimeout(() => node.remove(), 380); }, ms);
@@ -302,17 +302,51 @@ function drawQuantum(snap) {
   const box = document.getElementById("qt");
   const q = snap && snap.ship && snap.ship.quantum;
   const live = q && ["Aligning", "Spooling", "Traveling"].includes(q.state);
-  if (!O || !O.on || O.quantum_countdown === false || !live || menuOpen()) { box.hidden = true; if (!live) qtFrom = null; return; }
+  const style = !O ? "off" : O.quantum_style || (O.quantum_countdown === false ? "off" : "top");
+  const old = document.getElementById("qt-live");
+  const clear = () => { box.hidden = true; if (old) old.remove(); };
+  if (!O || !O.on || style === "off" || !live || menuOpen()) { clear(); if (!live) qtFrom = null; return; }
   if (q.state === "Traveling" && q.left_m > 0 && (!qtFrom || q.left_m > qtFrom)) qtFrom = q.left_m;
   const eta = q.eta_s > 0 ? `${Math.floor(q.eta_s / 60)}:${String(Math.round(q.eta_s % 60)).padStart(2, "0")}` : "";
-  const pct = q.state === "Traveling" ? (qtFrom ? 100 * (1 - q.left_m / qtFrom) : 0) : 100 * (q.state === "Aligning" ? (q.calibration || 0) : (q.spool || 0));
-  const gm = q.left_m > 0 ? (q.left_m / 1e9).toFixed(1) + " Gm" : "";
-  box.hidden = false;
-  box.className = "ov-qt" + (O.banner_at === "top" && document.getElementById("banner").children.length ? " past-banner" : "");
-  box.replaceChildren(
-    el("div", { class: "row" }, el("span", { class: "k" }, q.state === "Aligning" ? "ALIGNING · CALIBRATING" : q.state === "Spooling" ? "SPOOLING" : "QUANTUM TRAVEL"), el("span", { class: "eta" }, eta)),
-    el("div", { class: "to" }, [q.destination ? "To " + q.destination : "", gm ? gm + " left" : ""].filter(Boolean).join(" · ")),
-    el("div", { class: "track" }, el("div", { class: "fill", style: `width:${Math.max(0, Math.min(100, pct))}%` })));
+  const pct = Math.max(0, Math.min(100, q.state === "Traveling" ? (qtFrom ? 100 * (1 - q.left_m / qtFrom) : 0) : 100 * (q.state === "Aligning" ? (q.calibration || 0) : (q.spool || 0))));
+  const m = q.left_m || 0;
+  const dist = m >= 1e9 ? (m / 1e9).toFixed(1) + " Gm" : m >= 1e6 ? (m / 1e6).toFixed(1) + " Mm" : m > 0 ? Math.round(m / 1000).toLocaleString() + " km" : "";
+  const word = q.state === "Aligning" ? "Aligning · calibrating" : q.state === "Spooling" ? "Spooling" : "Quantum travel";
+  const where = [q.destination ? "To " + q.destination : "", dist ? dist + " left" : ""].filter(Boolean).join(" · ");
+  const track = () => el("div", { class: "ov-qtrack" }, el("div", { style: `width:${pct}%` }));
+  if (style === "top") {
+    if (old) old.remove();
+    box.hidden = false;
+    box.className = "ov-qt" + (O.banner_at === "top" && document.getElementById("banner").children.length ? " past-banner" : "");
+    box.replaceChildren(
+      el("div", { class: "row" }, el("span", { class: "k" }, word.toUpperCase()), el("span", { class: "eta" }, eta)),
+      el("div", { class: "to" }, where),
+      el("div", { class: "track" }, el("div", { class: "fill", style: `width:${pct}%` })));
+    return;
+  }
+  // Card, compact or banner: stays up for the whole jump, updated in place.
+  box.hidden = true;
+  const c = "#c58bf2";
+  let node;
+  if (style === "banner") {
+    node = el("div", { class: "ov-banner ov-qlive", id: "qt-live", "data-style": style, role: "status", style: `--c:${c}` },
+      el("span", { class: "ov-ico" }, icon("quantum", 28)),
+      el("div", { class: "ov-body" }, el("div", { class: "ov-kicker" }, word), el("div", { class: "ov-big" }, eta || (q.destination || "Quantum")), where ? el("div", { class: "ov-sub" }, where) : null, track()),
+      SHIELD_MARK());
+  } else if (style === "compact") {
+    node = el("div", { class: "ov-pill ov-qlive", id: "qt-live", "data-style": style, role: "status", style: `--c:${c}` },
+      el("span", { class: "ov-pi" }, icon("quantum", 16)), el("b", {}, eta || word), dist ? el("span", {}, "· " + dist) : null);
+  } else {
+    node = el("div", { class: "ov-card ov-qlive", id: "qt-live", "data-style": style, role: "status", style: `--c:${c}` },
+      el("span", { class: "ov-ico" }, icon("quantum", 20)),
+      el("div", { class: "ov-body" },
+        el("div", { class: "ov-brand" }, SHIELD_MARK(), el("span", {}, "BASTION"), el("span", { class: "grow" }), el("span", {}, word)),
+        el("div", { class: "ov-title" }, eta ? eta + (q.destination ? " to " + q.destination : "") : (q.destination || "Quantum")),
+        dist ? el("div", { class: "ov-sub" }, dist + " left") : null, track()));
+  }
+  const slot = document.getElementById(style === "banner" ? "banner" : "stack");
+  if (old && old.parentNode === slot && old.dataset.style === style) old.replaceWith(node);
+  else { if (old) old.remove(); slot.prepend(node); }
 }
 
 // Small FPS / ping / server strip (needs "Game Telemetry Debug Info: Yes").

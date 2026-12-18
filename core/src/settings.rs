@@ -155,6 +155,10 @@ pub struct Overlay {
     pub events: std::collections::BTreeMap<String, String>,
     /// Newer telemetry: a countdown at the top during quantum jumps.
     pub quantum_countdown: bool,
+    /// How the quantum countdown shows: "top" (bar at the top), "card",
+    /// "compact", "banner" or "off". It stays up for the whole jump.
+    #[serde(default = "quantum_top")]
+    pub quantum_style: String,
     /// Newer telemetry (debug info): a small FPS / ping / server strip.
     pub perf_strip: bool,
     /// Newer telemetry: hold pop-ups while a game menu is open, show them after.
@@ -210,11 +214,16 @@ impl Default for Overlay {
             money_min: 1000,
             events: OVERLAY_EVENTS.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
             quantum_countdown: true,
+            quantum_style: "top".into(),
             perf_strip: false,
             wait_in_menus: true,
             upgraded: 1,
         }
     }
+}
+
+fn quantum_top() -> String {
+    "top".into()
 }
 
 impl Overlay {
@@ -234,6 +243,12 @@ impl Overlay {
         self.opacity = self.opacity.clamp(40, 100);
         self.money_min = self.money_min.max(0);
         if !["card", "compact", "banner"].contains(&self.style.as_str()) { self.style = "card".into(); }
+        // The old on/off switch: off carries over.
+        if !self.quantum_countdown && self.quantum_style == "top" {
+            self.quantum_style = "off".into();
+            self.quantum_countdown = true;
+        }
+        if !["top", "card", "compact", "banner", "off"].contains(&self.quantum_style.as_str()) { self.quantum_style = "top".into(); }
         if !["top-left", "top-right", "bottom-left", "bottom-right"].contains(&self.corner.as_str()) { self.corner = "top-right".into(); }
         if !["top", "bottom"].contains(&self.banner_at.as_str()) { self.banner_at = "top".into(); }
         if !["small", "medium", "large"].contains(&self.size.as_str()) { self.size = "medium".into(); }
@@ -258,6 +273,13 @@ mod overlay_tests {
         assert_eq!(o.events["blueprint"], "card");
         assert!(!o.events.contains_key("gone"));
         assert_eq!(o.events.len(), OVERLAY_EVENTS.len());
+        // The old "quantum countdown off" switch carries over to the new choice.
+        let mut q: Overlay = serde_json::from_str(r#"{"quantum_countdown": false}"#).unwrap();
+        q.tidy();
+        assert_eq!(q.quantum_style, "off");
+        let mut q: Overlay = serde_json::from_str(r#"{"quantum_style": "sideways"}"#).unwrap();
+        q.tidy();
+        assert_eq!(q.quantum_style, "top");
     }
 
     #[test]
