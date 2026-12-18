@@ -171,7 +171,16 @@
   };
 
   const term = (name, station, planet, sys = "Stanton") => ({ terminal_name: name, space_station_name: station, planet_name: planet, star_system_name: sys, date_modified: (now / 1000) - 3600 * 5 });
+  // Route Planner demo: freight-elevator terminals and sample positions (Gm) for distances.
+  const RT_POS = { 1: [12.85, 0], 2: [12.6, 0.4], 3: [11.6, 0], 4: [-18.7, -3.3], 5: [-18.4, -3.6], 6: [-16.8, -3.0], 7: [-5, 28.6], 8: [-5.3, 28.2], 9: [-4.5, 25.7], 10: [-7.5, -42.3], 11: [-7.2, -41.9], 12: [0, 0], 13: [5, 2] };
+  const rtTerm = (id, place, near, kind, sys = "Stanton") => ({ id, name: "Cargo - " + place, displayname: place, type: "commodity", star_system_name: sys, planet_name: near, [kind]: place, has_freight_elevator: 1, is_available_live: 1 });
   const UEX = {
+    terminals: [rtTerm(1, "Lorville", "Hurston", "city_name"), rtTerm(2, "Everus Harbor", "Hurston", "space_station_name"), rtTerm(3, "HUR-L1 Green Glade Station", "Hurston", "space_station_name"),
+      rtTerm(4, "Orison", "Crusader", "city_name"), rtTerm(5, "Seraphim Station", "Crusader", "space_station_name"), rtTerm(6, "CRU-L1 Ambitious Dream Station", "Crusader", "space_station_name"),
+      rtTerm(7, "Area18", "ArcCorp", "city_name"), rtTerm(8, "Baijini Point", "ArcCorp", "space_station_name"), rtTerm(9, "ARC-L1 Wide Forest Station", "ArcCorp", "space_station_name"),
+      rtTerm(10, "New Babbage", "microTech", "city_name"), rtTerm(11, "Port Tressler", "microTech", "space_station_name"),
+      rtTerm(12, "Ruin Station", "Pyro VI", "space_station_name", "Pyro"), rtTerm(13, "Checkmate", "Pyro II", "space_station_name", "Pyro"),
+      { ...rtTerm(14, "Shubin Mining Facility SMCa-6", "Daymar", "outpost_name"), has_freight_elevator: 0 }],
     commodities: [{ id: 1, name: "Laranite", code: "LARA" }, { id: 2, name: "Agricium", code: "AGRI" }, { id: 3, name: "Medical Supplies", code: "MEDS" }, { id: 4, name: "Quantanium", code: "QUAN" },
       { id: 60, name: "Quantainium (Raw)", code: "QUAR", is_refinable: 1, price_sell: 8800 }, { id: 48, name: "Laranite (Raw)", code: "LARR", is_refinable: 1, price_sell: 2900 }, { id: 70, name: "Copper", code: "COPP", price_sell: 360 }, { id: 71, name: "Iron", code: "IRON", price_sell: 290 }, { id: 72, name: "Corundum", code: "CORU", price_sell: 540 }],
     commodities_prices: [
@@ -192,6 +201,7 @@
       { id: 2, name: "Prospector", name_full: "MISC Prospector", company_name: "MISC", scu: 12, crew: "1", pad_type: "S" },
       { id: 3, name: "Carrack", name_full: "Anvil Carrack", company_name: "Anvil Aerospace", scu: 456, crew: "4-6", pad_type: "L" },
       { id: 4, name: "Arrow", name_full: "Anvil Arrow", company_name: "Anvil Aerospace", scu: 0, crew: "1", pad_type: "XS" },
+      { id: 5, name: "Freelancer MAX", name_full: "MISC Freelancer MAX", company_name: "MISC", scu: 120, crew: "1-2", pad_type: "M" },
     ],
     vehicles_purchases_prices: [{ ...term("Astro Armada", "Area18", "ArcCorp"), price_buy: 2335000 }, { ...term("New Deal", "Lorville", "Hurston"), price_buy: 2360400 }],
     refineries_methods: [[1,"Cormack","COR",1,2,3],[2,"Dinyx Solventation","DIN",3,1,1],[3,"Electrostarolysis","EST",2,2,2],[4,"Gaskin Process","GAS",2,3,3],[5,"Pyrometric Chromalysis","PYR",3,3,1],[6,"Kazen Winnowing","KZW",1,2,2],[7,"Thermonatic Deposition","TND",2,2,1],[8,"Ferron Exchange","FRX",3,2,1],[9,"XCR Reaction","XCR",1,3,3]]
@@ -638,6 +648,12 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     add_ship: ({ ship }) => ({ ...ship, id: "f" + Math.random(), added_at: new Date().toISOString() }),
     remove_ship: () => null,
     uex: ({ resource, params }) => {
+      if (resource === "terminals_distances") {
+        const a = +params?.id_terminal_origin, z = +params?.id_terminal_destination, p = RT_POS[a], q = RT_POS[z];
+        const sys = (id) => (id >= 12 ? "Pyro" : "Stanton");
+        if (!p || !q || sys(a) !== sys(z)) return [];
+        return [{ terminal_name_origin: String(a), terminal_name_destination: String(z), distance: Math.round(Math.hypot(p[0] - q[0], p[1] - q[1]) * 100) / 100 }];
+      }
       if (resource !== "commodities_prices") return UEX[resource] || [];
       const id = +(params?.id_commodity || 1);
       const f = 1 + (id % 7) / 10;

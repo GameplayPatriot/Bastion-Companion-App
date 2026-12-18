@@ -1,4 +1,10 @@
 {
+  "0.4.0-beta.12": [
+    "Route Planner (Pilot): type in your hauling contracts and Bastion plans the shortest order of pickups and drop-offs that fits your hold",
+    "It checks each contract's timer, suggests a packing order so the first drop-off sits by the door, and shows how full your hold is after every stop",
+    "Tick a stop as done and the rest of the route re-plans from there, even if you add a contract mid-run",
+    "Places and distances come from UEX (stations, cities and outposts with freight elevators)"
+  ],
   "0.4.0-beta.11": [
     "Social Tools is open to everyone: My org, Everyone and Calendar work for every player, on Stable or Beta",
     "Sign in, your profile and Switch account are in your picture at the bottom of the rail for everyone"
