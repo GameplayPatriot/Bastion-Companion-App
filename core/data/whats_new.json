@@ -1,4 +1,9 @@
 {
+  "0.4.1-beta.1": [
+    "Telemetry passphrase: newer Star Citizen builds (PTU now) ask for one. Copy it from the game's Options \u203a Comms, FOIP, VR & Head Tracking \u203a Game Telemetry Passphrase and paste it in Settings \u203a Setup \u203a Telemetry",
+    "Each version (LIVE, PTU) keeps its own passphrase. It only goes to the game on your PC, never to Bastion's server, and never into bug reports",
+    "If the passphrase is missing or was regenerated in the game, the Dashboard says so, with a button straight to the box"
+  ],
   "0.4.0": [
     "New look: a side rail for Pilot, Database, My org, Everyone and Calendar, with a live status card (in game or not, your ship and place, this session's aUEC and kills). Fold the page list away with \u00ab for more room",
     "Social Tools: sign in with Discord from your picture at the bottom of the rail. Set your profile picture and name, verify your RSI handle with a one-time code in your RSI bio, and turn on two-step sign-in with any authenticator app",

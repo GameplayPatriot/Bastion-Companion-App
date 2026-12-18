@@ -19,6 +19,10 @@ pub struct Settings {
     pub handle: String,
     pub uex_token: String,
     pub telemetry_enabled: bool,
+    /// The game's telemetry passphrase for each channel ("LIVE", "PTU", …),
+    /// from Options › Comms, FOIP, VR & Head Tracking. Sent only to the game
+    /// on this PC, as "authorization: Bearer <passphrase>". Never in reports.
+    pub telemetry_passphrases: std::collections::BTreeMap<String, String>,
     pub gamelog_enabled: bool,
     pub org_name: String,
     /// Game version typed in by the player, shown in the status bar (e.g. "4.10.3 LIVE").
@@ -81,6 +85,7 @@ impl Default for Settings {
             handle: String::new(),
             uex_token: String::new(),
             telemetry_enabled: true,
+            telemetry_passphrases: Default::default(),
             gamelog_enabled: true,
             org_name: "Patriot Industries".into(),
             game_version: String::new(),
