@@ -1,4 +1,19 @@
 {
+  "0.4.0": [
+    "New look: a side rail for Pilot, Database, My org, Everyone and Calendar, with a live status card (in game or not, your ship and place, this session's aUEC and kills). Fold the page list away with \u00ab for more room",
+    "Social Tools: sign in with Discord from your picture at the bottom of the rail. Set your profile picture and name, verify your RSI handle with a one-time code in your RSI bio, and turn on two-step sign-in with any authenticator app",
+    "Orgs: Bastion reads your main org and affiliations from your RSI profile. Ask to set up your org; once it's approved you're its first admin",
+    "My org: Home, Crew, member profiles, Fleet and Stats. You choose what your org sees in Sharing settings, and everything starts off. Your balance is never shared",
+    "Friends and the Org directory: add people by their RSI handle, list your org and turn recruiting on, or apply to join one",
+    "Calendar: Star Citizen events and your org's events in your own time zone, with reminders 30 minutes before. Events can be just a month (\"Sometime in January\") until the date is set",
+    "Trade Board: buy and sell with everyone on Bastion or just your org, with a private chat per person. On your own post, switch between everyone messaging you, and mark it Sold to one buyer",
+    "Route Planner (Pilot): type in your hauling contracts and get the shortest order of pickups and drop-offs that fits your hold, with timers, a packing order and stops you tick off",
+    "Overlay: Social Tools alerts for reminders, moved events, trade messages (never the text), friend requests, join requests and friends coming online. Each can be turned off or restyled in Settings",
+    "Hangar has a new look: ship cards with pictures and where each ship is, a By place view, and filters",
+    "Report a bug sends straight to the developer, anonymous unless you add your name. My reports in Settings shows what happened to them",
+    "Anonymous check-ins (a random install ID, version and Windows version) so the developer knows how many people use Bastion. Turn it off in Settings",
+    "If Star Citizen ships without telemetry, the Bastion team can pause what needs it. Shop purchases and finished missions still reach Transactions from Game.log, and the rest comes back on its own"
+  ],
   "0.4.0-beta.13": [
     "Calendar: events can have just a month (\"Sometime in January\") until the date is announced. They sit in a strip above the month instead of on a day",
     "When the date is set, it moves onto its day. Setting the date inside that month isn't counted as a move",
