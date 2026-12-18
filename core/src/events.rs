@@ -88,6 +88,9 @@ pub struct Snapshot {
     pub qt_destination: Option<String>,
     /// "telemetry" or "gamelog"
     pub location_source: Option<String>,
+    /// The place from Game.log only (never telemetry): the one status sharing may send.
+    #[serde(default)]
+    pub log_place: Option<String>,
     /// When the location was last reported (Game.log locations only update
     /// at certain moments, e.g. arriving at a station).
     pub location_at: Option<String>,

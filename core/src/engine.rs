@@ -277,8 +277,6 @@ pub struct Engine {
     contracts: Mutex<crate::contracts::Contracts>,
     pub_seq: std::sync::atomic::AtomicU64,
     pub_last: Mutex<u64>,
-    /// The game file stamp a schema refresh was last tried for.
-    schema_tried: Mutex<Option<String>>,
     /// Telemetry-only snapshot, before Game.log info is added.
     tele_snap: Mutex<Snapshot>,
     /// What the user sees: telemetry plus Game.log location etc.
@@ -390,7 +388,6 @@ impl Engine {
             }),
             raw: Mutex::new(json!({})),
             contracts: Mutex::new(Default::default()),
-            schema_tried: Mutex::new(None),
             pub_seq: std::sync::atomic::AtomicU64::new(0),
             pub_last: Mutex::new(0),
             tele_snap: Mutex::new(Snapshot::default()),
@@ -478,51 +475,6 @@ impl Engine {
         Some(format!("{}-{t}", m.len()))
     }
 
-    /// After a game patch, read the telemetry layout from the new game file
-    /// again (once per patch). Returns true if a refresh was started; it
-    /// restarts the services when done.
-    fn refresh_schema_if_patched(self: &Arc<Self>, rt: &tokio::runtime::Handle) -> bool {
-        if !self.settings.read().unwrap().schema_path.trim().is_empty() {
-            return false; // a schema picked by hand: leave it alone
-        }
-        let own = self.hist().path(SCHEMA);
-        let (Some(now), true) = (self.exe_stamp(), own.exists()) else { return false };
-        let stamp_file = self.hist().path(SCHEMA_STAMP);
-        let saved = std::fs::read_to_string(&stamp_file).ok().map(|s| s.trim().to_string());
-        let stale = match saved {
-            Some(s) => s != now,
-            None => {
-                // Set up before Bastion kept a stamp: stale if the game file is newer.
-                let exe_t = std::fs::metadata(self.game_dir().join("Bin64").join("StarCitizen.exe")).and_then(|m| m.modified()).ok();
-                let own_t = std::fs::metadata(&own).and_then(|m| m.modified()).ok();
-                let newer = matches!((exe_t, own_t), (Some(e), Some(o)) if e > o);
-                if !newer {
-                    let _ = std::fs::write(&stamp_file, &now);
-                }
-                newer
-            }
-        };
-        if !stale {
-            return false;
-        }
-        {
-            let mut tried = self.schema_tried.lock().unwrap();
-            if tried.as_deref() == Some(now.as_str()) {
-                return false; // already tried for this patch; don't loop
-            }
-            *tried = Some(now);
-        }
-        applog::info("Star Citizen was updated: reading the telemetry layout again");
-        let me = Arc::clone(self);
-        rt.spawn(async move {
-            if let Err(e) = me.setup_schema().await {
-                applog::error(&format!("Couldn't refresh the telemetry layout: {e:#}"));
-                me.start_services();
-            }
-        });
-        true
-    }
-
     pub fn schema_path(&self) -> PathBuf {
         let s = self.settings.read().unwrap();
         if s.schema_path.trim().is_empty() {
@@ -590,20 +542,11 @@ impl Engine {
             self.set_status("telemetry", SourceState::Disabled, "Turned off in Settings");
             return;
         }
-        let path = self.schema_path();
-        if self.refresh_schema_if_patched(&rt) {
-            self.set_status("telemetry", SourceState::Waiting, "Star Citizen was updated: reading its new telemetry layout…");
-            return;
-        }
-        if !path.exists() {
-            self.set_status(
-                "telemetry",
-                SourceState::Error,
-                "Telemetry isn't set up yet. Go to Settings and click \"Set up telemetry\".",
-            );
-            return;
-        }
-        let method = match schema::load_protoset(&path).and_then(|p| schema::find_stream_method(&p)) {
+        // CIG's official schema, built in. A schema file picked by hand in
+        // Settings still wins (for testing a newer game).
+        let picked = settings.schema_path.trim().to_string();
+        let pool = if picked.is_empty() { schema::load_official() } else { schema::load_protoset(std::path::Path::new(&picked)) };
+        let method = match pool.and_then(|p| schema::find_stream_method(&p)) {
             Ok(m) => m,
             Err(e) => {
                 self.set_status("telemetry", SourceState::Error, format!("{e:#}"));
@@ -611,7 +554,8 @@ impl Engine {
             }
         };
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-        self.tele_newer.store(telemetry::has_newer_fields(&method), std::sync::atomic::Ordering::Relaxed);
+        // Newer games send a "game" block in every frame; older ones never do.
+        self.tele_newer.store(false, std::sync::atomic::Ordering::Relaxed);
         let passphrase = settings.telemetry_passphrases.get(&self.channel()).map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
         tokio::spawn(telemetry::run(settings.grpc_addr.clone(), passphrase, method, tx, cancel.clone()));
         let me = Arc::clone(self);
@@ -684,6 +628,9 @@ impl Engine {
 
     pub fn on_telemetry(self: &Arc<Self>, mut msg: Value) {
         let events = telemetry::take_events(&mut msg);
+        if msg.get("game").is_some() {
+            self.tele_newer.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
         let base = {
             let mut raw = self.raw.lock().unwrap();
             telemetry::merge_message(&mut raw, &msg, self.tele_newer.load(std::sync::atomic::Ordering::Relaxed));
@@ -1078,6 +1025,9 @@ impl Engine {
     fn compose(&self) -> Snapshot {
         let mut s = self.tele_snap.lock().unwrap().clone();
         let l = self.log_loc.lock().unwrap().clone();
+        // Only Game.log's place may be shared with other players: CIG's terms
+        // keep telemetry on the player's own PC.
+        s.log_place = l.hierarchy.last().cloned();
         if s.location.is_empty() {
             if !l.hierarchy.is_empty() {
                 s.location = l.hierarchy;
@@ -1735,15 +1685,6 @@ impl Engine {
                 self.emit_gear();
                 self.set_status("gamelog", SourceState::Connected, "New game session");
                 self.publish();
-                // A new session may be a newly patched game.
-                if !self.is_replaying() {
-                    let rt = self.rt.lock().unwrap().clone();
-                    if let Some(rt) = rt {
-                        if self.refresh_schema_if_patched(&rt) {
-                            self.set_status("telemetry", SourceState::Waiting, "Star Citizen was updated: reading its new telemetry layout…");
-                        }
-                    }
-                }
             }
             LogEvent::Location { at, player, code } => {
                 {
@@ -2341,7 +2282,7 @@ impl Engine {
                 "game_version": st.game_version,
                 "pending_version": st.pending_version,
             },
-            "schema_ready": self.schema_path().exists(),
+            "schema_ready": true,
             "game_branch": gv.1,
             "game_build": gv.2,
         });
@@ -2566,7 +2507,7 @@ impl Engine {
             "play_total_minutes": play_total,
             "play_estimated": self.play.lock().unwrap().estimate_minutes > 0,
             "org_name": self.settings.read().unwrap().org_name,
-            "schema_ready": self.schema_path().exists(),
+            "schema_ready": true,
             "gear": self.gear(),
             "game": self.game_info(),
             "game_version_set": self.settings.read().unwrap().game_version,
