@@ -839,8 +839,8 @@ html[data-theme="mfd"] .badge.green { background: var(--accent-main); color: var
 .theme-opt small { color: var(--muted); }
 
 /* Editions: Social Tools is "coming soon" in the public build; the admin build is labelled. */
-.tag-soon, html[data-edition="public"] .tag-preview, .tag-admin[hidden] { display: none; }
-html[data-edition="public"] .tag-soon { display: inline-block; }
+.tag-soon, .tag-admin[hidden] { display: none; }
+html[data-social="locked"] .tag-soon { display: inline-block; }
 html[data-edition="public"] #sections [data-section="org"] { opacity: .5; cursor: not-allowed; }
 html[data-edition="public"] #sections [data-section="org"]:hover { color: var(--muted); }
 .tag-admin { margin-left: 4px; vertical-align: 1px; }
@@ -1643,3 +1643,74 @@ button.on-green { border-color: var(--green); color: var(--green); background: v
 .cal-up > .grow { min-width: 0; }
 .cal-up small, .cal-up b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-up .ev-chip, .cal-up .badge { flex: none; }
+
+/* ======================================================================
+   0.4.0-beta.9 navigation: icon rail + page list (with your live status)
+   ====================================================================== */
+.shell { flex: 1; min-height: 0; display: flex; }
+.content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.content > main { flex: 1; min-height: 0; }
+/* The slim strip on top keeps the window draggable and holds search, pop-out and the window buttons. */
+.topbar { min-height: 44px; padding: 0 0 0 12px; gap: 8px; }
+.topbar .search-btn { height: 32px; }
+
+.rail { width: 78px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 0 10px; background: var(--bar); border-right: 1px solid var(--line); user-select: none; -webkit-user-select: none; }
+.rail-brand { display: flex; flex-direction: column; align-items: center; gap: 4px; padding-bottom: 12px; margin-bottom: 4px; border-bottom: 1px solid var(--line); width: 62px; }
+.rail-brand .brand-mark { width: 34px; height: 34px; }
+.rail-brand .brand-word { font-size: 11px; letter-spacing: .12em; }
+.rail-brand .tag-admin { font-size: 8.5px; padding: 1px 5px; }
+.rail .sections { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.rail .sections button { position: relative; width: 64px; min-height: 58px; padding: 6px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: 600 11px var(--font); cursor: pointer; }
+.rail .sections button:hover { background: var(--panel); color: var(--text); }
+.rail .sections button.on { background: var(--panel); color: var(--text); box-shadow: inset 3px 0 0 var(--accent-main); }
+.rail .sections button[aria-disabled="true"] { opacity: .55; }
+.rail .sections .tag-soon { font-size: 8px; padding: 0 4px; }
+.rail-dot { position: absolute; top: 6px; right: 12px; width: 9px; height: 9px; border-radius: 99px; background: var(--accent-main); box-shadow: 0 0 0 2px var(--bar); }
+.rail-dot[hidden] { display: none; }
+.rail-btn { width: 48px; height: 42px; display: flex; align-items: center; justify-content: center; border-radius: 10px; color: var(--muted); background: transparent; border: 0; cursor: pointer; }
+.rail-btn:hover, .rail-btn.active { background: var(--panel); color: var(--text); }
+.rail-unfold { display: none; width: 48px; height: 34px; border-radius: 8px; border: 1px solid var(--line-2); background: transparent; color: var(--text-2, var(--text)); cursor: pointer; margin-top: 6px; }
+.rail-mini, .rail-bug { display: none; }
+.rail .me-corner { margin: 4px 0 0; }
+
+.pagenav { width: 244px; flex: none; display: flex; flex-direction: column; flex-wrap: nowrap; gap: 2px; padding: 12px 10px 10px; border-bottom: 0; border-right: 1px solid var(--line); background: var(--bg); overflow-y: auto; }
+.pagenav a { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; border-radius: 8px; font-weight: 500; }
+.pagenav a.active { background: var(--panel-2); box-shadow: inset 3px 0 0 var(--accent-main); border-radius: 8px; }
+.pagenav a[hidden] { display: none; }
+.pn-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pn-hint { font-size: 12px; color: var(--faint); white-space: nowrap; }
+.pn-badge { font: 700 11px var(--font); background: var(--accent-main); color: var(--on-accent, #fff); border-radius: 99px; padding: 1px 7px; }
+.pn-badge[hidden] { display: none; }
+.side-head { display: flex; align-items: flex-start; gap: 6px; padding: 4px 4px 8px 10px; }
+.side-title { font: 700 18px var(--font); line-height: 1.2; }
+.side-sub { font-size: 12.5px; color: var(--muted); }
+.side-fold { width: 30px; height: 30px; border-radius: 7px; border: 1px solid var(--line-2); background: transparent; color: var(--text-2, var(--text)); cursor: pointer; flex: none; }
+.side-action { margin-top: 10px; min-height: 36px; border-radius: 8px; border: 1px dashed var(--line-2); background: transparent; color: var(--text-2, var(--text)); font: 600 13.5px var(--font); cursor: pointer; }
+.side-action:hover { border-style: solid; color: var(--text); }
+.side-action[hidden] { display: none; }
+.side-bug { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 10px; margin-top: 10px; border-radius: 8px; border: 1px solid var(--line-2); background: transparent; color: var(--text-2, var(--text)); font: 600 13.5px var(--font); cursor: pointer; }
+.side-bug:hover { color: var(--text); background: var(--panel); }
+
+/* Live status card */
+.side-status { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.ss-top { display: flex; align-items: center; gap: 8px; }
+.ss-dot { width: 8px; height: 8px; border-radius: 99px; background: var(--faint); flex: none; }
+.ss-dot.on { background: var(--green); }
+.ss-ship { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ss-where { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ss-nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 4px; }
+.ss-nums > div { background: var(--bg-deep); border-radius: 8px; padding: 5px 8px; min-width: 0; }
+.ss-k { font: 700 9.5px var(--mono); letter-spacing: .1em; color: var(--muted); }
+.ss-v { font: 700 13px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Folded: the page list hides, the rail gets the mini status, unfold and bug buttons */
+body.nav-folded .pagenav { display: none; }
+body.nav-folded .rail-unfold { display: block; }
+body.nav-folded .rail-mini { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 62px; padding: 7px 0; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); }
+body.nav-folded .rail-bug { display: flex; }
+.rail-mini .ss-v { font-size: 10.5px; }
+
+/* The old top-bar pieces that moved */
+.topbar .brand, .topbar .sections { display: none; }
+.me-menu { top: auto !important; right: auto !important; left: 86px !important; bottom: 40px !important; }
+.rail .me-signin { padding: 0 8px; font-size: 12px; min-height: 30px; }

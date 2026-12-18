@@ -8,21 +8,66 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <header class="topbar" data-tauri-drag-region>
-    <div class="brand" data-tauri-drag-region>
+  <div class="shell">
+  <aside class="rail" aria-label="Sections">
+    <div class="rail-brand" data-tauri-drag-region>
       <svg viewBox="0 0 100 100" class="brand-mark" aria-hidden="true">
         <path d="M50 6 88 22v28c0 24-17 38-38 44C29 88 12 74 12 50V22Z" fill="none" stroke="#d23545" stroke-width="8" stroke-linejoin="round"/>
       </svg>
-      <div data-tauri-drag-region>
-        <div class="brand-word" data-tauri-drag-region>BASTION</div>
-        <div class="brand-sub" data-tauri-drag-region><span id="org-name">Patriot Industries</span> <button class="tag tag-admin" id="admin-tag" hidden onclick="setAdminMode(isPublic())">Admin</button></div>
-      </div>
+      <div class="brand-word" data-tauri-drag-region>BASTION</div>
+      <span id="org-name" hidden>Patriot Industries</span>
+      <button class="tag tag-admin" id="admin-tag" hidden onclick="setAdminMode(isPublic())">Admin</button>
     </div>
     <nav id="sections" class="sections" aria-label="Sections">
-      <button type="button" data-section="pilot">Pilot</button>
-      <button type="button" data-section="lookup">Database</button>
-      <button type="button" data-section="org">Social Tools <span class="tag tag-preview">Preview</span><span class="tag tag-soon">Coming soon</span></button>
+      <button type="button" data-section="pilot"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14a8 8 0 1 1 16 0M12 14l4-4M5 18h14"/></svg><span>Pilot</span><i class="rail-dot" hidden></i></button>
+      <button type="button" data-section="lookup"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg><span>Database</span><i class="rail-dot" hidden></i></button>
+      <button type="button" data-section="org"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg><span>My org</span><i class="rail-dot" hidden></i><span class="tag tag-soon">Soon</span></button>
+      <button type="button" data-section="all"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-3.9 3.1-7 7-7s7 3.1 7 7M16 3.5a4 4 0 0 1 0 7.5M18 14c2.4.8 4 3.4 4 7"/></svg><span>Everyone</span><i class="rail-dot" hidden></i><span class="tag tag-soon">Soon</span></button>
+      <button type="button" data-section="cal"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 10h16M8 2v4M16 2v4M8 14h2M14 14h2M8 17h2"/></svg><span>Calendar</span><i class="rail-dot" hidden></i><span class="tag tag-soon">Soon</span></button>
     </nav>
+    <button type="button" class="rail-unfold" id="nav-unfold" aria-label="Show the page list" title="Show the page list">»</button>
+    <div class="grow"></div>
+    <div class="rail-mini" id="rail-mini"></div>
+    <button type="button" class="rail-btn rail-bug" id="rail-bug" aria-label="Report a bug" title="Report a bug"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2l1.5 2M16 2l-1.5 2M9 7h6a3 3 0 0 1 3 3v4a6 6 0 0 1-12 0v-4a3 3 0 0 1 3-3zM12 11v9M3 13h3M18 13h3M4 8l2.5 1.5M20 8l-2.5 1.5M4 19l2.5-1.5M20 19l-2.5-1.5"/></svg></button>
+    <a class="rail-btn" data-page="settings" title="Settings" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></a>
+    <div class="me-corner" id="me-corner" hidden></div>
+  </aside>
+
+  <nav id="nav" class="pagenav" aria-label="Pages">
+    <div class="side-status" id="side-status"></div>
+    <div class="side-head">
+      <div class="grow"><div class="side-title" id="side-title">Pilot</div><div class="side-sub" id="side-sub">From your own game</div></div>
+      <button type="button" class="side-fold" id="nav-fold" aria-label="Hide the page list" title="Hide the page list">«</button>
+    </div>
+    <a data-page="dashboard" data-section="pilot" class="active"><span class="pn-label">Dashboard</span><span class="pn-hint" data-hint="dashboard"></span><span class="pn-badge" data-badge="dashboard" hidden></span></a>
+    <a data-page="transactions" data-section="pilot"><span class="pn-label">Transactions</span><span class="pn-hint" data-hint="transactions"></span><span class="pn-badge" data-badge="transactions" hidden></span></a>
+    <a data-page="kills" data-section="pilot"><span class="pn-label">Kill Feed</span><span class="pn-hint" data-hint="kills"></span><span class="pn-badge" data-badge="kills" hidden></span></a>
+    <a data-page="inventory" data-section="pilot"><span class="pn-label">Inventory</span><span class="pn-hint" data-hint="inventory"></span><span class="pn-badge" data-badge="inventory" hidden></span></a>
+    <a data-page="hangar" data-section="pilot"><span class="pn-label">Hangar</span><span class="pn-hint" data-hint="hangar"></span><span class="pn-badge" data-badge="hangar" hidden></span></a>
+    <a data-page="market" data-section="lookup"><span class="pn-label">Commodities</span><span class="pn-hint" data-hint="market"></span><span class="pn-badge" data-badge="market" hidden></span></a>
+    <a data-page="dbships" data-section="lookup"><span class="pn-label">Ships</span><span class="pn-hint" data-hint="dbships"></span><span class="pn-badge" data-badge="dbships" hidden></span></a>
+    <a data-page="shop" data-section="lookup"><span class="pn-label">Shop</span><span class="pn-hint" data-hint="shop"></span><span class="pn-badge" data-badge="shop" hidden></span></a>
+    <a data-page="refinery" data-section="lookup"><span class="pn-label">Refinery</span><span class="pn-hint" data-hint="refinery"></span><span class="pn-badge" data-badge="refinery" hidden></span></a>
+    <a data-page="blueprints" data-section="lookup"><span class="pn-label">Blueprints</span><span class="pn-hint" data-hint="blueprints"></span><span class="pn-badge" data-badge="blueprints" hidden></span></a>
+    <a data-page="cargo" data-section="lookup"><span class="pn-label">Cargo Grids</span><span class="pn-hint" data-hint="cargo"></span><span class="pn-badge" data-badge="cargo" hidden></span></a>
+    <a data-page="keybinds" data-section="lookup"><span class="pn-label">Keybinds</span><span class="pn-hint" data-hint="keybinds"></span><span class="pn-badge" data-badge="keybinds" hidden></span></a>
+    <a data-page="home" data-section="org"><span class="pn-label">Home</span><span class="pn-hint" data-hint="home"></span><span class="pn-badge" data-badge="home" hidden></span></a>
+    <a data-page="crew" data-section="org"><span class="pn-label">Crew</span><span class="pn-hint" data-hint="crew"></span><span class="pn-badge" data-badge="crew" hidden></span></a>
+    <a data-page="fleet" data-section="org"><span class="pn-label">Fleet</span><span class="pn-hint" data-hint="fleet"></span><span class="pn-badge" data-badge="fleet" hidden></span></a>
+    <a data-page="stats" data-section="org"><span class="pn-label">Stats</span><span class="pn-hint" data-hint="stats"></span><span class="pn-badge" data-badge="stats" hidden></span></a>
+    <a data-page="calendar" data-section="cal"><span class="pn-label">Calendar</span><span class="pn-hint" data-hint="calendar"></span><span class="pn-badge" data-badge="calendar" hidden></span></a>
+    <a data-page="trade" data-section="all"><span class="pn-label">Trade Board</span><span class="pn-hint" data-hint="trade"></span><span class="pn-badge" data-badge="trade" hidden></span></a>
+    <a data-page="lfg" data-section="all"><span class="pn-label">LFG</span><span class="pn-hint" data-hint="lfg"></span><span class="pn-badge" data-badge="lfg" hidden></span></a>
+    <a data-page="orgdir" data-section="all"><span class="pn-label">Orgs</span><span class="pn-hint" data-hint="orgdir"></span><span class="pn-badge" data-badge="orgdir" hidden></span></a>
+    <a data-page="friends" data-section="all"><span class="pn-label">Friends</span><span class="pn-hint" data-hint="friends"></span><span class="pn-badge" data-badge="friends" hidden></span></a>
+    <a data-page="socialsettings" data-section="org"><span class="pn-label">Sharing settings</span><span class="pn-hint" data-hint="socialsettings"></span><span class="pn-badge" data-badge="socialsettings" hidden></span></a>
+    <button type="button" class="side-action" id="side-action" hidden></button>
+    <div class="grow"></div>
+    <button type="button" class="side-bug" id="side-bug"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2l1.5 2M16 2l-1.5 2M9 7h6a3 3 0 0 1 3 3v4a6 6 0 0 1-12 0v-4a3 3 0 0 1 3-3zM12 11v9M3 13h3M18 13h3M4 8l2.5 1.5M20 8l-2.5 1.5M4 19l2.5-1.5M20 19l-2.5-1.5"/></svg><span>Report a bug</span></button>
+  </nav>
+
+  <div class="content">
+  <header class="topbar" data-tauri-drag-region>
     <div class="grow drag-space" data-tauri-drag-region></div>
     <button type="button" class="search-btn" id="search-btn" title="Search pages, commodities, ships and items">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>
@@ -31,10 +76,6 @@
     <button type="button" class="icon-btn" id="popout-btn" title="Pop-out: small always-on-top window with quick info" aria-label="Pop-out window">
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="7" width="14" height="14" rx="2"/><path d="M10 3h11v11M21 3l-9 9"/></svg>
     </button>
-    <a class="icon-btn" data-page="settings" title="Settings" aria-label="Settings">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-    </a>
-    <div class="me-corner" id="me-corner" hidden></div>
     <div class="winctl" id="winctl">
       <button type="button" class="wc" id="wc-min" title="Minimise" aria-label="Minimise">
         <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5h10" stroke="currentColor" stroke-width="1"/></svg>
@@ -49,32 +90,9 @@
     </div>
   </header>
 
-  <nav id="nav" class="pagenav" aria-label="Pages">
-    <a data-page="dashboard" data-section="pilot" class="active">Dashboard</a>
-    <a data-page="transactions" data-section="pilot">Transactions</a>
-    <a data-page="kills" data-section="pilot">Kill Feed</a>
-    <a data-page="inventory" data-section="pilot">Inventory</a>
-    <a data-page="hangar" data-section="pilot">Hangar</a>
-    <a data-page="market" data-section="lookup">Commodities</a>
-    <a data-page="dbships" data-section="lookup">Ships</a>
-    <a data-page="shop" data-section="lookup">Shop</a>
-    <a data-page="refinery" data-section="lookup">Refinery</a>
-    <a data-page="blueprints" data-section="lookup">Blueprints</a>
-    <a data-page="cargo" data-section="lookup">Cargo Grids</a>
-    <a data-page="keybinds" data-section="lookup">Keybinds</a>
-    <a data-page="home" data-section="org">Home</a>
-    <a data-page="crew" data-section="org">Crew</a>
-    <a data-page="fleet" data-section="org">Fleet</a>
-    <a data-page="stats" data-section="org">Stats</a>
-    <a data-page="calendar" data-section="org">Calendar</a>
-    <a data-page="trade" data-section="org">Trade Board</a>
-    <a data-page="lfg" data-section="org">LFG</a>
-    <a data-page="orgdir" data-section="org">Orgs</a>
-    <a data-page="friends" data-section="org">Friends</a>
-    <a data-page="socialsettings" data-section="org">Settings</a>
-  </nav>
-
   <main id="main"></main>
+  </div>
+  </div>
 
   <footer class="statusbar" id="statusbar">
     <span class="status-line" id="st-telemetry"><span class="dot"></span><span>Telemetry</span></span>
