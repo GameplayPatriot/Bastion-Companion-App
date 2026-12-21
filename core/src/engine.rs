@@ -3661,6 +3661,8 @@ impl Engine {
     pub fn add_ship(&self, ship: OwnedShip) -> Result<OwnedShip> {
         let mut f = self.fleet.lock().unwrap();
         let s = f.add(ship);
+        // Adding a ship (again) means you have it: an old "destroyed" goes.
+        f.forget_destroyed(&s.name);
         self.store.save(FLEET, &*f)?;
         Ok(s)
     }

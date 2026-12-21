@@ -70,6 +70,18 @@ impl Fleet {
         self.owned.retain(|s| s.id != id);
     }
 
+    /// Forget that a ship was destroyed (you've added it again, so you have
+    /// it; where it is now isn't known until you next use it).
+    /// Returns true when it changed.
+    pub fn forget_destroyed(&mut self, name: &str) -> bool {
+        let key = ship_key(name);
+        if self.locations.get(&key).is_some_and(|w| w.state == "destroyed") {
+            self.locations.remove(&key);
+            return true;
+        }
+        false
+    }
+
     /// Record where a ship is. Older news never replaces newer, and getting
     /// out of a ship doesn't hide that it was destroyed just before.
     /// Returns true when something changed.
@@ -195,5 +207,17 @@ mod location_tests {
         assert!(f.seen.iter().any(|s| s.name == "Drake Vulture"));
         assert_eq!(f.locations["drake vulture"].name, "Drake Vulture");
         assert!(!f.tidy_names());
+    }
+
+    #[test]
+    fn adding_a_destroyed_ship_again_clears_destroyed() {
+        let mut f = Fleet::default();
+        f.put_location("RSI Ursa Medivac", vec!["Nyx".into()], "destroyed", "2026-12-21T05:33:41Z");
+        f.put_location("Drake Clipper", vec![], "parked", "2026-12-21T06:00:00Z");
+        assert!(f.forget_destroyed("RSI Ursa Medivac"));
+        assert!(!f.locations.contains_key("rsi ursa medivac"));
+        // A ship that isn't destroyed keeps where it is.
+        assert!(!f.forget_destroyed("Drake Clipper"));
+        assert_eq!(f.locations["drake clipper"].state, "parked");
     }
 }

@@ -224,8 +224,10 @@ async fn stream_once(addr: &str, passphrase: Option<&str>, method: &MethodDescri
 /// Values where "zero" or "off" matters. Zero values are left out of the
 /// JSON (so frames that only carry changes don't wipe what we have), so when
 /// the block they live in is sent, a missing value here means zero/off.
-const ZERO_WHEN_PARENT_SENT: [(&[&str], &str, fn() -> Value); 14] = [
+const ZERO_WHEN_PARENT_SENT: [(&[&str], &str, fn() -> Value); 15] = [
     (&["actor", "state"], "crimeStat", || Value::from(0)),
+    // false isn't sent: leaving Armistice just stops saying true.
+    (&["actor", "state", "location"], "armisticeZone", || Value::from(false)),
     (&["actor", "state"], "operatorMode", || Value::from("ACTOR_OPERATOR_MODE_UNSPECIFIED")),
     (&["actor", "state", "trackedContract", "details"], "objectivesCompleted", || Value::from(0)),
     (&["vehicle", "state", "masterMode"], "spooled", || Value::from(false)),
@@ -242,7 +244,9 @@ const ZERO_WHEN_PARENT_SENT: [(&[&str], &str, fn() -> Value); 14] = [
 ];
 /// Blocks that are replaced, not merged, when sent: a contract you stop
 /// tracking or a jump that ends must not leave old values behind.
-const REPLACE_WHEN_SENT: [&[&str]; 2] = [
+const REPLACE_WHEN_SENT: [&[&str]; 3] = [
+    // Leaving a jurisdiction or place leaves it out: no old values may stay.
+    &["actor", "state", "location"],
     &["vehicle", "state", "quantumTravel"],
     &["vehicle", "state", "shields"],
 ];
@@ -602,6 +606,15 @@ mod frame_tests {
         assert_eq!(s.location, vec!["Stanton"], "not in this frame, so kept");
         assert_eq!(s.player_name.as_deref(), Some("Me"));
         assert!(s.contract.is_some(), "not in this frame, so kept");
+        // Leaving Armistice and a jurisdiction: the game just stops sending them.
+        let mut loc = json!({});
+        merge_message(&mut loc, &json!({"actor": {"state": {"location": {"hierarchy": [{"id": "a", "displayName": "Stanton"}, {"id": "b", "displayName": "Lorville"}], "jurisdiction": {"displayName": "Hurston Dynamics"}, "armisticeZone": true}}}}), true);
+        assert_eq!(snapshot_from_state(&loc).armistice, Some(true));
+        merge_message(&mut loc, &json!({"actor": {"state": {"location": {"hierarchy": [{"id": "a", "displayName": "Stanton"}]}}}}), true);
+        let left = snapshot_from_state(&loc);
+        assert_eq!(left.armistice, Some(false));
+        assert!(left.jurisdiction.is_none(), "{:?}", left.jurisdiction);
+        assert_eq!(left.location, vec!["Stanton".to_string()]);
         // Later frames carry only the revision: the details are kept (sent once per revision).
         merge_message(&mut raw, &json!({"actor": {"state": {"trackedContract": {"revision": 1}}}}), true);
         assert_eq!(snapshot_from_state(&raw).contract.unwrap()["title"], "Haul");
