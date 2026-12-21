@@ -175,6 +175,12 @@ struct PicJob {
     cancelled: bool,
 }
 
+/// "Refinery: Dinyx Solventation at HUR-L1 Green Glade Station · Stanton".
+fn refinery_note(what: &str) -> String {
+    let w = what.trim();
+    if w.is_empty() { "Refinery order".into() } else { format!("Refinery: {w}") }
+}
+
 /// Context for labelling balance changes that have no shop line.
 #[derive(Default)]
 struct MoneyContext {
@@ -190,6 +196,9 @@ struct MoneyContext {
     completed: Vec<(std::time::Instant, String)>,
     /// The last ship sent to your pad or hangar: (when, vehicle id).
     last_spawn: Option<(std::time::Instant, String)>,
+    /// The last refinery job you started tracking: (when, what it is). The
+    /// game doesn't log refinery orders, so this is how their charge is named.
+    refinery_job: Option<(std::time::Instant, String)>,
     /// Charges labelled as claims, waiting for a ship to come out (which
     /// confirms them and gives the ship's name) or not (they weren't claims).
     pending_claims: Vec<PendingClaim>,
@@ -2202,6 +2211,12 @@ impl Engine {
             c.contract = None;
             return Some((note, "contract"));
         }
+        // A refinery job you've just started tracking in Bastion: its charge.
+        if let Some((_, what)) = c.refinery_job.as_ref().filter(|(t, _)| t.elapsed() < Duration::from_secs(300)) {
+            let note = refinery_note(what);
+            c.refinery_job = None;
+            return Some((note, "refinery"));
+        }
         let services = if c.landed() {
             let place = c.landing_places.get(&c.landing).and_then(|h| h.last().cloned()).or_else(|| location.last().cloned());
             Some((match place {
@@ -3398,8 +3413,35 @@ impl Engine {
         jobs.insert(0, job.clone());
         jobs.truncate(50);
         self.store.save(REFINERY_JOBS, &jobs)?;
-        applog::info(&format!("Tracking refinery job: {}", job.get("summary").and_then(|s| s.as_str()).unwrap_or("")));
+        let what = job.get("summary").and_then(|s| s.as_str()).unwrap_or("").to_string();
+        applog::info(&format!("Tracking refinery job: {what}"));
+        self.label_refinery_charge(&what);
         Ok(job)
+    }
+
+    /// A refinery job was just tracked. If its charge already came (in the
+    /// last 5 minutes, guessed as ship services or a claim), name it now;
+    /// otherwise the next charge in the next 5 minutes is it.
+    fn label_refinery_charge(&self, what: &str) {
+        let cutoff = chrono::Utc::now() - chrono::Duration::minutes(5);
+        let id = {
+            let l = self.ledger.lock().unwrap();
+            l.entries.iter().rev()
+                .take_while(|t| chrono::DateTime::parse_from_rfc3339(&t.at).map(|d| d.with_timezone(&chrono::Utc) >= cutoff).unwrap_or(false))
+                .find(|t| t.delta < 0 && (t.kind == "services" || t.kind == "claim"))
+                .map(|t| t.id.clone())
+        };
+        match id {
+            Some(id) => {
+                self.money_ctx.lock().unwrap().pending_claims.retain(|p| p.tx != id);
+                let t = self.ledger.lock().unwrap().label(&id, &refinery_note(what), "refinery");
+                if let Some(t) = t {
+                    self.save_ledger();
+                    self.emit(CoreEvent::Transaction(t));
+                }
+            }
+            None => self.money_ctx.lock().unwrap().refinery_job = Some((std::time::Instant::now(), what.to_string())),
+        }
     }
 
     pub fn remove_refinery_job(&self, id: &str) -> Result<()> {
@@ -3905,6 +3947,33 @@ mod session_tests {
         // Someone else logs in on this PC: back to public, switch gone.
         *e.log_handle.lock().unwrap() = Some("SomeoneElse".into());
         assert!(!e.admin_allowed() && !e.is_admin());
+    }
+
+    #[test]
+    fn refinery_orders_are_named_from_the_tracked_job() {
+        // The game doesn't log refinery orders (reports 1002 and 1003): they
+        // looked like ship services. Tracking the job names the charge.
+        let dir = tempfile::tempdir().unwrap();
+        let e = Arc::new(Engine::new(dir.path(), |_| {}).unwrap());
+        let log = |l: &str| e.on_log_event(crate::gamelog::parse_line(l).expect(l));
+        let bal = |b: i64| e.on_telemetry(json!({"actor": {"state": {"uecBalance": b.to_string()}}}));
+        bal(5_514_530);
+        log("<2026-12-15T15:53:40.603Z> [Notice] <Update Inventory Location> Player [GameplayPatriot] is changing location. Landing [0] -> [3723364946]. Location [0] -> [4075597421]. Pending [0] [Team_CoreGameplayFeatures][Inventory]");
+        // Charge first, then the job is tracked.
+        bal(5_503_011);
+        assert_eq!(e.transactions().last().unwrap().kind, "services");
+        e.add_refinery_job(json!({"summary": "Dinyx Solventation at HUR-L1 Green Glade Station · Stanton"})).unwrap();
+        let t = e.transactions();
+        let last = t.last().unwrap();
+        assert_eq!((last.delta, last.kind.as_str(), last.note.as_str()), (-11_519, "refinery", "Refinery: Dinyx Solventation at HUR-L1 Green Glade Station · Stanton"));
+        // Job first, then the charge.
+        e.add_refinery_job(json!({"summary": "Cormack at HUR-L2 Faithful Dream Station · Stanton"})).unwrap();
+        bal(5_501_476);
+        let last = e.transactions().last().unwrap().clone();
+        assert_eq!((last.delta, last.kind.as_str(), last.note.as_str()), (-1_535, "refinery", "Refinery: Cormack at HUR-L2 Faithful Dream Station · Stanton"));
+        // Used once: the next charge is ship services again.
+        bal(5_501_400);
+        assert_eq!(e.transactions().last().unwrap().kind, "services");
     }
 
     #[test]

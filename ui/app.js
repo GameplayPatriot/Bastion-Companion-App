@@ -801,6 +801,7 @@ function killItem(k) {
 const TX_KINDS = {
   shop: ["Shop", "pos", "From the shop's line in Game.log"],
   services: ["Ship services", "blue", "Repair, refuel or rearm. The game doesn't say which, so Bastion worked it out from where you were landed"],
+  refinery: ["Refinery", "amber", "A refinery order. The game doesn't log these: Bastion names it when you track the job on the Refinery page"],
   claim: ["Claim", "purple", "An insurance claim at a ship terminal"],
   contract: ["Contract", "amber", "Taking a contract that costs money, like salvage rights"],
   mission: ["Mission", "pos", "The reward for a contract you completed (from the Contract Complete notice)"],
@@ -815,7 +816,7 @@ function txTag(t, editable) {
       try { const n = await call("set_transaction_kind", { id: t.id, kind: e.target.value }); Object.assign(t, n); render(); }
       catch (x) { toast(String(x), "error"); e.target.value = t.kind || ""; }
     } },
-    [["", "Tag…"], ["mission", "Mission"], ["shop", "Shop"], ["services", "Ship services"], ["claim", "Claim"], ["contract", "Contract"]].map(([v, l]) => el("option", { value: v, selected: (t.kind || "") === v }, l)));
+    [["", "Tag…"], ["mission", "Mission"], ["shop", "Shop"], ["services", "Ship services"], ["refinery", "Refinery"], ["claim", "Claim"], ["contract", "Contract"]].map(([v, l]) => el("option", { value: v, selected: (t.kind || "") === v }, l)));
 }
 function txAmountAsk(t) {
   const v = prompt(`How much did "${t.note.replace(/^Mission: /, "")}" pay? (aUEC)`, t.delta ? String(t.delta) : "");
@@ -1467,6 +1468,7 @@ const TX_CATS = [
   ["claim", "Claims", "purple"],
   ["contract", "Contracts", "amber"],
   ["services", "Ship services", "blue"],
+  ["refinery", "Refinery", "amber"],
   ["shop", "Shops", "pos"],
   ["other", "Other spending", "dashed"],
   ["manual", "Added by you", "dashed"],
