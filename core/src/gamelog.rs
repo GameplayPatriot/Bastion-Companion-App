@@ -175,6 +175,14 @@ static LOCATION: Lazy<Regex> = Lazy::new(|| {
 static NOTIFY: Lazy<Regex> =
     Lazy::new(|| Regex::new(r#"<SHUDEvent_OnNotification> Added notification "(?P<t>[^"]*)""#).unwrap());
 static NAMED: Lazy<Regex> = Lazy::new(|| Regex::new(r"^(?P<p>[^:]{2,60}):\s+(?P<n>[^:]+?):\s*$").unwrap());
+static MARKUP: Lazy<Regex> = Lazy::new(|| Regex::new(r"</?[A-Za-z][A-Za-z0-9]*>").unwrap());
+
+/// The game's text formatting out: "Salvage Rights <EM4>[100/150/200 Rep]</EM4>"
+/// becomes "Salvage Rights [100/150/200 Rep]".
+pub fn plain(text: &str) -> String {
+    MARKUP.replace_all(text, "").split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 static END_MISSION: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"<EndMission> .*?MissionId\[(?P<m>[0-9a-fA-F-]+)\].*?CompletionType\[(?P<h>[A-Za-z]+)\]").unwrap());
 static MISSION: Lazy<Regex> = Lazy::new(|| Regex::new(r"MissionId: \[(?P<m>[0-9a-fA-F-]+)\]").unwrap());
@@ -383,18 +391,18 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
             .filter(|m| m.chars().any(|c| c != '0' && c != '-'))
             .unwrap_or_default();
         if let Some(rest) = t.strip_prefix("Contract Complete:") {
-            let name = rest.trim().trim_end_matches(':').trim().to_string();
+            let name = plain(rest.trim().trim_end_matches(':').trim());
             return Some(LogEvent::ContractComplete { at: at(), name, mission });
         }
         if let Some(rest) = t.strip_prefix("Contract Accepted:") {
-            let name = rest.trim().trim_end_matches(':').trim().to_string();
+            let name = plain(rest.trim().trim_end_matches(':').trim());
             return Some(LogEvent::ContractAccepted { at: at(), name, mission });
         }
         if !mission.is_empty() {
             if let Some((p, rest)) = t.split_once(':') {
                 let pl = p.to_lowercase();
                 if pl.contains("objective") || pl.starts_with("contract ") {
-                    let text = rest.trim().trim_end_matches(':').trim().to_string();
+                    let text = plain(rest.trim().trim_end_matches(':').trim());
                     return Some(LogEvent::ContractNotice { at: at(), mission, phrase: p.trim().to_string(), text });
                 }
             }
@@ -581,6 +589,18 @@ mod tests {
         // From a real 4.10.2 log (15 Dec 2026): a salvage rights contract, which cost 150 aUEC.
         let l = r#"<2026-12-15T17:43:40.182Z> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Accepted:  Claim #64382: Origin 315p Salvage Rights: " [3] to queue. New queue size: 1, MissionId: [3aa461eb-b50d-4e80-8348-d7d99d54ae6f], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#;
         assert_eq!(parse_line(l), Some(LogEvent::ContractAccepted { at: "2026-12-15T17:43:40.182Z".into(), name: "Claim #64382: Origin 315p Salvage Rights".into(), mission: "3aa461eb-b50d-4e80-8348-d7d99d54ae6f".into() }));
+    }
+
+    #[test]
+    fn contract_names_lose_the_games_formatting() {
+        // From a real 5.0 log (report 1003).
+        let l = r#"<2026-12-19T22:14:30.100Z> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Accepted: Claim #33532: Crusader M2 Hercules Starlifter Salvage Rights <EM4>[100/150/200 Rep]</EM4>: " [9] to queue. New queue size: 1, MissionId: [1aa461eb-b50d-4e80-8348-d7d99d54ae6f], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#;
+        match parse_line(l) {
+            Some(LogEvent::ContractAccepted { name, .. }) => assert_eq!(name, "Claim #33532: Crusader M2 Hercules Starlifter Salvage Rights [100/150/200 Rep]"),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(plain("No <b>tags</b> here"), "No tags here");
+        assert_eq!(plain("5 < 6 and 7 > 2"), "5 < 6 and 7 > 2");
     }
 
     #[test]

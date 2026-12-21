@@ -1,4 +1,13 @@
 {
+  "0.4.3-beta.2": [
+    "Report a bug: add up to 3 screenshots. Use Add screenshot, paste one with Ctrl+V (Win+Shift+S takes one), or drag a picture in. They're shrunk to keep reports small and sent as they are, so crop anything private first",
+    "Bug reports now reach the developer in a private Discord channel",
+    "Fixed: after leaving Armistice (or a jurisdiction) on 5.0, Bastion kept saying you were still in it",
+    "Fixed: the \"shield face down\" alert went off when shields powered down for NAV mode, when boarding or switching ships, or spooling up. It now only goes off when a face is knocked down",
+    "Fixed: contract names showed the game's formatting tags, like <EM4>[100/150/200 Rep]</EM4>",
+    "Fixed: a ship marked destroyed in the Hangar stayed destroyed after you removed it and added it again",
+    "Fixed: a refinery order showed as Ship services. The game doesn't log refinery orders, so Bastion now names the charge when you track the job on the Refinery page (before or within 5 minutes after paying). Any transaction can also be tagged Refinery by hand"
+  ],
   "0.4.3-beta.1": [
     "Settings \u203a Updates \u203a About Bastion: buttons to read CIG's licence and notice for the official telemetry schema, which ship with the app",
     "Bug reports now also reach the developer straight away, so they can be looked at sooner"

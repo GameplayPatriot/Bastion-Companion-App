@@ -146,6 +146,52 @@ pub struct Inputs<'a> {
     pub org: Option<String>,
     /// The names of the telemetry fields the game sent (no values).
     pub telemetry_fields: Vec<String>,
+    /// Screenshots the player added (JPEG or PNG), sent as they are.
+    pub screenshots: Vec<Vec<u8>>,
+}
+
+/// At most this many screenshots, each at most this big.
+pub const MAX_SHOTS: usize = 3;
+pub const MAX_SHOT_BYTES: usize = 2 * 1024 * 1024;
+
+/// The screenshots worth keeping: JPEG or PNG only, within the limits.
+/// Returns (file name, bytes).
+pub fn screenshot_files(shots: &[Vec<u8>]) -> Vec<(String, &[u8])> {
+    shots
+        .iter()
+        .filter(|b| b.len() <= MAX_SHOT_BYTES)
+        .filter_map(|b| {
+            let ext = if b.starts_with(&[0xFF, 0xD8, 0xFF]) {
+                "jpg"
+            } else if b.starts_with(&[0x89, b'P', b'N', b'G']) {
+                "png"
+            } else {
+                return None;
+            };
+            Some((ext, b.as_slice()))
+        })
+        .take(MAX_SHOTS)
+        .enumerate()
+        .map(|(i, (ext, b))| (format!("screenshots/screenshot-{}.{ext}", i + 1), b))
+        .collect()
+}
+
+/// A zip with only the screenshots and what happened, for a report sent
+/// without logs.
+pub fn screenshots_zip(what: &str, shots: &[Vec<u8>]) -> Result<Vec<u8>> {
+    let mut buf = std::io::Cursor::new(Vec::new());
+    {
+        let mut zip = zip::ZipWriter::new(&mut buf);
+        let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        zip.start_file("report.txt", opts)?;
+        zip.write_all(format!("Bastion bug report (no logs, screenshots only)\n\nWhat happened:\n{}\n", what.trim()).as_bytes())?;
+        for (name, b) in screenshot_files(shots) {
+            zip.start_file(name, opts)?;
+            zip.write_all(b)?;
+        }
+        zip.finish()?;
+    }
+    Ok(buf.into_inner())
 }
 
 /// The cleaned logs, for the preview and the zip.
@@ -241,6 +287,9 @@ pub fn export(inputs: &Inputs, out: &Path) -> Result<PathBuf> {
     for (name, text) in &c.app_logs {
         add(&format!("bastion-log/{name}"), text.as_bytes())?;
     }
+    for (name, b) in screenshot_files(&inputs.screenshots) {
+        add(&name, b)?;
+    }
     zip.finish()?;
     Ok(out.to_path_buf())
 }
@@ -296,6 +345,7 @@ mod tests {
             game_version: "4.10.2".into(),
             settings_json: serde_json::json!({"theme": "teal"}),
             telemetry_fields: vec!["actor.state.crimeStat".into()],
+            screenshots: vec![vec![0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3], b"not an image".to_vec()],
             what_happened: "GameplayPatriot's repair didn't show".into(),
             me: Some("GameplayPatriot".into()),
             my_ids: vec![],
@@ -308,9 +358,14 @@ mod tests {
             let mut f = z.by_index(i).unwrap();
             all.push_str(f.name());
             all.push('\n');
+            if f.name().starts_with("screenshots/") {
+                continue; // pictures, not text
+            }
             std::io::Read::read_to_string(&mut f, &mut all).unwrap();
         }
         assert!(all.contains("report.txt") && all.contains("bastion-log/app-2026-12-15.log") && all.contains("Game.log (last 3000 lines).txt"));
+        // The JPEG screenshot goes in; the file that isn't a picture doesn't.
+        assert!(all.contains("screenshots/screenshot-1.jpg") && !all.contains("screenshot-2"));
         assert!(!all.contains("GameplayPatriot"), "{all}");
         assert!(all.contains("Player's repair didn't show"));
         assert_eq!(all.matches("is Waiting").count(), 1, "repeats are dropped");
@@ -333,6 +388,7 @@ mod real_logs {
             game_version: "4.10.2".into(),
             settings_json: serde_json::json!({}),
             telemetry_fields: vec![],
+            screenshots: vec![],
             what_happened: String::new(),
             me: Some("GameplayPatriot".into()),
             my_ids: vec!["204727352568".into()],
@@ -345,5 +401,22 @@ mod real_logs {
             assert!(!all.to_ascii_lowercase().contains(&gone.to_ascii_lowercase()), "{gone} left in");
         }
         eprintln!("replaced {}", c.replaced);
+    }
+    #[test]
+    fn screenshots_go_in_their_own_folder() {
+        let jpg = vec![0xFF, 0xD8, 0xFF, 0xE0, 9];
+        let png = b"\x89PNG\r\n".to_vec();
+        let shots = vec![jpg.clone(), b"GIF89a".to_vec(), png, jpg.clone(), jpg.clone(), vec![0xFF, 0xD8, 0xFF]];
+        let files = super::screenshot_files(&shots);
+        // Only JPEG and PNG, and three at most.
+        let names: Vec<_> = files.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["screenshots/screenshot-1.jpg", "screenshots/screenshot-2.png", "screenshots/screenshot-3.jpg"]);
+        let too_big = vec![0xFFu8; super::MAX_SHOT_BYTES + 1];
+        assert!(super::screenshot_files(&[too_big]).is_empty());
+        let z = super::screenshots_zip("It broke", &shots).unwrap();
+        let mut a = zip::ZipArchive::new(std::io::Cursor::new(z)).unwrap();
+        let mut names: Vec<String> = (0..a.len()).map(|i| a.by_index(i).unwrap().name().to_string()).collect();
+        names.sort();
+        assert_eq!(names, ["report.txt", "screenshots/screenshot-1.jpg", "screenshots/screenshot-2.png", "screenshots/screenshot-3.jpg"]);
     }
 }

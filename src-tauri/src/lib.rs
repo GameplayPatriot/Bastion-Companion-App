@@ -327,15 +327,35 @@ async fn bug_report_preview(app: tauri::AppHandle, engine: Eng<'_>) -> Res<Value
 }
 
 #[tauri::command]
-async fn export_bug_report(app: tauri::AppHandle, engine: Eng<'_>, what: String) -> Res<String> {
+async fn export_bug_report(app: tauri::AppHandle, engine: Eng<'_>, what: String, screenshots: Option<Vec<String>>) -> Res<String> {
     let engine = engine.inner().clone();
     let v = app.package_info().version.to_string();
-    let path = tauri::async_runtime::spawn_blocking(move || engine.export_bug_report(&v, &what))
+    let shots = decode_shots(screenshots)?;
+    let path = tauri::async_runtime::spawn_blocking(move || engine.export_bug_report(&v, &what, shots))
         .await
         .map_err(err)?
         .map_err(err)?;
     let _ = reveal(&path, true);
     Ok(path.display().to_string())
+}
+
+/// Screenshots from the bug report window: base64 JPEG or PNG, at most 3.
+fn decode_shots(shots: Option<Vec<String>>) -> Res<Vec<Vec<u8>>> {
+    use base64::Engine as _;
+    let shots = shots.unwrap_or_default();
+    if shots.len() > pi_core::bugreport::MAX_SHOTS {
+        return Err(format!("At most {} screenshots.", pi_core::bugreport::MAX_SHOTS));
+    }
+    shots
+        .iter()
+        .map(|s| {
+            let b = base64::engine::general_purpose::STANDARD.decode(s.trim()).map_err(|_| "A screenshot couldn't be read.".to_string())?;
+            if b.len() > pi_core::bugreport::MAX_SHOT_BYTES {
+                return Err("A screenshot is too big (2 MB at most).".to_string());
+            }
+            Ok(b)
+        })
+        .collect()
 }
 
 #[tauri::command]
@@ -620,12 +640,16 @@ async fn send_bug_report(
     details: String,
     include_logs: bool,
     with_name: bool,
+    screenshots: Option<Vec<String>>,
 ) -> Res<server::SentReport> {
     let engine = engine.inner().clone();
     let v = app.package_info().version.to_string();
+    let shots = decode_shots(screenshots)?;
     let zip = if include_logs {
         let (e, v2, d) = (engine.clone(), v.clone(), details.clone());
-        Some(tauri::async_runtime::spawn_blocking(move || e.bug_report_bytes(&v2, &d)).await.map_err(err)?.map_err(err)?)
+        Some(tauri::async_runtime::spawn_blocking(move || e.bug_report_bytes(&v2, &d, shots)).await.map_err(err)?.map_err(err)?)
+    } else if !shots.is_empty() {
+        Some(pi_core::bugreport::screenshots_zip(&format!("{title}\n\n{details}"), &shots).map_err(err)?)
     } else {
         None
     };

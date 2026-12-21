@@ -278,9 +278,14 @@ function newerAlerts(a, b) {
   const sa = a.ship, sb = b.ship;
   if (sa && sb) {
     // A shield face dropped to nothing.
+    // Only damage counts: not shields powering down for NAV mode, a mode
+    // switch, boarding or swapping ships, or every face going at once.
     const fa = sa.faces || [], fb = sb.faces || [];
     const down = fb.filter((v, i) => v <= 0.02 && (fa[i] ?? 1) > 0.02).length;
-    if (down && fb.length) {
+    const sameShip = (a.vehicle || "") === (b.vehicle || "") && fa.length === fb.length;
+    const steady = sa.mode === sb.mode && sb.mode !== "NAV" && sa.spooled !== false && sb.spooled !== false;
+    const allAtOnce = fb.length > 1 && fb.every((v) => v <= 0.02);
+    if (down && fb.length && sameShip && steady && !allAtOnce) {
       const up = fb.filter((v) => v > 0.02).length;
       popup("shield_face", { icon: "shield", color: "red", kicker: "Shields", title: "A shield face is down", sub: `${up} of ${fb.length} faces still up`, pill: "Shield face down", pillSub: `${up}/${fb.length} up` });
     }

@@ -127,59 +127,49 @@ Deno.serve(async (req) => {
       saved = !e;
     }
   }
-  // Also file it as an issue in the developer's private GitHub repo, so they
-  // get a notification and it can be read from GitHub. Optional: needs the
-  // GITHUB_REPORTS_TOKEN and GITHUB_REPORTS_REPO secrets. Never holds up the reply.
-  const forward = toGitHub(row.id, { title, details, version, channel, windows, handle, zip });
+  // Also post it to the developer's private Discord channel, with the zip, so
+  // they hear about it straight away. Optional: needs the DISCORD_BUG_WEBHOOK
+  // secret. Never holds up the reply.
+  const forward = toDiscord(row.id, { title, details, version, channel, windows, handle, zip });
   // @ts-ignore EdgeRuntime exists on Supabase
   if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(forward); else await forward;
   return json({ id: row.id, zip: saved });
 });
 
-const GH_TOKEN = Deno.env.get("GITHUB_REPORTS_TOKEN") ?? "";
-const GH_REPO = Deno.env.get("GITHUB_REPORTS_REPO") ?? ""; // "owner/name", a PRIVATE repo
+const WEBHOOK = (Deno.env.get("DISCORD_BUG_WEBHOOK") ?? "").trim();
 
-async function gh(path: string, method: string, body: unknown) {
-  const res = await fetch(`https://api.github.com/repos/${GH_REPO}${path}`, {
-    method,
-    headers: {
-      authorization: `Bearer ${GH_TOKEN}`,
-      accept: "application/vnd.github+json",
-      "x-github-api-version": "2022-11-28",
-      "user-agent": "Bastion bug reports",
-    },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!res.ok) throw new Error(`GitHub ${method} ${path}: ${res.status} ${(await res.text()).slice(0, 300)}`);
-  return res.json();
-}
-
-function b64(bytes: Uint8Array): string {
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-
-async function toGitHub(id: string, r: { title: string; details: string; version: string; channel: string; windows: string; handle: string | null; zip: Uint8Array | null }) {
-  if (!GH_TOKEN || !/^[\w.-]+\/[\w.-]+$/.test(GH_REPO)) return;
+async function toDiscord(id: string | number, r: { title: string; details: string; version: string; channel: string; windows: string; handle: string | null; zip: Uint8Array | null }) {
+  if (!WEBHOOK) return; // not set up: reports still save as before
+  if (!/^https:\/\/(discord\.com|discordapp\.com|canary\.discord\.com|ptb\.discord\.com)\/api\/webhooks\/\d+\/[\w-]+$/.test(WEBHOOK)) {
+    console.error("bug-report: DISCORD_BUG_WEBHOOK doesn't look like a Discord webhook link (starts " + WEBHOOK.slice(0, 40) + "…)");
+    return;
+  }
   try {
-    let zipLine = "No zip attached.";
-    if (r.zip) {
-      const path = `reports/${new Date().toISOString().slice(0, 10)}/${id}.zip`;
-      await gh(`/contents/${path}`, "PUT", { message: `Bug report ${id}`, content: b64(r.zip) });
-      zipLine = `Zip: \`${path}\` (${Math.max(1, Math.round(r.zip.length / 1024))} KB)`;
-    }
-    const body = [
-      `**Version:** ${r.version || "?"} (${r.channel}) · **Windows:** ${r.windows || "?"}`,
-      `**From:** ${r.handle ?? "anonymous"}`,
-      `**Report ID:** \`${id}\``,
-      zipLine,
-      "",
-      r.details ? r.details.replace(/@/g, "@\u200b") : "_No details._",
-    ].join("\n");
-    await gh("/issues", "POST", { title: `Bug report: ${r.title}`.slice(0, 200), body, labels: ["bug-report"] });
+    const cut = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
+    const payload = {
+      username: "Bastion bug reports",
+      // Never ping anyone, whatever the report says.
+      allowed_mentions: { parse: [] },
+      embeds: [{
+        title: cut("Bug report: " + r.title, 256),
+        description: cut(r.details || "No details.", 4000),
+        color: 0xd23545,
+        fields: [
+          { name: "Version", value: cut(`${r.version || "?"} (${r.channel})`, 1024), inline: true },
+          { name: "Windows", value: cut(r.windows || "?", 1024), inline: true },
+          { name: "From", value: cut(r.handle ?? "anonymous", 1024), inline: true },
+          { name: "Report ID", value: "`" + id + "`", inline: false },
+        ],
+        footer: { text: r.zip ? "Zip attached" : "No zip" },
+        timestamp: new Date().toISOString(),
+      }],
+    };
+    const form = new FormData();
+    form.append("payload_json", JSON.stringify(payload));
+    if (r.zip) form.append("files[0]", new Blob([r.zip], { type: "application/zip" }), `bastion-report-${id}.zip`);
+    const res = await fetch(WEBHOOK, { method: "POST", body: form, signal: AbortSignal.timeout(30_000) });
+    if (!res.ok) console.error("bug-report: posting to Discord failed", res.status, (await res.text()).slice(0, 300));
   } catch (e) {
-    console.error("bug-report: forwarding to GitHub failed", e);
+    console.error("bug-report: posting to Discord failed", e);
   }
 }
