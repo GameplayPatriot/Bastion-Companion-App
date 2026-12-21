@@ -1851,3 +1851,5 @@ body.nav-folded .rail-bug { display: flex; }
 .ct-done:last-child { border-bottom: 0; }
 @media (max-width: 980px) { .ct-grid { grid-template-columns: minmax(0, 1fr); } }
 .del-box { border: 1px solid color-mix(in srgb, var(--red) 45%, transparent); border-radius: 8px; margin: 6px 12px 10px; }
+.legal-box { margin-top: 10px; }
+.legal-box pre { white-space: pre-wrap; font: 12px/1.5 var(--mono, monospace); max-height: 320px; overflow: auto; background: var(--panel-2, rgba(255,255,255,.03)); border: 1px solid var(--line-2); border-radius: 6px; padding: 10px 12px; margin: 6px 0 0; }

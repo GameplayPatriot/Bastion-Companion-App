@@ -1,4 +1,8 @@
 {
+  "0.4.3-beta.1": [
+    "Settings \u203a Updates \u203a About Bastion: buttons to read CIG's licence and notice for the official telemetry schema, which ship with the app",
+    "Bug reports now also reach the developer straight away, so they can be looked at sooner"
+  ],
   "0.4.2": [
     "Bastion now reads the game's telemetry with CIG's official schema from the Star Citizen SDK. No more \"Set up telemetry\" step and no more reading StarCitizen.exe: just turn telemetry on in the game",
     "Status sharing no longer sends anything from the game's telemetry, as CIG's developer terms ask. Your org sees whether you're in game and your place from Game.log; your ship, activity and shard aren't shared any more, and \"Same shard\" is gone",
