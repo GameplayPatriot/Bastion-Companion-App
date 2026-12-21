@@ -358,9 +358,14 @@ mod tests {
             let mut f = z.by_index(i).unwrap();
             all.push_str(f.name());
             all.push('\n');
+            if f.name().starts_with("screenshots/") {
+                continue; // pictures, not text
+            }
             std::io::Read::read_to_string(&mut f, &mut all).unwrap();
         }
         assert!(all.contains("report.txt") && all.contains("bastion-log/app-2026-12-15.log") && all.contains("Game.log (last 3000 lines).txt"));
+        // The JPEG screenshot goes in; the file that isn't a picture doesn't.
+        assert!(all.contains("screenshots/screenshot-1.jpg") && !all.contains("screenshot-2"));
         assert!(!all.contains("GameplayPatriot"), "{all}");
         assert!(all.contains("Player's repair didn't show"));
         assert_eq!(all.matches("is Waiting").count(), 1, "repeats are dropped");
@@ -397,19 +402,18 @@ mod real_logs {
         }
         eprintln!("replaced {}", c.replaced);
     }
-
     #[test]
     fn screenshots_go_in_their_own_folder() {
         let jpg = vec![0xFF, 0xD8, 0xFF, 0xE0, 9];
         let png = b"\x89PNG\r\n".to_vec();
         let shots = vec![jpg.clone(), b"GIF89a".to_vec(), png, jpg.clone(), jpg.clone(), vec![0xFF, 0xD8, 0xFF]];
-        let files = screenshot_files(&shots);
+        let files = super::screenshot_files(&shots);
         // Only JPEG and PNG, and three at most.
         let names: Vec<_> = files.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(names, ["screenshots/screenshot-1.jpg", "screenshots/screenshot-2.png", "screenshots/screenshot-3.jpg"]);
-        let too_big = vec![0xFFu8; MAX_SHOT_BYTES + 1];
-        assert!(screenshot_files(&[too_big]).is_empty());
-        let z = screenshots_zip("It broke", &shots).unwrap();
+        let too_big = vec![0xFFu8; super::MAX_SHOT_BYTES + 1];
+        assert!(super::screenshot_files(&[too_big]).is_empty());
+        let z = super::screenshots_zip("It broke", &shots).unwrap();
         let mut a = zip::ZipArchive::new(std::io::Cursor::new(z)).unwrap();
         let mut names: Vec<String> = (0..a.len()).map(|i| a.by_index(i).unwrap().name().to_string()).collect();
         names.sort();
