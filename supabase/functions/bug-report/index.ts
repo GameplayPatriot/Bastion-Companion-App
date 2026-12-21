@@ -136,10 +136,14 @@ Deno.serve(async (req) => {
   return json({ id: row.id, zip: saved });
 });
 
-const WEBHOOK = Deno.env.get("DISCORD_BUG_WEBHOOK") ?? "";
+const WEBHOOK = (Deno.env.get("DISCORD_BUG_WEBHOOK") ?? "").trim();
 
-async function toDiscord(id: string, r: { title: string; details: string; version: string; channel: string; windows: string; handle: string | null; zip: Uint8Array | null }) {
-  if (!/^https:\/\/(discord\.com|discordapp\.com|canary\.discord\.com|ptb\.discord\.com)\/api\/webhooks\/\d+\/[\w-]+$/.test(WEBHOOK)) return;
+async function toDiscord(id: string | number, r: { title: string; details: string; version: string; channel: string; windows: string; handle: string | null; zip: Uint8Array | null }) {
+  if (!WEBHOOK) return; // not set up: reports still save as before
+  if (!/^https:\/\/(discord\.com|discordapp\.com|canary\.discord\.com|ptb\.discord\.com)\/api\/webhooks\/\d+\/[\w-]+$/.test(WEBHOOK)) {
+    console.error("bug-report: DISCORD_BUG_WEBHOOK doesn't look like a Discord webhook link (starts " + WEBHOOK.slice(0, 40) + "…)");
+    return;
+  }
   try {
     const cut = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
     const payload = {
@@ -162,7 +166,7 @@ async function toDiscord(id: string, r: { title: string; details: string; versio
     };
     const form = new FormData();
     form.append("payload_json", JSON.stringify(payload));
-    if (r.zip) form.append("files[0]", new Blob([r.zip], { type: "application/zip" }), `bastion-report-${id.slice(0, 8)}.zip`);
+    if (r.zip) form.append("files[0]", new Blob([r.zip], { type: "application/zip" }), `bastion-report-${id}.zip`);
     const res = await fetch(WEBHOOK, { method: "POST", body: form, signal: AbortSignal.timeout(30_000) });
     if (!res.ok) console.error("bug-report: posting to Discord failed", res.status, (await res.text()).slice(0, 300));
   } catch (e) {
