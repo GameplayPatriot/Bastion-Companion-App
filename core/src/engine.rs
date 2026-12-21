@@ -2332,6 +2332,7 @@ impl Engine {
             me,
             my_ids: ids,
             org: Some(s.org_name.clone()).filter(|o| !o.trim().is_empty()),
+            screenshots: vec![],
             telemetry_fields: {
                 let mut f = telemetry::field_paths(&self.raw.lock().unwrap());
                 let c = self.snapshot.lock().unwrap().contract.as_ref().and_then(|c| c.get("source").and_then(|x| x.as_str()).map(String::from));
@@ -2357,8 +2358,9 @@ impl Engine {
     }
 
     /// Save a bug report zip in Downloads. Returns its path.
-    pub fn export_bug_report(&self, app_version: &str, what: &str) -> Result<std::path::PathBuf> {
-        let inputs = self.bug_report_inputs(app_version, what);
+    pub fn export_bug_report(&self, app_version: &str, what: &str, screenshots: Vec<Vec<u8>>) -> Result<std::path::PathBuf> {
+        let mut inputs = self.bug_report_inputs(app_version, what);
+        inputs.screenshots = screenshots;
         // Downloads, not the Desktop: OneDrive often takes over the Desktop
         // folder, and files saved there end up somewhere people can't find.
         let dir = crate::updater::downloads_dir()
@@ -2376,8 +2378,9 @@ impl Engine {
     }
 
     /// A bug report zip as bytes (to send to Bastion's server), not saved anywhere.
-    pub fn bug_report_bytes(&self, app_version: &str, what: &str) -> Result<Vec<u8>> {
-        let inputs = self.bug_report_inputs(app_version, what);
+    pub fn bug_report_bytes(&self, app_version: &str, what: &str, screenshots: Vec<Vec<u8>>) -> Result<Vec<u8>> {
+        let mut inputs = self.bug_report_inputs(app_version, what);
+        inputs.screenshots = screenshots;
         let tmp = self.store.dir().join(format!("bug-report-{}.zip.tmp", std::process::id()));
         let path = crate::bugreport::export(&inputs, &tmp)?;
         let bytes = std::fs::read(&path);

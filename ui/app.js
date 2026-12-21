@@ -6513,7 +6513,7 @@ function diagnosticsSection(s) {
 function openBugReport() {
   document.querySelector(".br-dlg")?.remove();
   const back = el("div", { class: "welcome-back br-dlg", role: "dialog", "aria-modal": "true", "aria-labelledby": "br-title" });
-  const close = () => { back.remove(); document.removeEventListener("keydown", onKey); };
+  const close = () => { back.remove(); document.removeEventListener("keydown", onKey); document.removeEventListener("paste", onPaste); };
   const onKey = (e) => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", onKey);
   back.addEventListener("click", (e) => { if (e.target === back) close(); });
@@ -6528,16 +6528,55 @@ function openBugReport() {
   const pre = el("pre", { class: "br-pre", tabindex: "0", "aria-label": "Cleaned Game.log" }, "Getting the logs ready…");
   const info = el("div", { class: "sub", style: "margin:0" }, "");
   const words = () => [title.value.trim(), what.value.trim()].filter(Boolean).join("\n\n");
+  // Screenshots: Add screenshot, paste (Win+Shift+S then Ctrl+V) or drop.
+  // Each is shrunk to 1920 px and saved as JPEG so reports stay small.
+  const shots = [];
+  const shotRow = el("div", { class: "br-shots" });
+  const picker = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/bmp", multiple: true, hidden: true,
+    onchange: () => { for (const f of picker.files) addShot(f); picker.value = ""; } });
+  const drawShots = () => setKids(shotRow,
+    shots.map((sh, i) => el("div", { class: "br-shot" },
+      el("img", { src: "data:image/jpeg;base64," + sh, alt: `Screenshot ${i + 1}` }),
+      el("button", { class: "br-shot-x", "aria-label": `Remove screenshot ${i + 1}`, title: "Remove", onclick: () => { shots.splice(i, 1); drawShots(); } }, "✕"))),
+    shots.length < 3 ? el("button", { class: "br-shot-add", onclick: () => picker.click() }, el("b", {}, "+ Add screenshot"), el("small", { class: "faint" }, "or paste with Ctrl+V")) : null,
+    picker);
+  async function addShot(blob) {
+    if (!blob || !/^image\//.test(blob.type || "")) return;
+    if (shots.length >= 3) { toast("Three screenshots at most", "error"); return; }
+    try {
+      const url = URL.createObjectURL(blob);
+      const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
+      URL.revokeObjectURL(url);
+      const k = Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      let q = 0.85, data = "";
+      do { data = c.toDataURL("image/jpeg", q).split(",")[1]; q -= 0.15; } while (data.length * 0.75 > 1.9 * 1024 * 1024 && q > 0.3);
+      if (data.length * 0.75 > 1.9 * 1024 * 1024) { toast("That screenshot is too big even when shrunk", "error"); return; }
+      shots.push(data); drawShots();
+    } catch { toast("That image couldn't be read", "error"); }
+  }
+  function onPaste(e) {
+    const items = [...(e.clipboardData?.items || [])].filter((it) => it.type.startsWith("image/"));
+    if (!items.length) return;
+    e.preventDefault();
+    for (const it of items) addShot(it.getAsFile());
+  }
+  document.addEventListener("paste", onPaste);
+  card.addEventListener("dragover", (e) => { if ([...(e.dataTransfer?.items || [])].some((i) => i.type.startsWith("image/"))) e.preventDefault(); });
+  card.addEventListener("drop", (e) => { const fs = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith("image/")); if (fs.length) { e.preventDefault(); fs.forEach(addShot); } });
+  drawShots();
   const save = el("button", { class: "ghost", onclick: async () => {
     save.disabled = true; save.textContent = "Saving…";
-    try { const path = await call("export_bug_report", { what: words() }); toast("Saved " + path.split(/[\\/]/).pop() + " to your Downloads folder.", "good"); close(); }
+    try { const path = await call("export_bug_report", { what: words(), screenshots: shots }); toast("Saved " + path.split(/[\\/]/).pop() + " to your Downloads folder.", "good"); close(); }
     catch (e) { toast(String(e), "error"); save.disabled = false; save.textContent = "Save as a file instead"; }
   } }, "Save as a file instead");
   const send = el("button", { class: "primary", onclick: async () => {
     if (!title.value.trim()) { toast("Say what went wrong first", "error"); title.focus(); return; }
     send.disabled = true; send.textContent = "Sending…";
     try {
-      const r = await call("send_bug_report", { title: title.value, details: what.value, includeLogs: logs.checked, withName: named.checked });
+      const r = await call("send_bug_report", { title: title.value, details: what.value, includeLogs: logs.checked, withName: named.checked, screenshots: shots });
       toast(`Sent as report #${r.id}. You'll see what happens to it under Settings › Help & diagnostics.${r.note ? " " + r.note : ""}`, "good");
       MYREP.list = null; close(); render();
     } catch (e) { toast(String(e), "error"); send.disabled = false; send.textContent = "Send report"; }
@@ -6550,6 +6589,8 @@ function openBugReport() {
       el("div", { class: "br-col" },
         el("label", { class: "br-l" }, el("b", {}, "What went wrong?"), title),
         el("label", { class: "br-l" }, el("b", {}, "What were you doing when it happened?"), what),
+        el("div", { class: "br-l" }, el("b", {}, "Screenshots (optional, up to 3)"), shotRow,
+          el("small", { class: "faint" }, "Sent as they are: crop or cover anything private first.")),
         el("div", { class: "br-opts" },
           el("label", { class: "br-opt" }, logs, el("span", {}, el("b", {}, "Include Bastion's logs and the end of Game.log"), el("small", { class: "faint" }, "Cleaned as listed below. Without them, bugs are much harder to find"))),
           el("label", { class: "br-opt" + (signedIn ? "" : " off") }, named, el("span", {}, el("b", {}, "Include my name so the developer can reply"),
