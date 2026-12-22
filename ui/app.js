@@ -136,7 +136,7 @@ function render() {
 function renderNow() {
   const fn = MINI ? miniView : PAGES[S.page] || PAGES.dashboard;
   const scroll = $("#main").scrollTop;
-  $("#main").replaceChildren(fn());
+  $("#main").replaceChildren(...[MINI ? null : accountBar(), fn()].filter(Boolean));
   $("#main").scrollTop = scroll;
   renderCorner();
   updateRail();
@@ -504,7 +504,12 @@ function updateStatusBar() {
         ready ? el("span", { class: "pos" }, `Refinery: ${ready} ready`) : null,
         next ? el("span", { class: "warn" }, `${ready ? " · " : "Refinery: "}${fmtDur(next.left / 60)} left`) : null)
     : null);
-  setKids($("#sb-pilot"), [S.state?.handle, S.state?.org_name].filter(Boolean).join(" · "));
+  const acc = S.state?.snapshot?.account;
+  const who = acc?.alts?.length ? acc.showing : S.state?.handle;
+  setKids($("#sb-pilot"), acc?.alts?.length
+    ? el("button", { class: "sb-acc" + (acc.recording ? "" : " warn"), title: "Switch RSI account", "aria-haspopup": "menu", onclick: (e) => openAccountMenu(e.currentTarget) },
+        acc.recording ? null : el("span", { class: "sb-dot warn", "aria-hidden": "true" }), [who, S.state?.org_name].filter(Boolean).join(" · "), " ▾")
+    : [who, S.state?.org_name].filter(Boolean).join(" · "));
 }
 
 // ---------------------------------------------------------------------------
@@ -4286,8 +4291,9 @@ function renderCorner() {
       item("Two-step sign-in", () => go("profile"), a.factors?.some((f) => f.status === "verified") ? "On" : "Off"),
       item("Settings", () => go("settings"), "App settings"),
       STAFF.role ? item("Admin dashboard", () => go("staff"), STAFF.role === "owner" ? "Owner" : "Staff") : null,
+      ...rsiAccountMenu(item),
       el("div", { class: "me-sep" }),
-      item("Switch account", switchAccount),
+      item("Switch Discord account", switchAccount),
       item("Sign out of Social Tools", authSignOut)) : null,
     open ? el("div", { class: "me-scrim", onclick: close }) : null].filter(Boolean));
 }
@@ -6347,7 +6353,9 @@ function settingsView(s) {
             installs.map((i) => el("option", { value: i.channel, selected: mode === i.channel }, `Always ${i.channel}`))),
             "Each version keeps its own wallet, transactions, deaths and inventory. Blueprints only count on LIVE");
         })(),
-        srow("Your handle", text("handle", "Your handle", S.state?.handle ? `${S.state.handle} (found by itself)` : "Found by itself"), "Only if Bastion gets it wrong"),
+        srow((s.alt_handles || []).length ? "Main RSI account" : "Your handle", text("handle", "Your handle", S.state?.handle ? `${S.state.handle} (found by itself)` : "Found by itself"),
+          (s.alt_handles || []).length ? "Your main handle. Social Tools always use this one" : "Only if Bastion gets it wrong"),
+        altAccountsRow(s, commit),
         srow("Org name", text("org_name", "Org name", "Patriot Industries"), "Shown under the Bastion name"),
       ]),
       sgroup("Telemetry", [
@@ -8913,3 +8921,86 @@ async function showLegal(name, title) {
   try { LEGAL.text = await (await fetch("legal/" + name)).text(); } catch (e) { LEGAL.text = "Couldn't open it: " + e; }
   render();
 }
+
+// ---------------------------------------------------------------------------
+// Several RSI accounts: your main plus alts, each with its own history. Only
+// you switch; Bastion never does. If the game is logged into a different one
+// of your accounts, Bastion stops recording and says so.
+// ---------------------------------------------------------------------------
+const accInfo = () => S.state?.snapshot?.account || null;
+const accList = (a) => [a.main, ...(a.alts || [])].filter(Boolean);
+async function useAccount(name) {
+  try {
+    await call("switch_account", { name });
+    S.state = await call("get_state");
+    updateStatus(); render();
+    toast(`Now showing ${name || accInfo()?.main || "your main account"}. Each account keeps its own history.`, "good");
+  } catch (e) { toast(String(e), "error"); }
+}
+function rsiAccountMenu(item) {
+  const a = accInfo();
+  if (!a?.alts?.length) return [];
+  return [el("div", { class: "me-sep" }), el("div", { class: "me-label faint" }, "RSI account"),
+    ...accList(a).map((h) => item((a.showing || "").toLowerCase() === h.toLowerCase() ? "✓ " + h : h, () => useAccount(h), h === a.main ? "Main" : "Alt"))];
+}
+function openAccountMenu(anchor) {
+  document.querySelector(".acc-pop")?.remove();
+  const a = accInfo();
+  if (!a) return;
+  const r = anchor.getBoundingClientRect();
+  const pop = el("div", { class: "acc-pop card", role: "menu", style: `left:${Math.max(8, r.left)}px;bottom:${window.innerHeight - r.top + 6}px` },
+    el("div", { class: "faint", style: "font-size:11px;letter-spacing:.08em;padding:2px 8px 6px" }, "RSI ACCOUNT"),
+    accList(a).map((h) => {
+      const on = (a.showing || "").toLowerCase() === h.toLowerCase();
+      const inGame = (a.in_game || "").toLowerCase() === h.toLowerCase();
+      return el("button", { class: "me-item" + (on ? " on" : ""), role: "menuitemradio", "aria-checked": String(on), onclick: () => { pop.remove(); if (!on) useAccount(h); } },
+        el("span", {}, on ? "✓ " : "", h), el("small", { class: "faint" }, [h === a.main ? "Main" : "Alt", inGame ? "in game" : ""].filter(Boolean).join(" · ")));
+    }),
+    el("div", { class: "me-sep" }),
+    el("button", { class: "me-item", onclick: () => { pop.remove(); goSettings("setup"); } }, "Manage accounts…"));
+  document.body.append(pop);
+  setTimeout(() => document.addEventListener("click", function off(e) { if (!pop.contains(e.target)) { pop.remove(); document.removeEventListener("click", off); } }), 0);
+}
+// The game is logged into another account than the one shown.
+function accountBar() {
+  const a = accInfo();
+  if (!a || a.recording || !a.in_game || !a.alts?.length) return null;
+  const known = accList(a).find((h) => h.toLowerCase() === a.in_game.toLowerCase());
+  return el("div", { class: "acc-bar", role: "status" },
+    el("span", { class: "sb-dot warn", "aria-hidden": "true" }),
+    el("span", { class: "grow" }, el("b", {}, `Star Citizen is logged in as ${a.in_game}`), ` but Bastion is showing ${a.showing}, so this session isn't being recorded.`),
+    known
+      ? el("button", { class: "small primary", onclick: () => useAccount(known) }, `Switch to ${known}`)
+      : el("button", { class: "small primary", onclick: async () => {
+          const s = await call("get_settings");
+          s.alt_handles = [...(s.alt_handles || []), a.in_game];
+          try { await call("save_settings", { settings: s }); await useAccount(a.in_game); } catch (e) { toast(String(e), "error"); }
+        } }, `Add ${a.in_game} as an alt`));
+}
+// Settings › Setup: your alt accounts.
+function altAccountsRow(s, commit) {
+  const box = el("div", { class: "alt-list" });
+  const input = el("input", { type: "text", placeholder: "Alt handle", "aria-label": "Add an alt RSI handle", style: "width:160px", spellcheck: "false" });
+  const draw = () => setKids(box,
+    (s.alt_handles || []).map((h, i) => el("span", { class: "alt-chip" }, h,
+      el("button", { class: "icon-x", "aria-label": `Remove ${h}`, title: `Remove ${h}. Its history stays saved and comes back if you add it again`,
+        onclick: () => { s.alt_handles = s.alt_handles.filter((_, j) => j !== i); commit("Alt removed"); draw(); } }, "✕"))),
+    el("span", { class: "row", style: "gap:6px" }, input, el("button", { class: "small", onclick: add }, "Add")));
+  function add() {
+    const h = cleanHandle(input.value);
+    if (!h) return;
+    const main = s.handle?.trim() || S.state?.handle || "";
+    if (!main) { toast("Set your main handle first", "error"); return; }
+    if ([main, ...(s.alt_handles || [])].some((x) => (x || "").toLowerCase() === h.toLowerCase())) { toast("That account is already there", "error"); return; }
+    if (!s.handle?.trim()) s.handle = main;
+    s.alt_handles = [...(s.alt_handles || []), h];
+    input.value = "";
+    commit("Alt added"); draw();
+  }
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") add(); });
+  draw();
+  return srow("Other RSI accounts (alts)", box,
+    "Each account keeps its own transactions, kill feed, inventory, hangar, play time, blueprints and contracts. Switch from the bottom bar or your picture's menu");
+}
+const cleanHandle = (v) => (v || "").trim().replace(/^.*\/citizens\//i, "").replace(/^@/, "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 60);
+

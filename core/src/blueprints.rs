@@ -207,7 +207,10 @@ pub struct Status {
 }
 
 pub struct Blueprints {
+    /// Shared: the blueprint list, details and items.
     store: Store,
+    /// This RSI account's own: owned, received, wanted, marks, extra.
+    mine: std::sync::RwLock<Store>,
     http: reqwest::Client,
     list: Mutex<ListFile>,
     details: Mutex<HashMap<String, Value>>,
@@ -269,16 +272,23 @@ fn unwrap_data(v: Value) -> Value {
 
 impl Blueprints {
     pub fn new(store: Store) -> Self {
+        Self::with_player(store.clone(), store)
+    }
+
+    /// `mine` holds this RSI account's own blueprints (the main account's is
+    /// the data folder itself, as before alts existed).
+    pub fn with_player(store: Store, mine: Store) -> Self {
         let list: ListFile = store.load(LIST_FILE);
         let details: HashMap<String, Value> = store.load(DETAIL_FILE);
-        let owned: HashMap<String, bool> = store.load(OWNED_FILE);
-        let received: Vec<Received> = store.load(RECEIVED_FILE);
+        let owned: HashMap<String, bool> = mine.load(OWNED_FILE);
+        let received: Vec<Received> = mine.load(RECEIVED_FILE);
         let items: HashMap<String, Value> = store.load(ITEMS_FILE);
         let status = Status { running: false, count: list.items.len(), fetched_at: list.fetched_at, error: String::new() };
-        let wanted: HashMap<String, bool> = store.load(WANTED_FILE);
-        let marks: HashMap<String, Mark> = store.load(MARKS_FILE);
-        let extra: Extra = store.load(EXTRA_FILE);
+        let wanted: HashMap<String, bool> = mine.load(WANTED_FILE);
+        let marks: HashMap<String, Mark> = mine.load(MARKS_FILE);
+        let extra: Extra = mine.load(EXTRA_FILE);
         Self {
+            mine: std::sync::RwLock::new(mine),
             store,
             http: reqwest::Client::builder()
                 .user_agent("Bastion (Star Citizen companion app)")
@@ -295,6 +305,20 @@ impl Blueprints {
             marks: Mutex::new(marks),
             extra: Mutex::new(extra),
         }
+    }
+
+    fn mine(&self) -> Store {
+        self.mine.read().unwrap().clone()
+    }
+
+    /// Switch to another RSI account's blueprints (owned, received, wanted, marks).
+    pub fn set_player(&self, mine: Store) {
+        *self.owned.lock().unwrap() = mine.load(OWNED_FILE);
+        *self.received.lock().unwrap() = mine.load(RECEIVED_FILE);
+        *self.wanted.lock().unwrap() = mine.load(WANTED_FILE);
+        *self.marks.lock().unwrap() = mine.load(MARKS_FILE);
+        *self.extra.lock().unwrap() = mine.load(EXTRA_FILE);
+        *self.mine.write().unwrap() = mine;
     }
 
     pub fn needs_refresh(&self, game_version: &str) -> bool {
@@ -404,7 +428,7 @@ impl Blueprints {
             let mut e = self.extra.lock().unwrap();
             if !e.phrases.contains(&p) && p != "received blueprint" {
                 e.phrases.push(p);
-                let _ = self.store.save(EXTRA_FILE, &*e);
+                let _ = self.mine().save(EXTRA_FILE, &*e);
             }
             return true;
         }
@@ -414,7 +438,7 @@ impl Blueprints {
     pub fn set_wanted(&self, uuid: &str, on: bool) -> anyhow::Result<()> {
         let mut w = self.wanted.lock().unwrap();
         if on { w.insert(uuid.trim().to_string(), true); } else { w.remove(uuid.trim()); }
-        self.store.save(WANTED_FILE, &*w)
+        self.mine().save(WANTED_FILE, &*w)
     }
 
     /// A name from "Couldn't match": point it at a blueprint, or ignore it.
@@ -425,7 +449,7 @@ impl Blueprints {
             Some(u) => { e.aliases.insert(k.clone(), u.trim().to_string()); e.ignored.retain(|x| x != &k); }
             None => { if !e.ignored.contains(&k) { e.ignored.push(k); } }
         }
-        self.store.save(EXTRA_FILE, &*e)
+        self.mine().save(EXTRA_FILE, &*e)
     }
 
     /// What pasted names would do, without changing anything: to add, already
@@ -475,12 +499,12 @@ impl Blueprints {
                 marks.insert(u.to_string(), Mark { by: "import".into(), at, batch: id.clone() });
                 n += 1;
             }
-            self.store.save(OWNED_FILE, &*owned)?;
-            self.store.save(MARKS_FILE, &*marks)?;
+            self.mine().save(OWNED_FILE, &*owned)?;
+            self.mine().save(MARKS_FILE, &*marks)?;
         }
         let mut e = self.extra.lock().unwrap();
         e.imports.push(ImportBatch { id: id.clone(), at, count: n });
-        self.store.save(EXTRA_FILE, &*e)?;
+        self.mine().save(EXTRA_FILE, &*e)?;
         Ok(id)
     }
 
@@ -490,11 +514,11 @@ impl Blueprints {
         let mut marks = self.marks.lock().unwrap();
         let gone: Vec<String> = marks.iter().filter(|(_, m)| m.batch == id).map(|(u, _)| u.clone()).collect();
         for u in &gone { owned.remove(u); marks.remove(u); }
-        self.store.save(OWNED_FILE, &*owned)?;
-        self.store.save(MARKS_FILE, &*marks)?;
+        self.mine().save(OWNED_FILE, &*owned)?;
+        self.mine().save(MARKS_FILE, &*marks)?;
         let mut e = self.extra.lock().unwrap();
         e.imports.retain(|b| b.id != id);
-        self.store.save(EXTRA_FILE, &*e)?;
+        self.mine().save(EXTRA_FILE, &*e)?;
         Ok(gone.len())
     }
 
@@ -535,12 +559,18 @@ impl Blueprints {
             return false;
         }
         r.push(Received { name: name.trim().to_string(), at: at.to_string() });
-        let _ = self.store.save(RECEIVED_FILE, &*r);
+        let _ = self.mine().save(RECEIVED_FILE, &*r);
         true
     }
 
     /// Read Game.log and every log in logbackups for "Received Blueprint" lines.
     pub fn scan_logs(&self, game_log: &std::path::Path) -> Value {
+        self.scan_logs_for(game_log, None)
+    }
+
+    /// The same, counting only blueprints received while an account that
+    /// `keep` accepts was logged in (by handle; None before any login).
+    pub fn scan_logs_for(&self, game_log: &std::path::Path, keep: Option<&dyn Fn(Option<&str>) -> bool>) -> Value {
         let mut files: Vec<std::path::PathBuf> = vec![game_log.to_path_buf()];
         if let Some(dir) = game_log.parent().map(|d| d.join("logbackups")) {
             if let Ok(rd) = std::fs::read_dir(&dir) {
@@ -551,8 +581,18 @@ impl Blueprints {
         for f in files {
             let Ok(bytes) = std::fs::read(&f) else { continue };
             read += 1;
+            let mut who: Option<String> = None;
             for line in String::from_utf8_lossy(&bytes).lines() {
+                if line.contains("Login Success") {
+                    if let Some(crate::gamelog::LogEvent::Login { handle }) = crate::gamelog::parse_line(line) {
+                        who = Some(handle);
+                    }
+                    continue;
+                }
                 if !line.contains("Added notification") { continue; }
+                if let Some(k) = keep {
+                    if !k(who.as_deref()) { continue; }
+                }
                 let hit = match crate::gamelog::parse_line(line) {
                     Some(crate::gamelog::LogEvent::BlueprintReceived { at, name, .. }) => Some((at, name)),
                     Some(crate::gamelog::LogEvent::NamedNotice { at, phrase, name, .. }) if self.named_notice(&phrase, &name) => Some((at, name)),
@@ -572,11 +612,11 @@ impl Blueprints {
         {
             let mut marks = self.marks.lock().unwrap();
             if owned { marks.insert(uuid.clone(), Mark { by: "you".into(), at: now(), batch: String::new() }); } else { marks.remove(&uuid); }
-            self.store.save(MARKS_FILE, &*marks)?;
+            self.mine().save(MARKS_FILE, &*marks)?;
         }
         let mut m = self.owned.lock().unwrap();
         m.insert(uuid, owned);
-        self.store.save(OWNED_FILE, &*m)
+        self.mine().save(OWNED_FILE, &*m)
     }
 
     /// Download every page of the list. Replaces the saved list only if it worked.

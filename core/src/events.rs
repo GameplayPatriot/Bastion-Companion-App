@@ -88,6 +88,9 @@ pub struct Snapshot {
     pub qt_destination: Option<String>,
     /// "telemetry" or "gamelog"
     pub location_source: Option<String>,
+    /// Your RSI accounts: main, alts, which is shown, who's logged in, recording.
+    #[serde(default)]
+    pub account: Option<serde_json::Value>,
     /// The place from Game.log only (never telemetry): the one status sharing may send.
     #[serde(default)]
     pub log_place: Option<String>,

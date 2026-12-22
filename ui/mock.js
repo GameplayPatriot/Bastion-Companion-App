@@ -133,6 +133,12 @@
     vitals: { health: { current: 100, max: 100 }, oxygen: { current: 1, max: 1 }, hunger: { current: 72, max: 100 }, thirst: { current: 41, max: 100 }, heartRate: 61.2, bodyTemperature: { current: 36.5, max: 100 }, gravity: 1.0 },
     environment: { breathableAtmosphere: true, externalTemperature: 21 },
   };
+  // Several RSI accounts: add ?alts (and ?ingame=PatriotHauler to log the game into an alt).
+  function mockAcc() {
+    if (!(settings.alt_handles || []).length) { snapshot.account = null; return; }
+    const showing = settings.account || settings.handle, inGame = mq.get("ingame") || settings.handle;
+    snapshot.account = { main: settings.handle, alts: settings.alt_handles, showing, in_game: inGame, recording: inGame.toLowerCase() === showing.toLowerCase() };
+  }
   // Newer telemetry (PTU): add ?newer to the demo address to see it.
   if (mq.has("newer")) Object.assign(snapshot, {
     location_source: "telemetry", crime_stat: 1, doing: "Mining",
@@ -179,11 +185,12 @@
       "anvil arrow": { name: "Anvil Arrow", place: ["Stanton", "Hurston", "Lorville"], state: "destroyed", at: iso(26 * 3600e3) },
     },
   };
-  const settings = { update_auto_download: true, update_install_on_close: true, update_channel: "stable",
+  const settings = { handle: mq.has("alts") ? "PatriotPilot" : "", alt_handles: mq.has("alts") ? ["PatriotHauler", "PatriotMiner"] : [], account: "",
+    update_auto_download: true, update_install_on_close: true, update_channel: "stable",
     overlay: { on: mq.has("overlay"), style: "card", corner: "top-right", banner_at: "top", seconds: 6, size: "medium", opacity: 90, hotkey: "Alt+Shift+O", session_bar: true, bar_at: "auto", game_front_only: true, money_min: 1000, quantum_countdown: true, quantum_style: "top", perf_strip: false, wait_in_menus: true,
       events: { blueprint: "default", wanted: "banner", set_done: "banner", money: "compact", refinery: "default", kills: "off", armistice: "off", quantum: "off", hourly: "off", contract_new: "card", objective: "card", crimestat: "card", shield_face: "compact", hull_low: "banner", master_mode: "off" } },
     sc_path: "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE", game_log_path: "", grpc_addr: "http://127.0.0.1:2942",
-    schema_path: "", handle: "", uex_token: "", telemetry_enabled: true, telemetry_passphrases: {}, gamelog_enabled: true, org_name: "Patriot Industries", game_version: "",
+    schema_path: "", uex_token: "", telemetry_enabled: true, telemetry_passphrases: {}, gamelog_enabled: true, org_name: "Patriot Industries", game_version: "",
   };
 
   const term = (name, station, planet, sys = "Stanton") => ({ terminal_name: name, space_station_name: station, planet_name: planet, star_system_name: sys, date_modified: (now / 1000) - 3600 * 5 });
@@ -591,7 +598,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     remove_refinery_job: () => null,
     get_autostart: () => false,
     set_autostart: ({ on }) => on,
-    get_state: () => ({
+    get_state: () => (mockAcc(), {
       game: { version: "4.10.201.48085", patch: "4.10.0", branch: "sc-alpha-4.10.0", build: "13220821", channel: "LIVE" },
       snapshot, handle: "PatriotPilot", channel: mockChan.channel, channel_mode: mockChan.mode, history_channels: ["LIVE", "PTU"],
       installs: [{ channel: "LIVE", dir: "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE", playing: mockChan.channel === "LIVE" }, { channel: "PTU", dir: "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\PTU", playing: mockChan.channel === "PTU" }],
@@ -607,7 +614,9 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     }),
     get_raw_telemetry: () => ({ actor: { state: { playerName: snapshot.player_name, uecBalance: String(balance), location: { hierarchy: snapshot.location.map((d) => ({ displayName: d })) } } } }),
     get_settings: () => ({ ...settings }),
-    save_settings: ({ settings: s }) => Object.assign(settings, s),
+    save_settings: ({ settings: s }) => { Object.assign(settings, s); mockAcc(); },
+    switch_account: ({ name }) => { const all = [settings.handle, ...(settings.alt_handles || [])]; const h = all.find((x) => x && x.toLowerCase() === (name || "").toLowerCase());
+      if (name && !h) throw "That isn't one of your accounts"; settings.account = !name || h === settings.handle ? "" : h; mockAcc(); emit({ kind: "telemetry", ...snapshot }); return null; },
     setup_schema: () => ({ files_found: 212, files_saved: ["sc/game/telemetry/v1/telemetry.proto"], service: "sc.game.telemetry.v1.GameTelemetryService", method: "TelemetryStream" }),
     enable_game_telemetry: () => ["Demo mode: nothing was changed."],
     // The other install's history: a few made-up PTU entries.

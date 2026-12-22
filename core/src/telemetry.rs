@@ -425,6 +425,7 @@ pub fn snapshot_from_state(state: &Value) -> Snapshot {
         qt_destination: s(&["vehicle", "state", "quantumTravel", "destination"]),
         location_source: None,
         log_place: None,
+        account: None,
         location_at: None,
         locomotion: enum_word(crate::json::get_path(state, &["actor", "state", "locomotion"]), "ACTOR_LOCOMOTION_STATE_"),
         vitals: crate::json::get_path(state, &["actor", "vitals"]).cloned(),

@@ -16,7 +16,15 @@ pub struct Settings {
     /// extracted from the game into the app's data folder.
     pub schema_path: String,
     /// Your in-game handle. Empty = learn it from telemetry / Game.log.
+    /// With alt accounts, this is your main account.
     pub handle: String,
+    /// Your other RSI accounts (alts). Each keeps its own history.
+    #[serde(default)]
+    pub alt_handles: Vec<String>,
+    /// The RSI account Bastion is showing: "" = your main account (`handle`).
+    /// Only ever changed by you.
+    #[serde(default)]
+    pub account: String,
     pub uex_token: String,
     pub telemetry_enabled: bool,
     /// The game's telemetry passphrase for each channel ("LIVE", "PTU", …),
@@ -83,6 +91,8 @@ impl Default for Settings {
             grpc_addr: DEFAULT_GRPC_ADDR.into(),
             schema_path: String::new(),
             handle: String::new(),
+            alt_handles: vec![],
+            account: String::new(),
             uex_token: String::new(),
             telemetry_enabled: true,
             telemetry_passphrases: Default::default(),

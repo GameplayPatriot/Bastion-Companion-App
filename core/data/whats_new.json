@@ -1,4 +1,11 @@
 {
+  "0.4.3-beta.3": [
+    "Several RSI accounts: add your alts in Settings \u203a Setup. Each account keeps its own transactions, kill feed, inventory, hangar, play time, blueprints and contracts. Your existing history stays with your main account",
+    "Switch accounts from the bottom bar (click your handle) or your picture's menu. Bastion never switches by itself",
+    "If the game is logged into a different one of your accounts than the one Bastion shows, Bastion stops recording and offers to switch, so one account's play never ends up in another's history",
+    "Social Tools always use your main account. Bug reports hide your alt handles too",
+    "Your picture's menu: \"Switch account\" is now \"Switch Discord account\", to tell it apart"
+  ],
   "0.4.3-beta.2": [
     "Report a bug: add up to 3 screenshots. Use Add screenshot, paste one with Ctrl+V (Win+Shift+S takes one), or drag a picture in. They're shrunk to keep reports small and sent as they are, so crop anything private first",
     "Bug reports now reach the developer in a private Discord channel",

@@ -870,6 +870,12 @@ async fn get_transactions(engine: Eng<'_>, channel: Option<String>) -> Res<Vec<p
 
 /// Which install to follow: "auto" (the one being played) or "LIVE", "PTU", …
 #[tauri::command]
+async fn switch_account(engine: Eng<'_>, name: String) -> Res<()> {
+    let engine = engine.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || engine.switch_account(&name)).await.map_err(err)?.map_err(err)
+}
+
+#[tauri::command]
 async fn set_channel_mode(engine: Eng<'_>, mode: String) -> Res<String> {
     let engine = engine.inner().clone();
     tauri::async_runtime::spawn(async move { engine.set_channel_mode(&mode) }).await.map_err(err)?.map_err(err)
@@ -1253,6 +1259,7 @@ pub fn run() {
             startup_question,
             choose_mode,
             set_channel_mode,
+            switch_account,
             set_splash,
             preview_splash,
             close_splash,
