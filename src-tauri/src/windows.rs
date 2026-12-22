@@ -9,6 +9,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 pub const MINI: &str = "mini";
 pub const OVERLAY: &str = "overlay";
+pub const TOUCH: &str = "touch";
 
 /// Hidden with the overlay hotkey (until pressed again).
 static OVERLAY_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -217,6 +218,167 @@ pub fn toggle_mini(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+// ---------------------------------------------------------------------------
+// Touch screen: a borderless, full-screen dashboard on the display the player
+// picked. It never takes focus from the game, so tapping it doesn't pull the
+// keyboard away from Star Citizen.
+// ---------------------------------------------------------------------------
+
+#[derive(serde::Serialize)]
+pub struct MonitorInfo {
+    pub id: String,
+    pub label: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub scale: f64,
+    pub primary: bool,
+    /// Bastion's main window is on this display.
+    pub main_here: bool,
+}
+
+fn monitor_id(m: &tauri::Monitor) -> String {
+    let (p, s) = (m.position(), m.size());
+    m.name().cloned().unwrap_or_else(|| format!("{}x{}@{},{}", s.width, s.height, p.x, p.y))
+}
+
+pub fn monitors(app: &AppHandle) -> Vec<MonitorInfo> {
+    let Ok(list) = app.available_monitors() else { return vec![] };
+    let at = |m: &tauri::Monitor| (m.position().x, m.position().y);
+    let primary = app.primary_monitor().ok().flatten().map(|m| at(&m));
+    let main = app.get_webview_window("main").and_then(|w| w.current_monitor().ok().flatten()).map(|m| at(&m));
+    list.iter()
+        .enumerate()
+        .map(|(i, m)| MonitorInfo {
+            id: monitor_id(m),
+            label: format!("Display {}", i + 1),
+            x: m.position().x,
+            y: m.position().y,
+            width: m.size().width,
+            height: m.size().height,
+            scale: m.scale_factor(),
+            primary: primary == Some(at(m)),
+            main_here: main == Some(at(m)),
+        })
+        .collect()
+}
+
+/// The display picked for the touch screen: by name, else by size.
+fn touch_monitor(app: &AppHandle) -> Option<tauri::Monitor> {
+    let t = engine(app).settings().touch;
+    if t.monitor.is_empty() {
+        return None;
+    }
+    let list = app.available_monitors().ok()?;
+    list.iter()
+        .find(|m| monitor_id(m) == t.monitor)
+        .or_else(|| list.iter().find(|m| !t.monitor_size.is_empty() && format!("{}x{}", m.size().width, m.size().height) == t.monitor_size))
+        .cloned()
+}
+
+fn place_touch(w: &tauri::WebviewWindow, m: &tauri::Monitor) {
+    let (p, s) = (*m.position(), *m.size());
+    // Move first (the window may change scale on the new display), then size, then move again.
+    let _ = w.set_position(tauri::PhysicalPosition::new(p.x, p.y));
+    let _ = w.set_size(tauri::PhysicalSize::new(s.width, s.height));
+    let _ = w.set_position(tauri::PhysicalPosition::new(p.x, p.y));
+}
+
+pub fn touch_open(app: &AppHandle) -> bool {
+    app.get_webview_window(TOUCH).map(|w| w.is_visible().unwrap_or(false)).unwrap_or(false)
+}
+
+fn emit_touch(app: &AppHandle, open: bool) {
+    let _ = app.emit("touch-changed", open);
+}
+
+/// Show or hide the touch screen. Async callers only (window creation).
+pub fn set_touch(app: &AppHandle, on: bool) -> Result<(), String> {
+    if !on {
+        if let Some(w) = app.get_webview_window(TOUCH) {
+            let _ = w.hide();
+        }
+        emit_touch(app, false);
+        return Ok(());
+    }
+    let Some(m) = touch_monitor(app) else {
+        return Err(if engine(app).settings().touch.monitor.is_empty() {
+            "Pick which display the touch screen goes on first.".into()
+        } else {
+            "The display picked for the touch screen isn't connected. Pick another in Settings › Window & pop-out.".into()
+        });
+    };
+    if let Some(w) = app.get_webview_window(TOUCH) {
+        place_touch(&w, &m);
+        let _ = w.show();
+        let _ = w.set_focusable(false);
+        emit_touch(app, true);
+        return Ok(());
+    }
+    // Created hidden; the page calls `touch_ready` once it has drawn.
+    WebviewWindowBuilder::new(app, TOUCH, WebviewUrl::App("touch.html".into()))
+        .title("Bastion – Touch screen")
+        .decorations(false)
+        .resizable(false)
+        .skip_taskbar(true)
+        .focused(false)
+        .visible(false)
+        .build()
+        .map_err(|e| {
+            let m = format!("Couldn't open the touch screen: {e}");
+            pi_core::applog::error(&m);
+            m
+        })?;
+    if let Some(w) = app.get_webview_window(TOUCH) {
+        place_touch(&w, &m);
+    }
+    crate::icon::apply(app);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio_sleep(3000).await;
+        if let Some(w) = app.get_webview_window(TOUCH) {
+            if !w.is_visible().unwrap_or(false) {
+                touch_ready(&app);
+            }
+        }
+    });
+    Ok(())
+}
+
+pub fn toggle_touch(app: &AppHandle) -> Result<(), String> {
+    set_touch(app, !touch_open(app))
+}
+
+/// Called by the touch page once it has drawn itself.
+pub fn touch_ready(app: &AppHandle) {
+    let Some(w) = app.get_webview_window(TOUCH) else { return };
+    if let Some(m) = touch_monitor(app) {
+        place_touch(&w, &m);
+    }
+    let _ = w.show();
+    let _ = w.set_focusable(false);
+    emit_touch(app, true);
+}
+
+/// Open the touch screen at start-up if the player asked for that.
+pub fn touch_at_start(app: &AppHandle) {
+    if !engine(app).settings().touch.auto_open {
+        return;
+    }
+    let h = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio_sleep(1500).await;
+        if let Err(e) = set_touch(&h, true) {
+            pi_core::applog::warn(&format!("Touch screen at start-up: {e}"));
+        }
+    });
+}
+
+fn same_key(setting: &str, shortcut: &tauri_plugin_global_shortcut::Shortcut) -> bool {
+    setting.trim().parse::<tauri_plugin_global_shortcut::Shortcut>().map(|k| k.id() == shortcut.id()).unwrap_or(false)
+}
+
 async fn tokio_sleep(ms: u64) {
     tauri::async_runtime::spawn_blocking(move || std::thread::sleep(std::time::Duration::from_millis(ms)))
         .await
@@ -269,6 +431,13 @@ pub fn register_hotkey(app: &AppHandle) -> Result<(), String> {
     let s = engine(app).settings();
     *OVERLAY_HOTKEY_ERR.lock().unwrap() = None;
     register_overlay_hotkey(app, 0);
+    let tk = s.touch.hotkey.trim().to_string();
+    if !tk.is_empty() && !tk.eq_ignore_ascii_case(s.mini_hotkey.trim()) {
+        match gs.register(tk.as_str()) {
+            Ok(_) => pi_core::applog::info(&format!("Touch screen hotkey: {tk}")),
+            Err(e) => pi_core::applog::warn(&format!("Couldn't use the touch screen hotkey \"{tk}\": {e}")),
+        }
+    }
     let key = s.mini_hotkey.trim().to_string();
     if key.is_empty() {
         return Ok(());
@@ -333,6 +502,11 @@ fn register_overlay_hotkey(app: &AppHandle, attempt: u32) {
 
 pub fn apply_settings(app: &AppHandle) -> Result<(), String> {
     let _ = sync_overlay(app);
+    if touch_open(app) {
+        if let (Some(w), Some(m)) = (app.get_webview_window(TOUCH), touch_monitor(app)) {
+            place_touch(&w, &m);
+        }
+    }
     if let Some(w) = app.get_webview_window(MINI) {
         let s = engine(app).settings();
         let _ = w.set_always_on_top(s.mini_on_top);
@@ -344,8 +518,16 @@ pub fn apply_settings(app: &AppHandle) -> Result<(), String> {
 pub fn global_shortcut_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri_plugin_global_shortcut::Builder::new()
         .with_handler(|app, shortcut, event| {
-            let ov = engine(app).settings().overlay.hotkey;
-            let is_overlay = ov.trim().parse::<tauri_plugin_global_shortcut::Shortcut>().map(|k| k.id() == shortcut.id()).unwrap_or(false);
+            let st = engine(app).settings();
+            if same_key(&st.touch.hotkey, shortcut) && !same_key(&st.mini_hotkey, shortcut) {
+                if event.state == ShortcutState::Pressed {
+                    if let Err(e) = toggle_touch(app) {
+                        pi_core::applog::warn(&e);
+                    }
+                }
+                return;
+            }
+            let is_overlay = same_key(&st.overlay.hotkey, shortcut);
             if is_overlay {
                 if event.state == ShortcutState::Pressed {
                     toggle_overlay_hidden(app);
@@ -366,6 +548,7 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
         .text("show", "Open Bastion")
         .text("mini", "Show / hide pop-out")
         .text("overlay", "Show / hide overlay")
+        .text("touch", "Show / hide touch screen")
         .separator()
         .text("quit", "Quit")
         .build()?;
@@ -379,6 +562,11 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
                 let _ = toggle_mini(app);
             }
             "overlay" => toggle_overlay_hidden(app),
+            "touch" => {
+                if let Err(e) = toggle_touch(app) {
+                    pi_core::applog::warn(&e);
+                }
+            }
             "quit" => app.exit(0),
             _ => {}
         })
@@ -401,6 +589,12 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
     if window.label() == MINI {
         api.prevent_close();
         let _ = window.hide();
+        return;
+    }
+    if window.label() == TOUCH {
+        api.prevent_close();
+        let _ = window.hide();
+        emit_touch(app, false);
         return;
     }
     if window.label() != "main" {
@@ -741,6 +935,7 @@ fn finish_start_up(app: &AppHandle) {
         if let Some(w) = h.get_webview_window("splash") {
             let _ = w.close();
         }
+        touch_at_start(&h);
     });
 }
 

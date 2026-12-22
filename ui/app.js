@@ -5,7 +5,7 @@
 // ---------------------------------------------------------------------------
 const T = window.__TAURI__;
 const api = T
-  ? { invoke: T.core.invoke, listen: T.event.listen }
+  ? { invoke: T.core.invoke, listen: T.event.listen, emit: T.event.emit }
   : window.MockBackend;
 
 // ---------------------------------------------------------------------------
@@ -53,6 +53,7 @@ const ago = (iso) => {
 };
 
 function toast(msg, kind = "") {
+  if (typeof TOUCH !== "undefined" && TOUCH) return; // the touch screen stays clean
   const t = el("div", { class: "toast " + kind }, msg);
   $("#toast").append(t);
   setTimeout(() => t.remove(), kind === "error" ? 7000 : 4000);
@@ -97,11 +98,15 @@ const S = {
 
 const me = () => S.state.handle || "You";
 const MINI = document.body.classList.contains("mini") || /mini\.html$/.test(location.pathname);
+// The touch screen window (touch.html, drawn by touch.js).
+const TOUCH = document.body.classList.contains("touch");
+// Either of the small side windows (not the main window).
+const SIDE = MINI || TOUCH;
 
 // Re-render the current page, but never while someone is typing in it.
 let pendingRender = false;
 function refresh(pages) {
-  if (pages && !MINI && !pages.includes(S.page)) return;
+  if (pages && !SIDE && !pages.includes(S.page)) return;
   const a = document.activeElement;
   if (a && $("#main").contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) {
     pendingRender = true;
@@ -134,9 +139,9 @@ function render() {
 }
 
 function renderNow() {
-  const fn = MINI ? miniView : PAGES[S.page] || PAGES.dashboard;
+  const fn = TOUCH ? touchView : MINI ? miniView : PAGES[S.page] || PAGES.dashboard;
   const scroll = $("#main").scrollTop;
-  $("#main").replaceChildren(fn());
+  $("#main").replaceChildren(...[SIDE ? null : accountBar(), fn()].filter(Boolean));
   $("#main").scrollTop = scroll;
   renderCorner();
   updateRail();
@@ -504,7 +509,12 @@ function updateStatusBar() {
         ready ? el("span", { class: "pos" }, `Refinery: ${ready} ready`) : null,
         next ? el("span", { class: "warn" }, `${ready ? " · " : "Refinery: "}${fmtDur(next.left / 60)} left`) : null)
     : null);
-  setKids($("#sb-pilot"), [S.state?.handle, S.state?.org_name].filter(Boolean).join(" · "));
+  const acc = S.state?.snapshot?.account;
+  const who = acc?.alts?.length ? acc.showing : S.state?.handle;
+  setKids($("#sb-pilot"), acc?.alts?.length
+    ? el("button", { class: "sb-acc" + (acc.recording ? "" : " warn"), title: "Switch RSI account", "aria-haspopup": "menu", onclick: (e) => openAccountMenu(e.currentTarget) },
+        acc.recording ? null : el("span", { class: "sb-dot warn", "aria-hidden": "true" }), [who, S.state?.org_name].filter(Boolean).join(" · "), " ▾")
+    : [who, S.state?.org_name].filter(Boolean).join(" · "));
 }
 
 // ---------------------------------------------------------------------------
@@ -512,7 +522,7 @@ function updateStatusBar() {
 // ---------------------------------------------------------------------------
 const PAL = { open: false, items: [], sel: 0, seq: 0, timer: null };
 const PAGE_WORDS = { kills: "kill feed deaths combat", transactions: "money wallet auec", hangar: "ships fleet", contracts: "contracts missions objectives hauling bounty delivery accepted completed failed", session: "session performance fps frame time gpu vram ping packet loss server shard activity mining", routes: "route planner hauling haul contracts missions delivery cargo stops pickup drop off", inventory: "items stash",
-  market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", refinery: "refine ore yield", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "options setup theme colours colors look terminal teal industrial mfd start-up startup splash loading screen ptu live eptu version channel", home: "org home social", crew: "members location social org", trade: "board buy sell listings wts wtb chat pickup social", calendar: "calendar events ops operations free fly patch ptu schedule rsvp social", fleet: "org fleet ships social", stats: "org stats leaderboard social", orgdir: "orgs org directory recruiting social", friends: "friends social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
+  market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", refinery: "refine ore yield", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "touch screen touchscreen xeneon edge tablet second display options setup theme colours colors look terminal teal industrial mfd start-up startup splash loading screen ptu live eptu version channel", home: "org home social", crew: "members location social org", trade: "board buy sell listings wts wtb chat pickup social", calendar: "calendar events ops operations free fly patch ptu schedule rsvp social", fleet: "org fleet ships social", stats: "org stats leaderboard social", orgdir: "orgs org directory recruiting social", friends: "friends social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
 
 function openPalette(text = "") {
   const back = $("#palette");
@@ -4263,7 +4273,7 @@ function profileAvatar(size) {
 function renderCorner() {
   const box = document.getElementById("me-corner");
   if (!box) return;
-  if (MINI) { box.replaceChildren(); box.hidden = true; return; }
+  if (SIDE) { box.replaceChildren(); box.hidden = true; return; }
   box.hidden = false;
   const a = AUTH.status;
   if (!a) { authRefresh(); box.replaceChildren(); return; }
@@ -4286,8 +4296,9 @@ function renderCorner() {
       item("Two-step sign-in", () => go("profile"), a.factors?.some((f) => f.status === "verified") ? "On" : "Off"),
       item("Settings", () => go("settings"), "App settings"),
       STAFF.role ? item("Admin dashboard", () => go("staff"), STAFF.role === "owner" ? "Owner" : "Staff") : null,
+      ...rsiAccountMenu(item),
       el("div", { class: "me-sep" }),
-      item("Switch account", switchAccount),
+      item("Switch Discord account", switchAccount),
       item("Sign out of Social Tools", authSignOut)) : null,
     open ? el("div", { class: "me-scrim", onclick: close }) : null].filter(Boolean));
 }
@@ -6347,7 +6358,9 @@ function settingsView(s) {
             installs.map((i) => el("option", { value: i.channel, selected: mode === i.channel }, `Always ${i.channel}`))),
             "Each version keeps its own wallet, transactions, deaths and inventory. Blueprints only count on LIVE");
         })(),
-        srow("Your handle", text("handle", "Your handle", S.state?.handle ? `${S.state.handle} (found by itself)` : "Found by itself"), "Only if Bastion gets it wrong"),
+        srow((s.alt_handles || []).length ? "Main RSI account" : "Your handle", text("handle", "Your handle", S.state?.handle ? `${S.state.handle} (found by itself)` : "Found by itself"),
+          (s.alt_handles || []).length ? "Your main handle. Social Tools always use this one" : "Only if Bastion gets it wrong"),
+        altAccountsRow(s, commit),
         srow("Org name", text("org_name", "Org name", "Patriot Industries"), "Shown under the Bastion name"),
       ]),
       sgroup("Telemetry", [
@@ -6393,6 +6406,7 @@ function settingsView(s) {
         srow("Don't take focus from the game", sw("mini_no_focus", "Don't take focus", true), "Turn off if the pop-out shows up blank"),
         srow("Try it", el("button", { onclick: () => api.invoke("toggle_mini").catch((e) => toast(String(e), "error")) }, "Show / hide pop-out")),
       ], "Set Star Citizen to Borderless Windowed (Graphics › Window Mode) to see the pop-out over the game."),
+      touchSettingsGroup(s, commit),
     ] },
     { id: "updates", label: "Updates", status: () => {
       const st = S.release?.status;
@@ -6624,6 +6638,91 @@ function aboutSection() {
     "Prices, shops and ships for sale: UEX Corp (uexcorp.space).", el("br"),
     "Default keybinds: Star Citizen Wiki, Guide:Controls (starcitizen.tools, CC BY-SA 4.0).", el("br"),
     "Fan-made and free. Not affiliated with Cloud Imperium Games or Roberts Space Industries.")]);
+}
+
+// ---------------------------------------------------------------------------
+// Touch screen button (title bar, beside the pop-out). The first click asks
+// which display; after that a click opens or closes it. Right-click: the menu.
+// ---------------------------------------------------------------------------
+function touchButton(on) {
+  const b = $("#touch-btn");
+  if (!b) return;
+  b.classList.toggle("active", on);
+  b.classList.toggle("touch-on", on);
+  b.title = on ? "Touch screen is open. Click to close it (right-click for options)" : "Touch screen: a full-screen dashboard on another display (right-click for options)";
+}
+async function touchClick(btn, menu) {
+  const st = await call("get_settings").catch(() => null);
+  if (!st) return;
+  if (!menu && st.touch?.monitor) return api.invoke("toggle_touch").catch((e) => { toast(String(e), "error"); touchMenu(btn, st); });
+  touchMenu(btn, st);
+}
+const monLabel = (m) => `${m.label} · ${m.width} × ${m.height}${m.scale && m.scale !== 1 ? ` · ${Math.round(m.scale * 100)}%` : ""}`;
+const monNote = (m) => [m.main_here ? "Bastion is on this one" : m.primary ? "Main display" : "", m.width / m.height >= 2.2 ? "Short and wide, like a touch strip" : m.height > m.width ? "Upright" : ""].filter(Boolean).join(" · ");
+async function touchMenu(btn, st) {
+  document.querySelector(".touch-pop")?.remove();
+  const mons = await call("list_monitors").catch(() => []);
+  const t = { ...(st.touch || {}) };
+  let pick = mons.find((m) => m.id === t.monitor) || mons.find((m) => !m.main_here && m.width / m.height >= 2.2) || mons.find((m) => !m.main_here) || mons[0];
+  const pop = el("div", { class: "touch-pop", role: "dialog", "aria-label": "Touch screen" });
+  const close = () => { pop.remove(); document.removeEventListener("mousedown", away, true); };
+  const away = (e) => { if (!pop.contains(e.target) && e.target !== btn && !btn.contains(e.target)) close(); };
+  const draw = () => {
+    const xs = mons.map((m) => m.x), ys = mons.map((m) => m.y);
+    const minX = Math.min(...xs), minY = Math.min(...ys);
+    const maxX = Math.max(...mons.map((m) => m.x + m.width)), maxY = Math.max(...mons.map((m) => m.y + m.height));
+    const k = Math.min(380 / Math.max(1, maxX - minX), 96 / Math.max(1, maxY - minY));
+    setKids(pop,
+      el("div", { class: "tp-head" }, el("b", {}, "Touch screen"), el("span", { class: "faint" }, "A full-screen dashboard you can tap")),
+      mons.length ? [
+        el("div", { class: "label" }, "Show it on"),
+        el("div", { class: "tp-map", style: `height:${Math.round((maxY - minY) * k) + 8}px` }, mons.map((m, i) => el("button", { class: "tp-mon" + (m === pick ? " on" : ""), title: monLabel(m),
+          style: `left:${Math.round((m.x - minX) * k)}px;top:${Math.round((m.y - minY) * k)}px;width:${Math.max(18, Math.round(m.width * k) - 3)}px;height:${Math.max(14, Math.round(m.height * k) - 3)}px`,
+          onclick: () => { pick = m; draw(); } }, String(i + 1)))),
+        mons.map((m) => el("button", { class: "tp-row" + (m === pick ? " on" : ""), onclick: () => { pick = m; draw(); } }, el("span", { class: "tp-radio" }),
+          el("span", { class: "grow" }, el("b", {}, monLabel(m)), monNote(m) ? el("div", { class: "faint", style: "font-size:12px" }, monNote(m)) : null))),
+        el("div", { class: "row", style: "justify-content:space-between;margin-top:4px" }, el("span", {}, "Open when Bastion starts"),
+          switchEl(!!t.auto_open, "Open when Bastion starts", (v) => { t.auto_open = v; })),
+        el("div", { class: "row", style: "gap:8px;margin-top:6px" },
+          el("button", { class: "primary grow", onclick: async () => {
+            t.monitor = pick.id; t.monitor_size = `${pick.width}x${pick.height}`;
+            try { await call("set_touch_settings", { touch: t }); await api.invoke("set_touch", { on: true }); close(); } catch (e) { toast(String(e), "error"); }
+          } }, `Open on ${pick.label}`),
+          st.touch?.monitor ? el("button", { onclick: () => { api.invoke("set_touch", { on: false }).catch(() => {}); close(); } }, "Close it") : null),
+        el("div", { class: "faint", style: "font-size:12px;line-height:1.45" }, "Opens full screen there, with no title bar, and never takes the keyboard from the game. Bastion keeps a layout for each screen: tap ✎ Edit on it to choose panels, tabs, theme, touch size and more. Hotkey: " + (t.hotkey || "Alt+Shift+T") + "."),
+      ] : el("div", { class: "faint" }, "Couldn't list your displays."));
+  };
+  draw();
+  document.body.append(pop);
+  const r = btn.getBoundingClientRect();
+  pop.style.top = Math.round(r.bottom + 6) + "px";
+  pop.style.right = Math.max(8, Math.round(innerWidth - r.right - 60)) + "px";
+  setTimeout(() => document.addEventListener("mousedown", away, true), 0);
+}
+
+// Settings › Window & pop-out › Touch screen.
+function touchSettingsGroup(s, commit) {
+  s.touch = s.touch || {};
+  const t = s.touch;
+  const sel = el("select", { "aria-label": "Touch screen display", onchange: (e) => {
+    const m = (sel._mons || []).find((x) => x.id === e.target.value);
+    t.monitor = m ? m.id : ""; t.monitor_size = m ? `${m.width}x${m.height}` : ""; commit("Touch screen display");
+  } }, el("option", { value: "" }, "Loading…"));
+  call("list_monitors").then((mons) => {
+    sel._mons = mons;
+    setKids(sel, el("option", { value: "", selected: !t.monitor }, "Not picked yet"),
+      mons.map((m) => el("option", { value: m.id, selected: m.id === t.monitor }, monLabel(m) + (monNote(m) ? ` (${monNote(m)})` : ""))),
+      t.monitor && !mons.some((m) => m.id === t.monitor) ? el("option", { value: t.monitor, selected: true }, `Not connected (${t.monitor_size || t.monitor})`) : null);
+  }).catch(() => setKids(sel, el("option", { value: t.monitor || "" }, t.monitor || "Couldn't list displays")));
+  const swT = (key, label) => switchEl(!!t[key], label, (v) => { t[key] = v; commit(label); });
+  return sgroup("Touch screen", [
+    srow("Display", sel, "Where the touch dashboard opens, full screen"),
+    srow("Open when Bastion starts", swT("auto_open", "Open the touch screen when Bastion starts"), "Only if that display is connected"),
+    srow("Close when the game closes", swT("close_with_game", "Close the touch screen when the game closes")),
+    srow("Touch screen hotkey", el("input", { type: "text", value: t.hotkey ?? "Alt+Shift+T", placeholder: "e.g. Alt+Shift+T", "aria-label": "Touch screen hotkey", style: "width:180px",
+      onchange: (e) => { t.hotkey = e.target.value; commit("Touch screen hotkey"); } }), "Shows or hides it, also while the game is in front"),
+    srow("Try it", el("button", { onclick: () => api.invoke("toggle_touch").catch((e) => toast(String(e), "error")) }, "Show / hide touch screen")),
+  ], "Panels, tabs, theme, touch size and accessibility are set on the touch screen itself: tap ✎ Edit, then ⚙ Options.");
 }
 
 // ---------------------------------------------------------------------------
@@ -7176,12 +7275,14 @@ function onCore(ev) {
       break;
     case "theme_changed":
       applyTheme(ev.theme);
+      if (S.state) S.state.theme = ev.theme;
+      if (TOUCH) render();
       break;
     case "blueprints_changed":
       PAGES.blueprints?.redraw?.();
       break;
     case "blueprint_received":
-      if (!MINI) {
+      if (!SIDE) {
         const [setName, have, of] = ev.set || [];
         const extra = setName && have === of ? ` That completes your ${setName} set!` : setName ? ` ${setName} set: ${have} of ${of}.` : "";
         toast(ev.wanted ? `On your wanted list: ${ev.name}!${extra}` : `Blueprint received: ${ev.name}.${extra}`, "good");
@@ -8721,12 +8822,17 @@ PAGES.cargo = () => {
   wireTooltips();
   if ($("#sections")) showSection(SECTION_OF[S.page] || "pilot");
   $("#popout-btn")?.addEventListener("click", () => api.invoke("toggle_mini").catch((e) => toast(String(e), "error")));
+  $("#touch-btn")?.addEventListener("click", (e) => touchClick(e.currentTarget));
+  $("#touch-btn")?.addEventListener("contextmenu", (e) => { e.preventDefault(); touchClick(e.currentTarget, true); });
   $("#mini-open")?.addEventListener("click", () => api.invoke("show_main").catch(() => {}));
   $("#mini-close")?.addEventListener("click", () => api.invoke("toggle_mini").catch(() => {}));
   if (MINI) call("get_inventory").then((inv) => { S.inv = inv; }).catch(() => {});
   await api.listen("core", (e) => onCore(e.payload));
   await api.listen("auth-changed", (e) => authChanged(e.payload));
-  if (!MINI) {
+  if (!SIDE) {
+    await api.listen("touch-changed", (e) => touchButton(!!e.payload));
+    await api.listen("touch-go", (e) => { if (PAGES[e.payload]) go(e.payload); });
+    api.invoke("touch_is_open").then((on) => touchButton(!!on)).catch(() => {});
     await api.listen("release", (e) => {
       const before = S.release?.status;
       S.release = e.payload;
@@ -8736,7 +8842,11 @@ PAGES.cargo = () => {
     S.release = await call("release_status").catch(() => null);
   }
   await reloadAll();
-  if (!MINI) {
+  if (TOUCH) {
+    S.refJobs = (await call("refinery_jobs").catch(() => [])) || [];
+    setInterval(async () => { S.refJobs = (await call("refinery_jobs").catch(() => S.refJobs)) || []; }, 30000);
+  }
+  if (!SIDE) {
     if (S.state.welcome_done === false) S.welcomePending = true;
     else showWhatsNew();
     S.refJobs = (await call("refinery_jobs").catch(() => [])) || [];
@@ -8750,6 +8860,10 @@ PAGES.cargo = () => {
   if (S.state.snapshot?.uec_balance != null && S.state.session_net != null) S.state.session_start = S.state.snapshot.uec_balance - S.state.session_net;
   updateStatus();
   render();
+  if (TOUCH) {
+    setTimeout(() => api.invoke("touch_ready").catch(() => {}), 50);
+    return;
+  }
   if (!MINI) {
     // Plain timer (the window is still hidden): close the start-up screen and show us.
     setTimeout(() => api.invoke("app_ready").catch(() => {}), 50);
@@ -8913,3 +9027,86 @@ async function showLegal(name, title) {
   try { LEGAL.text = await (await fetch("legal/" + name)).text(); } catch (e) { LEGAL.text = "Couldn't open it: " + e; }
   render();
 }
+
+// ---------------------------------------------------------------------------
+// Several RSI accounts: your main plus alts, each with its own history. Only
+// you switch; Bastion never does. If the game is logged into a different one
+// of your accounts, Bastion stops recording and says so.
+// ---------------------------------------------------------------------------
+const accInfo = () => S.state?.snapshot?.account || null;
+const accList = (a) => [a.main, ...(a.alts || [])].filter(Boolean);
+async function useAccount(name) {
+  try {
+    await call("switch_account", { name });
+    S.state = await call("get_state");
+    updateStatus(); render();
+    toast(`Now showing ${name || accInfo()?.main || "your main account"}. Each account keeps its own history.`, "good");
+  } catch (e) { toast(String(e), "error"); }
+}
+function rsiAccountMenu(item) {
+  const a = accInfo();
+  if (!a?.alts?.length) return [];
+  return [el("div", { class: "me-sep" }), el("div", { class: "me-label faint" }, "RSI account"),
+    ...accList(a).map((h) => item((a.showing || "").toLowerCase() === h.toLowerCase() ? "✓ " + h : h, () => useAccount(h), h === a.main ? "Main" : "Alt"))];
+}
+function openAccountMenu(anchor) {
+  document.querySelector(".acc-pop")?.remove();
+  const a = accInfo();
+  if (!a) return;
+  const r = anchor.getBoundingClientRect();
+  const pop = el("div", { class: "acc-pop card", role: "menu", style: `left:${Math.max(8, r.left)}px;bottom:${window.innerHeight - r.top + 6}px` },
+    el("div", { class: "faint", style: "font-size:11px;letter-spacing:.08em;padding:2px 8px 6px" }, "RSI ACCOUNT"),
+    accList(a).map((h) => {
+      const on = (a.showing || "").toLowerCase() === h.toLowerCase();
+      const inGame = (a.in_game || "").toLowerCase() === h.toLowerCase();
+      return el("button", { class: "me-item" + (on ? " on" : ""), role: "menuitemradio", "aria-checked": String(on), onclick: () => { pop.remove(); if (!on) useAccount(h); } },
+        el("span", {}, on ? "✓ " : "", h), el("small", { class: "faint" }, [h === a.main ? "Main" : "Alt", inGame ? "in game" : ""].filter(Boolean).join(" · ")));
+    }),
+    el("div", { class: "me-sep" }),
+    el("button", { class: "me-item", onclick: () => { pop.remove(); goSettings("setup"); } }, "Manage accounts…"));
+  document.body.append(pop);
+  setTimeout(() => document.addEventListener("click", function off(e) { if (!pop.contains(e.target)) { pop.remove(); document.removeEventListener("click", off); } }), 0);
+}
+// The game is logged into another account than the one shown.
+function accountBar() {
+  const a = accInfo();
+  if (!a || a.recording || !a.in_game || !a.alts?.length) return null;
+  const known = accList(a).find((h) => h.toLowerCase() === a.in_game.toLowerCase());
+  return el("div", { class: "acc-bar", role: "status" },
+    el("span", { class: "sb-dot warn", "aria-hidden": "true" }),
+    el("span", { class: "grow" }, el("b", {}, `Star Citizen is logged in as ${a.in_game}`), ` but Bastion is showing ${a.showing}, so this session isn't being recorded.`),
+    known
+      ? el("button", { class: "small primary", onclick: () => useAccount(known) }, `Switch to ${known}`)
+      : el("button", { class: "small primary", onclick: async () => {
+          const s = await call("get_settings");
+          s.alt_handles = [...(s.alt_handles || []), a.in_game];
+          try { await call("save_settings", { settings: s }); await useAccount(a.in_game); } catch (e) { toast(String(e), "error"); }
+        } }, `Add ${a.in_game} as an alt`));
+}
+// Settings › Setup: your alt accounts.
+function altAccountsRow(s, commit) {
+  const box = el("div", { class: "alt-list" });
+  const input = el("input", { type: "text", placeholder: "Alt handle", "aria-label": "Add an alt RSI handle", style: "width:160px", spellcheck: "false" });
+  const draw = () => setKids(box,
+    (s.alt_handles || []).map((h, i) => el("span", { class: "alt-chip" }, h,
+      el("button", { class: "icon-x", "aria-label": `Remove ${h}`, title: `Remove ${h}. Its history stays saved and comes back if you add it again`,
+        onclick: () => { s.alt_handles = s.alt_handles.filter((_, j) => j !== i); commit("Alt removed"); draw(); } }, "✕"))),
+    el("span", { class: "row", style: "gap:6px" }, input, el("button", { class: "small", onclick: add }, "Add")));
+  function add() {
+    const h = cleanHandle(input.value);
+    if (!h) return;
+    const main = s.handle?.trim() || S.state?.handle || "";
+    if (!main) { toast("Set your main handle first", "error"); return; }
+    if ([main, ...(s.alt_handles || [])].some((x) => (x || "").toLowerCase() === h.toLowerCase())) { toast("That account is already there", "error"); return; }
+    if (!s.handle?.trim()) s.handle = main;
+    s.alt_handles = [...(s.alt_handles || []), h];
+    input.value = "";
+    commit("Alt added"); draw();
+  }
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") add(); });
+  draw();
+  return srow("Other RSI accounts (alts)", box,
+    "Each account keeps its own transactions, kill feed, inventory, hangar, play time, blueprints and contracts. Switch from the bottom bar or your picture's menu");
+}
+const cleanHandle = (v) => (v || "").trim().replace(/^.*\/citizens\//i, "").replace(/^@/, "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 60);
+

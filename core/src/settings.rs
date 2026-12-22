@@ -16,7 +16,15 @@ pub struct Settings {
     /// extracted from the game into the app's data folder.
     pub schema_path: String,
     /// Your in-game handle. Empty = learn it from telemetry / Game.log.
+    /// With alt accounts, this is your main account.
     pub handle: String,
+    /// Your other RSI accounts (alts). Each keeps its own history.
+    #[serde(default)]
+    pub alt_handles: Vec<String>,
+    /// The RSI account Bastion is showing: "" = your main account (`handle`).
+    /// Only ever changed by you.
+    #[serde(default)]
+    pub account: String,
     pub uex_token: String,
     pub telemetry_enabled: bool,
     /// The game's telemetry passphrase for each channel ("LIVE", "PTU", …),
@@ -62,6 +70,8 @@ pub struct Settings {
     pub update_channel: String,
     /// The in-game overlay (Bastion's own see-through window over the game).
     pub overlay: Overlay,
+    /// The touch screen window (a full-screen dashboard on a second display).
+    pub touch: Touch,
     /// Anonymous check-ins: a random install ID, the version, update channel
     /// and Windows version, so the developer can count active installs.
     pub checkins: bool,
@@ -83,6 +93,8 @@ impl Default for Settings {
             grpc_addr: DEFAULT_GRPC_ADDR.into(),
             schema_path: String::new(),
             handle: String::new(),
+            alt_handles: vec![],
+            account: String::new(),
             uex_token: String::new(),
             telemetry_enabled: true,
             telemetry_passphrases: Default::default(),
@@ -105,6 +117,7 @@ impl Default for Settings {
             update_install_on_close: true,
             update_channel: "stable".into(),
             overlay: Overlay::default(),
+            touch: Touch::default(),
             checkins: true,
             checkin_note_seen: false,
         }
@@ -122,6 +135,30 @@ impl Settings {
 
     pub fn game_exe(&self) -> PathBuf {
         PathBuf::from(self.sc_path.trim()).join("Bin64").join("StarCitizen.exe")
+    }
+}
+
+/// The touch screen window: a full-screen dashboard on a display of the
+/// player's choosing (a touch strip, tablet or touch monitor). Its layout
+/// (panels, pages, look) is kept by the window itself.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Touch {
+    /// Which display: the name Windows gives it (e.g. \\.\DISPLAY2).
+    pub monitor: String,
+    /// Its size in pixels ("2560x720"), to find it again if the name changes.
+    pub monitor_size: String,
+    /// Open it when Bastion starts (if that display is connected).
+    pub auto_open: bool,
+    /// Hide it when Star Citizen closes.
+    pub close_with_game: bool,
+    /// Global hotkey that shows/hides it.
+    pub hotkey: String,
+}
+
+impl Default for Touch {
+    fn default() -> Self {
+        Self { monitor: String::new(), monitor_size: String::new(), auto_open: false, close_with_game: false, hotkey: "Alt+Shift+T".into() }
     }
 }
 

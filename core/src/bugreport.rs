@@ -74,6 +74,13 @@ impl Anonymizer {
         }
     }
 
+    /// Your other accounts: "PlayerAlt1", "PlayerAlt2", …
+    pub fn add_alts(&mut self, alts: &[String]) {
+        for (i, a) in alts.iter().map(|a| a.trim()).filter(|a| !a.is_empty()).enumerate() {
+            self.names.entry(a.to_ascii_lowercase()).or_insert_with(|| format!("PlayerAlt{}", i + 1));
+        }
+    }
+
     /// Find the people named in `text` (before cleaning it), so each gets the
     /// same stand-in everywhere: Player2, Player3, …
     pub fn learn(&mut self, text: &str) {
@@ -85,7 +92,8 @@ impl Anonymizer {
                 }
                 let key = n.to_ascii_lowercase();
                 if !self.names.contains_key(&key) {
-                    let next = format!("Player{}", self.names.values().filter(|v| v.starts_with("Player")).count() + 1);
+                    let others = self.names.values().filter(|v| v.strip_prefix("Player").is_some_and(|r| r.chars().all(|c| c.is_ascii_digit()))).count();
+                    let next = format!("Player{}", others + 1);
                     let next = if next == "Player1" { "Player".to_string() } else { next };
                     self.names.insert(key, next);
                 }
@@ -148,6 +156,8 @@ pub struct Inputs<'a> {
     pub telemetry_fields: Vec<String>,
     /// Screenshots the player added (JPEG or PNG), sent as they are.
     pub screenshots: Vec<Vec<u8>>,
+    /// Your other RSI accounts: taken out like your main handle.
+    pub alts: Vec<String>,
 }
 
 /// At most this many screenshots, each at most this big.
@@ -236,6 +246,7 @@ pub fn clean_logs(inputs: &Inputs) -> Cleaned {
         })
         .collect();
     let mut a = Anonymizer::new(inputs.me.as_deref(), &inputs.my_ids, inputs.org.as_deref());
+    a.add_alts(&inputs.alts);
     a.learn(&game);
     for (_, t) in &app {
         a.learn(t);
@@ -260,6 +271,7 @@ pub fn export(inputs: &Inputs, out: &Path) -> Result<PathBuf> {
         Ok(())
     };
     let mut a = Anonymizer::new(inputs.me.as_deref(), &inputs.my_ids, inputs.org.as_deref());
+    a.add_alts(&inputs.alts);
     let what = a.clean(inputs.what_happened.trim());
     let info = format!(
         "Bastion bug report\n\
@@ -312,6 +324,8 @@ mod tests {
 <2026-12-15T15:59:00.000Z> mail me at someone@example.com, token abcdefghijklmnopqrstuvwxyz.abcdefghijklmnopqrstuvwxyz.abcdefghijkl, discord 123456789012345678
 <2026-12-15T15:59:01.000Z> Game version 4.10.201.48085 from Patriot Industries HQ";
         let mut a = Anonymizer::new(Some("GameplayPatriot"), &["204727352568".into()], Some("Patriot Industries"));
+        a.add_alts(&["SecondPilot".into()]);
+        assert_eq!(a.clean("Login Success Handle[SecondPilot]"), "Login Success Handle[PlayerAlt1]");
         a.learn(log);
         let out = a.clean(log);
         for gone in ["GameplayPatriot", "gameplaypatriot", "204727352568", "5117576", "136.107.206.206", "Jacob", "SomeOtherGuy", "someone@example.com", "abcdefghijklmnopqrstuvwxyz.", "123456789012345678", "Patriot Industries", "171780640"] {
@@ -346,6 +360,7 @@ mod tests {
             settings_json: serde_json::json!({"theme": "teal"}),
             telemetry_fields: vec!["actor.state.crimeStat".into()],
             screenshots: vec![vec![0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3], b"not an image".to_vec()],
+            alts: vec!["SecondPilot".into()],
             what_happened: "GameplayPatriot's repair didn't show".into(),
             me: Some("GameplayPatriot".into()),
             my_ids: vec![],
@@ -389,6 +404,7 @@ mod real_logs {
             settings_json: serde_json::json!({}),
             telemetry_fields: vec![],
             screenshots: vec![],
+            alts: vec![],
             what_happened: String::new(),
             me: Some("GameplayPatriot".into()),
             my_ids: vec!["204727352568".into()],

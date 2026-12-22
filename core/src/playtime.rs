@@ -152,10 +152,42 @@ pub fn log_files(game_log: &Path) -> Vec<PathBuf> {
     files
 }
 
+/// The RSI account a game log belongs to: the handle from its
+/// "Login Success" line (read until found, at most the first 64 MB).
+pub fn handle_of(path: &Path) -> Option<String> {
+    use std::io::BufRead;
+    let f = std::fs::File::open(path).ok()?;
+    let mut r = std::io::BufReader::new(f.take(64 * 1024 * 1024));
+    let mut buf = Vec::new();
+    loop {
+        buf.clear();
+        if r.read_until(b'\n', &mut buf).ok()? == 0 {
+            return None;
+        }
+        let line = String::from_utf8_lossy(&buf);
+        if line.contains("Login Success") {
+            if let Some(crate::gamelog::LogEvent::Login { handle }) = crate::gamelog::parse_line(line.trim_end()) {
+                return Some(handle);
+            }
+        }
+    }
+}
+
 /// Add every session found in an install's logs. Returns how many logs were read.
 pub fn scan_into(log: &mut PlayLog, game_log: &Path) -> usize {
+    scan_into_for(log, game_log, None)
+}
+
+/// The same, keeping only logs whose account `keep` accepts (by handle,
+/// None when a log has no login). `keep` None = every log.
+pub fn scan_into_for(log: &mut PlayLog, game_log: &Path, keep: Option<&dyn Fn(Option<&str>) -> bool>) -> usize {
     let mut read = 0;
     for f in log_files(game_log) {
+        if let Some(k) = keep {
+            if !k(handle_of(&f).as_deref()) {
+                continue;
+            }
+        }
         if let Some((a, b)) = span_of(&f) {
             read += 1;
             log.add(&a, &b, "log");

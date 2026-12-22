@@ -1,12 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Main, pop-out and start-up windows",
+  "description": "Main, pop-out, touch screen and start-up windows",
   "windows": [
     "main",
     "mini",
     "splash",
-    "overlay"
+    "overlay",
+    "touch"
   ],
   "permissions": [
     "core:default",

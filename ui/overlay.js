@@ -264,8 +264,13 @@ function newerAlerts(a, b) {
   }
   const ca = a.contract, cb = b.contract;
   // A contract you just took.
-  if (cb && cb.accepted_at && (!ca || ca.id !== cb.id) && !announced.has(cb.id) && Date.now() - new Date(cb.accepted_at).getTime() < 120e3) {
+  // Game.log and telemetry each report the same contract with their own ID,
+  // so a name announced in the last two minutes counts as the same one.
+  const nameKey = "name:" + (cb?.title || "").trim().toLowerCase();
+  const recent = (k) => announcedAt.has(k) && Date.now() - announcedAt.get(k) < 120e3;
+  if (cb && cb.accepted_at && (!ca || ca.id !== cb.id) && !announced.has(cb.id) && !recent(nameKey) && Date.now() - new Date(cb.accepted_at).getTime() < 120e3) {
     announced.add(cb.id);
+    announcedAt.set(nameKey, Date.now());
     const n = cb.total || (cb.objectives || []).length;
     popup("contract_new", { icon: "check", color: "blue", kicker: "Contract accepted", title: cb.title,
       sub: cb.objective ? (n > 1 ? `${n} objectives · ` : "") + cb.objective : "", pill: "Contract accepted", pillSub: cb.title });
@@ -300,6 +305,7 @@ function newerAlerts(a, b) {
 
 // Contracts already announced, so one never pops up twice.
 const announced = new Set();
+const announcedAt = new Map();
 
 // Countdown at the top during a quantum jump.
 let qtFrom = null;
