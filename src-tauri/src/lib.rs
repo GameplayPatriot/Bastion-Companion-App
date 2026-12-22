@@ -780,6 +780,41 @@ async fn save_settings(app: tauri::AppHandle, engine: Eng<'_>, settings: Setting
 // Window commands are async: creating or changing windows from a synchronous
 // command can deadlock on Windows.
 #[tauri::command]
+async fn list_monitors(app: tauri::AppHandle) -> Vec<windows::MonitorInfo> {
+    windows::monitors(&app)
+}
+
+#[tauri::command]
+async fn set_touch_settings(app: tauri::AppHandle, engine: Eng<'_>, touch: pi_core::settings::Touch) -> Res<pi_core::settings::Touch> {
+    let t = engine.set_touch(touch).map_err(err)?;
+    let _ = windows::register_hotkey(&app);
+    if windows::touch_open(&app) {
+        windows::set_touch(&app, true)?;
+    }
+    Ok(t)
+}
+
+#[tauri::command]
+async fn set_touch(app: tauri::AppHandle, on: bool) -> Res<()> {
+    windows::set_touch(&app, on)
+}
+
+#[tauri::command]
+async fn toggle_touch(app: tauri::AppHandle) -> Res<()> {
+    windows::toggle_touch(&app)
+}
+
+#[tauri::command]
+async fn touch_ready(app: tauri::AppHandle) {
+    windows::touch_ready(&app)
+}
+
+#[tauri::command]
+async fn touch_is_open(app: tauri::AppHandle) -> bool {
+    windows::touch_open(&app)
+}
+
+#[tauri::command]
 async fn set_overlay(app: tauri::AppHandle, engine: Eng<'_>, overlay: pi_core::settings::Overlay) -> Res<pi_core::settings::Overlay> {
     let o = engine.set_overlay(overlay).map_err(err)?;
     windows::sync_overlay(&app)?;
@@ -1196,6 +1231,12 @@ pub fn run() {
             export_bug_report,
             open_logs_folder,
             toggle_mini,
+            list_monitors,
+            set_touch_settings,
+            set_touch,
+            toggle_touch,
+            touch_ready,
+            touch_is_open,
             set_overlay,
             overlay_test,
             overlay_social,

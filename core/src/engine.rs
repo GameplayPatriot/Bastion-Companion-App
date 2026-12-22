@@ -2458,6 +2458,15 @@ impl Engine {
         self.settings.read().unwrap().clone()
     }
 
+    /// Change the touch screen window's settings. Saved straight away; nothing restarts.
+    pub fn set_touch(&self, mut t: crate::settings::Touch) -> Result<crate::settings::Touch> {
+        t.hotkey = t.hotkey.trim().to_string();
+        let mut s = self.settings.write().unwrap();
+        s.touch = t.clone();
+        self.store.save(SETTINGS, &*s)?;
+        Ok(t)
+    }
+
     /// Change the overlay's settings. Saved straight away; nothing restarts.
     pub fn set_overlay(&self, mut o: crate::settings::Overlay) -> Result<crate::settings::Overlay> {
         o.tidy();

@@ -4,7 +4,12 @@
     "Switch accounts from the bottom bar (click your handle) or your picture's menu. Bastion never switches by itself",
     "If the game is logged into a different one of your accounts than the one Bastion shows, Bastion stops recording and offers to switch, so one account's play never ends up in another's history",
     "Social Tools always use your main account. Bug reports hide your alt handles too",
-    "Your picture's menu: \"Switch account\" is now \"Switch Discord account\", to tell it apart"
+    "Your picture's menu: \"Switch account\" is now \"Switch Discord account\", to tell it apart",
+    "Touch screen: a full-screen dashboard for a second display, such as a Corsair Xeneon Edge strip, a tablet or a touch monitor. Open it with the new button beside the pop-out button (the first click asks which display), Alt+Shift+T or the tray menu. It never takes the keyboard from the game",
+    "It fits any screen: panels fill a grid sized to the display and your touch size, and anything that doesn't fit moves to a second page you swipe to with the \u2039 \u203a arrows. Short, wide screens get their tabs at the side",
+    "Make it your own: tap \u270e Edit to add, remove, move and resize panels (14 to pick from), set how much each one shows, and keep tabs such as Flying, Mining and Trading. \u2699 Options has theme (matches the app unless you pick its own), touch size, left or right hand, spacing, a layout lock, high contrast, bigger or bold text, colour-blind friendly colours and reduce motion",
+    "Settings \u203a Window & pop-out \u203a Touch screen: the display, open it when Bastion starts, close it when the game closes, and its hotkey",
+    "Fixed: the overlay showed \"Contract accepted\" twice, because Game.log and the telemetry both report a new contract"
   ],
   "0.4.3-beta.2": [
     "Report a bug: add up to 3 screenshots. Use Add screenshot, paste one with Ctrl+V (Win+Shift+S takes one), or drag a picture in. They're shrunk to keep reports small and sent as they are, so crop anything private first",
