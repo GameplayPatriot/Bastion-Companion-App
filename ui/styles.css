@@ -1989,3 +1989,5 @@ body.touch #main.touch-main > .tv { max-width: none; margin: 0; }
 .tvo { min-width: 0; padding: 0 .6em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tvd-sw { display: inline-flex; gap: 2px; flex: none; }
 .tvd-sw i { width: .6em; height: 1.2em; border-radius: 2px; outline: 1px solid rgba(255, 255, 255, .2); }
+.bpl-behind { border-color: color-mix(in srgb, var(--accent2, #5fb3ff) 45%, var(--line)); background: color-mix(in srgb, var(--accent2, #5fb3ff) 7%, var(--bar)); }
+.bpl-new { align-self: flex-start; font: 700 10px/1 var(--mono, monospace); letter-spacing: .08em; padding: 3px 6px; border-radius: 4px; color: var(--amber); border: 1px solid color-mix(in srgb, var(--amber) 50%, transparent); }

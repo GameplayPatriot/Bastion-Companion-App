@@ -189,6 +189,64 @@ fn match_received(names: &[String], received: &str) -> Option<usize> {
     None
 }
 const MAX_AGE: i64 = 7 * 86400;
+/// While the Wiki's list is older than the game you play, look again this often.
+const BEHIND_AGE: i64 = 86400;
+
+/// "4.10.3-LIVE.13165946", "sc-alpha-5.0.0", "4.10.201.48085" -> (major, minor).
+pub fn major_minor(s: &str) -> Option<(u32, u32)> {
+    let b = s.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i].is_ascii_digit() && (i == 0 || !b[i - 1].is_ascii_digit()) {
+            let mut j = i;
+            while j < b.len() && b[j].is_ascii_digit() { j += 1; }
+            if j + 1 < b.len() && b[j] == b'.' && b[j + 1].is_ascii_digit() {
+                let mut k = j + 1;
+                while k < b.len() && b[k].is_ascii_digit() { k += 1; }
+                return Some((s[i..j].parse().ok()?, s[j + 1..k].parse().ok()?));
+            }
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    None
+}
+
+/// The newest game version any entry in the Wiki's list says it's from.
+fn wiki_version_of(items: &[Value]) -> String {
+    let mut best: Option<((u32, u32), String)> = None;
+    for b in items {
+        let Some(v) = b.get("game_version").and_then(|v| v.as_str()) else { continue };
+        let Some(mm) = major_minor(v) else { continue };
+        if best.as_ref().map(|(m, s)| mm > *m || (mm == *m && v > s.as_str())).unwrap_or(true) {
+            best = Some((mm, v.to_string()));
+        }
+    }
+    best.map(|(_, s)| s).unwrap_or_default()
+}
+
+/// Is the Wiki's list from an older game version than the one you play?
+fn wiki_behind(wiki: &str, game: &str) -> bool {
+    matches!((major_minor(wiki), major_minor(game)), (Some(w), Some(g)) if w < g)
+}
+
+/// A guess at the kind of item a blueprint name the Wiki doesn't list yet is,
+/// so it lands under a sensible tab.
+pub fn guess_type(name: &str) -> &'static str {
+    let n = name.to_lowercase();
+    let has = |w: &[&str]| w.iter().any(|x| n.contains(x));
+    if has(&["battery", "magazine", "ammo", "cartridge", " cap)"]) { "Ammo" }
+    else if has(&["mining gadget", "gadget"]) { "Mining gadget" }
+    else if has(&["refill", "canister", "medpen", "medgun"]) { "Medical" }
+    else if has(&["tractor beam", "multitool", "multi-tool"]) { "Tool" }
+    else if has(&["scope", "red dot", "sight", "compensator", "suppressor", "flash hider", "laser pointer", "flashlight"]) { "Weapon attachment" }
+    else if has(&["pistol"]) { "Pistol" }
+    else if has(&["rifle", "lmg", "smg", "shotgun", "sniper", "launcher", "knife"]) { "Weapon" }
+    else if has(&[" helmet", " core", " arms", " legs", " backpack"]) { "Armor" }
+    else if has(&["undersuit", "jacket", "pants", "shirt", "boots", "gloves", " hat"]) { "Clothing" }
+    else { "" }
+}
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -221,6 +279,8 @@ pub struct Blueprints {
     wanted: Mutex<HashMap<String, bool>>,
     marks: Mutex<HashMap<String, Mark>>,
     extra: Mutex<Extra>,
+    /// The game version you're playing (from Game.log), to tell when the Wiki is behind.
+    game: Mutex<String>,
 }
 
 /// Keep what the app uses from a list entry (the API's entries are large).
@@ -304,6 +364,7 @@ impl Blueprints {
             wanted: Mutex::new(wanted),
             marks: Mutex::new(marks),
             extra: Mutex::new(extra),
+            game: Mutex::new(String::new()),
         }
     }
 
@@ -321,10 +382,34 @@ impl Blueprints {
         *self.mine.write().unwrap() = mine;
     }
 
+    /// The game version you're playing, from Game.log.
+    pub fn set_game_version(&self, v: &str) {
+        if !v.trim().is_empty() {
+            *self.game.lock().unwrap() = v.trim().to_string();
+        }
+    }
+
+    /// The game version the Wiki's list is from (the newest any entry says).
+    pub fn wiki_version(&self) -> String {
+        wiki_version_of(&self.list.lock().unwrap().items)
+    }
+
+    /// Download again when the list is missing or a week old; while the
+    /// Wiki's list is from an older game version than yours, every day; and
+    /// when you've moved to another game version since the last download.
     pub fn needs_refresh(&self, game_version: &str) -> bool {
         let l = self.list.lock().unwrap();
         let age = chrono::Utc::now().timestamp() - l.fetched_at;
-        l.items.is_empty() || age > MAX_AGE || (!game_version.is_empty() && !l.game_version.is_empty() && l.game_version != game_version)
+        if l.items.is_empty() || age > MAX_AGE {
+            return true;
+        }
+        if wiki_behind(&wiki_version_of(&l.items), game_version) {
+            return age > BEHIND_AGE;
+        }
+        match (major_minor(game_version), major_minor(&l.game_version)) {
+            (Some(g), Some(saved)) => g != saved,
+            _ => false,
+        }
     }
 
     pub fn status(&self) -> Status {
@@ -369,8 +454,29 @@ impl Blueprints {
             b
         }).collect();
         let st = self.status();
+        let wiki_version = wiki_version_of(&l.items);
+        let game = self.game.lock().unwrap().clone();
+        let behind = wiki_behind(&wiki_version, &game);
+        let mut items = items;
+        let mut pending = 0;
+        if behind {
+            // The Wiki hasn't caught up with your game: a blueprint it doesn't
+            // list yet is most likely new. Show it as owned until the Wiki adds
+            // it (then it matches by name like any other).
+            for u in std::mem::take(&mut unmatched) {
+                let name = u["name"].as_str().unwrap_or("").to_string();
+                let uuid = format!("pending:{}", norm(&name));
+                if items.iter().any(|b| b["uuid"] == uuid.as_str()) { continue; }
+                let is = owned.get(&uuid).copied().unwrap_or(true);
+                items.push(json!({ "uuid": uuid, "name": name, "type": guess_type(&name), "pending": true,
+                    "owned": is, "owned_by": if owned.contains_key(&uuid) { "you" } else { "log" }, "wanted": false,
+                    "received_at": u["at"], "default": false, "ingredients": [], "returns": [] }));
+                pending += 1;
+            }
+        }
         json!({ "items": items, "fetched_at": l.fetched_at, "running": st.running, "error": st.error,
-                "received": received.len(), "unmatched": unmatched })
+                "received": received.len(), "unmatched": unmatched,
+                "wiki_version": wiki_version, "game_version": game, "behind": behind, "pending": pending })
     }
 
     /// Which list entry a received name means: one you've pointed it at, an
@@ -696,6 +802,9 @@ impl Blueprints {
     /// Full detail for one blueprint (requirements, quality modifiers, missions).
     pub async fn detail(&self, uuid: &str) -> anyhow::Result<Value> {
         let uuid = uuid.trim().to_string();
+        if uuid.starts_with("pending:") {
+            return Ok(json!({ "pending": true }));
+        }
         if let Some(d) = self.details.lock().unwrap().get(&uuid) {
             let fresh = chrono::Utc::now().timestamp() - d.get("_fetched_at").and_then(|t| t.as_i64()).unwrap_or(0) < MAX_AGE;
             if fresh { return Ok(d.clone()); }
@@ -913,5 +1022,87 @@ mod tests {
     fn unwraps_detail() {
         assert_eq!(unwrap_data(json!({"data": {"uuid": "x"}}))["uuid"], "x");
         assert_eq!(unwrap_data(json!({"uuid": "y"}))["uuid"], "y");
+    }
+
+    #[test]
+    fn versions() {
+        assert_eq!(major_minor("4.10.3-LIVE.13165946"), Some((4, 10)));
+        assert_eq!(major_minor("sc-alpha-5.0.0-13459838"), Some((5, 0)));
+        assert_eq!(major_minor("4.10.201.48085"), Some((4, 10)));
+        assert_eq!(major_minor("LIVE"), None);
+        assert!(wiki_behind("4.10.3-LIVE.13165946", "5.0.0.13459838"));
+        assert!(!wiki_behind("4.10.3-LIVE.13165946", "4.10.201.48085"));
+        assert!(!wiki_behind("", "5.0.0"));
+        assert_eq!(wiki_version_of(&[json!({"game_version": "4.9.0-LIVE.1"}), json!({"game_version": "4.10.3-LIVE.13165946"}), json!({})]), "4.10.3-LIVE.13165946");
+    }
+
+    #[test]
+    fn guesses_new_kinds() {
+        assert_eq!(guess_type("Model-K2 Rifle Battery (40 cap)"), "Ammo");
+        assert_eq!(guess_type("RD-1 Jaeger (1x Red Dot)"), "Weapon attachment");
+        assert_eq!(guess_type("Waveshift Mining Gadget"), "Mining gadget");
+        assert_eq!(guess_type("ParaMed Refill"), "Medical");
+        assert_eq!(guess_type("Cambio SRT Canister"), "Medical");
+        assert_eq!(guess_type("MaxLift Tractor Beam"), "Tool");
+        assert_eq!(guess_type("LH86 \"Voyager\" Pistol"), "Pistol");
+        assert_eq!(guess_type("Model-K2"), "");
+    }
+
+    /// 5.0: the Wiki's list is still 4.10.3, so unlocks it doesn't know are
+    /// kept as owned until it catches up, then match like any other.
+    #[test]
+    fn wiki_behind_keeps_new_unlocks() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::new(dir.path()).unwrap();
+        let old = |at: i64| ListFile { fetched_at: at, game_version: "4.10.201.48085".into(), items: vec![
+            json!({"uuid": "t", "name": "Testudo Core Earthshake", "game_version": "4.10.3-LIVE.13165946"}),
+            json!({"uuid": "d", "name": "Demeco LMG Battery (100 cap)", "game_version": "4.10.3-LIVE.13165946"})]};
+        store.save(LIST_FILE, &old(chrono::Utc::now().timestamp())).unwrap();
+        let b = Blueprints::new(store.clone());
+        for (at, n) in [("2026-12-19T18:52:23Z", "Demeco LMG Battery (100 cap)"), ("2026-12-21T04:46:00Z", "Model-K2"),
+                        ("2026-12-21T09:05:51Z", "Model-K2 Rifle Battery (40 cap)"), ("2026-12-21T20:51:02Z", "RD-1 Jaeger (1x Red Dot)")] {
+            b.add_received(n, at);
+        }
+        // Not knowing the game version yet: as before, unknown names are unmatched.
+        let l = b.list();
+        assert_eq!(l["behind"], false);
+        assert_eq!(l["unmatched"].as_array().unwrap().len(), 3);
+        // On 5.0 the Wiki is behind: they show as owned, pending, with a guessed tab.
+        b.set_game_version("5.0.0.13459838");
+        let l = b.list();
+        assert_eq!(l["behind"], true);
+        assert_eq!(l["wiki_version"], "4.10.3-LIVE.13165946");
+        assert_eq!(l["pending"], 3);
+        assert_eq!(l["unmatched"].as_array().unwrap().len(), 0);
+        let items = l["items"].as_array().unwrap();
+        let k2 = items.iter().find(|x| x["name"] == "Model-K2 Rifle Battery (40 cap)").unwrap();
+        assert_eq!(k2["owned"], true);
+        assert_eq!(k2["pending"], true);
+        assert_eq!(k2["type"], "Ammo");
+        assert_eq!(items.iter().find(|x| x["uuid"] == "d").unwrap()["owned_by"], "log");
+        // You can switch a pending one off.
+        let id = k2["uuid"].as_str().unwrap().to_string();
+        b.set_owned(&id, false).unwrap();
+        assert_eq!(b.list()["items"].as_array().unwrap().iter().find(|x| x["uuid"] == id.as_str()).unwrap()["owned"], false);
+        // Behind and a day old: look again. Fresh: don't.
+        assert!(!b.needs_refresh("5.0.0.13459838"));
+        store.save(LIST_FILE, &old(chrono::Utc::now().timestamp() - 2 * 86400)).unwrap();
+        assert!(Blueprints::new(store.clone()).needs_refresh("5.0.0.13459838"));
+        assert!(!Blueprints::new(store.clone()).needs_refresh("4.10.201.48085"));
+        // The Wiki catches up: the new names match real entries, nothing pending.
+        let mut new = old(chrono::Utc::now().timestamp());
+        new.items.push(json!({"uuid": "k2", "name": "Model-K2 Rifle", "game_version": "5.0.0-LIVE.13459838"}));
+        new.items.push(json!({"uuid": "kb", "name": "Model-K2 Rifle Battery (40 cap)", "game_version": "5.0.0-LIVE.13459838"}));
+        new.items.push(json!({"uuid": "rd", "name": "RD-1 Jaeger (1x Red Dot)", "game_version": "5.0.0-LIVE.13459838"}));
+        store.save(LIST_FILE, &new).unwrap();
+        let b = Blueprints::new(store);
+        b.set_game_version("5.0.0.13459838");
+        let l = b.list();
+        assert_eq!(l["behind"], false);
+        assert_eq!(l["pending"], 0);
+        let by = |u: &str| l["items"].as_array().unwrap().iter().find(|x| x["uuid"] == u).unwrap().clone();
+        assert_eq!(by("k2")["owned"], true); // "Model-K2" -> the only name starting with it
+        assert_eq!(by("rd")["owned_by"], "log");
+        assert_eq!(by("kb")["received_at"], "2026-12-21T09:05:51Z");
     }
 }
