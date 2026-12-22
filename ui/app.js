@@ -7350,12 +7350,14 @@ function bpIconKey(type, name) {
   if (/mining|laser head|module|gadget/.test(t) && !/weapon/.test(t)) return "mining";
   if (/container|ore pod|pod|box|crate/.test(t)) return "container";
   if (/missile|turret|ship ?weapon|vehicle ?weapon|gun|cannon|torpedo/.test(t)) return "shipweapon";
-  if (/weapon|rifle|smg|shotgun|sniper|launcher|lmg|melee|knife/.test(t)) return "weapon";
+  if (/weapon|rifle|smg|shotgun|sniper|launcher|lmg|melee|knife|scope|optic|red dot|sight|attachment|suppressor|compensator/.test(t)) return "weapon";
   if (/backpack/.test(t)) return "backpack";
   if (/undersuit|clothing|clothes|outfit|jacket|pants|shirt|shoe|hat/.test(t)) return "clothing";
   if (/armou?r|helmet|torso|core|arms|legs/.test(t)) return "armor";
-  if (/med|food|drink|consumable/.test(t)) return "medical";
+  if (/med|food|drink|consumable|refill|canister/.test(t)) return "medical";
   if (/tool|multitool|tractor|repair|salvage/.test(t)) return "tool";
+  // No type (or one we don't know, as after a big patch): go by the name.
+  if (name && String(name).toLowerCase() !== t) return bpIconKey(name, "");
   return "other";
 }
 // The filter tabs on the Blueprints page (solid icons, 24×24; holes use evenodd).
@@ -7576,6 +7578,18 @@ function bpSets(list) {
 // Owned, and every material is in your stored inventory.
 const bpCanCraft = (b) => !!b.owned && (b.ingredients || []).length > 0 && b.ingredients.every((i) => bpHave(i.name).count > 0);
 // Where a blueprint came from, in a few words.
+// The Wiki's blueprint list is from an older game version than yours (after a
+// big patch, until the Wiki catches up): say so, and what Bastion does meanwhile.
+function bpBehindNotice(data) {
+  if (!data || !data.behind) return null;
+  const short = (v) => (String(v || "").match(/\d+\.\d+(\.\d+)?/) || [""])[0];
+  const n = data.pending || 0;
+  return el("div", { class: "bpl-catch bpl-behind", role: "status" },
+    el("div", { class: "grow" }, el("b", {}, `The Star Citizen Wiki's blueprint list is from ${short(data.wiki_version)}; you're playing ${short(data.game_version)}`),
+      el("div", { class: "muted", style: "font-size:12.5px" },
+        "New blueprints, their recipes and the contracts that give them appear here once the Wiki adds them. Bastion checks once a day and each time you start the game." +
+        (n ? ` Meanwhile ${n} you've received ${n === 1 ? "is" : "are"} kept as owned, marked "Not in the Wiki yet".` : ""))));
+}
 function bpSource(b) {
   const day = (d) => new Date(d).toLocaleDateString([], { month: "short", day: "numeric" });
   if (!b.owned) return "";
@@ -7763,6 +7777,7 @@ PAGES.blueprints = () => {
   const owned = (b) => !!b.owned;
   const detailOf = (b) => {
     if (!b) return null;
+    if (b.pending) return { pending: true };
     if (BP.details[b.uuid]) return BP.details[b.uuid];
     if (!BP.loading[b.uuid]) {
       BP.loading[b.uuid] = true;
@@ -8110,6 +8125,7 @@ PAGES.blueprints = () => {
               : el("span", { class: "bpl-pill " + (b.owned ? "pos" : "") }, b.owned ? "Owned" : "Missing"))),
         el("span", { class: "bpl-card-name" }, b.name),
         el("span", { class: "faint bpl-card-sub" }, [slot || b.type, b.grade ? "Grade " + b.grade : ""].filter(Boolean).join(" · ")),
+        b.pending ? el("span", { class: "bpl-new", title: "The Star Citizen Wiki doesn't list this blueprint yet. Its recipe appears once the Wiki adds it." }, "NOT IN THE WIKI YET") : null,
         el("span", { class: "bpl-card-foot" }, foot));
     };
     const cards = (items) => el("div", { class: "bpl-cards" }, items.map(card));
@@ -8245,14 +8261,15 @@ PAGES.blueprints = () => {
             (b.ingredients || []).length ? b.ingredients.map((i) => { const h = bpHave(i.name); return el("div", { class: "bpl-li" },
               el("b", { class: "grow" }, bpShort(i.name)), el("span", { class: "mono" }, i.quantity_scu != null ? `${fmtScu(i.quantity_scu)} SCU` : i.quantity != null ? `×${i.quantity}` : ""),
               el("span", { class: h.count ? "pos" : "warn", style: "font-size:12px;min-width:84px;text-align:right", title: h.places.join(", ") }, h.count ? `${h.count} stored` : "none stored")); })
-              : el("div", { class: "faint" }, "None listed.")),
-          b.default ? el("div", { class: "muted", style: "font-size:12.5px" }, "Every player starts with this blueprint.")
+              : el("div", { class: "faint" }, b.pending ? "Not known yet: the Star Citizen Wiki doesn't list this blueprint." : "None listed.")),
+          b.pending ? el("div", { class: "muted", style: "font-size:12.5px" }, "Game.log shows you received this. Its recipe, quality bonuses and contracts appear once the Wiki adds it, and Bastion links it up by name.")
+          : b.default ? el("div", { class: "muted", style: "font-size:12.5px" }, "Every player starts with this blueprint.")
             : el("div", {}, el("div", { class: "bpl-d-h" }, ms.length ? `GET IT FROM · ${ms.length} CONTRACT${ms.length === 1 ? "" : "S"}` : "GET IT FROM"),
               ms.length ? ms.slice(0, 5).map((m) => el("div", { class: "bpl-li" }, el("span", { class: "grow" }, el("b", {}, m.title),
                 el("small", { class: "muted" }, [m.where, m.kind].filter(Boolean).join(" · "))), m.chance != null ? el("span", { class: "mono muted", title: "Chance this contract gives it" }, bpPct(m.chance)) : null))
                 : el("div", { class: "faint" }, d ? "The Wiki lists no contracts for it." : "Loading…")),
           el("div", { class: "row", style: "gap:8px" },
-            el("button", { class: "primary grow", onclick: () => { BP.view = "detail"; BP.sel = b.uuid; draw(); } }, "Full details"),
+            b.pending ? null : el("button", { class: "primary grow", onclick: () => { BP.view = "detail"; BP.sel = b.uuid; draw(); } }, "Full details"),
             el("button", { class: "grow", onclick: () => setOwned(b, !b.owned) }, b.owned ? "I don't own it" : "I own it"))));
     };
 
@@ -8268,7 +8285,7 @@ PAGES.blueprints = () => {
     drawGrid();
     drawSide();
     if (!hist) loadHist();
-    return el("div", { class: "bpl" }, tabs, notice, el("div", { class: "bpl-body" }, grid, side));
+    return el("div", { class: "bpl" }, tabs, notice, bpBehindNotice(data), el("div", { class: "bpl-body" }, grid, side));
   }
 
   function draw() {

@@ -309,7 +309,13 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
         return { ...b, owned: own, owned_by: mockBpOwned[b.uuid] != null ? (m && m.by === "import" ? "import" : "you") : log ? "log" : b.default ? "default" : "",
           received_at: log ? (b.name.startsWith("Helix") ? "2026-12-11T19:20:00Z" : "2026-12-12T20:02:00Z") : undefined,
           wanted: !own && !!mockBpWanted[b.uuid], marked_at: own && m ? m.at : undefined };
-      }) }),
+      }).concat(mq.has("caught") ? [] : [["Model-K2 Rifle Battery (40 cap)", "Ammo", "2026-12-21T09:05:51Z"], ["RD-1 Jaeger (1x Red Dot)", "Weapon attachment", "2026-12-21T20:51:02Z"]].map(([name, type, at]) => {
+        const uuid = "pending:" + name.toLowerCase();
+        const own = mockBpOwned[uuid] ?? true;
+        return { uuid, name, type, pending: true, owned: own, owned_by: mockBpOwned[uuid] != null ? "you" : "log", received_at: at, default: false, ingredients: [], returns: [], wanted: false };
+      })),
+      // Demo: the Wiki's list is a patch behind the game (as after 5.0 went live).
+      wiki_version: mq.has("caught") ? "5.0.0-LIVE.13459838" : "4.10.3-LIVE.13165946", game_version: "5.0.0.13459838", behind: !mq.has("caught"), pending: mq.has("caught") ? 0 : 2 }),
     set_overlay: ({ overlay }) => { settings.overlay = { ...overlay }; emit({ kind: "overlay_changed" }); return settings.overlay; },
     overlay_test: ({ style }) => { emit({ kind: "overlay_test", style }); },
     overlay_social: (a) => { emit({ kind: "overlay_social", alert: a.alert, title: a.title, sub: a.sub, pill: a.pill, pill_sub: a.pillSub }); window.__ovSocial = (window.__ovSocial || []).concat([a]); },

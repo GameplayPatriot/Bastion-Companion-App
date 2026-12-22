@@ -1,4 +1,9 @@
 {
+  "0.4.3-beta.4": [
+    "Blueprints after 5.0: the Star Citizen Wiki's blueprint list is still from 4.10.3. Bastion now says so at the top of the Blueprints page, and checks the Wiki again once a day and each time you start the game, so the new blueprints show up as soon as the Wiki adds them (before, it could wait a week)",
+    "Blueprints you receive that the Wiki doesn't list yet (such as the Model-K2 ones) are kept as owned, marked \"Not in the Wiki yet\", instead of waiting under History. Once the Wiki adds them, they link up by name with their recipe and contracts",
+    "Those new blueprints go under the right tab by their name: batteries under Ammo, scopes and sights under Weapons, refills and canisters under Food & medical, tractor beams under Tools and mining gadgets under Mining"
+  ],
   "0.4.3-beta.3": [
     "Several RSI accounts: add your alts in Settings \u203a Setup. Each account keeps its own transactions, kill feed, inventory, hangar, play time, blueprints and contracts. Your existing history stays with your main account",
     "Switch accounts from the bottom bar (click your handle) or your picture's menu. Bastion never switches by itself",

@@ -2002,6 +2002,12 @@ impl Engine {
                 }
                 if !version.is_empty() {
                     applog::info(&format!("Game version {version}"));
+                    self.blueprints.set_game_version(&version);
+                    // The game starts a new log each launch: while the Wiki's
+                    // blueprint list is behind your game, this is when to look again.
+                    if self.blueprints.needs_refresh(&version) {
+                        self.start_blueprints(false);
+                    }
                     let changed = {
                         let mut st = self.stash.lock().unwrap();
                         let c = st.see_version(&version);
@@ -3379,6 +3385,7 @@ impl Engine {
                 tokio::time::sleep(Duration::from_secs(20)).await;
             }
             let gv = me.game_version.lock().unwrap().0.clone();
+            me.blueprints.set_game_version(&gv);
             if !force && !me.blueprints.needs_refresh(&gv) {
                 return;
             }
