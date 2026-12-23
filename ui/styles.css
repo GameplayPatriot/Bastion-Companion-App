@@ -1102,10 +1102,12 @@ main > .set-host { max-width: none; margin: -24px -30px -40px; height: calc(100%
 .set-mark.ok { color: var(--green); background: var(--green-soft); box-shadow: inset 0 0 0 1px var(--green); }
 .set-mark.todo { color: var(--amber); background: color-mix(in srgb, var(--amber) 12%, transparent); box-shadow: inset 0 0 0 1px var(--amber); }
 .set-saved { color: var(--faint); }
-.switch { flex: none; width: 42px; height: 24px; padding: 0; border-radius: 99px; position: relative; background: var(--line-2); border: 0; cursor: pointer; transition: background .15s; }
-.switch i { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left .15s; }
-.switch.on { background: var(--accent); }
-.switch.on i { left: 21px; }
+.switch { flex: none; width: 42px; height: 24px; padding: 0; border-radius: 99px; position: relative; background: var(--bg-deep); box-shadow: inset 0 0 0 1.5px var(--line-2); border: 0; cursor: pointer; transition: background .15s, box-shadow .15s; }
+.switch i { position: absolute; top: 4px; left: 4px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); opacity: .75; transition: left .15s, background .15s; }
+/* On: filled, solid knob on the right with a tick, so it doesn't rest on colour alone. */
+.switch.on { background: var(--accent-main); box-shadow: none; }
+.switch.on i { left: 22px; top: 3px; width: 18px; height: 18px; background: var(--on-accent); opacity: 1; }
+.switch.on i::after { content: ""; position: absolute; left: 6px; top: 3px; width: 4px; height: 8px; border: solid var(--accent-main); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .switch:disabled { opacity: .5; cursor: default; }
 .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 1100px) { .set-side { width: 220px; } .set-st { display: none; } }
@@ -1858,6 +1860,9 @@ body.nav-folded .rail-bug { display: flex; }
 .br-shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .br-shot-x { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; padding: 0; border-radius: 4px; font-size: 11px; line-height: 1; background: rgba(0,0,0,.7); border: 0; color: #fff; cursor: pointer; }
 .br-shot-add { width: 150px; height: 72px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px dashed var(--line-2); border-radius: 6px; background: transparent; cursor: pointer; }
+.br-shot-n { position: absolute; left: 4px; bottom: 4px; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: var(--accent-main); color: var(--on-accent); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.br-shot-wait { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 12px; background: var(--panel); }
+.br-shot-count { color: var(--green); font-size: 12.5px; font-weight: 600; }
 .br-shot-add:hover { border-color: var(--accent, #d23545); }
 /* RSI accounts */
 .sb-acc { background: none; border: 0; color: inherit; font: inherit; padding: 0 4px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }

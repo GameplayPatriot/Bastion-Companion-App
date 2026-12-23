@@ -6766,18 +6766,27 @@ function openBugReport() {
   // Screenshots: Add screenshot, paste (Win+Shift+S then Ctrl+V) or drop.
   // Each is shrunk to 1920 px and saved as JPEG so reports stay small.
   const shots = [];
+  let shrinking = 0; // pictures still being read, so four at once can't slip past three
   const shotRow = el("div", { class: "br-shots" });
+  const shotCount = el("span", { class: "br-shot-count", "aria-live": "polite" });
   const picker = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/bmp", multiple: true, hidden: true,
     onchange: () => { for (const f of picker.files) addShot(f); picker.value = ""; } });
-  const drawShots = () => setKids(shotRow,
-    shots.map((sh, i) => el("div", { class: "br-shot" },
-      el("img", { src: "data:image/jpeg;base64," + sh, alt: `Screenshot ${i + 1}` }),
-      el("button", { class: "br-shot-x", "aria-label": `Remove screenshot ${i + 1}`, title: "Remove", onclick: () => { shots.splice(i, 1); drawShots(); } }, "✕"))),
-    shots.length < 3 ? el("button", { class: "br-shot-add", onclick: () => picker.click() }, el("b", {}, "+ Add screenshot"), el("small", { class: "faint" }, "or paste with Ctrl+V")) : null,
-    picker);
+  const drawShots = () => {
+    shotCount.textContent = shots.length ? `✓ ${shots.length} of 3 attached` : "";
+    setKids(shotRow,
+      shots.map((sh, i) => el("div", { class: "br-shot", title: `Screenshot ${i + 1} attached (${Math.round(sh.length * 0.75 / 1024)} KB)` },
+        el("img", { src: "data:image/jpeg;base64," + sh, alt: `Screenshot ${i + 1}` }),
+        el("span", { class: "br-shot-n", "aria-hidden": "true" }, String(i + 1)),
+        el("button", { class: "br-shot-x", "aria-label": `Remove screenshot ${i + 1}`, title: "Remove", onclick: () => { shots.splice(i, 1); drawShots(); } }, "✕"))),
+      shrinking ? el("div", { class: "br-shot br-shot-wait" }, "Adding…") : null,
+      shots.length + shrinking < 3 ? el("button", { class: "br-shot-add", onclick: () => picker.click() }, el("b", {}, "+ Add screenshot"), el("small", { class: "faint" }, "or paste with Ctrl+V")) : null,
+      picker);
+  };
   async function addShot(blob) {
-    if (!blob || !/^image\//.test(blob.type || "")) return;
-    if (shots.length >= 3) { toast("Three screenshots at most", "error"); return; }
+    if (!blob) return;
+    if (!/^image\//.test(blob.type || "")) { toast(`${blob.name || "That file"} isn't a picture, so it wasn't added`, "error"); return; }
+    if (shots.length + shrinking >= 3) { toast("Three screenshots at most", "error"); return; }
+    shrinking++; drawShots();
     try {
       const url = URL.createObjectURL(blob);
       const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
@@ -6789,8 +6798,10 @@ function openBugReport() {
       let q = 0.85, data = "";
       do { data = c.toDataURL("image/jpeg", q).split(",")[1]; q -= 0.15; } while (data.length * 0.75 > 1.9 * 1024 * 1024 && q > 0.3);
       if (data.length * 0.75 > 1.9 * 1024 * 1024) { toast("That screenshot is too big even when shrunk", "error"); return; }
-      shots.push(data); drawShots();
-    } catch { toast("That image couldn't be read", "error"); }
+      shots.push(data);
+      toast(`Screenshot ${shots.length} of 3 attached`, "good");
+    } catch { toast("That image couldn't be read, so it wasn't added", "error"); }
+    finally { shrinking--; drawShots(); }
   }
   function onPaste(e) {
     const items = [...(e.clipboardData?.items || [])].filter((it) => it.type.startsWith("image/"));
@@ -6809,10 +6820,12 @@ function openBugReport() {
   } }, "Save as a file instead");
   const send = el("button", { class: "primary", onclick: async () => {
     if (!title.value.trim()) { toast("Say what went wrong first", "error"); title.focus(); return; }
+    if (shrinking) { toast("Still adding a screenshot: one moment", "error"); return; }
     send.disabled = true; send.textContent = "Sending…";
     try {
       const r = await call("send_bug_report", { title: title.value, details: what.value, includeLogs: logs.checked, withName: named.checked, screenshots: shots });
-      toast(`Sent as report #${r.id}. You'll see what happens to it under Settings › Help & diagnostics.${r.note ? " " + r.note : ""}`, "good");
+      const withShots = shots.length && !r.note ? ` with ${shots.length} screenshot${shots.length === 1 ? "" : "s"}` : "";
+      toast(`Sent as report #${r.id}${withShots}. You'll see what happens to it under Settings › Help & diagnostics.${r.note ? " " + r.note : ""}`, "good");
       MYREP.list = null; close(); render();
     } catch (e) { toast(String(e), "error"); send.disabled = false; send.textContent = "Send report"; }
   } }, "Send report");
@@ -6824,7 +6837,7 @@ function openBugReport() {
       el("div", { class: "br-col" },
         el("label", { class: "br-l" }, el("b", {}, "What went wrong?"), title),
         el("label", { class: "br-l" }, el("b", {}, "What were you doing when it happened?"), what),
-        el("div", { class: "br-l" }, el("b", {}, "Screenshots (optional, up to 3)"), shotRow,
+        el("div", { class: "br-l" }, el("div", { class: "row", style: "gap:8px;align-items:baseline" }, el("b", {}, "Screenshots (optional, up to 3)"), shotCount), shotRow,
           el("small", { class: "faint" }, "Sent as they are: crop or cover anything private first.")),
         el("div", { class: "br-opts" },
           el("label", { class: "br-opt" }, logs, el("span", {}, el("b", {}, "Include Bastion's logs and the end of Game.log"), el("small", { class: "faint" }, "Cleaned as listed below. Without them, bugs are much harder to find"))),

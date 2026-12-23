@@ -327,6 +327,10 @@ pub struct Engine {
     /// What the user sees: telemetry plus Game.log location etc.
     snapshot: Mutex<Snapshot>,
     log_loc: Mutex<LogLocation>,
+    /// The ship Game.log last said you got in or out of: (name, still in it).
+    /// Telemetry sends nothing for ground vehicles, and keeps its last ship
+    /// after you get out, so this fills in for both.
+    log_vehicle: Mutex<Option<(String, bool)>>,
     session: Mutex<SessionInfo>,
     /// The install being followed ("LIVE", "PTU", …) and where its history
     /// (wallet, transactions, kills, inventory) is kept: the data folder for
@@ -440,6 +444,7 @@ impl Engine {
             tele_snap: Mutex::new(Snapshot::default()),
             snapshot: Mutex::new(Snapshot::default()),
             log_loc: Mutex::new(LogLocation::default()),
+            log_vehicle: Mutex::new(None),
             session: Mutex::new(SessionInfo::default()),
             channel: RwLock::new(channel),
             hist: RwLock::new(hist.clone()),
@@ -1093,6 +1098,17 @@ impl Engine {
         if s.player_name.is_none() {
             s.player_name = self.log_handle.lock().unwrap().clone();
         }
+        // The ship you're in: Game.log knows about ground vehicles (telemetry
+        // sends nothing for them) and when you got out (telemetry keeps the
+        // last ship it saw).
+        if let Some((name, inside)) = self.log_vehicle.lock().unwrap().clone() {
+            let same = s.vehicle.as_deref().is_some_and(|v| crate::ships::same_ship(v, &name));
+            if inside && !same {
+                s.vehicle = Some(name);
+            } else if !inside && same {
+                s.vehicle = None;
+            }
+        }
         s.account = Some(self.account_info());
         // Contract: telemetry's tracked one if it sent one, else the one Game.log saw.
         {
@@ -1706,7 +1722,23 @@ impl Engine {
                     d.recent_ships.pop_front();
                 }
             }
+            LogEvent::ShipChannel { ship, owner, joined, .. } => {
+                // Someone else's ship you're riding in isn't yours to track.
+                if !self.is_me(&owner) {
+                    return;
+                }
+                let name = crate::places::ship_name(&ship);
+                let mut lv = self.log_vehicle.lock().unwrap();
+                match (&*lv, joined) {
+                    // Got out of a ship you'd since left anyway: nothing to do.
+                    (Some((cur, _)), false) if !crate::ships::same_ship(cur, &name) => return,
+                    _ => *lv = Some((name, joined)),
+                }
+                drop(lv);
+                self.publish();
+            }
             LogEvent::GameQuit { at } => {
+                *self.log_vehicle.lock().unwrap() = None;
                 // Logging off at a station with your ship out: it's stored there.
                 let here = self.here(&[]);
                 let changed = self.fleet.lock().unwrap().logged_off(here, &at);
@@ -1732,6 +1764,7 @@ impl Engine {
                 }
                 self.record_session();
                 *self.log_loc.lock().unwrap() = LogLocation::default();
+                *self.log_vehicle.lock().unwrap() = None;
                 *self.session.lock().unwrap() = SessionInfo::default();
                 self.gear.lock().unwrap().clear();
                 self.contracts.lock().unwrap().clear();
@@ -4485,6 +4518,30 @@ mod death_tests {
         feed(&e, &lines);
         let again = e.inventory();
         assert_eq!(inv["inventories"], again["inventories"]);
+    }
+
+    #[test]
+    fn ground_vehicles_from_game_log() {
+        // Telemetry sends nothing for ground vehicles: Game.log's ship channel says.
+        let dir = tempfile::tempdir().unwrap();
+        let e = Arc::new(Engine::new(dir.path(), |_| {}).unwrap());
+        e.add_ship(OwnedShip { id: String::new(), name: "Ursa Medivac".into(), manufacturer: "RSI".into(), uex_id: None, ownership: "in-game".into(), note: String::new(), added_at: String::new() }).unwrap();
+        let ch = |what: &str, owner: &str| format!(r#"<2026-12-23T02:00:53.871Z> [Notice] <SHUDEvent_OnNotification> Added notification "You have {what} channel 'RSI Ursa Medivac : {owner}'."#);
+        let fleet = |e: &Arc<Engine>| e.fleet.lock().unwrap().locations.get("rsi ursa medivac").map(|w| w.state.clone());
+        feed(&e, &[LOGIN]);
+        // Riding in someone else's: not yours.
+        feed(&e, &[&ch("joined", "SomeoneElse")]);
+        assert_eq!(fleet(&e), None);
+        feed(&e, &[&ch("joined", "GameplayPatriot")]);
+        assert_eq!(e.snapshot.lock().unwrap().vehicle.as_deref(), Some("RSI Ursa Medivac"));
+        assert_eq!(fleet(&e).as_deref(), Some("in_use"));
+        assert!(e.fleet.lock().unwrap().seen.iter().any(|s| s.name == "RSI Ursa Medivac"));
+        feed(&e, &[&ch("left the", "GameplayPatriot")]);
+        assert_eq!(e.snapshot.lock().unwrap().vehicle, None);
+        assert!(matches!(fleet(&e).as_deref(), Some("left" | "parked")));
+        // Telemetry's last ship stays in its data after you get out: Game.log wins.
+        e.on_telemetry(json!({"vehicle": {"state": {"name": "RSI Ursa Medivac"}}}));
+        assert_eq!(e.snapshot.lock().unwrap().vehicle, None);
     }
 
     #[test]
