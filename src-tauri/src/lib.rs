@@ -422,6 +422,11 @@ fn app_ready(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
+fn set_nav(engine: Eng, style: String, grid: bool) -> Res<serde_json::Value> {
+    engine.set_nav(&style, grid).map_err(err)
+}
+
+#[tauri::command]
 fn set_splash(engine: Eng, splash: String) -> Res<String> {
     engine.set_splash(&splash).map_err(err)
 }
@@ -1264,6 +1269,7 @@ pub fn run() {
             get_raw_telemetry,
             get_settings,
             set_theme,
+            set_nav,
             set_admin_mode,
             release_status,
             release_check,
