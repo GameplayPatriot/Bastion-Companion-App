@@ -45,12 +45,19 @@ pub struct Settings {
     pub mini_on_top: bool,
     /// Keep the pop-out from taking focus away from the game.
     pub mini_no_focus: bool,
-    /// The look: default, terminal, teal, industrial or mfd.
+    /// The look: one of THEMES (default, terminal, teal, industrial, mfd,
+    /// holo, watchtower, violet, crimson, deepspace, synthwave).
     pub theme: String,
     /// The app icon (taskbar, tray, windows, shortcuts) takes the theme's colours.
     pub icon_follows_theme: bool,
     /// The start-up screen: shield, boot, checklist, preflight or off.
     pub splash: String,
+    /// How you get between pages: "bottom" (bottom tabs with pop-ups, the
+    /// default), "classic" (icon rail and page list), "sidebar" (folding
+    /// sidebar), "menu" (one big menu) or "wheel" (quick wheel).
+    pub nav_style: String,
+    /// Bottom tabs: the pop-up shows pages as a grid instead of a list.
+    pub nav_grid: bool,
     /// The first-start welcome (theme and start-up screen) has been seen.
     pub welcome_done: bool,
     /// Which install to follow: "auto" (the one being played) or a channel
@@ -83,7 +90,10 @@ pub struct Settings {
 pub const SPLASHES: [&str; 5] = ["shield", "boot", "checklist", "preflight", "off"];
 
 /// The themes Bastion has; anything else falls back to the default.
-pub const THEMES: [&str; 5] = ["default", "terminal", "teal", "industrial", "mfd"];
+pub const THEMES: [&str; 11] = ["default", "terminal", "teal", "industrial", "mfd", "holo", "watchtower", "violet", "crimson", "deepspace", "synthwave"];
+
+/// The navigation styles; anything else falls back to the default (bottom tabs).
+pub const NAV_STYLES: [&str; 5] = ["bottom", "classic", "sidebar", "menu", "wheel"];
 
 impl Default for Settings {
     fn default() -> Self {
@@ -109,6 +119,8 @@ impl Default for Settings {
             theme: "default".into(),
             icon_follows_theme: true,
             splash: "shield".into(),
+            nav_style: "bottom".into(),
+            nav_grid: false,
             welcome_done: false,
             channel_mode: "auto".into(),
             admin_mode: true,
@@ -328,5 +340,15 @@ mod overlay_tests {
         o.hotkey = "Ctrl+Shift+O".into();
         o.tidy();
         assert_eq!(o.hotkey, "Ctrl+Shift+O");
+    }
+
+    #[test]
+    fn navigation_defaults_to_bottom_tabs() {
+        // New installs, and settings saved before navigation styles existed.
+        assert_eq!(Settings::default().nav_style, "bottom");
+        let old: Settings = serde_json::from_str(r#"{"theme":"terminal"}"#).unwrap();
+        assert_eq!(old.nav_style, "bottom");
+        assert!(!old.nav_grid);
+        assert!(NAV_STYLES.contains(&"classic") && NAV_STYLES.contains(&"wheel"));
     }
 }

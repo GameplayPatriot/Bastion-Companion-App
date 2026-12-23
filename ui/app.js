@@ -277,6 +277,7 @@ function go(page) {
   $("#main").scrollTop = 0;
   render();
   updateStatusBar();
+  if (navOn()) renderNavX();
 }
 
 // ---------------------------------------------------------------------------
@@ -482,6 +483,7 @@ function updateRail() {
     if (todays.length) hints.calendar = new Date(todays[0].starts_at).getHours() >= 17 ? "tonight" : "today";
   }
   document.querySelectorAll(".pn-hint").forEach((h) => { h.textContent = hints[h.dataset.hint] || ""; });
+  if (navOn()) renderNavX();
 }
 // Folding the page list (remembered); narrow windows fold it by themselves.
 const NAV_FOLD = { pref: (() => { try { return localStorage.getItem("bastion.navFolded"); } catch { return null; } })() };
@@ -491,6 +493,203 @@ function applyFold() {
 }
 function setFold(on) { NAV_FOLD.pref = on ? "1" : "0"; try { localStorage.setItem("bastion.navFolded", NAV_FOLD.pref); } catch {} applyFold(); }
 window.addEventListener("resize", () => { if (NAV_FOLD.pref == null) applyFold(); });
+
+// ---------------------------------------------------------------------------
+// Navigation styles (Settings › Navigation). "bottom" is the default: the
+// sections sit along the bottom and a section's pages pop up above its tab.
+// "classic" is the icon rail and page list; "sidebar" folds each section open
+// in one column; "menu" shows every page from one button; "wheel" has no bars,
+// just a corner button (or Alt+Q) that opens a wheel of sections and pages.
+// The pages and sections themselves come from the page list in index.html.
+// ---------------------------------------------------------------------------
+const NAV_STYLES = [
+  { id: "bottom", name: "Bottom tabs", sub: "Sections along the bottom; a section's pages pop up above its tab" },
+  { id: "classic", name: "Side rail", sub: "The icon rail and a column of pages, as before" },
+  { id: "sidebar", name: "Folding sidebar", sub: "One sidebar; each section folds open in place" },
+  { id: "menu", name: "One big menu", sub: "A Menu button shows every page at once" },
+  { id: "wheel", name: "Quick wheel", sub: "No bars: a corner button (or Alt+Q) opens a wheel of sections and pages" },
+];
+const NAVX = {
+  style: (() => { try { return localStorage.getItem("bastion.nav") || "bottom"; } catch { return "bottom"; } })(),
+  grid: (() => { try { return localStorage.getItem("bastion.navGrid") === "1"; } catch { return false; } })(),
+  pop: "", menu: false, wheel: false, wsec: "", fold: {}, built: false,
+};
+const NAV_SECS = [["pilot", "Pilot"], ["lookup", "Database"], ["org", "My org"], ["all", "Everyone"], ["cal", "Calendar"]];
+const NAV_SUB = { dashboard: "Live status", transactions: "aUEC in and out", kills: "Deaths and kills", inventory: "Stored items", hangar: "Your ships", contracts: "Accepted and done", session: "This session", routes: "Plan runs",
+  market: "Prices", dbships: "Specs", shop: "Where to buy", refinery: "Yields", blueprints: "Crafting", cargo: "Layouts", keybinds: "Controls",
+  home: "Org news", crew: "Members", fleet: "Org ships", stats: "Org numbers", socialsettings: "What you share", trade: "Buy and sell", orgdir: "Directory", friends: "Your friends", calendar: "Events" };
+const NAV_ICON = {
+  dashboard: "M4 16a8 8 0 0 1 16 0M12 16l4-5M3 20h18", transactions: "M4 8h13l-3-3M20 16H7l3 3",
+  kills: "M12 3v4M12 17v4M3 12h4M17 12h4M12 8a4 4 0 1 1 0 8a4 4 0 1 1 0-8", inventory: "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8",
+  hangar: "M3 10l9-6 9 6v10H3zM7 20v-6h10v6M7 17h10", contracts: "M8 3h8v3H8zM6 5H5v16h14V5h-1M9 11h6M9 15h4",
+  session: "M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18M12 7v5l3 2", routes: "M5 20a2 2 0 1 0 0-4a2 2 0 1 0 0 4M19 8a2 2 0 1 0 0-4a2 2 0 1 0 0 4M7 18h6a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h6",
+  market: "M4 20V11M10 20V4M16 20v-7M3 20h18", dbships: "M12 2c3 3 4 7 3 12H9C8 9 9 5 12 2zM9 14l-3 3v3l3-2M15 14l3 3v3l-3-2M12 8a1.5 1.5 0 1 1 0 3a1.5 1.5 0 1 1 0-3",
+  shop: "M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2", refinery: "M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7.5 15h9",
+  blueprints: "M6 3h9l4 4v14H6zM15 3v4h4M9 12h6M9 16h6", cargo: "M4 4h16v16H4zM4 12h16M12 4v16",
+  keybinds: "M3 7h18v10H3zM6.5 10.5h1M10 10.5h1M13.5 10.5h1M17 10.5h.5M7 14h10", home: "M4 11l8-7 8 7v9h-5v-6H9v6H4z",
+  crew: "M9 11a3 3 0 1 0 0-6a3 3 0 1 0 0 6M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.5a2.5 2.5 0 1 1 0 5M17 14c2.2.4 4 2.4 4 5",
+  fleet: "M3 10l4-6 4 6zM13 10l4-6 4 6zM8 20l4-6 4 6z", stats: "M11 4a8 8 0 1 0 8 9h-8zM14 2a8 8 0 0 1 8 8h-8z",
+  socialsettings: "M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6zM9 12l2 2 4-4", trade: "M7 3L3 7l4 4M3 7h14M17 13l4 4-4 4M21 17H7",
+  orgdir: "M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6zM12 8v8M8 12h8", friends: "M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z",
+  calendar: "M4 5h16v15H4zM4 10h16M8 3v4M16 3v4",
+};
+const NAV_COG = "M17.29 4.62 L19.68 2.84 L21.16 4.32 L19.38 6.71 A7.6 7.6 0 0 1 20.43 9.27 L23.38 9.70 L23.38 11.79 L20.43 12.22 A7.6 7.6 0 0 1 19.38 14.79 L21.16 17.17 L19.68 18.66 L17.29 16.88 A7.6 7.6 0 0 1 14.73 17.94 L14.30 20.89 L12.21 20.89 L11.78 17.94 A7.6 7.6 0 0 1 9.22 16.88 L6.83 18.66 L5.35 17.17 L7.13 14.79 A7.6 7.6 0 0 1 6.07 12.22 L3.12 11.79 L3.12 9.70 L6.07 9.27 A7.6 7.6 0 0 1 7.13 6.71 L5.35 4.32 L6.83 2.84 L9.22 4.62 A7.6 7.6 0 0 1 11.78 3.56 L12.21 .61 L14.30 .61 L14.73 3.56 A7.6 7.6 0 0 1 17.29 4.62Z";
+const navLabel = (p) => p === "settings" ? "Settings" : (document.querySelector(`.pagenav a[data-page="${p}"] .pn-label`)?.textContent || p);
+function navSvg(d, size = 18, extra) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("width", size); s.setAttribute("height", size); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("fill", "none");
+  s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.8"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.setAttribute("aria-hidden", "true");
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", d); s.append(p);
+  if (extra) { const c = document.createElementNS("http://www.w3.org/2000/svg", "circle"); c.setAttribute("cx", "12"); c.setAttribute("cy", "12"); c.setAttribute("r", "3"); s.append(c); }
+  return s;
+}
+const navCog = (size = 18) => { const s = navSvg(NAV_COG, size, true); s.setAttribute("viewBox", "0 0 26 22"); return s; };
+// A section's icon: the same drawing as on the rail.
+function navSecIcon(sec, size = 22) {
+  const src = document.querySelector(`#sections [data-section="${sec}"] svg`);
+  const s = src ? src.cloneNode(true) : navSvg("M12 4a8 8 0 1 1 0 16a8 8 0 1 1 0-16", size);
+  s.setAttribute("width", size); s.setAttribute("height", size);
+  return s;
+}
+const navDot = (sec) => { const d = document.querySelector(`#sections [data-section="${sec}"] .rail-dot`); return !!d && !d.hidden; };
+const navBadge = (p) => { const b = document.querySelector(`.pn-badge[data-badge="${p}"]`); return b && !b.hidden ? b.textContent : ""; };
+const navOn = () => !SIDE && NAVX.style !== "classic";
+
+function applyNav(style, grid) {
+  NAVX.style = NAV_STYLES.some((x) => x.id === style) ? style : "bottom";
+  if (grid != null) NAVX.grid = !!grid;
+  NAVX.pop = ""; NAVX.menu = false; NAVX.wheel = false;
+  try { localStorage.setItem("bastion.nav", NAVX.style); localStorage.setItem("bastion.navGrid", NAVX.grid ? "1" : "0"); } catch {}
+  if (SIDE) return;
+  document.body.dataset.nav = NAVX.style;
+  navPlaceCorner();
+  renderNavX();
+  requestAnimationFrame(fitTopbar);
+}
+async function setNav(style, grid) {
+  applyNav(style, grid);
+  if (S.state) S.state.nav = { style: NAVX.style, grid: NAVX.grid };
+  try { await call("set_nav", { style: NAVX.style, grid: NAVX.grid }); } catch (e) { toast(String(e), "error"); }
+}
+// The picture-and-menu corner lives on the rail; with the rail hidden it moves to the top bar.
+const NAV_CORNER = { home: null, next: null };
+function navPlaceCorner() {
+  const box = document.getElementById("me-corner"), bar = document.querySelector(".topbar"), ctl = document.getElementById("winctl");
+  if (!box || !bar) return;
+  if (!NAV_CORNER.home) { NAV_CORNER.home = box.parentNode; NAV_CORNER.next = box.nextSibling; }
+  if (navOn()) { if (box.parentNode !== bar) bar.insertBefore(box, ctl); }
+  else if (box.parentNode !== NAV_CORNER.home) NAV_CORNER.home.insertBefore(box, NAV_CORNER.next);
+}
+function navGo(p) { NAVX.pop = ""; NAVX.menu = false; NAVX.wheel = false; NAVX.wsec = ""; go(p); }
+function navCloseAll() { if (NAVX.pop || NAVX.menu || NAVX.wheel) { NAVX.pop = ""; NAVX.menu = false; NAVX.wheel = false; NAVX.wsec = ""; renderNavX(); } }
+
+function ensureNavX() {
+  if (NAVX.built || SIDE) return;
+  const bar = document.querySelector(".topbar"), shell = document.querySelector(".shell"), content = document.querySelector(".content");
+  if (!bar || !shell || !content) return;
+  NAVX.built = true;
+  const brand = el("div", { class: "nx-brand", id: "nx-brand", "data-tauri-drag-region": "" },
+    el("button", { class: "nx-menu-btn", id: "nx-menu-btn", "aria-haspopup": "dialog", onclick: (e) => { e.stopPropagation(); NAVX.menu = !NAVX.menu; renderNavX(); } }),
+    el("span", { class: "nx-logo", "aria-hidden": "true" }), el("b", { class: "nx-word" }, "BASTION"), el("span", { class: "nx-crumb", id: "nx-crumb" }));
+  brand.querySelector(".nx-logo").innerHTML = '<svg viewBox="0 0 100 100" width="24" height="24"><path d="M50 6 88 22v28c0 24-17 38-38 44C29 88 12 74 12 50V22Z" fill="none" stroke="var(--accent-main)" stroke-width="9" stroke-linejoin="round"/></svg>';
+  bar.insertBefore(brand, bar.firstChild);
+  const bug = el("button", { type: "button", class: "icon-btn nx-bug", id: "nx-bug", title: "Report a bug", "aria-label": "Report a bug", onclick: () => openBugReport() });
+  bug.innerHTML = $("#rail-bug")?.innerHTML || "Bug";
+  bar.insertBefore(bug, document.getElementById("touch-btn"));
+  shell.insertBefore(el("aside", { class: "nx-side", id: "nx-side", "aria-label": "Pages" }), content);
+  content.append(el("nav", { class: "nx-bottom", id: "nx-bottom", "aria-label": "Sections" }));
+  document.body.append(el("div", { class: "nx-menu card", id: "nx-menu", role: "dialog", "aria-label": "All pages" }),
+    el("button", { class: "nx-wheel-btn", id: "nx-wheel-btn", title: "Quick wheel (Alt+Q)", "aria-label": "Open the quick wheel (Alt+Q)", onclick: () => { NAVX.wheel = true; NAVX.wsec = ""; renderNavX(); } }),
+    el("div", { class: "nx-wheel", id: "nx-wheel", role: "dialog", "aria-label": "Quick wheel" }));
+  $("#nx-wheel-btn").append(navSvg("M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18M12 3v4.5M21 12h-4.5M12 21v-4.5M3 12h4.5", 28, true));
+  // Clicks elsewhere close a pop-up or the menu; Escape closes them and the wheel.
+  document.addEventListener("click", (e) => {
+    if (!NAVX.pop && !NAVX.menu) return;
+    if (e.target.closest("#nx-bottom, #nx-menu, #nx-menu-btn")) return;
+    NAVX.pop = ""; NAVX.menu = false; renderNavX();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && (NAVX.pop || NAVX.menu || NAVX.wheel)) { e.preventDefault(); navCloseAll(); }
+    else if (e.altKey && !e.ctrlKey && (e.key === "q" || e.key === "Q") && NAVX.style === "wheel" && !SIDE) { e.preventDefault(); NAVX.wheel = !NAVX.wheel; NAVX.wsec = ""; renderNavX(); }
+  });
+}
+
+function navPageItem(p, sec, opts = {}) {
+  const on = S.page === p, badge = navBadge(p);
+  return el("button", { class: "nx-item" + (on ? " on" : ""), "aria-current": on ? "page" : null, onclick: () => navGo(p) },
+    el("span", { class: "nx-ic nx-c-" + sec }, NAV_ICON[p] ? navSvg(NAV_ICON[p], opts.size || 17) : null),
+    el("span", { class: "nx-txt" }, el("span", {}, navLabel(p)), opts.sub === false ? null : el("small", {}, NAV_SUB[p] || "")),
+    badge ? el("span", { class: "pn-badge" }, badge) : null);
+}
+function renderNavX() {
+  if (SIDE) return;
+  ensureNavX();
+  if (!NAVX.built) return;
+  const style = NAVX.style, cur = SECTION_OF[S.page];
+  const crumb = S.page === "settings" ? "Settings" : cur ? `${(NAV_SECS.find(([k]) => k === cur) || [, ""])[1]} › ${navLabel(S.page)}` : navLabel(S.page || "dashboard");
+  setKids($("#nx-crumb"), crumb);
+  const mb = $("#nx-menu-btn");
+  setKids(mb, navSvg("M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z", 16), el("span", {}, "Menu"));
+  mb.setAttribute("aria-expanded", String(NAVX.menu)); mb.classList.toggle("on", NAVX.menu);
+  const pages = (sec) => (SECTION_PAGES[sec] || []);
+  // Bottom tabs
+  if (style === "bottom") {
+    setKids($("#nx-bottom"), ...NAV_SECS.map(([k, n]) => {
+      const open = NAVX.pop === k, here = cur === k;
+      return el("div", { class: "nx-tabwrap" },
+        open ? el("div", { class: "nx-pop card" + (NAVX.grid ? " grid" : ""), role: "dialog", "aria-label": `${n} pages` },
+          el("div", { class: "nx-pop-h" }, el("b", {}, n), el("span", { class: "faint" }, `${pages(k).length} page${pages(k).length === 1 ? "" : "s"}`)),
+          el("div", { class: "nx-pop-list" }, pages(k).map((p) => navPageItem(p, k)))) : null,
+        el("button", { class: "nx-tab" + (open ? " open" : "") + (here ? " here" : ""), "aria-expanded": String(open), "aria-haspopup": "dialog",
+          onclick: (e) => { e.stopPropagation(); NAVX.pop = open ? "" : k; renderNavX(); } },
+          navSecIcon(k, 21), el("span", {}, n), navDot(k) && !here ? el("i", { class: "nx-dot", "aria-label": "Something new" }) : null));
+    }), el("span", { class: "nx-sep", "aria-hidden": "true" }),
+      el("button", { class: "nx-tab nx-tab-set" + (S.page === "settings" ? " here" : ""), onclick: () => navGo("settings") }, navCog(20), el("span", {}, "Settings")));
+  } else setKids($("#nx-bottom"));
+  // Folding sidebar
+  if (style === "sidebar") {
+    if (cur && NAVX.fold[cur] === undefined) NAVX.fold[cur] = true;
+    const brand = el("div", { class: "nx-side-brand", "data-tauri-drag-region": "" }, el("span", { class: "nx-logo" }), el("b", {}, "BASTION"));
+    brand.firstChild.innerHTML = $("#nx-brand .nx-logo").innerHTML;
+    setKids($("#nx-side"), brand,
+      ...NAV_SECS.map(([k, n]) => {
+        const open = !!NAVX.fold[k];
+        return el("div", { class: "nx-grp" },
+          el("button", { class: "nx-grp-h", "aria-expanded": String(open), onclick: () => { NAVX.fold[k] = !open; renderNavX(); } },
+            navSecIcon(k, 18), el("span", { class: "grow" }, n), navDot(k) && !open ? el("i", { class: "nx-dot" }) : null, el("span", { class: "faint" }, open ? "▾" : "▸")),
+          open ? el("div", { class: "nx-grp-list" }, pages(k).map((p) => navPageItem(p, k, { sub: false, size: 15 }))) : null);
+      }),
+      el("div", { class: "grow" }),
+      el("button", { class: "nx-item" + (S.page === "settings" ? " on" : ""), onclick: () => navGo("settings") }, el("span", { class: "nx-ic" }, navCog(17)), el("span", { class: "nx-txt" }, el("span", {}, "Settings"))),
+      el("button", { class: "nx-item", onclick: () => openBugReport() }, el("span", { class: "nx-ic" }, navSvg("M8 2l1.5 2M16 2l-1.5 2M9 7h6a3 3 0 0 1 3 3v4a6 6 0 0 1-12 0v-4a3 3 0 0 1 3-3zM12 11v9", 17)), el("span", { class: "nx-txt" }, el("span", {}, "Report a bug"))));
+  } else setKids($("#nx-side"));
+  // One big menu
+  const menu = $("#nx-menu");
+  menu.hidden = !(style === "menu" && NAVX.menu);
+  if (!menu.hidden) {
+    setKids(menu, el("div", { class: "nx-menu-grid" }, ...NAV_SECS.map(([k, n]) => el("div", { class: "nx-menu-col" },
+      el("div", { class: "nx-menu-h nx-c-" + k }, n), pages(k).map((p) => navPageItem(p, k)))),
+      el("div", { class: "nx-menu-col" }, el("div", { class: "nx-menu-h" }, "Bastion"),
+        el("button", { class: "nx-item", onclick: () => navGo("settings") }, el("span", { class: "nx-ic" }, navCog(17)), el("span", { class: "nx-txt" }, el("span", {}, "Settings"), el("small", {}, "App settings"))))));
+  }
+  // Quick wheel
+  const wheel = $("#nx-wheel");
+  wheel.hidden = !(style === "wheel" && NAVX.wheel);
+  if (!wheel.hidden) {
+    const sec = NAV_SECS.find(([k]) => k === NAVX.wsec);
+    const items = sec ? pages(sec[0]).map((p) => ({ label: navLabel(p), on: S.page === p, go: () => navGo(p), icon: NAV_ICON[p] ? navSvg(NAV_ICON[p], 16) : null }))
+      : NAV_SECS.map(([k, n]) => ({ label: n, on: cur === k, go: () => { NAVX.wsec = k; renderNavX(); }, icon: navSecIcon(k, 18), dot: navDot(k) }))
+        .concat([{ label: "Settings", on: S.page === "settings", go: () => navGo("settings"), icon: navCog(18) }]);
+    const R = Math.min(200, Math.max(150, Math.min(window.innerWidth, window.innerHeight) / 3.2));
+    setKids(wheel, el("div", { class: "nx-wheel-hint" }, sec ? `Pick a page in ${sec[1]}, or the middle to go back` : "Pick a section, then a page. Esc closes"),
+      el("div", { class: "nx-ring", style: `--r:${R}px` },
+        el("button", { class: "nx-hub", onclick: () => { if (sec) { NAVX.wsec = ""; } else { NAVX.wheel = false; } renderNavX(); } }, sec ? `‹ ${sec[1]}` : "Close"),
+        ...items.map((it, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / items.length;
+          return el("button", { class: "nx-seg" + (it.on ? " on" : ""), style: `transform:translate(calc(${(Math.cos(a) * R).toFixed(1)}px - 50%), calc(${(Math.sin(a) * R).toFixed(1)}px - 50%))`, onclick: it.go },
+            it.icon, el("span", {}, it.label), it.dot ? el("i", { class: "nx-dot" }) : null); })));
+    wheel.onclick = (e) => { if (e.target === wheel) { NAVX.wheel = false; renderNavX(); } };
+  }
+}
 
 function updateStatusBar() {
   updateRail();
@@ -522,7 +721,7 @@ function updateStatusBar() {
 // ---------------------------------------------------------------------------
 const PAL = { open: false, items: [], sel: 0, seq: 0, timer: null };
 const PAGE_WORDS = { kills: "kill feed deaths combat", transactions: "money wallet auec", hangar: "ships fleet", contracts: "contracts missions objectives hauling bounty delivery accepted completed failed", session: "session performance fps frame time gpu vram ping packet loss server shard activity mining", routes: "route planner hauling haul contracts missions delivery cargo stops pickup drop off", inventory: "items stash",
-  market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", refinery: "refine ore yield", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "touch screen touchscreen xeneon edge tablet second display options setup theme colours colors look terminal teal industrial mfd start-up startup splash loading screen ptu live eptu version channel", home: "org home social", crew: "members location social org", trade: "board buy sell listings wts wtb chat pickup social", calendar: "calendar events ops operations free fly patch ptu schedule rsvp social", fleet: "org fleet ships social", stats: "org stats leaderboard social", orgdir: "orgs org directory recruiting social", friends: "friends social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
+  market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", refinery: "refine ore yield", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "navigation menu bottom tabs sidebar wheel rail layout touch screen touchscreen xeneon edge tablet second display options setup theme colours colors look terminal teal industrial mfd holo glass watchtower violet purple crimson red deep space black oled synthwave neon start-up startup splash loading screen ptu live eptu version channel", home: "org home social", crew: "members location social org", trade: "board buy sell listings wts wtb chat pickup social", calendar: "calendar events ops operations free fly patch ptu schedule rsvp social", fleet: "org fleet ships social", stats: "org stats leaderboard social", orgdir: "orgs org directory recruiting social", friends: "friends social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
 
 function openPalette(text = "") {
   const back = $("#palette");
@@ -6036,6 +6235,12 @@ const THEMES = [
   { id: "teal", name: "Teal Terminal", sub: "Teal on dark", sw: ["#0a1517", "#0f2b2e", "#33d9c6"] },
   { id: "industrial", name: "Industrial", sub: "Amber cockpit screens", sw: ["#0d0904", "#22170a", "#ffaa2b"] },
   { id: "mfd", name: "MFD", sub: "Cyan cockpit screens", sw: ["#04080a", "#0b1a1e", "#5fe3d8"] },
+  { id: "holo", name: "Holo Glass", sub: "Frosted blue, like a wrist screen", sw: ["#061423", "#11294a", "#5cc8ff"] },
+  { id: "watchtower", name: "WatchTower", sub: "Terminal green on black, gold accents", sw: ["#020602", "#0a1d0f", "#e8b931"] },
+  { id: "violet", name: "Midnight Violet", sub: "Deep purple", sw: ["#0d0a1a", "#221a47", "#a77bff"] },
+  { id: "crimson", name: "Crimson Night", sub: "Black and red, high contrast", sw: ["#050505", "#1a1a1c", "#ff3347"] },
+  { id: "deepspace", name: "Deep Space", sub: "True black for OLED screens", sw: ["#000000", "#141414", "#e8eef7"] },
+  { id: "synthwave", name: "Synthwave", sub: "Neon pink and cyan on purple", sw: ["#120724", "#2a1352", "#ff4fd8"] },
 ];
 function applyTheme(id) {
   const t = THEMES.some((x) => x.id === id) ? id : "default";
@@ -6128,7 +6333,7 @@ function tourSteps() {
     }, wide: true },
     { kind: "spot", page: "dashboard", target: ".dash-now", title: "Where you are, live",
       text: "The Dashboard follows you: where you are, Armistice, your wallet through the session and your ship. It comes from the game's telemetry, or from Game.log when you open your inventory." },
-    { kind: "spot", page: "dashboard", target: "#nav", title: "Your history",
+    { kind: "spot", page: "dashboard", target: "#nav, #nx-bottom, #nx-side, #nx-menu-btn, #nx-wheel-btn", title: "Your history",
       text: "Transactions keeps every aUEC change. The Kill Feed has your deaths, revives and ships lost. Inventory and Hangar show what you own and where it is." },
     { kind: "spot", target: "#search-btn", title: "Search everything · Ctrl+K",
       text: "Items, ships, commodities, blueprints and pages, from anywhere in the app. Try a weapon you're after." },
@@ -6264,6 +6469,7 @@ function drawTour() {
 const SET_ICONS = {
   setup: '<path d="M4 12l5 5L20 6"/>',
   look: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 000 17z" fill="currentColor"/>',
+  nav: '<rect x="3" y="3.5" width="18" height="17" rx="2"/><path d="M3 16h18M8.5 16v4.5M15.5 16v4.5"/><rect x="9.5" y="9" width="5" height="4" rx="1"/>',
   overlay: '<rect x="3" y="4" width="18" height="13" rx="2"/><rect x="12" y="6.5" width="7" height="3.5" rx="1"/><path d="M8 21h8M12 17v4"/>',
   window: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18"/><rect x="12" y="11" width="6" height="6" rx="1"/>',
   updates: '<path d="M20 12a8 8 0 01-14.3 4.9M4 12A8 8 0 0118.3 7.1"/><path d="M18.5 3v4.2h-4.2M5.5 21v-4.2h4.2"/>',
@@ -6393,6 +6599,19 @@ function settingsView(s) {
           srow("See it", el("button", { disabled: sp === "off", onclick: () => call("preview_splash", { style: sp }).catch((e) => toast(String(e), "error")) }, "Preview"), "Not shown when Bastion starts with Windows")]),
       ];
     } },
+    { id: "nav", label: "Navigation", draw: () => [
+      sgroup("Style", [el("div", { class: "set-pad" }, el("div", { class: "nav-pick", role: "radiogroup", "aria-label": "Navigation style" },
+        NAV_STYLES.map((n) => el("button", { class: "nav-opt" + (n.id === NAVX.style ? " on" : ""), role: "radio", "aria-checked": String(n.id === NAVX.style),
+          onclick: async () => { await setNav(n.id); render(); } },
+          el("span", { class: "nav-mini nav-mini-" + n.id, "aria-hidden": "true" }, el("i"), el("i"), el("i"), el("i")),
+          el("b", {}, n.name, n.id === "bottom" ? el("span", { class: "nav-def" }, "Default") : null), el("small", {}, n.sub)))))],
+        "Changes straight away, so try each one"),
+      NAVX.style === "bottom" ? sgroup("Bottom tabs", [srow("Pop-up shows pages as", el("div", { class: "seg-toggle", role: "group", "aria-label": "Pop-up layout" },
+        el("button", { class: NAVX.grid ? "" : "on", "aria-pressed": String(!NAVX.grid), onclick: async () => { await setNav("bottom", false); render(); } }, "List"),
+        el("button", { class: NAVX.grid ? "on" : "", "aria-pressed": String(NAVX.grid), onclick: async () => { await setNav("bottom", true); render(); } }, "Grid")))]) : null,
+      NAVX.style === "wheel" ? sgroup("Quick wheel", [srow("Open the wheel", el("span", { class: "faint" }, "Corner button or Alt+Q"), "The round button in the bottom-right corner opens it, or press Alt+Q while Bastion has focus. Settings is on the wheel too")]) : null,
+      NAVX.style !== "bottom" ? sgroup("", [srow("Back to the default", el("button", { onclick: async () => { await setNav("bottom", false); render(); } }, "Use bottom tabs"))]) : null,
+    ].filter(Boolean) },
     { id: "overlay", label: "In-game overlay", status: () => s.overlay?.on ? ["On", "pos"] : null, draw: () => [overlayCard(s, true)] },
     { id: "window", label: "Window & pop-out", draw: () => [
       sgroup("Window", [
@@ -7304,6 +7523,7 @@ async function reloadAll() {
   ]);
   Object.assign(S, { state, kills, txs, fleet: fleet || { owned: [], seen: [] } });
   if (state && state.theme) applyTheme(state.theme);
+  if (state && state.nav && (state.nav.style !== NAVX.style || !!state.nav.grid !== NAVX.grid)) applyNav(state.nav.style, state.nav.grid);
   if (state) applyEdition(state.edition);
   if (MINI || S.page === "inventory") S.inv = await call("get_inventory").catch(() => S.inv);
   updateStatus();
@@ -8824,6 +9044,7 @@ PAGES.cargo = () => {
   $("#side-bug")?.addEventListener("click", () => openBugReport());
   $("#rail-bug")?.addEventListener("click", () => openBugReport());
   applyFold();
+  applyNav(NAVX.style, NAVX.grid);
   call("get_settings").then((st) => { S.betaChannel = st.update_channel === "beta"; applyGate(); updateRail(); if (socialOpen()) setTimeout(() => calLoad(), 3000); }).catch(() => {});
   setInterval(sessSample, 5e3);
   // Bastion-wide switches: the last known answer now, the server's soon after, then every 15 minutes.

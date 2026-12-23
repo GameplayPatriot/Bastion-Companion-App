@@ -12,6 +12,12 @@ fn png(theme: &str) -> &'static [u8] {
         "teal" => include_bytes!("../icons/themes/teal.png"),
         "industrial" => include_bytes!("../icons/themes/industrial.png"),
         "mfd" => include_bytes!("../icons/themes/mfd.png"),
+        "holo" => include_bytes!("../icons/themes/holo.png"),
+        "watchtower" => include_bytes!("../icons/themes/watchtower.png"),
+        "violet" => include_bytes!("../icons/themes/violet.png"),
+        "crimson" => include_bytes!("../icons/themes/crimson.png"),
+        "deepspace" => include_bytes!("../icons/themes/deepspace.png"),
+        "synthwave" => include_bytes!("../icons/themes/synthwave.png"),
         _ => include_bytes!("../icons/themes/default.png"),
     }
 }
@@ -23,6 +29,12 @@ fn ico(theme: &str) -> &'static [u8] {
         "teal" => include_bytes!("../icons/themes/teal.ico"),
         "industrial" => include_bytes!("../icons/themes/industrial.ico"),
         "mfd" => include_bytes!("../icons/themes/mfd.ico"),
+        "holo" => include_bytes!("../icons/themes/holo.ico"),
+        "watchtower" => include_bytes!("../icons/themes/watchtower.ico"),
+        "violet" => include_bytes!("../icons/themes/violet.ico"),
+        "crimson" => include_bytes!("../icons/themes/crimson.ico"),
+        "deepspace" => include_bytes!("../icons/themes/deepspace.ico"),
+        "synthwave" => include_bytes!("../icons/themes/synthwave.ico"),
         _ => include_bytes!("../icons/themes/default.ico"),
     }
 }

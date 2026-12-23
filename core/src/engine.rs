@@ -2512,6 +2512,19 @@ impl Engine {
         Ok(theme)
     }
 
+    /// Choose how you get between pages (Settings › Navigation). Saved straight away.
+    pub fn set_nav(&self, style: &str, grid: bool) -> Result<serde_json::Value> {
+        let style = if crate::settings::NAV_STYLES.contains(&style) { style } else { "bottom" }.to_string();
+        let s = {
+            let mut s = self.settings.write().unwrap();
+            s.nav_style = style.clone();
+            s.nav_grid = grid;
+            s.clone()
+        };
+        self.store.save(SETTINGS, &s)?;
+        Ok(serde_json::json!({ "style": style, "grid": grid }))
+    }
+
     /// Choose the start-up screen. Saved straight away.
     pub fn set_splash(&self, splash: &str) -> Result<String> {
         let splash = if crate::settings::SPLASHES.contains(&splash) { splash } else { "shield" }.to_string();
@@ -2609,6 +2622,7 @@ impl Engine {
             "game": self.game_info(),
             "game_version_set": self.settings.read().unwrap().game_version,
             "theme": self.settings.read().unwrap().theme,
+            "nav": { "style": self.settings.read().unwrap().nav_style, "grid": self.settings.read().unwrap().nav_grid },
             "splash": self.settings.read().unwrap().splash,
             "welcome_done": self.settings.read().unwrap().welcome_done,
             "edition": self.edition(),

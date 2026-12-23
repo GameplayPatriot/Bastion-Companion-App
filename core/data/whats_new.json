@@ -1,4 +1,11 @@
 {
+  "0.4.3-beta.5": [
+    "New navigation: the sections now sit along the bottom of the window. Click one and its pages pop up above it, each with its own icon and a line on what it's for. Pick a page and the pop-up closes; click anywhere else or press Esc to close it",
+    "Settings \u203a Navigation: choose how you get around. Bottom tabs (the default), Side rail (the icon rail and page list from before), Folding sidebar (one sidebar, each section folds open), One big menu (every page from one Menu button) or Quick wheel (no bars, just a round button in the corner, or Alt+Q, that opens a wheel of sections and pages). It changes straight away",
+    "Bottom tabs: the pop-up can show pages as a list or a grid",
+    "With the rail hidden, your picture and its menu, Report a bug and where you are (section \u203a page) move to the top bar",
+    "Six new themes in Settings \u203a Appearance: Holo Glass (frosted blue), WatchTower (terminal green on black with gold accents), Midnight Violet, Crimson Night (black and red), Deep Space (true black for OLED screens) and Synthwave (neon pink and cyan). The app icon matches each one"
+  ],
   "0.4.3-beta.4": [
     "Blueprints after 5.0: the Star Citizen Wiki's blueprint list is still from 4.10.3. Bastion now says so at the top of the Blueprints page, and checks the Wiki again once a day and each time you start the game, so the new blueprints show up as soon as the Wiki adds them (before, it could wait a week)",
     "Blueprints you receive that the Wiki doesn't list yet (such as the Model-K2 ones) are kept as owned, marked \"Not in the Wiki yet\", instead of waiting under History. Once the Wiki adds them, they link up by name with their recipe and contracts",
