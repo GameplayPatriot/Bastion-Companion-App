@@ -427,6 +427,16 @@ fn set_nav(engine: Eng, style: String, grid: bool) -> Res<serde_json::Value> {
 }
 
 #[tauri::command]
+fn wikelo(engine: Eng) -> Res<Value> {
+    Ok(engine.wikelo())
+}
+
+#[tauri::command]
+fn set_wikelo(engine: Eng, goals: Vec<String>, alerts: Vec<String>) -> Res<serde_json::Value> {
+    engine.set_wikelo(&goals, &alerts).map_err(err)
+}
+
+#[tauri::command]
 fn set_splash(engine: Eng, splash: String) -> Res<String> {
     engine.set_splash(&splash).map_err(err)
 }
@@ -1226,6 +1236,8 @@ pub fn run() {
             cargo_delete_layout,
             cargo_export,
             wikelo_ships,
+            wikelo,
+            set_wikelo,
             pictures_size,
             clear_pictures,
             pictures_plan,

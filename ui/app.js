@@ -516,7 +516,7 @@ const NAVX = {
 };
 const NAV_SECS = [["pilot", "Pilot"], ["lookup", "Database"], ["org", "My org"], ["all", "Everyone"], ["cal", "Calendar"]];
 const NAV_SUB = { dashboard: "Live status", transactions: "aUEC in and out", kills: "Deaths and kills", inventory: "Stored items", hangar: "Your ships", contracts: "Accepted and done", session: "This session", routes: "Plan runs",
-  market: "Prices", dbships: "Specs", shop: "Where to buy", refinery: "Yields", blueprints: "Crafting", cargo: "Layouts", keybinds: "Controls",
+  market: "Prices", dbships: "Specs", shop: "Where to buy", refinery: "Yields", blueprints: "Crafting", cargo: "Layouts", keybinds: "Controls", wikelo: "Banu contracts",
   home: "Org news", crew: "Members", fleet: "Org ships", stats: "Org numbers", socialsettings: "What you share", trade: "Buy and sell", orgdir: "Directory", friends: "Your friends", calendar: "Events" };
 const NAV_ICON = {
   dashboard: "M4 16a8 8 0 0 1 16 0M12 16l4-5M3 20h18", transactions: "M4 8h13l-3-3M20 16H7l3 3",
@@ -526,7 +526,7 @@ const NAV_ICON = {
   market: "M4 20V11M10 20V4M16 20v-7M3 20h18", dbships: "M12 2c3 3 4 7 3 12H9C8 9 9 5 12 2zM9 14l-3 3v3l3-2M15 14l3 3v3l-3-2M12 8a1.5 1.5 0 1 1 0 3a1.5 1.5 0 1 1 0-3",
   shop: "M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2", refinery: "M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7.5 15h9",
   blueprints: "M6 3h9l4 4v14H6zM15 3v4h4M9 12h6M9 16h6", cargo: "M4 4h16v16H4zM4 12h16M12 4v16",
-  keybinds: "M3 7h18v10H3zM6.5 10.5h1M10 10.5h1M13.5 10.5h1M17 10.5h.5M7 14h10", home: "M4 11l8-7 8 7v9h-5v-6H9v6H4z",
+  keybinds: "M3 7h18v10H3zM6.5 10.5h1M10 10.5h1M13.5 10.5h1M17 10.5h.5M7 14h10", wikelo: "M4 9l2-5h12l2 5M4 9h16v11H4zM9 20v-6h6v6M4 9c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 2 3s2-1.3 2-3c0 1.7 1.3 3 3 3s3-1.3 3-3", home: "M4 11l8-7 8 7v9h-5v-6H9v6H4z",
   crew: "M9 11a3 3 0 1 0 0-6a3 3 0 1 0 0 6M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.5a2.5 2.5 0 1 1 0 5M17 14c2.2.4 4 2.4 4 5",
   fleet: "M3 10l4-6 4 6zM13 10l4-6 4 6zM8 20l4-6 4 6z", stats: "M11 4a8 8 0 1 0 8 9h-8zM14 2a8 8 0 0 1 8 8h-8z",
   socialsettings: "M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6zM9 12l2 2 4-4", trade: "M7 3L3 7l4 4M3 7h14M17 13l4 4-4 4M21 17H7",
@@ -721,7 +721,7 @@ function updateStatusBar() {
 // ---------------------------------------------------------------------------
 const PAL = { open: false, items: [], sel: 0, seq: 0, timer: null };
 const PAGE_WORDS = { kills: "kill feed deaths combat", transactions: "money wallet auec", hangar: "ships fleet", contracts: "contracts missions objectives hauling bounty delivery accepted completed failed", session: "session performance fps frame time gpu vram ping packet loss server shard activity mining", routes: "route planner hauling haul contracts missions delivery cargo stops pickup drop off", inventory: "items stash",
-  market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", refinery: "refine ore yield", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "navigation menu bottom tabs sidebar wheel rail layout touch screen touchscreen xeneon edge tablet second display options setup theme colours colors look terminal teal industrial mfd holo glass watchtower violet purple crimson red deep space black oled synthwave neon start-up startup splash loading screen ptu live eptu version channel", home: "org home social", crew: "members location social org", trade: "board buy sell listings wts wtb chat pickup social", calendar: "calendar events ops operations free fly patch ptu schedule rsvp social", fleet: "org fleet ships social", stats: "org stats leaderboard social", orgdir: "orgs org directory recruiting social", friends: "friends social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
+  market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", wikelo: "wikelo banu emporium favors favor contracts trade special ships rewards goals dasi selo kinga", refinery: "refine ore yield", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "navigation menu bottom tabs sidebar wheel rail layout touch screen touchscreen xeneon edge tablet second display options setup theme colours colors look terminal teal industrial mfd holo glass watchtower violet purple crimson red deep space black oled synthwave neon start-up startup splash loading screen ptu live eptu version channel", home: "org home social", crew: "members location social org", trade: "board buy sell listings wts wtb chat pickup social", calendar: "calendar events ops operations free fly patch ptu schedule rsvp social", fleet: "org fleet ships social", stats: "org stats leaderboard social", orgdir: "orgs org directory recruiting social", friends: "friends social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
 
 function openPalette(text = "") {
   const back = $("#palette");
@@ -6873,6 +6873,7 @@ function aboutSection() {
     "Pictures are the property of Cloud Imperium Games, shown here for fan use.", el("br"),
     "Prices, shops and ships for sale: UEX Corp (uexcorp.space).", el("br"),
     "Default keybinds: Star Citizen Wiki, Guide:Controls (starcitizen.tools, CC BY-SA 4.0).", el("br"),
+    "Wikelo contracts and what they need: Star Citizen Wiki, Wikelo page (starcitizen.tools, CC BY-SA 4.0).", el("br"),
     "Fan-made and free. Not affiliated with Cloud Imperium Games or Roberts Space Industries.")]);
 }
 
@@ -7459,6 +7460,7 @@ function onCore(ev) {
       const { kind, ...snap } = ev;
       const prevBalance = S.state.snapshot?.uec_balance;
       S.state.snapshot = snap;
+      if (!MINI && snap) wkAfterPlace(snap.log_place);
       if (snap.player_name && !S.state.handle) S.state.handle = snap.player_name;
       if (S.state.session_start == null && snap.uec_balance != null) S.state.session_start = snap.uec_balance;
       if (S.state.session_start != null && snap.uec_balance != null) S.state.session_net = snap.uec_balance - S.state.session_start;
@@ -7489,6 +7491,9 @@ function onCore(ev) {
       break;
     }
     case "inventory_changed":
+      if (!MINI && ((WK.goals || S.state?.wikelo?.goals || []).length || S.page === "wikelo")) {
+        call("get_inventory").then((inv) => { S.inv = inv; wkAfterInventory(inv); if (S.page === "wikelo") PAGES.wikelo.redraw?.(); }).catch(() => {});
+      }
       if (MINI) {
         call("get_inventory").then((inv) => { S.inv = inv; });
         break;
@@ -7542,7 +7547,9 @@ async function reloadAll() {
   if (state && state.theme) applyTheme(state.theme);
   if (state && state.nav && (state.nav.style !== NAVX.style || !!state.nav.grid !== NAVX.grid)) applyNav(state.nav.style, state.nav.grid);
   if (state) applyEdition(state.edition);
-  if (MINI || S.page === "inventory") S.inv = await call("get_inventory").catch(() => S.inv);
+  if (MINI || S.page === "inventory" || S.page === "wikelo" || state?.wikelo?.goals?.length) S.inv = await call("get_inventory").catch(() => S.inv);
+  // Heads-ups compare against this: what your Wikelo goals had at start-up.
+  if (!MINI && state?.wikelo?.goals?.length && S.inv) wkAfterInventory(S.inv);
   updateStatus();
 }
 
@@ -8628,6 +8635,243 @@ function cgFromWiki(grids) {
   });
 }
 const CG_DIRS = { "-z": [0, 0, -1], "+z": [0, 0, 1], "-y": [0, -1, 0], "+y": [0, 1, 0], "-x": [-1, 0, 0], "+x": [1, 0, 0] };
+
+// ---------------------------------------------------------------------------
+// Database › Wikelo: the Banu trader's contracts, what he wants for each,
+// how much of it is in your inventory (from Game.log and what you added by
+// hand), and goals with one shopping list. List: Star Citizen Wiki, built in.
+// ---------------------------------------------------------------------------
+const WK = { data: null, mode: "contracts", sel: null, q: "", filter: "all", goals: null, alerts: null, last: null, place: "" };
+async function wkLoad() {
+  if (!WK.data) WK.data = await call("wikelo").catch(() => null) || { contracts: [], emporiums: [] };
+  if (!WK.goals) { const w = S.state?.wikelo || {}; WK.goals = [...(w.goals || [])]; WK.alerts = [...(w.alerts || ["ready"])]; }
+  return WK.data;
+}
+const wkKey = (t) => normName(t).replace(/\b(the|a|an)\b/g, " ").replace(/\s+/g, " ").trim();
+// Everything in your inventories, totalled by item name (and by class name).
+function wkStock(inv) {
+  const m = new Map();
+  for (const iv of (inv && inv.inventories) || []) {
+    for (const it of iv.items || []) {
+      for (const k of new Set([wkKey(it.name), it.class ? wkKey(it.class) : ""])) {
+        if (!k) continue;
+        const e = m.get(k) || { n: 0, at: [] };
+        e.n += it.count || 0;
+        e.at.push(`${iv.title} (${it.count})`);
+        m.set(k, e);
+      }
+    }
+  }
+  return m;
+}
+function wkHave(stock, item) {
+  const names = [item, ...(((WK.data || {}).aliases || {})[item] || [])].map(wkKey);
+  let n = 0; const at = [];
+  for (const k of names) { const e = stock.get(k); if (e) { n += e.n; at.push(...e.at); } }
+  return { n, at };
+}
+// One contract against your stock: each line, and how far along you are.
+function wkProgress(c, stock) {
+  let got = 0, want = 0, sure = true;
+  const lines = c.needs.map((nd) => {
+    const manual = nd.unit === "SCU" || nd.check;
+    const h = manual ? { n: 0, at: [] } : wkHave(stock, nd.item);
+    if (manual) sure = false;
+    const have = Math.min(h.n, nd.qty);
+    if (!manual) { got += have; want += nd.qty; }
+    return { ...nd, manual, have: h.n, at: h.at, done: !manual && h.n >= nd.qty };
+  });
+  const pct = want ? Math.floor((got / want) * 100) : 0;
+  return { lines, got, want, pct, ready: want > 0 && got >= want && sure, sure };
+}
+const wkIsGoal = (c) => (WK.goals || []).includes(c.contract);
+async function wkSave() {
+  try { const r = await call("set_wikelo", { goals: WK.goals, alerts: WK.alerts }); WK.goals = r.goals; WK.alerts = r.alerts; if (S.state) S.state.wikelo = r; }
+  catch (e) { toast(String(e), "error"); }
+}
+function wkToggleGoal(c) {
+  WK.goals = wkIsGoal(c) ? WK.goals.filter((g) => g !== c.contract) : [...WK.goals, c.contract];
+  wkSave();
+  toast(wkIsGoal(c) ? `Added to your Wikelo goals: ${c.reward}` : `Taken off your Wikelo goals: ${c.reward}`, "good");
+}
+
+PAGES.wikelo = () => {
+  const root = el("div", { class: "fab wk" });
+  const top = el("div", { class: "fab-top" });
+  const strip = el("div", { class: "wk-strip" });
+  const body = el("div", {});
+  root.append(head("Wikelo", "The Banu trader's contracts: what he wants, what you get, and what you already have"), top, strip, body);
+  let stock = new Map(), favors = { n: 0, at: [] };
+  const KINDS = [["all", "All"], ["ships", "Ships"], ["weapons", "Weapons"], ["armor", "Armor"], ["favors", "Favors"], ["goals", "Goals"], ["ready", "Can do now"]];
+
+  function drawTop() {
+    const tab = (id, label) => el("button", { class: "fab-tab" + (WK.mode === id ? " on" : ""), onclick: () => { WK.mode = id; draw(); } }, label);
+    setKids(top, tab("contracts", "CONTRACTS"), tab("goals", `MY GOALS${WK.goals.length ? " · " + WK.goals.length : ""}`), el("span", { class: "grow" }),
+      el("span", { class: "fab-count" }, "CONTRACTS ", el("b", {}, String(WK.data.contracts.length))),
+      el("button", { class: "fab-mini", title: "Your stored items, where Bastion counts what you have", onclick: () => go("inventory") }, "INVENTORY"));
+  }
+  function drawStrip() {
+    const here = (S.state?.snapshot?.log_place || "").toLowerCase();
+    setKids(strip,
+      (WK.data.emporiums || []).map((e) => {
+        const at = here.includes(e.name.toLowerCase());
+        return el("div", { class: "wk-card" + (at ? " here" : "") }, el("div", { class: "fab-label faint" }, "EMPORIUM"),
+          el("b", {}, e.name), el("small", { class: at ? "pos" : "faint" }, at ? "You're here" : "near " + e.near));
+      }),
+      el("div", { class: "wk-card fav" }, el("div", { class: "fab-label faint" }, "YOUR WIKELO FAVORS"),
+        el("b", { class: "mono" }, String(favors.n)), el("small", { class: "faint" }, favors.at.length ? "In your inventory at " + favors.at.slice(0, 2).join(", ") : "None in your inventory yet")));
+  }
+
+  function listRows() {
+    const q = wkKey(WK.q);
+    return WK.data.contracts.filter((c) => {
+      if (WK.filter === "goals" && !wkIsGoal(c)) return false;
+      if (WK.filter === "ready" && !wkProgress(c, stock).ready) return false;
+      if (!["all", "goals", "ready"].includes(WK.filter) && c.kind !== WK.filter) return false;
+      return !q || [c.contract, c.reward, ...c.needs.map((n) => n.item)].some((t) => wkKey(t).includes(q));
+    });
+  }
+  function needRow(l) {
+    const mark = l.manual ? el("span", { class: "wk-dot manual", title: "Bastion can't count this one" }, "?")
+      : el("span", { class: "wk-dot" + (l.done ? " done" : ""), "aria-hidden": "true" }, l.done ? "✓" : "");
+    const amount = l.manual ? el("span", { class: "mono faint" }, `${l.qty}${l.unit ? " " + l.unit : ""}`)
+      : el("span", { class: "mono " + (l.done ? "pos" : l.have ? "warn" : "neg") }, `${Math.min(l.have, 9999)} / ${l.qty}`);
+    const where = l.manual ? (l.unit === "SCU" ? "Cargo: check your ship's hold" : "Check these yourself")
+      : l.at.length ? l.at.slice(0, 3).join(", ") : "None yet";
+    return el("div", { class: "wk-need" }, mark, el("b", { class: "ell" }, l.item), amount, el("small", { class: "faint ell" }, where));
+  }
+  function detail(c) {
+    if (!c) return el("section", { class: "fab-panel fab-empty" }, "Pick a contract to see what Wikelo wants for it");
+    const p = wkProgress(c, stock), goal = wkIsGoal(c);
+    const ship = c.kind === "ships" && !/paint/i.test(c.reward);
+    return el("section", { class: "fab-panel wk-detail" },
+      el("div", { class: "wk-dhead" },
+        el("div", { style: "min-width:0" }, el("div", { class: "fab-label faint" }, "REWARD"), el("div", { class: "fab-title" }, c.reward),
+          el("div", { class: "faint" }, `Contract “${c.contract}” · accept it inside a Wikelo Emporium`)),
+        el("button", { class: goal ? "primary" : "", onclick: () => { wkToggleGoal(c); draw(); } }, goal ? "★ On my goals" : "☆ Add to my goals")),
+      el("div", { class: "wk-tags" },
+        c.rank ? el("span", { class: "badge amber" }, "Needs Wikelo rank: " + c.rank) : null,
+        c.also ? el("span", { class: "badge" }, "Also gives: " + c.also) : null,
+        ship ? el("span", { class: "badge" }, "Arrives in that Emporium's local inventory") : null),
+      el("div", { class: "wk-prog" }, el("b", {}, "What Wikelo wants"),
+        el("span", { class: "faint" }, p.want ? `${p.got} of ${p.want} items in your inventory${p.sure ? "" : ", plus some Bastion can't count"}` : "Bastion can't count these: check your cargo and lockers")),
+      el("div", { class: "fab-bar wk-bar" }, el("span", { style: `width:${p.pct}%;background:${p.ready ? "var(--green)" : "var(--amber)"}` })),
+      el("div", { class: "wk-needs" }, p.lines.map(needRow)),
+      el("div", { class: "fab-note warn" }, (WK.data.note || "") + " Counts come from your inventory: items Bastion saw you store, plus what you added by hand."),
+      el("div", { class: "wk-btns" },
+        el("button", { onclick: () => go("inventory") }, "Show where my items are"),
+        ship ? el("button", { onclick: () => openShipInDatabase(c.reward.replace(/\s+Wikelo.*$/, "")) }, "Open the ship in Database") : null));
+  }
+  function drawContracts() {
+    const rows = listRows();
+    if (!rows.some((c) => c.contract === WK.sel)) WK.sel = (rows[0] || {}).contract || null;
+    const sel = WK.data.contracts.find((c) => c.contract === WK.sel);
+    const list = el("div", { class: "fab-list" }, rows.length ? rows.map((c) => {
+      const p = wkProgress(c, stock);
+      return el("button", { class: "fab-row" + (c.contract === WK.sel ? " sel" : ""), onclick: () => { WK.sel = c.contract; draw(); } },
+        el("span", { class: "fab-name", style: "flex:1" }, el("b", {}, c.reward), el("small", { class: p.ready ? "pos" : "" }, p.ready ? "Everything's in your inventory" : "Contract: " + c.contract)),
+        wkIsGoal(c) ? el("span", { class: "wk-goal" }, "★ Goal") : null);
+    }) : el("div", { class: "empty" }, "Nothing matches"));
+    const search = el("input", { placeholder: "Search rewards, contracts or items", value: WK.q, "aria-label": "Search Wikelo contracts",
+      oninput: (e) => { WK.q = e.target.value; const at = e.target.selectionStart; draw(); const i = $("#main .wk input"); if (i) { i.focus(); i.setSelectionRange(at, at); } } });
+    setKids(body, el("div", { class: "wk-grid" },
+      el("section", { class: "fab-panel" },
+        el("label", { class: "fab-search", style: "margin-top:12px" }, el("span", { class: "faint", "aria-hidden": "true" }, "⌕"), search),
+        el("div", { class: "fab-chips" }, KINDS.map(([id, label]) => el("button", { class: "fab-chip" + (WK.filter === id ? " on" : ""), onclick: () => { WK.filter = id; draw(); } }, label))),
+        list, el("div", { class: "fab-foot" }, `List: ${WK.data.source || "Star Citizen Wiki"}`)),
+      detail(sel)));
+  }
+  function drawGoals() {
+    const goals = WK.data.contracts.filter(wkIsGoal);
+    // One list for all goals: what they need together, less what you have once.
+    const need = new Map();
+    for (const c of goals) for (const l of wkProgress(c, stock).lines) {
+      const k = l.item + (l.unit ? " (" + l.unit + ")" : "");
+      const e = need.get(k) || { item: l.item, unit: l.unit, manual: l.manual, want: 0, have: l.manual ? 0 : l.have, by: [] };
+      e.want += l.qty; e.by.push(c.reward); need.set(k, e);
+    }
+    for (const [k, e] of need) { e.n = Math.max(0, e.want - e.have); if (!e.n) need.delete(k); }
+    const alert = (id, label) => {
+      const on = WK.alerts.includes(id);
+      return el("div", { class: "row wk-alert" }, el("span", { class: "grow" }, label),
+        el("button", { class: "switch" + (on ? " on" : ""), role: "switch", "aria-checked": String(on), "aria-label": label,
+          onclick: () => { WK.alerts = on ? WK.alerts.filter((a) => a !== id) : [...WK.alerts, id]; wkSave(); draw(); } }, el("i")));
+    };
+    setKids(body, el("div", { class: "wk-goals" },
+      el("div", { class: "wk-glist" },
+        goals.length ? goals.map((c) => {
+          const p = wkProgress(c, stock);
+          const missing = p.lines.filter((l) => !l.done);
+          return el("div", { class: "card wk-gcard" },
+            el("div", { class: "row" }, el("div", { class: "grow", style: "min-width:0" }, el("b", { class: "ell", style: "display:block;font-size:17px" }, c.reward),
+              el("small", { class: "faint" }, `Contract “${c.contract}” · turn in at any Wikelo Emporium`)),
+              el("div", { style: "text-align:right" }, el("b", { class: "mono", style: "font-size:20px" }, p.want ? p.pct + "%" : "—"), el("br"),
+                el("small", { class: "faint" }, p.ready ? "Ready to turn in" : `${p.got} of ${p.want} items`))),
+            el("div", { class: "fab-bar wk-bar" }, el("span", { style: `width:${p.pct}%;background:${p.ready ? "var(--green)" : "var(--amber)"}` })),
+            el("div", { class: "wk-tags" }, p.ready ? el("span", { class: "badge green" }, "✓ Everything is in your inventory")
+              : missing.slice(0, 6).map((l) => el("span", { class: "badge" }, `${l.manual ? "Check" : "Missing"}: ${l.item} × ${l.manual ? l.qty : l.qty - Math.min(l.have, l.qty)}${l.unit ? " " + l.unit : ""}`)),
+              el("span", { class: "grow" }),
+              el("button", { class: "small ghost", onclick: () => { WK.mode = "contracts"; WK.sel = c.contract; WK.filter = "all"; draw(); } }, "Open"),
+              el("button", { class: "small ghost", onclick: () => { wkToggleGoal(c); draw(); } }, "Remove")));
+        }) : el("div", { class: "card wk-gcard empty" }, "No goals yet. Open a contract and choose Add to my goals."),
+        goals.length ? el("button", { class: "ghost wk-add", onclick: () => { WK.mode = "contracts"; draw(); } }, "+ Add a goal from the Wikelo list") : null),
+      el("div", { class: "wk-side" },
+        el("div", { class: "card" }, el("h2", {}, "Still to get, for all goals"),
+          need.size ? [...need.values()].sort((a, b) => b.by.length - a.by.length || b.n - a.n).map((e) =>
+            el("div", { class: "wk-shop" }, el("span", { class: "grow", style: "min-width:0" }, el("span", { class: "ell", style: "display:block" }, e.item),
+              el("small", { class: "faint" }, e.manual ? (e.unit ? "Cargo: Bastion can't count it" : "Check these yourself") : `${e.by.length > 1 ? `${e.by.length} goals need ${e.want}` : e.by[0]}${e.have ? ` · you have ${e.have}` : ""}`)),
+              el("b", { class: "mono warn" }, `× ${e.n}${e.unit ? " " + e.unit : ""}`)))
+            : el("div", { class: "faint" }, goals.length ? "Nothing left: every goal has what it needs." : "Add a goal to see one shopping list for all of them.")),
+        el("div", { class: "card" }, el("h2", {}, "Heads-ups"),
+          alert("pickup", "When I pick up an item on my list"), alert("ready", "When a goal is ready to turn in"), alert("land", "When I reach a Wikelo Emporium"),
+          el("div", { class: "faint", style: "font-size:12px;margin-top:6px" }, "From your inventory and Game.log, shown as a message in Bastion.")))));
+  }
+  function draw() {
+    if (S.page !== "wikelo") return;
+    stock = wkStock(S.inv); favors = wkHave(stock, "Wikelo Favor");
+    drawTop(); drawStrip();
+    if (WK.mode === "goals") drawGoals(); else drawContracts();
+  }
+  setKids(body, el("div", { class: "empty" }, "Loading Wikelo's contracts…"));
+  Promise.all([wkLoad(), S.inv ? S.inv : call("get_inventory").then((i) => { S.inv = i; }).catch(() => {})]).then(() => draw());
+  PAGES.wikelo.redraw = draw;
+  return root;
+};
+
+// Heads-ups: compare your goals' items before and after the inventory changes.
+function wkCounts(inv) {
+  const stock = wkStock(inv), out = {};
+  for (const c of (WK.data?.contracts || []).filter(wkIsGoal)) out[c.contract] = { p: wkProgress(c, stock), c };
+  return out;
+}
+async function wkAfterInventory(inv) {
+  if (!(WK.goals || S.state?.wikelo?.goals || []).length) { WK.last = null; return; }
+  await wkLoad();
+  const now = wkCounts(inv), before = WK.last;
+  WK.last = now;
+  if (!before) return;
+  for (const [k, { p, c }] of Object.entries(now)) {
+    const was = before[k];
+    if (!was) continue;
+    if (WK.alerts.includes("ready") && p.ready && !was.p.ready) { toast(`Wikelo goal ready: ${c.reward}. Everything's in your inventory.`, "good"); continue; }
+    if (WK.alerts.includes("pickup")) {
+      for (const l of p.lines) {
+        const o = was.p.lines.find((x) => x.item === l.item);
+        if (o && !l.manual && l.have > o.have && o.have < l.qty) { toast(`Picked up ${l.item}: ${Math.min(l.have, l.qty)} of ${l.qty} for ${c.reward}`, "good"); break; }
+      }
+    }
+  }
+}
+function wkAfterPlace(place) {
+  const p = String(place || "").toLowerCase();
+  if (p === WK.place) return;
+  WK.place = p;
+  if (!p || !(WK.alerts || S.state?.wikelo?.alerts || []).includes("land")) return;
+  const e = (WK.data?.emporiums || [{ name: "Dasi Station" }, { name: "Selo Station" }, { name: "Kinga Station" }]).find((x) => p.includes(x.name.toLowerCase()));
+  if (!e) return;
+  const ready = Object.values(WK.last || {}).filter((x) => x.p.ready).map((x) => x.c.reward);
+  toast(`You're at Wikelo's Emporium, ${e.name}.${ready.length ? " Ready to turn in: " + ready.join(", ") + "." : ""}`, "good");
+}
 
 PAGES.cargo = () => {
   const root = el("div", { class: "fab" });

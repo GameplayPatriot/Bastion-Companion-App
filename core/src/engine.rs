@@ -2558,6 +2558,35 @@ impl Engine {
         Ok(serde_json::json!({ "style": style, "grid": grid }))
     }
 
+    /// Bastion's Wikelo list: every contract with what he wants for it
+    /// (built-in, from the Star Citizen Wiki).
+    pub fn wikelo(&self) -> Value {
+        serde_json::from_str(include_str!("../data/wikelo.json")).unwrap_or(Value::Null)
+    }
+
+    /// Your Wikelo goals and heads-ups (Database › Wikelo). Saved straight away.
+    /// Only contracts in Bastion's list, each once; only the known heads-ups.
+    pub fn set_wikelo(&self, goals: &[String], alerts: &[String]) -> Result<serde_json::Value> {
+        let known = self.wikelo();
+        let names: std::collections::HashSet<&str> =
+            known["contracts"].as_array().map(|a| a.iter().filter_map(|c| c["contract"].as_str()).collect()).unwrap_or_default();
+        let mut g: Vec<String> = Vec::new();
+        for x in goals {
+            if names.contains(x.as_str()) && !g.contains(x) && g.len() < 60 {
+                g.push(x.clone());
+            }
+        }
+        let a: Vec<String> = crate::settings::WIKELO_ALERTS.iter().filter(|k| alerts.iter().any(|x| x == *k)).map(|k| k.to_string()).collect();
+        let s = {
+            let mut s = self.settings.write().unwrap();
+            s.wikelo_goals = g.clone();
+            s.wikelo_alerts = a.clone();
+            s.clone()
+        };
+        self.store.save(SETTINGS, &s)?;
+        Ok(serde_json::json!({ "goals": g, "alerts": a }))
+    }
+
     /// Choose the start-up screen. Saved straight away.
     pub fn set_splash(&self, splash: &str) -> Result<String> {
         let splash = if crate::settings::SPLASHES.contains(&splash) { splash } else { "shield" }.to_string();
@@ -2656,6 +2685,7 @@ impl Engine {
             "game_version_set": self.settings.read().unwrap().game_version,
             "theme": self.settings.read().unwrap().theme,
             "nav": { "style": self.settings.read().unwrap().nav_style, "grid": self.settings.read().unwrap().nav_grid },
+            "wikelo": { "goals": self.settings.read().unwrap().wikelo_goals, "alerts": self.settings.read().unwrap().wikelo_alerts },
             "splash": self.settings.read().unwrap().splash,
             "welcome_done": self.settings.read().unwrap().welcome_done,
             "edition": self.edition(),
@@ -4518,6 +4548,37 @@ mod death_tests {
         feed(&e, &lines);
         let again = e.inventory();
         assert_eq!(inv["inventories"], again["inventories"]);
+    }
+
+    #[test]
+    fn wikelo_list_and_goals() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = Arc::new(Engine::new(dir.path(), |_| {}).unwrap());
+        let w = e.wikelo();
+        let cs = w["contracts"].as_array().unwrap();
+        assert!(cs.len() >= 60, "{}", cs.len());
+        for c in cs {
+            assert!(!c["contract"].as_str().unwrap().is_empty() && !c["reward"].as_str().unwrap().is_empty(), "{c}");
+            assert!(["ships", "weapons", "armor", "favors", "other"].contains(&c["kind"].as_str().unwrap()), "{c}");
+            let needs = c["needs"].as_array().unwrap();
+            assert!(!needs.is_empty(), "{c}");
+            for n in needs {
+                assert!(n["qty"].as_i64().unwrap() > 0 && !n["item"].as_str().unwrap().is_empty(), "{c}");
+            }
+        }
+        assert_eq!(w["emporiums"].as_array().unwrap().len(), 3);
+        assert!(w["source"].as_str().unwrap().contains("Star Citizen Wiki"));
+        // Goals: only Bastion's contracts, each once; only known heads-ups.
+        let r = e
+            .set_wikelo(
+                &["Make a Ursa Mod".into(), "Not a contract".into(), "Make a Ursa Mod".into(), "Pulse Plus".into()],
+                &["land".into(), "nonsense".into(), "pickup".into()],
+            )
+            .unwrap();
+        assert_eq!(r["goals"], json!(["Make a Ursa Mod", "Pulse Plus"]));
+        assert_eq!(r["alerts"], json!(["pickup", "land"]));
+        let again = Engine::new(dir.path(), |_| {}).unwrap();
+        assert_eq!(again.settings.read().unwrap().wikelo_goals, ["Make a Ursa Mod", "Pulse Plus"]);
     }
 
     #[test]

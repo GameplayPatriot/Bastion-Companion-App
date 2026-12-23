@@ -1,5 +1,6 @@
 {
   "0.4.3-beta.6": [
+    "New: Database \u203a Wikelo. Every Wikelo contract (68, from the Star Citizen Wiki) with what he wants for it, how much of it is already in your inventory and where it is. Mark rewards as goals to get one shopping list for all of them, plus optional heads-ups when you pick up an item on your list, a goal is ready to turn in, or you reach a Wikelo Emporium",
     "Hangar: ground vehicles like the Ursa Medivac now show where they are. The game's telemetry sends nothing for them, so Bastion reads Game.log instead (when you get in or out of your own vehicle). This also notices getting out of a ship sooner",
     "Hangar: adding a ship again under a slightly different name (\"Ursa Medivac\" for \"RSI Ursa Medivac\") now clears its old \"Needs a claim\"",
     "On/off switches are easier to tell apart in every theme: off is a dark outline with a dim knob on the left, on is filled with a tick on the right (WatchTower's two golds were hard to tell apart)",

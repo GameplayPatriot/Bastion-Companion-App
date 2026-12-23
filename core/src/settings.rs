@@ -58,6 +58,11 @@ pub struct Settings {
     pub nav_style: String,
     /// Bottom tabs: the pop-up shows pages as a grid instead of a list.
     pub nav_grid: bool,
+    /// Wikelo rewards you're working towards, by contract name (Database › Wikelo).
+    pub wikelo_goals: Vec<String>,
+    /// Wikelo heads-ups you want: "pickup" (you pick up an item a goal needs),
+    /// "ready" (a goal has everything) and "land" (you reach a Wikelo Emporium).
+    pub wikelo_alerts: Vec<String>,
     /// The first-start welcome (theme and start-up screen) has been seen.
     pub welcome_done: bool,
     /// Which install to follow: "auto" (the one being played) or a channel
@@ -93,6 +98,7 @@ pub const SPLASHES: [&str; 5] = ["shield", "boot", "checklist", "preflight", "of
 pub const THEMES: [&str; 11] = ["default", "terminal", "teal", "industrial", "mfd", "holo", "watchtower", "violet", "crimson", "deepspace", "synthwave"];
 
 /// The navigation styles; anything else falls back to the default (bottom tabs).
+pub const WIKELO_ALERTS: [&str; 3] = ["pickup", "ready", "land"];
 pub const NAV_STYLES: [&str; 5] = ["bottom", "classic", "sidebar", "menu", "wheel"];
 
 impl Default for Settings {
@@ -121,6 +127,8 @@ impl Default for Settings {
             splash: "shield".into(),
             nav_style: "bottom".into(),
             nav_grid: false,
+            wikelo_goals: Vec::new(),
+            wikelo_alerts: vec!["ready".into()],
             welcome_done: false,
             channel_mode: "auto".into(),
             admin_mode: true,
@@ -349,6 +357,7 @@ mod overlay_tests {
         let old: Settings = serde_json::from_str(r#"{"theme":"terminal"}"#).unwrap();
         assert_eq!(old.nav_style, "bottom");
         assert!(!old.nav_grid);
+        assert!(old.wikelo_goals.is_empty() && old.wikelo_alerts == ["ready"]);
         assert!(NAV_STYLES.contains(&"classic") && NAV_STYLES.contains(&"wheel"));
     }
 }
