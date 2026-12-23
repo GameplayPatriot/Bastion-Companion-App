@@ -3,7 +3,9 @@
     "Hangar: ground vehicles like the Ursa Medivac now show where they are. The game's telemetry sends nothing for them, so Bastion reads Game.log instead (when you get in or out of your own vehicle). This also notices getting out of a ship sooner",
     "Hangar: adding a ship again under a slightly different name (\"Ursa Medivac\" for \"RSI Ursa Medivac\") now clears its old \"Needs a claim\"",
     "On/off switches are easier to tell apart in every theme: off is a dark outline with a dim knob on the left, on is filled with a tick on the right (WatchTower's two golds were hard to tell apart)",
-    "Report a bug: screenshots now say when they're attached (\"2 of 3 attached\", a number on each and a short message), a file that isn't a picture says it wasn't added, and the sent message says how many screenshots went with the report. Picking four at once no longer slips past the limit of three"
+    "Report a bug: screenshots now say when they're attached (\"2 of 3 attached\", a number on each and a short message), a file that isn't a picture says it wasn't added, and the sent message says how many screenshots went with the report. Picking four at once no longer slips past the limit of three",
+    "Report a bug: lines in Bastion's log that were made from the game's telemetry (aUEC balances, your ship, shield, hull, quantum and CrimeStat alerts) are now left out of reports. CIG's Developer Terms keep telemetry on your PC",
+    "Org stats and profiles no longer show or rank aUEC earned: it came from the game's telemetry, which stays on your PC. Missions, kills, deaths and hours (all from Game.log) stay, and the \"My aUEC amounts\" switch is gone"
   ],
   "0.4.3-beta.5": [
     "New navigation: the sections now sit along the bottom of the window. Click one and its pages pop up above it, each with its own icon and a line on what it's for. Pick a page and the pop-up closes; click anywhere else or press Esc to close it",

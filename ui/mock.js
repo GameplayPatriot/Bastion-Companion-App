@@ -76,11 +76,11 @@
     34: [{ id: 5, mine: false, body: "Still available?", at: new Date(Date.now() - 7300e3).toISOString() }, { id: 6, mine: true, body: "Yep, at Everus Harbor", at: new Date(Date.now() - 7200e3).toISOString() }] };
   const mockAppFlags = { telemetry_off: { on: false, note: "", at: new Date().toISOString() } };
   const mockFlags = [{ id: 1, kind: "post", ref_id: 14, snapshot: "wts · Escort for hauling runs · Stanton · pay upfront, trust me", reason: "Asked me to pay before the run, then went quiet", status: "open", outcome: null, created_at: new Date(Date.now() - 5400e3).toISOString(), reporter: "Orla_Finch", target: "Pike_Larsen", target_id: "a4", target_reports: 2, target_suspended: false, still_there: true }];
-  const mockShare = { presence: true, fleet: true, stats: true, amounts: false };
+  const mockShare = { presence: true, fleet: true, stats: true };
   const seen = (m) => new Date(Date.now() - m * 60e3).toISOString();
   const mockCrew = [
-    { id: "me", name: "GameplayPatriot", me: true, avatar: "https://cdn.discordapp.com/avatars/demo/a.png", verified: true, online: "game", seen_at: seen(0), place: "Port Tressler", ship: "Drake Cutlass Black", activity: "Flying", rank: "Founder", role: "admin" },
-    { id: "u2", name: "Vexa_Hauls", avatar: "https://cdn.discordapp.com/avatars/demo/a.png", verified: true, online: "game", seen_at: seen(1), place: "Lorville", ship: "Drake Caterpillar", activity: "Flying", rank: "Officer", role: "admin" },
+    { id: "me", name: "GameplayPatriot", me: true, avatar: "https://cdn.discordapp.com/avatars/demo/a.png", verified: true, online: "game", seen_at: seen(0), place: "Port Tressler", ship: null, activity: null, rank: "Founder", role: "admin" },
+    { id: "u2", name: "Vexa_Hauls", avatar: "https://cdn.discordapp.com/avatars/demo/a.png", verified: true, online: "game", seen_at: seen(1), place: "Lorville", ship: null, activity: null, rank: "Officer", role: "admin" },
     { id: "u3", name: "NovaHex", verified: true, online: "app", seen_at: seen(2), place: null, ship: null, activity: null, rank: "Member", role: "member" },
     { id: "u4", name: "MarrowSC", verified: true, online: null, seen_at: seen(300), place: null, ship: null, activity: null, rank: "Recruit", role: "member" },
     { id: "u5", name: "QuietOne", verified: true, online: null, seen_at: null, place: null, ship: null, activity: null, rank: null, role: "member" },
@@ -468,15 +468,15 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       if (name === "presence_update" || name === "fleet_update" || name === "stats_update") return null;
       if (name === "org_crew") return mockCrew;
       if (name === "org_fleet") return { members: mockCrew.length, sharing: 4, owners: [
-        { name: "GameplayPatriot", id: "me", ships: ["Drake Cutlass Black", "Crusader C2 Hercules"], flying: "Drake Cutlass Black" },
-        { name: "Vexa_Hauls", id: "u2", ships: ["Drake Caterpillar", "Crusader C2 Hercules", "Anvil Valkyrie"], flying: "Drake Caterpillar" },
+        { name: "GameplayPatriot", id: "me", ships: ["Drake Cutlass Black", "Crusader C2 Hercules"], flying: null },
+        { name: "Vexa_Hauls", id: "u2", ships: ["Drake Caterpillar", "Crusader C2 Hercules", "Anvil Valkyrie"], flying: null },
         { name: "NovaHex", id: "u3", ships: ["Argo MOLE", "MISC Prospector"], flying: null },
         { name: "MarrowSC", id: "u4", ships: ["Aegis Vulture", "Drake Cutlass Black"], flying: null }] };
       if (name === "org_stats") return { members: mockCrew.length, rows: [
-        { name: "Vexa_Hauls", id: "u2", earned: 2140000, earned_pos: 1, missions: 31, kills: 4, deaths: 2, hours: 22.5 },
-        { name: "GameplayPatriot", id: "me", me: true, earned: 1380000, earned_pos: 2, missions: 18, kills: 7, deaths: 3, hours: 14 },
-        { name: "NovaHex", id: "u3", earned: null, earned_pos: 3, missions: 9, kills: 0, deaths: 1, hours: 11.2 }] };
-      if (name === "member_profile") { const m = mockCrew.find((x) => x.id === a.p_user) || mockCrew[0]; return { ...m, bio: "Hauler and part-time medic.", joined: "2026-12-05T00:00:00Z", friend: false, orgs: [{ sid: "PATRIOT", name: "Patriot Industries", rank: m.rank }], ships: ["Drake Caterpillar", "Crusader C2 Hercules"], stats: { missions: 31, kills: 4, deaths: 2, earned: 2140000, hours: 22.5 }, events: 6, posts: [{ id: 11, kind: "wts", item: "Gold", price: 6050 }] }; }
+        { name: "Vexa_Hauls", id: "u2", missions: 31, kills: 4, deaths: 2, hours: 22.5 },
+        { name: "GameplayPatriot", id: "me", me: true, missions: 18, kills: 7, deaths: 3, hours: 14 },
+        { name: "NovaHex", id: "u3", missions: 9, kills: 0, deaths: 1, hours: 11.2 }] };
+      if (name === "member_profile") { const m = mockCrew.find((x) => x.id === a.p_user) || mockCrew[0]; return { ...m, bio: "Hauler and part-time medic.", joined: "2026-12-05T00:00:00Z", friend: false, orgs: [{ sid: "PATRIOT", name: "Patriot Industries", rank: m.rank }], ships: ["Drake Caterpillar", "Crusader C2 Hercules"], stats: { missions: 31, kills: 4, deaths: 2, hours: 22.5 }, events: 6, posts: [{ id: 11, kind: "wts", item: "Gold", price: 6050 }] }; }
       if (name === "friends_list") return mockFriends;
       if (name === "friend_request") { mockFriends.outgoing.push({ id: "x" + Date.now(), name: a.p_handle, at: new Date().toISOString() }); return null; }
       if (name === "friend_answer") { const i = mockFriends.incoming.findIndex((r) => r.id === a.p_user); if (i >= 0) { const r = mockFriends.incoming.splice(i, 1)[0]; if (a.p_accept) mockFriends.friends.push({ id: r.id, name: r.name, online: "app", seen_at: new Date().toISOString() }); } else { mockFriends.friends = mockFriends.friends.filter((f) => f.id !== a.p_user); mockFriends.outgoing = mockFriends.outgoing.filter((f) => f.id !== a.p_user); } return null; }
@@ -741,7 +741,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       const h = handlers[cmd];
       setTimeout(() => (h ? res(h(args || {})) : rej("Unknown command " + cmd)), 60);
     }),
-    listen: async (name, cb) => { (name === "release" ? releaseListeners : name.startsWith("touch") ? (named[name] = named[name] || []) : listeners).push(cb); },
+    listen: async (name, cb) => { (name === "release" ? releaseListeners : name.startsWith("touch") || name === "auth-changed" ? (named[name] = named[name] || []) : listeners).push(cb); },
     emit: (name, payload) => emitNamed(name, payload),
   };
 

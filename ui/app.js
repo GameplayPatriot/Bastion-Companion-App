@@ -5995,9 +5995,9 @@ PAGES.member = () => {
         el("button", { class: "ghost small", onclick: () => blockPlayer(m.id, m.name) }, "Block"))),
     el("div", { class: "adm-tiles" },
       socTile("Org events going", m.events == null ? "—" : String(m.events), "events they said Going to", true),
-      socTile("Missions this week", s ? fmt(s.missions || 0) : "—", s ? "from their Transactions" : "not shared", true),
+      socTile("Missions this week", s ? fmt(s.missions || 0) : "—", s ? "contracts completed" : "not shared", true),
       socTile("Kills / deaths", s ? `${s.kills || 0} / ${s.deaths || 0}` : "—", s ? "this week" : "not shared", true),
-      socTile("Earned this week", s && s.earned != null ? fmt(s.earned) : "—", s && s.earned != null ? "aUEC" : "amount not shared", true)),
+      socTile("Hours this week", s ? (Number(s.hours) || 0).toFixed(1) : "—", s ? "played" : "not shared", true)),
     el("div", { class: "adm-two" },
       el("div", { class: "card" }, el("div", { class: "soc-h" }, `Ships${m.ships ? " · " + m.ships.length : ""}`), m.ships?.length ? m.ships.map((n) => el("div", { class: "adm-kv" }, el("span", {}, n), el("span", { class: "faint" }, SHIP_ROLE(n)))) : el("div", { class: "faint" }, "Not shared")),
       el("div", { class: "card" }, el("div", { class: "soc-h" }, "On the trade board"), m.posts?.length ? m.posts.map((l) => el("div", { class: "adm-kv" }, el("span", {}, el("span", { class: "tr-kind " + l.kind }, l.kind.toUpperCase()), " ", l.item), el("span", { class: "faint" }, l.price == null ? "Offers" : fmt(l.price)))) : el("div", { class: "faint" }, "Nothing posted"))));
@@ -6034,28 +6034,31 @@ PAGES.fleet = () => {
 // ---------- Stats ----------
 PAGES.stats = () => {
   const gate = liveGate(); if (gate) return el("div", { class: "soc-page" }, el("h1", {}, "Org stats"), gate);
-  const org = liveOrg(), metric = LIVE.metric || "earned";
+  const org = liveOrg(), metric = ["missions", "kills", "hours"].includes(LIVE.metric) ? LIVE.metric : "missions";
   liveLoad("stats", () => sc("org_stats", { p_sid: org.sid }));
   const d = LIVE.stats || { rows: [], members: 0 }, rows = d.rows;
   const sum = (k) => rows.reduce((t, r) => t + (Number(r[k]) || 0), 0);
-  const sorted = [...rows].sort((a, b) => metric === "earned" ? a.earned_pos - b.earned_pos : (Number(b[metric]) || 0) - (Number(a[metric]) || 0));
-  const val = (r) => metric === "earned" ? (r.earned != null ? fmt(r.earned) + " aUEC" : "amount hidden") : metric === "hours" ? (Number(r.hours) || 0).toFixed(1) + " h" : fmt(r[metric] || 0);
+  // No aUEC here: earnings come from the game's telemetry, which CIG's
+  // Developer Terms keep on each player's PC (and never pooled across players).
+  const sorted = [...rows].sort((a, b) => (Number(b[metric]) || 0) - (Number(a[metric]) || 0));
+  const val = (r) => metric === "hours" ? (Number(r.hours) || 0).toFixed(1) + " h" : fmt(r[metric] || 0);
   const toggle = (key, label) => el("label", { class: "row", style: "gap:8px;justify-content:flex-start;padding:6px 0" },
     el("input", { type: "checkbox", checked: !!LIVE.share?.[key], disabled: !LIVE.share, onchange: (e) => shareSet({ [key]: e.target.checked }) }), label);
   return el("div", { class: "soc-page" }, orgPicker(),
     el("div", { class: "row" }, el("div", { class: "grow" }, el("h1", { style: "margin:0" }, "Org stats"), el("div", { class: "faint" }, `Last 7 days · ${rows.length} of ${d.members} members share stats`)),
       el("button", { class: "ghost small", onclick: () => { LIVE.stats = null; render(); } }, "Refresh")),
     el("div", { class: "adm-tiles" },
-      socTile("Earned", fmt(sum("earned")), "aUEC, from members who share amounts", true), socTile("Missions", fmt(sum("missions")), "completed", true),
-      socTile("Kills", fmt(sum("kills")), `${fmt(sum("deaths"))} deaths`, true), socTile("Hours played", sum("hours").toFixed(0), "across the org", true)),
+      socTile("Missions", fmt(sum("missions")), "completed", true),
+      socTile("Kills", fmt(sum("kills")), "this week", true), socTile("Deaths", fmt(sum("deaths")), "this week", true),
+      socTile("Hours played", sum("hours").toFixed(0), "across the org", true)),
     el("div", { class: "adm-two" },
-      el("div", { class: "card" }, el("div", { class: "row" }, el("div", { class: "soc-h grow" }, "Leaderboard"), seg([["earned", "Earned"], ["missions", "Missions"], ["kills", "Kills"], ["hours", "Hours"]], metric, (v) => { LIVE.metric = v; render(); })),
+      el("div", { class: "card" }, el("div", { class: "row" }, el("div", { class: "soc-h grow" }, "Leaderboard"), seg([["missions", "Missions"], ["kills", "Kills"], ["hours", "Hours"]], metric, (v) => { LIVE.metric = v; render(); })),
         sorted.length ? sorted.map((r, i) => el("button", { class: "soc-who", onclick: () => openMember(r.id) }, el("b", { class: "mono", style: "width:24px" }, String(i + 1)), socAvatar(r.name, 26, r),
           el("span", { class: "grow" }, r.name, r.me ? el("span", { class: "faint" }, " (you)") : null), el("b", { class: "mono" }, val(r))))
           : el("div", { class: "faint" }, LIVE.stats ? "Nobody shares stats yet." : "Loading…")),
       el("div", { class: "card" }, el("div", { class: "soc-h" }, "Your sharing"),
-        toggle("stats", "Count me in org stats and leaderboards"), toggle("amounts", "Show my aUEC amounts (not just my place)"),
-        el("div", { class: "faint", style: "font-size:12px;margin-top:6px" }, "Totals come from your own Transactions and Kill Feed, sent every 30 minutes while you share. Your balance is never shared."))));
+        toggle("stats", "Count me in org stats and leaderboards"),
+        el("div", { class: "faint", style: "font-size:12px;margin-top:6px" }, "Missions, kills and hours come from Game.log, sent every 30 minutes while you share. Nothing about your aUEC is shared: it comes from the game's telemetry, which stays on your PC."))));
 };
 
 // ---------- Friends ----------
@@ -6139,7 +6142,9 @@ function shareStats() {
   const since = new Date(Date.now() - 7 * 864e5).toISOString();
   const txs = (S.txs || []).filter((t) => t.at >= since && t.kind !== "manual"), ks = (S.kills || []).filter((k) => k.at >= since);
   const se = S.state?.session || {};
-  return { earned: txs.filter((t) => t.delta > 0).reduce((a, t) => a + t.delta, 0), missions: txs.filter((t) => t.kind === "mission").length,
+  // Only Game.log counts: missions are its "Contract Complete" lines (each
+  // one marks a mission entry), kills its kill lines. No aUEC: that's telemetry.
+  return { missions: txs.filter((t) => t.kind === "mission").length,
     kills: ks.filter((k) => k.kind === "kill").length, deaths: ks.filter((k) => isDeath(k)).length,
     hours: se.started_at && new Date(se.started_at).toISOString() >= since ? Math.round((((se.live ? Date.now() : new Date(se.last_at || se.started_at).getTime()) - new Date(se.started_at).getTime()) / 3600e3) * 10) / 10 : 0 };
 }
@@ -6171,8 +6176,7 @@ PAGES.socialsettings = () => {
     sgroup("What you share", [
       row("presence", "My status and place", "Your org sees whether you're in game and where you are (from Game.log), about once a minute while you play. Nothing from the game's telemetry is shared. Friends only see online or offline"),
       row("fleet", "My ships", "Your org and friends see the ships on your Hangar page. Nothing else from your hangar"),
-      row("stats", "My stats", "Your org sees this week's missions, kills and hours, and your place on the leaderboard"),
-      row("amounts", "My aUEC amounts in stats", "Shows how much you earned this week, not just your place. Your balance is never shared"),
+      row("stats", "My stats", "Your org sees this week's missions, kills and hours (from Game.log), and your place on the leaderboard. Nothing about your aUEC is shared"),
     ]),
     sgroup("Blocked players", [(LIVE.blocks || []).length ? el("div", { class: "set-pad" }, LIVE.blocks.map((b) => el("div", { class: "soc-who" }, socAvatar(b.name, 26), el("span", { class: "grow" }, b.name),
       el("button", { class: "small ghost", onclick: async () => { await blockPlayer(b.id, b.name, false); LIVE.blocks = undefined; render(); } }, "Unblock"))))
@@ -6844,9 +6848,9 @@ function openBugReport() {
           el("label", { class: "br-opt" + (signedIn ? "" : " off") }, named, el("span", {}, el("b", {}, "Include my name so the developer can reply"),
             el("small", { class: "faint" }, signedIn ? "Off: the report is anonymous. You still see its status here either way" : "Sign in to Social Tools to include your name. Anonymous reports still show their status here")))),
         el("div", {}, el("b", {}, "Included"),
-          el("ul", { class: "br-list" }, el("li", {}, "Bastion's log (last 7 days)"), el("li", {}, "The end of Game.log (last 3,000 lines)"), el("li", {}, "Bastion and game versions"), el("li", {}, "Settings, with tokens, names and folders removed"))),
+          el("ul", { class: "br-list" }, el("li", {}, "Bastion's log (last 7 days), without its telemetry lines"), el("li", {}, "The end of Game.log (last 3,000 lines)"), el("li", {}, "Bastion and game versions"), el("li", {}, "Settings, with tokens, names and folders removed"))),
         el("div", {}, el("b", {}, "Taken out"), el("div", { class: "br-chips" },
-          chip("Your handle → Player"), chip("Player and account IDs"), chip("Other players → Player2, Player3…"), chip("Windows user name"), chip("IP addresses"), chip("Your org's name"), chip("Emails and login tokens"), chip("UEX token"), chip("Discord IDs")))),
+          chip("Your handle → Player"), chip("Player and account IDs"), chip("Other players → Player2, Player3…"), chip("Windows user name"), chip("IP addresses"), chip("Your org's name"), chip("Emails and login tokens"), chip("UEX token"), chip("Discord IDs"), chip("Anything from the game's telemetry: aUEC, ship, shields, location")))),
       el("div", { class: "br-col", style: "min-width:0" },
         el("div", { class: "row", style: "justify-content:space-between" }, el("b", {}, "Preview"), info),
         pre,
