@@ -1,4 +1,8 @@
 {
+  "0.4.3-beta.7": [
+    "New: Interface sounds (Settings \u203a Sounds, off until you turn them on). Quiet ticks for changing page, buttons, switches, menus, picking an option, search, sliders, and things being saved, copied, removed, sent or failing. About half as loud as the alert sounds, in the same style",
+    "Fixed: the overlay no longer says \"Quantum jump arrived\" after a short hop (under 10 seconds of travel)"
+  ],
   "0.4.3-beta.6": [
     "New: Database \u203a Wikelo. Every Wikelo contract (68, from the Star Citizen Wiki) with what he wants for it, how much of it is already in your inventory and where it is. Mark rewards as goals to get one shopping list for all of them, plus optional heads-ups when you pick up an item on your list, a goal is ready to turn in, or you reach a Wikelo Emporium",
     "New: AFK warning (Settings \u203a AFK warning, off until you turn it on). With Star Citizen in front and no key or mouse input for 10 minutes, the overlay warns you, then again at 15. Both times are yours to set. Alt-tabbed, or with the overlay off, it's a Windows notification. Bastion only learns which program is in front and the seconds since your last input, never which key, and never presses anything for you. A joystick/HOTAS option counts your ship's speed changing as activity",

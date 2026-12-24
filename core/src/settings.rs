@@ -238,11 +238,13 @@ pub struct Sounds {
     pub pickup: bool,
     pub friend: bool,
     pub blueprint: bool,
+    /// Interface sounds (tabs, buttons, switches, menus, search): off until turned on.
+    pub ui: bool,
 }
 
 impl Default for Sounds {
     fn default() -> Self {
-        Sounds { on: true, volume: 60, style: "holo".into(), idle: true, goal: true, pickup: true, friend: true, blueprint: true }
+        Sounds { on: true, volume: 60, style: "holo".into(), idle: true, goal: true, pickup: true, friend: true, blueprint: true, ui: false }
     }
 }
 
