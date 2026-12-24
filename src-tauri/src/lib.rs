@@ -427,6 +427,11 @@ fn set_nav(engine: Eng, style: String, grid: bool) -> Res<serde_json::Value> {
 }
 
 #[tauri::command]
+fn set_afk(engine: Eng, afk: pi_core::settings::Afk) -> Res<pi_core::settings::Afk> {
+    engine.set_afk(afk).map_err(err)
+}
+
+#[tauri::command]
 fn wikelo(engine: Eng) -> Res<Value> {
     Ok(engine.wikelo())
 }
@@ -1072,6 +1077,7 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_notification::init())
         .manage(releases::Releases::default())
         .manage(Arc::new(auth::Auth::default()))
         .on_window_event(windows::on_window_event)
@@ -1184,8 +1190,14 @@ pub fn run() {
                 tauri::async_runtime::spawn(async move {
                     tokio_sleep_secs(3).await;
                     let _ = windows::sync_overlay(&h);
+                    let mut n: u64 = 0;
                     loop {
                         windows::overlay_tick(&h);
+                        // The AFK warning checks every 5 seconds.
+                        if n % 5 == 0 {
+                            windows::afk_tick(&h);
+                        }
+                        n += 1;
                         tokio_sleep_secs(1).await;
                     }
                 });
@@ -1238,6 +1250,7 @@ pub fn run() {
             wikelo_ships,
             wikelo,
             set_wikelo,
+            set_afk,
             pictures_size,
             clear_pictures,
             pictures_plan,

@@ -157,6 +157,37 @@ pub fn game_in_front() -> bool {
     true
 }
 
+/// Seconds since the last key press or mouse movement anywhere on the PC.
+/// Windows keeps this one number (GetLastInputInfo); it never says which key,
+/// and nothing is hooked into the keyboard, the mouse or the game.
+#[cfg(windows)]
+pub fn idle_seconds() -> Option<u64> {
+    use windows_sys::Win32::System::SystemInformation::GetTickCount;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
+    unsafe {
+        let mut li = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+        if GetLastInputInfo(&mut li) == 0 {
+            return None;
+        }
+        Some((GetTickCount().wrapping_sub(li.dwTime) / 1000) as u64)
+    }
+}
+
+#[cfg(not(windows))]
+pub fn idle_seconds() -> Option<u64> {
+    None
+}
+
+/// AFK warning, every few seconds: the engine decides; a warning it can't put
+/// on the overlay (alt-tabbed, or the overlay is off) becomes a Windows notification.
+pub fn afk_tick(app: &AppHandle) {
+    let Some(text) = engine(app).afk_tick(game_in_front(), idle_seconds()) else { return };
+    use tauri_plugin_notification::NotificationExt;
+    if let Err(e) = app.notification().builder().title("Bastion: AFK warning").body(text).show() {
+        pi_core::applog::warn(&format!("AFK notification couldn't show: {e}"));
+    }
+}
+
 fn engine(app: &AppHandle) -> Arc<Engine> {
     app.state::<Arc<Engine>>().inner().clone()
 }

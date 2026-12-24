@@ -1901,6 +1901,10 @@ body.nav-folded .rail-bug { display: flex; }
 .sb-acc:hover { color: var(--text); }
 .sb-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); display: inline-block; flex: none; }
 .sb-dot.warn { background: var(--amber); }
+.sb-dot.neg { background: var(--red); }
+.sb-afk { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-2); border-radius: 99px; padding: 1px 9px; cursor: pointer; color: var(--text); }
+.sb-afk.warn { border-color: var(--amber); } .sb-afk.neg { border-color: var(--red); }
+.afk-step { gap: 10px; align-items: center; } .afk-step b { min-width: 64px; text-align: center; }
 .acc-pop { position: fixed; z-index: 60; min-width: 220px; padding: 8px; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
 .acc-pop .me-item.on { color: var(--text); }
 .me-label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; padding: 4px 8px 2px; }

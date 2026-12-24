@@ -703,6 +703,7 @@ function updateStatusBar() {
   const now = Date.now() / 1000;
   const jobs = (S.refJobs || []).map((j) => ({ j, left: j.started_at + j.minutes * 60 - now })).sort((a, b) => a.left - b.left);
   const ready = jobs.filter((x) => x.left <= 0).length, next = jobs.find((x) => x.left > 0);
+  if ($("#sb-afk")) setKids($("#sb-afk"), afkChip());
   setKids($("#sb-refinery"), jobs.length
     ? el("a", { onclick: () => go("refinery"), title: "Open the Refinery page" },
         ready ? el("span", { class: "pos" }, `Refinery: ${ready} ready`) : null,
@@ -714,6 +715,17 @@ function updateStatusBar() {
     ? el("button", { class: "sb-acc" + (acc.recording ? "" : " warn"), title: "Switch RSI account", "aria-haspopup": "menu", onclick: (e) => openAccountMenu(e.currentTarget) },
         acc.recording ? null : el("span", { class: "sb-dot warn", "aria-hidden": "true" }), [who, S.state?.org_name].filter(Boolean).join(" · "), " ▾")
     : [who, S.state?.org_name].filter(Boolean).join(" · "));
+}
+// The AFK warning's chip in the status bar (only while it's on and the game runs).
+function afkChip() {
+  const a = S.afk;
+  if (!a || a.state === "off") return null;
+  const away = !a.front;
+  const [cls, text] = a.state === "last" ? ["neg", `${away ? "Alt-tabbed" : "AFK?"} · ${a.minutes} min`]
+    : a.state === "warn" ? ["warn", `${away ? "Alt-tabbed" : "AFK?"} · ${a.minutes} min`]
+    : ["pos", away ? "Active · alt-tabbed" : "Active"];
+  return el("a", { class: "sb-afk " + cls, title: `AFK warning: ${a.minutes} min since your last key or mouse input. Settings › AFK warning`, onclick: () => goSettings("afk") },
+    el("span", { class: "sb-dot " + cls, "aria-hidden": "true" }), text);
 }
 
 // ---------------------------------------------------------------------------
@@ -5511,7 +5523,7 @@ setInterval(async () => {
 // Trade alerts never show the message itself.
 // ---------------------------------------------------------------------------
 const SW = { primed: false, n: 0, chats: new Map(), incoming: new Set(), online: new Set(), joins: new Map(), evAt: 0, busy: false };
-const ovSocial = (alert, title, sub, pill, pillSub) => call("overlay_social", { alert, title, sub: sub || "", pill: pill || "", pillSub: pillSub || "" }).catch(() => {});
+const ovSocial = (alert, title, sub, pill, pillSub) => (["friend_online", "friend_req", "trade_msg"].includes(alert) && playSound("friend"), call("overlay_social", { alert, title, sub: sub || "", pill: pill || "", pillSub: pillSub || "" }).catch(() => {}));
 async function socialWatch() {
   if (SW.busy || !socialOpen()) return;
   if (document.hidden && !S.state?.session?.live) return;
@@ -6470,11 +6482,140 @@ function drawTour() {
 // Settings: categories down the left, one at a time on the right. Every
 // change saves by itself (toggles straight away, text when you leave the box).
 // ---------------------------------------------------------------------------
+// ---------- Sounds (Settings › Sounds) ----------
+// Short chimes made here with Web Audio: no sound files, nothing from the game.
+// note: [start s, freq Hz, length s, gain, glide-to Hz]
+const SN = (t, f, d, g = 1, to) => ({ t, f, d, g, to });
+const SOUNDS = {
+  idle: { label: "Idle warning", when: "Before the AFK kick", notes: [SN(0, 740, .14), SN(.22, 740, .14), SN(.44, 740, .14), SN(.66, 988, .3)] },
+  goal: { label: "Wikelo goal ready", when: "Everything for a Wikelo goal is in your inventory", notes: [SN(0, 587, .2), SN(.18, 740, .2), SN(.36, 880, .2), SN(.54, 1175, .55, .9)] },
+  pickup: { label: "Item picked up", when: "You pick up an item a Wikelo goal needs", notes: [SN(0, 1319, .08, .8), SN(.07, 1760, .14, .7)] },
+  friend: { label: "Friend or trade message", when: "A friend comes online, a friend request, or a trade reply", notes: [SN(0, 698, .1), SN(.09, 932, .22, .9)] },
+  blueprint: { label: "Wanted blueprint", when: "A blueprint on your wanted list drops", notes: [SN(0, 880, .12), SN(.1, 1320, .22, .8)] },
+};
+const SOUND_VOICE = {
+  holo: { type: "sine", atk: .008, rel: 1.0, gain: .32, echo: .22, cut: 9000, detune: 6 },
+  term: { type: "square", atk: .002, rel: .55, gain: .11, echo: 0, cut: 3800, detune: 0, step: true },
+  soft: { type: "triangle", atk: .004, rel: .5, gain: .34, echo: .1, cut: 2200, detune: 0, pluck: true },
+};
+const SND = { ctx: null, master: null, last: {} };
+function soundCtx() {
+  if (!SND.ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    SND.ctx = new AC();
+    SND.master = SND.ctx.createGain();
+    SND.master.connect(SND.ctx.createDynamicsCompressor()).connect(SND.ctx.destination);
+  }
+  if (SND.ctx.state === "suspended") SND.ctx.resume().catch(() => {});
+  return SND.ctx;
+}
+// Browsers start audio paused until the first click; wake it then.
+for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => { if (SND.ctx) soundCtx(); }, { passive: true });
+// Your own sounds: files kept in this app's own storage on this PC (IndexedDB),
+// never uploaded. Up to 2 MB and 10 seconds each.
+const SND_MAX_BYTES = 2 * 1024 * 1024, SND_MAX_SECONDS = 10;
+SND.custom = {}; // id -> { name, buf (decoded AudioBuffer) }
+function soundDb() {
+  return new Promise((ok, no) => {
+    const r = indexedDB.open("bastion-sounds", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("files");
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  });
+}
+async function soundDbDo(mode, fn) {
+  const db = await soundDb();
+  return new Promise((ok, no) => {
+    const tx = db.transaction("files", mode), st = tx.objectStore("files"), req = fn(st);
+    tx.oncomplete = () => { db.close(); ok(req?.result); }; tx.onerror = () => { db.close(); no(tx.error); };
+  });
+}
+async function soundDecode(bytes) {
+  const c = soundCtx();
+  if (!c) throw new Error("Sound isn't available here");
+  return await c.decodeAudioData(bytes.slice(0));
+}
+async function loadCustomSounds() {
+  if (SIDE || !window.indexedDB) return;
+  try {
+    const keys = await soundDbDo("readonly", (st) => st.getAllKeys());
+    for (const id of keys || []) {
+      const rec = await soundDbDo("readonly", (st) => st.get(id));
+      if (!rec || !SOUNDS[id]) continue;
+      try { SND.custom[id] = { name: rec.name, buf: await soundDecode(rec.bytes) }; }
+      catch { SND.custom[id] = { name: rec.name, buf: null, bad: true }; }
+    }
+  } catch (e) { console.warn("custom sounds", e); }
+}
+async function setCustomSound(id, file) {
+  if (!/\.(mp3|wav|ogg|m4a)$/i.test(file.name)) throw new Error("Pick an MP3, WAV, OGG or M4A file");
+  if (file.size > SND_MAX_BYTES) throw new Error("That file is over 2 MB. Pick a shorter sound");
+  const bytes = await file.arrayBuffer();
+  let buf;
+  try { buf = await soundDecode(bytes); } catch { throw new Error("Bastion couldn't play that file"); }
+  if (buf.duration > SND_MAX_SECONDS + .5) throw new Error(`That sound is ${Math.round(buf.duration)} seconds. Pick one under ${SND_MAX_SECONDS}`);
+  await soundDbDo("readwrite", (st) => st.put({ name: file.name, bytes }, id));
+  SND.custom[id] = { name: file.name, buf };
+}
+async function clearCustomSound(id) {
+  await soundDbDo("readwrite", (st) => st.delete(id));
+  delete SND.custom[id];
+}
+function playCustom(c, buf) {
+  const src = c.createBufferSource(), g = c.createGain();
+  src.buffer = buf; g.gain.value = .8;
+  src.connect(g).connect(SND.master);
+  src.start(); src.stop(c.currentTime + SND_MAX_SECONDS);
+}
+// try: play even if sounds are off or this moment is switched off (the Play buttons).
+function playSound(id, { trySound = false } = {}) {
+  try {
+    const cfg = S.state?.settings?.sounds || {};
+    if (SIDE || !SOUNDS[id]) return;
+    if (!trySound && (cfg.on === false || cfg[id] === false)) return;
+    const now = Date.now();
+    if (!trySound && now - (SND.last[id] || 0) < 4000) return; // no pile-ups
+    SND.last[id] = now;
+    const c = soundCtx();
+    if (!c) return;
+    const v = SOUND_VOICE[cfg.style] || SOUND_VOICE.holo;
+    SND.master.gain.value = ((cfg.volume ?? 60) / 100) ** 2 * .9;
+    if (SND.custom[id]?.buf) return playCustom(c, SND.custom[id].buf);
+    const at = c.currentTime + .02, bus = c.createGain(), lp = c.createBiquadFilter();
+    lp.type = "lowpass"; lp.frequency.value = v.cut;
+    bus.connect(lp).connect(SND.master);
+    if (v.echo) {
+      const dl = c.createDelay(), fb = c.createGain();
+      dl.delayTime.value = .16; fb.gain.value = v.echo;
+      lp.connect(dl); dl.connect(fb).connect(dl); dl.connect(SND.master);
+      setTimeout(() => { try { dl.disconnect(); fb.disconnect(); } catch {} }, 4000);
+    }
+    for (const n of SOUNDS[id].notes) {
+      const t = at + n.t, d = v.pluck ? Math.min(n.d, .18) + .12 : n.d;
+      const voices = v.detune ? [-v.detune, v.detune] : [0];
+      for (const dt of voices) {
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = v.type; o.frequency.setValueAtTime(n.f, t); o.detune.value = dt;
+        if (n.to) v.step ? o.frequency.setValueAtTime(n.to, t + d * .6) : o.frequency.exponentialRampToValueAtTime(n.to, t + d);
+        const peak = v.gain * n.g / voices.length;
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(peak, t + v.atk);
+        if (v.pluck) g.gain.exponentialRampToValueAtTime(.0005, t + d * v.rel + .1);
+        else { g.gain.setValueAtTime(peak, t + d * .7); g.gain.exponentialRampToValueAtTime(.0005, t + d + .05 * v.rel); }
+        o.connect(g).connect(bus);
+        o.start(t); o.stop(t + d + .4);
+      }
+    }
+  } catch (e) { console.warn("sound", e); }
+}
+
 const SET_ICONS = {
   setup: '<path d="M4 12l5 5L20 6"/>',
   look: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 000 17z" fill="currentColor"/>',
   nav: '<rect x="3" y="3.5" width="18" height="17" rx="2"/><path d="M3 16h18M8.5 16v4.5M15.5 16v4.5"/><rect x="9.5" y="9" width="5" height="4" rx="1"/>',
   overlay: '<rect x="3" y="4" width="18" height="13" rx="2"/><rect x="12" y="6.5" width="7" height="3.5" rx="1"/><path d="M8 21h8M12 17v4"/>',
+  sounds: '<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
+  afk: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5"/>',
   window: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18"/><rect x="12" y="11" width="6" height="6" rx="1"/>',
   updates: '<path d="M20 12a8 8 0 01-14.3 4.9M4 12A8 8 0 0118.3 7.1"/><path d="M18.5 3v4.2h-4.2M5.5 21v-4.2h4.2"/>',
   data: '<ellipse cx="12" cy="6" rx="7" ry="2.8"/><path d="M5 6v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V6M5 12v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-6"/>',
@@ -6617,6 +6758,58 @@ function settingsView(s) {
       NAVX.style !== "bottom" ? sgroup("", [srow("Back to the default", el("button", { onclick: async () => { await setNav("bottom", false); render(); } }, "Use bottom tabs"))]) : null,
     ].filter(Boolean) },
     { id: "overlay", label: "In-game overlay", status: () => s.overlay?.on ? ["On", "pos"] : null, draw: () => [overlayCard(s, true)] },
+    { id: "sounds", label: "Sounds", status: () => s.sounds?.on === false ? ["Off", "muted"] : null, draw: () => {
+      const d = s.sounds || (s.sounds = { on: true, volume: 60, style: "holo", idle: true, goal: true, pickup: true, friend: true, blueprint: true });
+      const save = (what) => { commit(what); render(); };
+      const play = (id) => el("button", { class: "small ghost", "aria-label": `Play ${SOUNDS[id].label}`, onclick: () => playSound(id, { trySound: true }) }, "▶ Play");
+      const pick = (id) => {
+        const inp = el("input", { type: "file", accept: ".mp3,.wav,.ogg,.m4a,audio/*", style: "display:none", onchange: async (e) => {
+          const f = e.target.files?.[0]; if (!f) return;
+          try { await setCustomSound(id, f); toast(`${SOUNDS[id].label} now plays ${f.name}`, "good"); playSound(id, { trySound: true }); }
+          catch (err) { toast(String(err.message || err), "error"); }
+          render();
+        } });
+        const mine = SND.custom[id];
+        return mine
+          ? el("button", { class: "small ghost", title: mine.name, "aria-label": `${SOUNDS[id].label}: go back to Bastion's sound`,
+              onclick: async () => { await clearCustomSound(id).catch(() => {}); toast(`${SOUNDS[id].label}: back to Bastion's sound`); render(); } }, "Use Bastion's")
+          : el("span", {}, inp, el("button", { class: "small ghost", "aria-label": `${SOUNDS[id].label}: use my own sound file`, onclick: () => inp.click() }, "Use my own"));
+      };
+      const sub = (id) => SND.custom[id] ? (SND.custom[id].bad ? `Your file ${SND.custom[id].name} can't be played. Pick another` : `Your sound: ${SND.custom[id].name}`) : SOUNDS[id].when;
+      const one = (id) => srow(SOUNDS[id].label, el("div", { class: "row", style: "gap:10px" }, pick(id), play(id),
+        switchEl(d[id] !== false && d.on !== false, SOUNDS[id].label, (v) => { d[id] = v; save(SOUNDS[id].label); })), sub(id));
+      return [
+        sgroup("Sounds", [
+          srow("Play sounds", switchEl(d.on !== false, "Play sounds", (v) => { d.on = v; save("Sounds"); }), "Short chimes for the moments below"),
+          srow("Volume", el("div", { class: "row", style: "gap:10px" },
+            el("input", { type: "range", min: 0, max: 100, step: 5, value: d.volume ?? 60, "aria-label": "Volume", style: "width:160px;accent-color:var(--accent-main)",
+              onchange: (e) => { d.volume = +e.target.value; commit("Volume"); playSound("friend", { trySound: true }); } }))),
+          srow("Style", el("select", { "aria-label": "Sound style", onchange: (e) => { d.style = e.target.value; commit("Sound style"); playSound("goal", { trySound: true }); } },
+            [["holo", "Holo: soft glassy chimes"], ["term", "Terminal: retro beeps"], ["soft", "Soft: quiet plucks"]].map(([v, l]) => el("option", { value: v, selected: (d.style || "holo") === v }, l)))),
+        ]),
+        sgroup("When to play them", Object.keys(SOUNDS).map(one),
+          "Item picked up only plays when that Wikelo heads-up is on (Wikelo › My goals). Use my own takes an MP3, WAV, OGG or M4A file (up to 2 MB and 10 seconds). It stays in Bastion on this PC and is never uploaded."),
+      ];
+    } },
+    { id: "afk", label: "AFK warning", status: () => s.afk?.on ? ["On", "pos"] : null, draw: () => {
+      const a = s.afk || (s.afk = { on: false, warn_min: 10, last_min: 15, alt_tabbed: true, stick: false, menus: true });
+      const save = (what) => { commit(what); render(); };
+      const asw = (key, label) => switchEl(!!a[key], label, (v) => { a[key] = v; save(label); });
+      const step = (key, label, lo, hi) => el("div", { class: "row afk-step" },
+        el("button", { class: "small ghost", "aria-label": `${label}: less`, disabled: !a.on, onclick: () => { a[key] = Math.max(lo(), a[key] - 1); save(label); } }, "−"),
+        el("b", { class: "mono" }, `${a[key]} min`),
+        el("button", { class: "small ghost", "aria-label": `${label}: more`, disabled: !a.on, onclick: () => { a[key] = Math.min(hi(), a[key] + 1); save(label); } }, "+"));
+      return [
+        sgroup("AFK warning", [
+          srow("Warn me before the AFK kick", asw("on", "AFK warning"), "When Star Citizen is in front and you haven't pressed a key or moved the mouse for a while"),
+          srow("First warning after", step("warn_min", "First warning", () => 2, () => a.last_min - 1), "Shown on the overlay (or as a Windows notification if the overlay is off)"),
+          srow("Last warning after", step("last_min", "Last warning", () => a.warn_min + 1, () => 60), "Set it a few minutes before the kick you've seen. The game doesn't publish its kick time"),
+          srow("Also warn when alt-tabbed", asw("alt_tabbed", "Also warn when alt-tabbed"), "As a Windows notification, since the overlay hides when the game is behind"),
+          srow("I fly with a joystick or HOTAS", asw("stick", "Joystick or HOTAS"), "Windows may not count stick input, so changes in your ship's speed count as activity too"),
+          srow("Count the game's menus as AFK", asw("menus", "Count menus as AFK"), "Off: no warning while an in-game menu is open"),
+        ], "Bastion only learns which program is in front and the seconds since your last key or mouse input, never which key. It never presses anything for you, and nothing leaves this PC."),
+      ];
+    } },
     { id: "window", label: "Window & pop-out", draw: () => [
       sgroup("Window", [
         srow("When I click the X", el("select", { "aria-label": "When I click the X", onchange: (e) => { s.close_action = e.target.value; commit("When I click the X"); } },
@@ -7514,6 +7707,7 @@ function onCore(ev) {
       S.state.gear = ev.slots;
       throttledRefresh();
       break;
+    case "afk": if (["warn", "last"].includes(ev.state) && ev.state !== S.afk?.state) playSound("idle"); S.afk = ev; updateStatusBar(); break;
     case "theme_changed":
       applyTheme(ev.theme);
       if (S.state) S.state.theme = ev.theme;
@@ -7527,6 +7721,7 @@ function onCore(ev) {
         const [setName, have, of] = ev.set || [];
         const extra = setName && have === of ? ` That completes your ${setName} set!` : setName ? ` ${setName} set: ${have} of ${of}.` : "";
         toast(ev.wanted ? `On your wanted list: ${ev.name}!${extra}` : `Blueprint received: ${ev.name}.${extra}`, "good");
+        if (ev.wanted) playSound("blueprint");
       }
       break;
     case "fleet_changed":
@@ -8853,11 +9048,11 @@ async function wkAfterInventory(inv) {
   for (const [k, { p, c }] of Object.entries(now)) {
     const was = before[k];
     if (!was) continue;
-    if (WK.alerts.includes("ready") && p.ready && !was.p.ready) { toast(`Wikelo goal ready: ${c.reward}. Everything's in your inventory.`, "good"); continue; }
+    if (WK.alerts.includes("ready") && p.ready && !was.p.ready) { toast(`Wikelo goal ready: ${c.reward}. Everything's in your inventory.`, "good"); playSound("goal"); continue; }
     if (WK.alerts.includes("pickup")) {
       for (const l of p.lines) {
         const o = was.p.lines.find((x) => x.item === l.item);
-        if (o && !l.manual && l.have > o.have && o.have < l.qty) { toast(`Picked up ${l.item}: ${Math.min(l.have, l.qty)} of ${l.qty} for ${c.reward}`, "good"); break; }
+        if (o && !l.manual && l.have > o.have && o.have < l.qty) { toast(`Picked up ${l.item}: ${Math.min(l.have, l.qty)} of ${l.qty} for ${c.reward}`, "good"); playSound("pickup"); break; }
       }
     }
   }
@@ -9294,6 +9489,7 @@ PAGES.cargo = () => {
 // ---------------------------------------------------------------------------
 (async function boot() {
   readNav();
+  loadCustomSounds();
   NAV_LINKS().forEach((a) => a.addEventListener("click", () => go(a.dataset.page)));
   document.querySelectorAll("#sections [data-section]").forEach((b) => b.addEventListener("click", () => {
     const sec = b.dataset.section;

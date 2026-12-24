@@ -82,6 +82,10 @@ pub struct Settings {
     pub update_channel: String,
     /// The in-game overlay (Bastion's own see-through window over the game).
     pub overlay: Overlay,
+    /// AFK warning (Settings › AFK warning): off until turned on.
+    pub afk: Afk,
+    /// Sounds (Settings › Sounds): short chimes Bastion plays itself.
+    pub sounds: Sounds,
     /// The touch screen window (a full-screen dashboard on a second display).
     pub touch: Touch,
     /// Anonymous check-ins: a random install ID, the version, update channel
@@ -137,6 +141,8 @@ impl Default for Settings {
             update_install_on_close: true,
             update_channel: "stable".into(),
             overlay: Overlay::default(),
+            afk: Afk::default(),
+            sounds: Sounds::default(),
             touch: Touch::default(),
             checkins: true,
             checkin_note_seen: false,
@@ -179,6 +185,72 @@ pub struct Touch {
 impl Default for Touch {
     fn default() -> Self {
         Self { monitor: String::new(), monitor_size: String::new(), auto_open: false, close_with_game: false, hotkey: "Alt+Shift+T".into() }
+    }
+}
+
+/// AFK warning: with Star Citizen in front and no key or mouse input for a
+/// while, warn before the game's AFK kick. Bastion only learns which program
+/// is in front and the seconds since the last input (never which key), and
+/// never presses anything itself.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Afk {
+    pub on: bool,
+    /// Minutes without input before the first warning, and the last one.
+    pub warn_min: u32,
+    pub last_min: u32,
+    /// Also warn (as a Windows notification) when the game is behind another program.
+    pub alt_tabbed: bool,
+    /// Joystick or HOTAS: changes in your ship's speed count as activity,
+    /// since Windows may not count stick input.
+    pub stick: bool,
+    /// Count time in the game's menus as AFK (off: no warning while a menu is open).
+    pub menus: bool,
+}
+
+impl Default for Afk {
+    fn default() -> Self {
+        Afk { on: false, warn_min: 10, last_min: 15, alt_tabbed: true, stick: false, menus: true }
+    }
+}
+
+impl Afk {
+    /// Times kept sensible: 2–60 minutes, the last warning after the first.
+    pub fn fixed(mut self) -> Self {
+        self.warn_min = self.warn_min.clamp(2, 59);
+        self.last_min = self.last_min.clamp(self.warn_min + 1, 60);
+        self
+    }
+}
+
+/// Sounds: short chimes made by Bastion itself (no game audio is used).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Sounds {
+    pub on: bool,
+    /// 0 to 100 (%)
+    pub volume: u32,
+    /// "holo", "term" or "soft"
+    pub style: String,
+    /// Which moments make a sound.
+    pub idle: bool,
+    pub goal: bool,
+    pub pickup: bool,
+    pub friend: bool,
+    pub blueprint: bool,
+}
+
+impl Default for Sounds {
+    fn default() -> Self {
+        Sounds { on: true, volume: 60, style: "holo".into(), idle: true, goal: true, pickup: true, friend: true, blueprint: true }
+    }
+}
+
+impl Sounds {
+    pub fn fixed(mut self) -> Self {
+        self.volume = self.volume.min(100);
+        if !["holo", "term", "soft"].contains(&self.style.as_str()) { self.style = "holo".into(); }
+        self
     }
 }
 
@@ -358,6 +430,11 @@ mod overlay_tests {
         assert_eq!(old.nav_style, "bottom");
         assert!(!old.nav_grid);
         assert!(old.wikelo_goals.is_empty() && old.wikelo_alerts == ["ready"]);
+        assert_eq!(old.afk, Afk::default());
+        assert_eq!(old.sounds, Sounds::default());
+        assert!(!old.afk.on);
+        let bad = Afk { warn_min: 90, last_min: 1, ..Afk::default() }.fixed();
+        assert_eq!((bad.warn_min, bad.last_min), (59, 60));
         assert!(NAV_STYLES.contains(&"classic") && NAV_STYLES.contains(&"wheel"));
     }
 }

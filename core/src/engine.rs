@@ -263,6 +263,31 @@ impl MoneyContext {
 const CLAIM_MIN: i64 = 5_000;
 
 /// "RSI_Meteor" -> "RSI Meteor" when the name list doesn't know the class.
+/// AFK warning, between ticks.
+#[derive(Default)]
+struct AfkState {
+    level: u8,
+    state: String,
+    minutes: u64,
+    front: bool,
+    /// Ship speed last tick, and when it last changed (the joystick option).
+    speed: Option<f64>,
+    moved_at: Option<std::time::Instant>,
+}
+
+/// How far along the AFK warning is after this many seconds without input:
+/// 0 nothing, 1 first warning, 2 last warning.
+pub fn afk_level(idle_s: u64, a: &crate::settings::Afk) -> u8 {
+    let a = a.clone().fixed();
+    if idle_s >= a.last_min as u64 * 60 {
+        2
+    } else if idle_s >= a.warn_min as u64 * 60 {
+        1
+    } else {
+        0
+    }
+}
+
 /// New ships and vehicles UEX doesn't list yet (core/data/extra_ships.json):
 /// each is added only while UEX has no ship by that name, with the maker's
 /// name as UEX writes it when UEX has another ship from that maker.
@@ -331,6 +356,8 @@ pub struct Engine {
     /// Telemetry sends nothing for ground vehicles, and keeps its last ship
     /// after you get out, so this fills in for both.
     log_vehicle: Mutex<Option<(String, bool)>>,
+    /// AFK warning: where it stands now (see afk_tick).
+    afk_state: Mutex<AfkState>,
     session: Mutex<SessionInfo>,
     /// The install being followed ("LIVE", "PTU", …) and where its history
     /// (wallet, transactions, kills, inventory) is kept: the data folder for
@@ -445,6 +472,7 @@ impl Engine {
             snapshot: Mutex::new(Snapshot::default()),
             log_loc: Mutex::new(LogLocation::default()),
             log_vehicle: Mutex::new(None),
+            afk_state: Mutex::new(AfkState::default()),
             session: Mutex::new(SessionInfo::default()),
             channel: RwLock::new(channel),
             hist: RwLock::new(hist.clone()),
@@ -2558,6 +2586,92 @@ impl Engine {
         Ok(serde_json::json!({ "style": style, "grid": grid }))
     }
 
+    /// AFK warning settings. Saved straight away.
+    pub fn set_afk(&self, a: crate::settings::Afk) -> Result<crate::settings::Afk> {
+        let a = a.fixed();
+        let s = {
+            let mut s = self.settings.write().unwrap();
+            s.afk = a.clone();
+            s.clone()
+        };
+        self.store.save(SETTINGS, &s)?;
+        Ok(a)
+    }
+
+    /// Every few seconds, from the app: is Star Citizen in front, and how many
+    /// seconds since any key or mouse input (None where Windows can't say).
+    /// Warns once per step (first, then last), on the overlay when the game is
+    /// in front and the overlay is on, otherwise by returning the text for a
+    /// Windows notification. Never presses anything.
+    pub fn afk_tick(&self, front: bool, idle: Option<u64>) -> Option<String> {
+        let a = self.settings.read().unwrap().afk.clone().fixed();
+        let overlay_on = self.settings.read().unwrap().overlay.on;
+        let running = self.game_running.load(std::sync::atomic::Ordering::Relaxed);
+        let snap = self.snapshot.lock().unwrap().clone();
+        let mut st = self.afk_state.lock().unwrap();
+        let Some(mut idle) = idle.filter(|_| a.on && running) else {
+            let changed = st.state != "off";
+            *st = AfkState { state: "off".into(), ..AfkState::default() };
+            drop(st);
+            if changed {
+                self.emit(CoreEvent::Afk { state: "off".into(), minutes: 0, front });
+            }
+            return None;
+        };
+        // Flying with a stick: the ship's speed changing counts as activity.
+        if a.stick {
+            let sp = snap.ship.as_ref().and_then(|s| s.get("speed")).and_then(|v| v.as_f64());
+            if let (Some(n), Some(o)) = (sp, st.speed) {
+                if (n - o).abs() > 0.5 {
+                    st.moved_at = Some(std::time::Instant::now());
+                }
+            }
+            st.speed = sp;
+            if let Some(t) = st.moved_at {
+                idle = idle.min(t.elapsed().as_secs());
+            }
+        }
+        let menu = snap.game.as_ref().and_then(|g| g.get("menu_open")).and_then(|v| v.as_bool()).unwrap_or(false);
+        let mut level = afk_level(idle, &a);
+        if (menu && !a.menus) || (!front && !a.alt_tabbed) {
+            level = 0;
+        }
+        let minutes = idle / 60;
+        let state = ["active", "warn", "last"][level as usize].to_string();
+        let mut notify = None;
+        if level > st.level {
+            let (title, sub) = if level == 2 {
+                ("Last warning: still AFK?".to_string(), format!("No input for {minutes} minutes. The game may kick you soon."))
+            } else {
+                ("AFK warning".to_string(), format!("No input for {minutes} minutes. The AFK kick may be coming."))
+            };
+            crate::applog::info(&format!("AFK {}: {minutes} min without input{}", if level == 2 { "last warning" } else { "warning" }, if front { "" } else { " (alt-tabbed)" }));
+            if front && overlay_on {
+                self.emit(CoreEvent::OverlaySocial {
+                    alert: if level == 2 { "afk_last" } else { "afk" }.into(),
+                    title,
+                    sub: format!("{sub} Press any key or move the mouse."),
+                    pill: format!("AFK? {minutes} min"),
+                    pill_sub: "No input".into(),
+                });
+            } else {
+                notify = Some(if front { sub } else { format!("Star Citizen has had no input for {minutes} minutes and you're alt-tabbed. Go back before the AFK kick.") });
+            }
+        } else if level == 0 && st.level > 0 {
+            crate::applog::info("AFK warning cleared: input again");
+        }
+        let changed = st.state != state || st.minutes != minutes || st.front != front;
+        st.level = level;
+        st.state = state.clone();
+        st.minutes = minutes;
+        st.front = front;
+        drop(st);
+        if changed {
+            self.emit(CoreEvent::Afk { state, minutes, front });
+        }
+        notify
+    }
+
     /// Bastion's Wikelo list: every contract with what he wants for it
     /// (built-in, from the Star Citizen Wiki).
     pub fn wikelo(&self) -> Value {
@@ -2612,6 +2726,8 @@ impl Engine {
 
     pub fn save_settings(self: &Arc<Self>, mut s: Settings) -> Result<()> {
         s.overlay.tidy();
+        s.afk = s.afk.clone().fixed();
+        s.sounds = s.sounds.clone().fixed();
         // Alts: tidy the list; an alt that's removed (or became the main) stops being shown.
         let mut seen = std::collections::HashSet::new();
         let main = s.handle.trim().to_lowercase();
@@ -2686,6 +2802,7 @@ impl Engine {
             "theme": self.settings.read().unwrap().theme,
             "nav": { "style": self.settings.read().unwrap().nav_style, "grid": self.settings.read().unwrap().nav_grid },
             "wikelo": { "goals": self.settings.read().unwrap().wikelo_goals, "alerts": self.settings.read().unwrap().wikelo_alerts },
+            "afk": self.settings.read().unwrap().afk,
             "splash": self.settings.read().unwrap().splash,
             "welcome_done": self.settings.read().unwrap().welcome_done,
             "edition": self.edition(),
@@ -4548,6 +4665,56 @@ mod death_tests {
         feed(&e, &lines);
         let again = e.inventory();
         assert_eq!(inv["inventories"], again["inventories"]);
+    }
+
+    #[test]
+    fn afk_warning() {
+        use crate::settings::Afk;
+        let a = Afk::default();
+        assert_eq!((afk_level(0, &a), afk_level(599, &a), afk_level(600, &a), afk_level(899, &a), afk_level(900, &a)), (0, 0, 1, 1, 2));
+
+        let dir = tempfile::tempdir().unwrap();
+        let seen = Arc::new(Mutex::new(Vec::<CoreEvent>::new()));
+        let s2 = seen.clone();
+        let e = Arc::new(Engine::new(dir.path(), move |ev| s2.lock().unwrap().push(ev)).unwrap());
+        let afk = |seen: &Arc<Mutex<Vec<CoreEvent>>>| seen.lock().unwrap().iter().filter_map(|ev| match ev { CoreEvent::OverlaySocial { alert, .. } if alert.starts_with("afk") => Some(alert.clone()), _ => None }).collect::<Vec<_>>();
+        // Off by default, and off while the game isn't running.
+        assert_eq!(e.afk_tick(true, Some(2000)), None);
+        e.set_afk(Afk { on: true, ..Afk::default() }).unwrap();
+        assert_eq!(e.afk_tick(true, Some(2000)), None);
+        assert!(afk(&seen).is_empty());
+        e.game_running.store(true, std::sync::atomic::Ordering::Relaxed);
+        {
+            let mut s = e.settings.write().unwrap();
+            s.overlay.on = true;
+        }
+        // In front with the overlay on: warnings on the overlay, once per step.
+        assert_eq!(e.afk_tick(true, Some(30)), None);
+        assert_eq!(e.afk_tick(true, Some(610)), None);
+        assert_eq!(e.afk_tick(true, Some(640)), None);
+        assert_eq!(afk(&seen), ["afk"]);
+        e.afk_tick(true, Some(905));
+        assert_eq!(afk(&seen), ["afk", "afk_last"]);
+        // Any input clears it; the next quiet spell warns again.
+        e.afk_tick(true, Some(3));
+        e.afk_tick(true, Some(601));
+        assert_eq!(afk(&seen), ["afk", "afk_last", "afk"]);
+        // Alt-tabbed: a Windows notification instead.
+        e.afk_tick(true, Some(1));
+        assert!(e.afk_tick(false, Some(700)).unwrap().contains("alt-tabbed"));
+        assert_eq!(afk(&seen).len(), 3);
+        // Alt-tabbed warnings off: nothing.
+        e.afk_tick(true, Some(1));
+        e.set_afk(Afk { on: true, alt_tabbed: false, ..Afk::default() }).unwrap();
+        assert_eq!(e.afk_tick(false, Some(700)), None);
+        // Menus don't count when "menus" is off.
+        e.set_afk(Afk { on: true, menus: false, ..Afk::default() }).unwrap();
+        e.snapshot.lock().unwrap().game = Some(json!({"menu_open": true}));
+        e.afk_tick(true, Some(1));
+        e.afk_tick(true, Some(700));
+        assert_eq!(afk(&seen).len(), 3);
+        // The status the app shows.
+        assert!(seen.lock().unwrap().iter().any(|ev| matches!(ev, CoreEvent::Afk { state, minutes: 11, .. } if state == "active")));
     }
 
     #[test]
