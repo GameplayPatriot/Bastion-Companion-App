@@ -2983,7 +2983,7 @@ dependencies = [
 
 [[package]]
 name = "pi-companion"
-version = "0.4.3-beta.6"
+version = "0.4.3-beta.7"
 dependencies = [
  "base64 0.22.1",
  "chrono",

@@ -56,6 +56,11 @@ function toast(msg, kind = "") {
   if (typeof TOUCH !== "undefined" && TOUCH) return; // the touch screen stays clean
   const t = el("div", { class: "toast " + kind }, msg);
   $("#toast").append(t);
+  if (typeof uiSound === "function") {
+    const m = String(msg);
+    uiSound(kind === "error" ? "error" : /\bcopied\b/i.test(m) ? "copy" : /\b(report|post|message) sent\b|\bsent\b/i.test(m) ? "sent"
+      : /\b(removed|deleted|cleared)\b/i.test(m) ? "delete" : /\b(saved|added)\b/i.test(m) ? "saved" : "");
+  }
   setTimeout(() => t.remove(), kind === "error" ? 7000 : 4000);
 }
 
@@ -264,7 +269,7 @@ const soonToast = () => toast("Social Tools isn't available right now.");
 function go(page) {
   if (page === "database") page = S.db?.mode === "ships" ? "dbships" : "shop"; // old name
   if (!socialOpen() && isSocial(SECTION_OF[page])) { soonToast(); if (!S.page || isSocial(SECTION_OF[S.page])) page = "dashboard"; else return; }
-  if (S.page !== page) S.prevPage = S.page;
+  if (S.page !== page) { if (S.page) uiSound("tab"); S.prevPage = S.page; }
   S.page = page;
   const sec = SECTION_OF[page];
   if (sec) { lastInSection[sec] = page; showSection(sec); }
@@ -640,11 +645,14 @@ function renderNavX() {
         open ? el("div", { class: "nx-pop card" + (NAVX.grid ? " grid" : ""), role: "dialog", "aria-label": `${n} pages` },
           el("div", { class: "nx-pop-h" }, el("b", {}, n), el("span", { class: "faint" }, `${pages(k).length} page${pages(k).length === 1 ? "" : "s"}`)),
           el("div", { class: "nx-pop-list" }, pages(k).map((p) => navPageItem(p, k)))) : null,
+        ...tabFxBits(`▸ ${pages(k).length} PAGE${pages(k).length === 1 ? "" : "S"}`),
         el("button", { class: "nx-tab" + (open ? " open" : "") + (here ? " here" : ""), "aria-expanded": String(open), "aria-haspopup": "dialog",
           onclick: (e) => { e.stopPropagation(); NAVX.pop = open ? "" : k; renderNavX(); } },
-          navSecIcon(k, 21), el("span", {}, n), navDot(k) && !here ? el("i", { class: "nx-dot", "aria-label": "Something new" }) : null));
+          el("span", { class: "nx-fx-ring", "aria-hidden": "true" }), navSecIcon(k, 21), el("span", {}, n), navDot(k) && !here ? el("i", { class: "nx-dot", "aria-label": "Something new" }) : null));
     }), el("span", { class: "nx-sep", "aria-hidden": "true" }),
-      el("button", { class: "nx-tab nx-tab-set" + (S.page === "settings" ? " here" : ""), onclick: () => navGo("settings") }, navCog(20), el("span", {}, "Settings")));
+      el("div", { class: "nx-tabwrap nx-tabwrap-set" }, ...tabFxBits("▸ OPEN"),
+        el("button", { class: "nx-tab nx-tab-set" + (S.page === "settings" ? " here" : ""), onclick: () => navGo("settings") },
+          el("span", { class: "nx-fx-ring", "aria-hidden": "true" }), navCog(20), el("span", {}, "Settings"))));
   } else setKids($("#nx-bottom"));
   // Folding sidebar
   if (style === "sidebar") {
@@ -741,6 +749,7 @@ function openPalette(text = "") {
   PAL.open = true;
   PAL.returnFocus = document.activeElement;
   back.hidden = false;
+  uiSound("search");
   const q = $("#pal-q");
   q.value = text;
   q.focus();
@@ -780,6 +789,7 @@ function pickPalette(n) {
   const it = PAL.items[n];
   if (!it) return;
   closePalette();
+  uiSound("result");
   it.run();
 }
 
@@ -6258,6 +6268,36 @@ const THEMES = [
   { id: "deepspace", name: "Deep Space", sub: "True black for OLED screens", sw: ["#000000", "#141414", "#e8eef7"] },
   { id: "synthwave", name: "Synthwave", sub: "Neon pink and cyan on purple", sw: ["#120724", "#2a1352", "#ff4fd8"] },
 ];
+// Bottom tab hover animations (Settings › Navigation › Bottom tabs), kept on this PC.
+const TABFX = [
+  { id: "off", name: "Simple", sub: "Just brightens" },
+  { id: "flicker", name: "Flicker on", sub: "Powers up like a projection" },
+  { id: "lift", name: "Projected lift", sub: "Tilts up with a light cone" },
+  { id: "sweep", name: "Scan sweep", sub: "A bright band passes over" },
+  { id: "lock", name: "Target lock", sub: "Brackets and a readout" },
+  { id: "glitch", name: "Signal glitch", sub: "A split-second colour split" },
+  { id: "ping", name: "Sonar ping", sub: "A ring pulses from the icon" },
+];
+function tabFxBits(readout) {
+  return [el("span", { class: "nx-fx-br", "aria-hidden": "true" }), el("span", { class: "nx-fx-beam", "aria-hidden": "true" }), el("span", { class: "nx-fx-ro", "aria-hidden": "true" }, readout)];
+}
+function savedTabFx() { try { return localStorage.getItem("bastion.tabfx") || "off"; } catch { return "off"; } }
+function applyTabFx(id, keep = true) {
+  const v = TABFX.some((x) => x.id === id) ? id : "off";
+  document.body.dataset.tabfx = v;
+  if (keep) try { localStorage.setItem("bastion.tabfx", v); } catch {}
+  return v;
+}
+function tabFxPicker() {
+  const cur = savedTabFx();
+  return el("div", { class: "tabfx-pick", role: "radiogroup", "aria-label": "Tab hover animation" }, TABFX.map((f) =>
+    el("button", { class: "tabfx-opt" + (f.id === cur ? " on" : ""), role: "radio", "aria-checked": String(f.id === cur), "data-quiet": "1",
+      onmouseenter: () => applyTabFx(f.id, false), onmouseleave: () => applyTabFx(savedTabFx(), false),
+      onclick: () => { applyTabFx(f.id); uiSound("select"); render(); } },
+      el("span", { class: "nx-tabwrap", "aria-hidden": "true" }, ...tabFxBits("▸ 9 PAGES"),
+        el("span", { class: "nx-tab" + (f.id === cur ? " here" : "") }, el("span", { class: "nx-fx-ring" }), navSecIcon("lookup", 21), el("span", {}, "Database"))),
+      el("b", {}, f.name), el("small", {}, f.sub))));
+}
 function applyTheme(id) {
   const t = THEMES.some((x) => x.id === id) ? id : "default";
   document.documentElement.dataset.theme = t;
@@ -6493,6 +6533,22 @@ const SOUNDS = {
   friend: { label: "Friend or trade message", when: "A friend comes online, a friend request, or a trade reply", notes: [SN(0, 698, .1), SN(.09, 932, .22, .9)] },
   blueprint: { label: "Wanted blueprint", when: "A blueprint on your wanted list drops", notes: [SN(0, 880, .12), SN(.1, 1320, .22, .8)] },
 };
+// Interface sounds: quieter, shorter, and off until turned on (Settings › Sounds).
+const UI_SOUNDS = {
+  tab: [SN(0, 1568, .03, .5), SN(.035, 2093, .04, .38)],
+  click: [SN(0, 1800, .03, .5)],
+  toggle: [SN(0, 660, .05, .6), SN(.05, 990, .07, .6)], toggle_off: [SN(0, 990, .05, .6), SN(.05, 660, .07, .6)],
+  open: [SN(0, 700, .06, .5, 1150)], open_off: [SN(0, 1150, .06, .5, 700)],
+  select: [SN(0, 1319, .04, .5), SN(.045, 1760, .06, .42)],
+  search: [SN(0, 523, .07, .4, 880), SN(.06, 1319, .1, .34)],
+  result: [SN(0, 988, .05, .5), SN(.05, 1480, .09, .45)],
+  saved: [SN(0, 784, .06, .5), SN(.06, 1175, .12, .45)],
+  copy: [SN(0, 2093, .03, .4), SN(.05, 2637, .05, .34)],
+  delete: [SN(0, 880, .07, .5, 440)],
+  sent: [SN(0, 784, .08, .7, 1568)],
+  error: [SN(0, 330, .09, .55), SN(.11, 262, .16, .55)],
+  slider: [SN(0, 1500, .015, .3)],
+};
 const SOUND_VOICE = {
   holo: { type: "sine", atk: .008, rel: 1.0, gain: .32, echo: .22, cut: 9000, detune: 6 },
   term: { type: "square", atk: .002, rel: .55, gain: .11, echo: 0, cut: 3800, detune: 0, step: true },
@@ -6512,6 +6568,22 @@ function soundCtx() {
 }
 // Browsers start audio paused until the first click; wake it then.
 for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => { if (SND.ctx) soundCtx(); }, { passive: true });
+// Interface sounds for switches, menus, buttons, lists and sliders (off unless turned on).
+addEventListener("click", (e) => {
+  const b = e.target.closest?.("button");
+  if (!b || b.disabled || b.closest("[data-quiet], #palette, #search-btn, .toast")) return;
+  if (b.classList.contains("switch")) return setTimeout(() => uiSound("toggle", { off: b.getAttribute("aria-checked") !== "true" && !b.classList.contains("on") }), 0);
+  if (b.hasAttribute("aria-expanded")) return setTimeout(() => uiSound("open", { off: b.getAttribute("aria-expanded") !== "true" }), 0);
+  if (b.closest("nav, #sections, .bottom-tabs") || b.dataset.page || b.dataset.section) return; // page changes have their own sound
+  uiSound("click");
+}, true);
+addEventListener("change", (e) => { if (e.target.matches?.("select")) uiSound("select"); }, true);
+addEventListener("input", (e) => {
+  const r = e.target;
+  if (!r.matches?.("input[type=range]") || r.closest("[data-quiet]")) return;
+  const lo = +r.min || 0, hi = +r.max || 100;
+  uiSound("slider", { pitch: .7 + ((+r.value - lo) / ((hi - lo) || 1)) * .8 });
+}, true);
 // Your own sounds: files kept in this app's own storage on this PC (IndexedDB),
 // never uploaded. Up to 2 MB and 10 seconds each.
 const SND_MAX_BYTES = 2 * 1024 * 1024, SND_MAX_SECONDS = 10;
@@ -6578,9 +6650,31 @@ function playSound(id, { trySound = false } = {}) {
     SND.last[id] = now;
     const c = soundCtx();
     if (!c) return;
-    const v = SOUND_VOICE[cfg.style] || SOUND_VOICE.holo;
     SND.master.gain.value = ((cfg.volume ?? 60) / 100) ** 2 * .9;
     if (SND.custom[id]?.buf) return playCustom(c, SND.custom[id].buf);
+    playNotes(c, SOUNDS[id].notes, cfg.style, 1);
+  } catch (e) { console.warn("sound", e); }
+}
+// An interface sound: only with "Interface sounds" on (or trySound), about half as loud.
+function uiSound(id, { off = false, pitch = 1, trySound = false } = {}) {
+  try {
+    const cfg = S.state?.settings?.sounds || {};
+    if (SIDE) return;
+    if (!trySound && (cfg.on === false || cfg.ui !== true)) return;
+    const notes = UI_SOUNDS[off && UI_SOUNDS[id + "_off"] ? id + "_off" : id];
+    if (!notes) return;
+    const now = performance.now();
+    if (!trySound && now - (SND.uiLast || 0) < 45) return;
+    SND.uiLast = now;
+    const c = soundCtx();
+    if (!c) return;
+    SND.master.gain.value = ((cfg.volume ?? 60) / 100) ** 2 * .9;
+    playNotes(c, pitch === 1 ? notes : notes.map((n) => ({ ...n, f: n.f * pitch, to: n.to && n.to * pitch })), cfg.style, .55);
+  } catch (e) { console.warn("ui sound", e); }
+}
+function playNotes(c, list, style, level) {
+  try {
+    const v = SOUND_VOICE[style] || SOUND_VOICE.holo;
     const at = c.currentTime + .02, bus = c.createGain(), lp = c.createBiquadFilter();
     lp.type = "lowpass"; lp.frequency.value = v.cut;
     bus.connect(lp).connect(SND.master);
@@ -6590,14 +6684,14 @@ function playSound(id, { trySound = false } = {}) {
       lp.connect(dl); dl.connect(fb).connect(dl); dl.connect(SND.master);
       setTimeout(() => { try { dl.disconnect(); fb.disconnect(); } catch {} }, 4000);
     }
-    for (const n of SOUNDS[id].notes) {
+    for (const n of list) {
       const t = at + n.t, d = v.pluck ? Math.min(n.d, .18) + .12 : n.d;
       const voices = v.detune ? [-v.detune, v.detune] : [0];
       for (const dt of voices) {
         const o = c.createOscillator(), g = c.createGain();
         o.type = v.type; o.frequency.setValueAtTime(n.f, t); o.detune.value = dt;
         if (n.to) v.step ? o.frequency.setValueAtTime(n.to, t + d * .6) : o.frequency.exponentialRampToValueAtTime(n.to, t + d);
-        const peak = v.gain * n.g / voices.length;
+        const peak = v.gain * n.g * level / voices.length;
         g.gain.setValueAtTime(0, t);
         g.gain.linearRampToValueAtTime(peak, t + v.atk);
         if (v.pluck) g.gain.exponentialRampToValueAtTime(.0005, t + d * v.rel + .1);
@@ -6631,8 +6725,9 @@ function setIcon(name, size = 18) {
 }
 // Open Settings at a category (from a banner or button elsewhere).
 function goSettings(cat) {
-  S.ui.setCat = cat || S.ui.setCat || "setup";
+  if (cat) { S.ui.setCat = cat; S.ui.setJump = cat; }
   S.ui.setQuery = "";
+  S.ui.setFilter = "all";
   go("settings");
 }
 // One setting: its name and a short explanation on the left, the control on the right.
@@ -6751,7 +6846,9 @@ function settingsView(s) {
           el("span", { class: "nav-mini nav-mini-" + n.id, "aria-hidden": "true" }, el("i"), el("i"), el("i"), el("i")),
           el("b", {}, n.name, n.id === "bottom" ? el("span", { class: "nav-def" }, "Default") : null), el("small", {}, n.sub)))))],
         "Changes straight away, so try each one"),
-      NAVX.style === "bottom" ? sgroup("Bottom tabs", [srow("Pop-up shows pages as", el("div", { class: "seg-toggle", role: "group", "aria-label": "Pop-up layout" },
+      NAVX.style === "bottom" ? sgroup("Bottom tabs", [
+        srow("Hover animation", el("span", { class: "faint" }, TABFX.find((f) => f.id === savedTabFx())?.name || "Simple"), "Point at one to try it, click to choose. Follows your theme's colour"),
+        el("div", { class: "set-pad" }, tabFxPicker()),srow("Pop-up shows pages as", el("div", { class: "seg-toggle", role: "group", "aria-label": "Pop-up layout" },
         el("button", { class: NAVX.grid ? "" : "on", "aria-pressed": String(!NAVX.grid), onclick: async () => { await setNav("bottom", false); render(); } }, "List"),
         el("button", { class: NAVX.grid ? "on" : "", "aria-pressed": String(NAVX.grid), onclick: async () => { await setNav("bottom", true); render(); } }, "Grid")))]) : null,
       NAVX.style === "wheel" ? sgroup("Quick wheel", [srow("Open the wheel", el("span", { class: "faint" }, "Corner button or Alt+Q"), "The round button in the bottom-right corner opens it, or press Alt+Q while Bastion has focus. Settings is on the wheel too")]) : null,
@@ -6759,9 +6856,9 @@ function settingsView(s) {
     ].filter(Boolean) },
     { id: "overlay", label: "In-game overlay", status: () => s.overlay?.on ? ["On", "pos"] : null, draw: () => [overlayCard(s, true)] },
     { id: "sounds", label: "Sounds", status: () => s.sounds?.on === false ? ["Off", "muted"] : null, draw: () => {
-      const d = s.sounds || (s.sounds = { on: true, volume: 60, style: "holo", idle: true, goal: true, pickup: true, friend: true, blueprint: true });
+      const d = s.sounds || (s.sounds = { on: true, volume: 60, style: "holo", idle: true, goal: true, pickup: true, friend: true, blueprint: true, ui: false });
       const save = (what) => { commit(what); render(); };
-      const play = (id) => el("button", { class: "small ghost", "aria-label": `Play ${SOUNDS[id].label}`, onclick: () => playSound(id, { trySound: true }) }, "▶ Play");
+      const play = (id) => el("button", { class: "small ghost", "data-quiet": "1", "aria-label": `Play ${SOUNDS[id].label}`, onclick: () => playSound(id, { trySound: true }) }, "▶ Play");
       const pick = (id) => {
         const inp = el("input", { type: "file", accept: ".mp3,.wav,.ogg,.m4a,audio/*", style: "display:none", onchange: async (e) => {
           const f = e.target.files?.[0]; if (!f) return;
@@ -6782,11 +6879,18 @@ function settingsView(s) {
         sgroup("Sounds", [
           srow("Play sounds", switchEl(d.on !== false, "Play sounds", (v) => { d.on = v; save("Sounds"); }), "Short chimes for the moments below"),
           srow("Volume", el("div", { class: "row", style: "gap:10px" },
-            el("input", { type: "range", min: 0, max: 100, step: 5, value: d.volume ?? 60, "aria-label": "Volume", style: "width:160px;accent-color:var(--accent-main)",
+            el("input", { type: "range", min: 0, max: 100, step: 5, value: d.volume ?? 60, "aria-label": "Volume", "data-quiet": "1", style: "width:160px;accent-color:var(--accent-main)",
               onchange: (e) => { d.volume = +e.target.value; commit("Volume"); playSound("friend", { trySound: true }); } }))),
           srow("Style", el("select", { "aria-label": "Sound style", onchange: (e) => { d.style = e.target.value; commit("Sound style"); playSound("goal", { trySound: true }); } },
             [["holo", "Holo: soft glassy chimes"], ["term", "Terminal: retro beeps"], ["soft", "Soft: quiet plucks"]].map(([v, l]) => el("option", { value: v, selected: (d.style || "holo") === v }, l)))),
         ]),
+        sgroup("Interface sounds", [
+          srow("Sounds for using Bastion", switchEl(d.ui === true && d.on !== false, "Interface sounds", (v) => { d.ui = v; save("Interface sounds"); }),
+            "Quiet ticks for tabs, buttons, switches, menus, search, sliders, and saved, copied, removed or failed"),
+          srow("Try them", el("div", { class: "row", style: "gap:6px;flex-wrap:wrap;justify-content:flex-end", "data-quiet": "1" },
+            [["tab", "Page"], ["click", "Button"], ["toggle", "Switch"], ["open", "Menu"], ["search", "Search"], ["saved", "Saved"], ["copy", "Copied"], ["delete", "Removed"], ["error", "Error"]]
+              .map(([id, l]) => el("button", { class: "small ghost", onclick: () => uiSound(id, { trySound: true }) }, l)))),
+        ], "About half as loud as the sounds above, in the same style."),
         sgroup("When to play them", Object.keys(SOUNDS).map(one),
           "Item picked up only plays when that Wikelo heads-up is on (Wikelo › My goals). Use my own takes an MP3, WAV, OGG or M4A file (up to 2 MB and 10 seconds). It stays in Bastion on this PC and is never uploaded."),
       ];
@@ -6865,47 +6969,116 @@ function settingsView(s) {
   ];
   if (canAdmin()) CATS.push({ id: "admin", label: "Admin", badge: "Only you", draw: () => [adminSection(), updatesCard(s, commit)].filter(Boolean) });
 
-  if (!CATS.some((c) => c.id === S.ui.setCat)) S.ui.setCat = "setup";
-  const main = el("div", { class: "set-main" });
-  const navBox = el("nav", { class: "set-nav", "aria-label": "Settings categories" });
-  const drawNav = () => setKids(navBox, CATS.map((c) => {
-    const on = c.id === S.ui.setCat && !S.ui.setQuery;
-    const st = c.status ? c.status() : null;
-    return [c.id === "admin" ? el("div", { class: "set-sep" }) : null,
-      el("button", { class: "set-cat" + (on ? " on" : ""), "aria-current": on ? "page" : null, onclick: () => { S.ui.setCat = c.id; S.ui.setQuery = ""; search.value = ""; drawNav(); drawMain(); main.scrollTop = 0; } },
+  // One scrolling page: every section in order, a live index on the left,
+  // filters for "Changed from default" and "Needs you", and a filter box.
+  const GROUPS = [["Look & feel", ["look", "nav", "sounds"]], ["In the game", ["overlay", "afk", "window"]],
+    ["Data & accounts", ["data", "updates"]], ["Help", ["setup", "help", "advanced"]], ["Only you", ["admin"]]];
+  const groupOf = {};
+  for (const [g, ids] of GROUPS) for (const id of ids) groupOf[id] = g;
+  const ORDER = GROUPS.flatMap(([, ids]) => ids).map((id) => CATS.find((c) => c.id === id)).filter(Boolean);
+  for (const c of CATS) if (!ORDER.includes(c)) { ORDER.push(c); groupOf[c.id] = "More"; }
+  // Which settings each section holds, to count what was changed from the defaults.
+  const KEYS = { look: ["theme", "icon_follows_theme", "splash"], nav: ["nav_style", "nav_grid"], sounds: ["sounds"], overlay: ["overlay"], afk: ["afk"],
+    window: ["close_action", "mini_hotkey", "mini_on_top", "mini_no_focus", "touch"], data: ["handle", "alt_handles", "uex_token", "org_name"],
+    updates: ["update_channel", "update_auto_download", "update_install_on_close"], setup: ["sc_path", "game_log_path", "telemetry_enabled", "gamelog_enabled"],
+    advanced: ["grpc_addr", "schema_path", "channel_mode"] };
+  const diffs = (a, b) => {
+    if (a === b) return 0;
+    if (a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a)) return Object.keys(b).reduce((n, k) => n + diffs(a[k], b[k]), 0);
+    if (Array.isArray(a) && Array.isArray(b)) return JSON.stringify(a) === JSON.stringify(b) ? 0 : 1;
+    if ((a == null || a === "") && (b == null || b === "")) return 0;
+    return a === undefined ? 0 : 1;
+  };
+  const changed = (c) => { const d = S.ui.setDefaults; return d ? (KEYS[c.id] || []).reduce((n, k) => n + (k in d ? diffs(s[k], d[k]) : 0), 0) : 0; };
+  const needsYou = (c) => (c.status ? c.status() : null)?.[1] === "warn";
+  if (!S.ui.setDefaults) call("default_settings").then((d) => { S.ui.setDefaults = d; if (S.page === "settings") { drawNav(); drawFilters(); drawMain(); } }).catch(() => {});
+  const F = () => S.ui.setFilter || "all";
+  const shown = () => ORDER.filter((c) => F() === "changed" ? changed(c) > 0 : F() === "needs" ? needsYou(c) : true);
+
+  const main = el("div", { class: "set-main set-one" });
+  const navBox = el("nav", { class: "set-nav", "aria-label": "Settings sections" });
+  const filters = el("div", { class: "set-filters", role: "group", "aria-label": "Show" });
+  const secEls = {};
+  const jump = (id) => { const e = secEls[id]; if (!e) return; S.ui.setCat = id; drawNav();
+    main.scrollTo({ top: e.offsetTop - 12, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); };
+  const drawNav = () => {
+    const vis = new Set(shown().map((c) => c.id));
+    let last = "";
+    setKids(navBox, ORDER.filter((c) => vis.has(c.id)).map((c) => {
+      const g = groupOf[c.id], head = g !== last ? el("div", { class: "set-gh" }, g) : null;
+      last = g;
+      const on = c.id === S.ui.setCat, st = c.status ? c.status() : null;
+      return [head, el("button", { class: "set-cat" + (on ? " on" : ""), "aria-current": on ? "true" : null, onclick: () => jump(c.id) },
         setIcon(c.id), el("span", { class: "grow" }, c.label),
         st ? el("span", { class: "set-st " + st[1] }, st[0]) : c.badge ? el("span", { class: "badge amber" }, c.badge) : null)];
-  }));
+    }));
+  };
+  const drawFilters = () => {
+    const nc = ORDER.filter((c) => changed(c) > 0).length, nn = ORDER.filter(needsYou).length;
+    const b = (id, label, cls) => el("button", { class: "set-flt" + (cls ? " " + cls : "") + (F() === id ? " on" : ""), "aria-pressed": String(F() === id),
+      onclick: () => { S.ui.setFilter = F() === id && id !== "all" ? "all" : id; drawNav(); drawFilters(); drawMain(); main.scrollTop = 0; } }, label);
+    setKids(filters, b("all", "Everything"), b("changed", `Changed from default · ${nc}`), nn ? b("needs", `Needs you · ${nn}`, "warn") : null);
+  };
   const drawMain = () => {
     const q = (S.ui.setQuery || "").trim().toLowerCase();
-    if (!q) {
-      const c = CATS.find((x) => x.id === S.ui.setCat);
-      setKids(main, el("div", { class: "set-page" }, el("h2", {}, c.label), c.draw()));
-      return;
-    }
-    // Search: every category's rows that match, under its name.
-    const found = [];
-    for (const c of CATS) {
-      const box = el("div", {}, c.draw());
-      const rows = [...box.querySelectorAll(".set-row")].filter((r) => r.textContent.toLowerCase().includes(q) || c.label.toLowerCase().includes(q));
-      if (rows.length) found.push(el("section", { class: "set-group" },
-        el("h3", {}, el("button", { class: "link", onclick: () => { S.ui.setCat = c.id; S.ui.setQuery = ""; search.value = ""; drawNav(); drawMain(); } }, c.label)),
-        el("div", { class: "set-box" }, rows)));
-    }
-    setKids(main, el("div", { class: "set-page" }, el("h2", {}, `Settings matching “${S.ui.setQuery.trim()}”`),
-      found.length ? found : el("div", { class: "empty" }, "Nothing matches. Try another word.")));
+    const list = shown();
+    const out = [];
+    if (needs() && F() !== "needs" && !q) out.push(el("div", { class: "set-alert" }, el("b", {}, "Setup needs you"), el("span", { class: "grow" }, `${needs()} thing${needs() === 1 ? "" : "s"} to finish so Bastion can read the game`),
+      el("button", { class: "small", onclick: () => jump("setup") }, "Go to Setup")));
+    list.forEach((c, i) => {
+      const body = el("div", { class: "set-sbody" }, c.draw());
+      if (q) {
+        const rows = [...body.querySelectorAll(".set-row")];
+        const hit = c.label.toLowerCase().includes(q) || groupOf[c.id].toLowerCase().includes(q);
+        let any = hit;
+        if (!hit) for (const r of rows) { const m = r.textContent.toLowerCase().includes(q); r.hidden = !m; any = any || m; }
+        if (!hit) body.querySelectorAll(".set-group").forEach((g) => { if (![...g.querySelectorAll(".set-row")].some((r) => !r.hidden)) g.hidden = true; });
+        if (!any) return;
+      }
+      const n = body.querySelectorAll(".set-row, [role=radiogroup]").length, ch = changed(c), st = c.status ? c.status() : null;
+      const prev = list[i - 1], next = list[i + 1];
+      const sec = el("section", { class: "set-sec", id: "set-" + c.id, "aria-labelledby": "set-h-" + c.id },
+        el("div", { class: "set-sh" },
+          el("span", { class: "set-sh-ic" }, setIcon(c.id, 22)),
+          el("div", {}, el("div", { class: "set-sh-g" }, groupOf[c.id]), el("h2", { id: "set-h-" + c.id }, c.label)),
+          el("span", { class: "set-chip" }, `${n} setting${n === 1 ? "" : "s"}${ch ? ` · ${ch} changed` : ""}`),
+          st && st[1] === "warn" ? el("span", { class: "set-chip warn" }, st[0]) : null,
+          el("span", { class: "grow" }),
+          prev && !q ? el("button", { class: "link set-sh-nav", onclick: () => jump(prev.id) }, "↑ " + prev.label) : null,
+          next && !q ? el("button", { class: "link set-sh-nav", onclick: () => jump(next.id) }, next.label + " ↓") : null),
+        body);
+      secEls[c.id] = sec;
+      out.push(sec);
+    });
+    if (!out.length) out.push(el("div", { class: "empty" }, q ? "Nothing matches. Try another word." : F() === "changed" ? "Everything is at its default." : "Nothing needs you."));
+    setKids(main, el("div", { class: "set-page" }, out, el("div", { class: "set-end faint" }, "That's every setting")));
   };
-  const search = el("input", { type: "search", placeholder: "Search settings", "aria-label": "Search settings", value: S.ui.setQuery || "",
-    oninput: (e) => { S.ui.setQuery = e.target.value; drawNav(); drawMain(); } });
+  // The index follows the scroll.
+  main.addEventListener("scroll", () => {
+    S.ui.setScroll = main.scrollTop;
+    const top = main.scrollTop + 40;
+    let cur = null;
+    for (const c of shown()) { const e = secEls[c.id]; if (e && e.isConnected && e.offsetTop <= top) cur = c.id; }
+    if (cur && cur !== S.ui.setCat) { S.ui.setCat = cur; drawNav(); }
+  }, { passive: true });
+  const search = el("input", { type: "search", placeholder: "Filter settings", "aria-label": "Filter settings", value: S.ui.setQuery || "",
+    oninput: (e) => { S.ui.setQuery = e.target.value; drawMain(); main.scrollTop = 0; } });
   drawNav();
+  drawFilters();
   drawMain();
+  // Keep the place after a change redraws the page; jump when opened at a section.
+  requestAnimationFrame(() => {
+    if (S.ui.setJump && secEls[S.ui.setJump]) { main.scrollTop = secEls[S.ui.setJump].offsetTop - 12; S.ui.setCat = S.ui.setJump; drawNav(); }
+    else if (S.ui.setScroll) main.scrollTop = S.ui.setScroll;
+    S.ui.setJump = null;
+  });
   return el("div", { class: "set-wrap" },
     el("aside", { class: "set-side" },
       el("h1", {}, "Settings"),
       el("label", { class: "set-search" }, setIcon("search", 15), search),
       navBox,
       el("div", { class: "set-foot" }, el("div", {}, `Bastion ${S.version || ""}`), savedAt)),
-    main);
+    el("div", { class: "set-col" }, filters, main));
 }
 
 function autostartSwitch() {
@@ -9490,6 +9663,7 @@ PAGES.cargo = () => {
 (async function boot() {
   readNav();
   loadCustomSounds();
+  applyTabFx(savedTabFx(), false);
   NAV_LINKS().forEach((a) => a.addEventListener("click", () => go(a.dataset.page)));
   document.querySelectorAll("#sections [data-section]").forEach((b) => b.addEventListener("click", () => {
     const sec = b.dataset.section;

@@ -776,6 +776,12 @@ fn get_settings(engine: Eng) -> Settings {
     engine.settings()
 }
 
+/// Every setting at its default, so Settings can show what was changed.
+#[tauri::command]
+fn default_settings() -> Settings {
+    Settings::default()
+}
+
 #[tauri::command]
 async fn save_settings(app: tauri::AppHandle, engine: Eng<'_>, settings: Settings) -> Res<()> {
     let before = engine.settings();
@@ -1293,6 +1299,7 @@ pub fn run() {
             get_state,
             get_raw_telemetry,
             get_settings,
+            default_settings,
             set_theme,
             set_nav,
             set_admin_mode,
