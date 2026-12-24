@@ -6725,8 +6725,9 @@ function setIcon(name, size = 18) {
 }
 // Open Settings at a category (from a banner or button elsewhere).
 function goSettings(cat) {
-  S.ui.setCat = cat || S.ui.setCat || "setup";
+  if (cat) { S.ui.setCat = cat; S.ui.setJump = cat; }
   S.ui.setQuery = "";
+  S.ui.setFilter = "all";
   go("settings");
 }
 // One setting: its name and a short explanation on the left, the control on the right.
@@ -6968,47 +6969,116 @@ function settingsView(s) {
   ];
   if (canAdmin()) CATS.push({ id: "admin", label: "Admin", badge: "Only you", draw: () => [adminSection(), updatesCard(s, commit)].filter(Boolean) });
 
-  if (!CATS.some((c) => c.id === S.ui.setCat)) S.ui.setCat = "setup";
-  const main = el("div", { class: "set-main" });
-  const navBox = el("nav", { class: "set-nav", "aria-label": "Settings categories" });
-  const drawNav = () => setKids(navBox, CATS.map((c) => {
-    const on = c.id === S.ui.setCat && !S.ui.setQuery;
-    const st = c.status ? c.status() : null;
-    return [c.id === "admin" ? el("div", { class: "set-sep" }) : null,
-      el("button", { class: "set-cat" + (on ? " on" : ""), "aria-current": on ? "page" : null, onclick: () => { S.ui.setCat = c.id; S.ui.setQuery = ""; search.value = ""; drawNav(); drawMain(); main.scrollTop = 0; } },
+  // One scrolling page: every section in order, a live index on the left,
+  // filters for "Changed from default" and "Needs you", and a filter box.
+  const GROUPS = [["Look & feel", ["look", "nav", "sounds"]], ["In the game", ["overlay", "afk", "window"]],
+    ["Data & accounts", ["data", "updates"]], ["Help", ["setup", "help", "advanced"]], ["Only you", ["admin"]]];
+  const groupOf = {};
+  for (const [g, ids] of GROUPS) for (const id of ids) groupOf[id] = g;
+  const ORDER = GROUPS.flatMap(([, ids]) => ids).map((id) => CATS.find((c) => c.id === id)).filter(Boolean);
+  for (const c of CATS) if (!ORDER.includes(c)) { ORDER.push(c); groupOf[c.id] = "More"; }
+  // Which settings each section holds, to count what was changed from the defaults.
+  const KEYS = { look: ["theme", "icon_follows_theme", "splash"], nav: ["nav_style", "nav_grid"], sounds: ["sounds"], overlay: ["overlay"], afk: ["afk"],
+    window: ["close_action", "mini_hotkey", "mini_on_top", "mini_no_focus", "touch"], data: ["handle", "alt_handles", "uex_token", "org_name"],
+    updates: ["update_channel", "update_auto_download", "update_install_on_close"], setup: ["sc_path", "game_log_path", "telemetry_enabled", "gamelog_enabled"],
+    advanced: ["grpc_addr", "schema_path", "channel_mode"] };
+  const diffs = (a, b) => {
+    if (a === b) return 0;
+    if (a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a)) return Object.keys(b).reduce((n, k) => n + diffs(a[k], b[k]), 0);
+    if (Array.isArray(a) && Array.isArray(b)) return JSON.stringify(a) === JSON.stringify(b) ? 0 : 1;
+    if ((a == null || a === "") && (b == null || b === "")) return 0;
+    return a === undefined ? 0 : 1;
+  };
+  const changed = (c) => { const d = S.ui.setDefaults; return d ? (KEYS[c.id] || []).reduce((n, k) => n + (k in d ? diffs(s[k], d[k]) : 0), 0) : 0; };
+  const needsYou = (c) => (c.status ? c.status() : null)?.[1] === "warn";
+  if (!S.ui.setDefaults) call("default_settings").then((d) => { S.ui.setDefaults = d; if (S.page === "settings") { drawNav(); drawFilters(); drawMain(); } }).catch(() => {});
+  const F = () => S.ui.setFilter || "all";
+  const shown = () => ORDER.filter((c) => F() === "changed" ? changed(c) > 0 : F() === "needs" ? needsYou(c) : true);
+
+  const main = el("div", { class: "set-main set-one" });
+  const navBox = el("nav", { class: "set-nav", "aria-label": "Settings sections" });
+  const filters = el("div", { class: "set-filters", role: "group", "aria-label": "Show" });
+  const secEls = {};
+  const jump = (id) => { const e = secEls[id]; if (!e) return; S.ui.setCat = id; drawNav();
+    main.scrollTo({ top: e.offsetTop - 12, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); };
+  const drawNav = () => {
+    const vis = new Set(shown().map((c) => c.id));
+    let last = "";
+    setKids(navBox, ORDER.filter((c) => vis.has(c.id)).map((c) => {
+      const g = groupOf[c.id], head = g !== last ? el("div", { class: "set-gh" }, g) : null;
+      last = g;
+      const on = c.id === S.ui.setCat, st = c.status ? c.status() : null;
+      return [head, el("button", { class: "set-cat" + (on ? " on" : ""), "aria-current": on ? "true" : null, onclick: () => jump(c.id) },
         setIcon(c.id), el("span", { class: "grow" }, c.label),
         st ? el("span", { class: "set-st " + st[1] }, st[0]) : c.badge ? el("span", { class: "badge amber" }, c.badge) : null)];
-  }));
+    }));
+  };
+  const drawFilters = () => {
+    const nc = ORDER.filter((c) => changed(c) > 0).length, nn = ORDER.filter(needsYou).length;
+    const b = (id, label, cls) => el("button", { class: "set-flt" + (cls ? " " + cls : "") + (F() === id ? " on" : ""), "aria-pressed": String(F() === id),
+      onclick: () => { S.ui.setFilter = F() === id && id !== "all" ? "all" : id; drawNav(); drawFilters(); drawMain(); main.scrollTop = 0; } }, label);
+    setKids(filters, b("all", "Everything"), b("changed", `Changed from default · ${nc}`), nn ? b("needs", `Needs you · ${nn}`, "warn") : null);
+  };
   const drawMain = () => {
     const q = (S.ui.setQuery || "").trim().toLowerCase();
-    if (!q) {
-      const c = CATS.find((x) => x.id === S.ui.setCat);
-      setKids(main, el("div", { class: "set-page" }, el("h2", {}, c.label), c.draw()));
-      return;
-    }
-    // Search: every category's rows that match, under its name.
-    const found = [];
-    for (const c of CATS) {
-      const box = el("div", {}, c.draw());
-      const rows = [...box.querySelectorAll(".set-row")].filter((r) => r.textContent.toLowerCase().includes(q) || c.label.toLowerCase().includes(q));
-      if (rows.length) found.push(el("section", { class: "set-group" },
-        el("h3", {}, el("button", { class: "link", onclick: () => { S.ui.setCat = c.id; S.ui.setQuery = ""; search.value = ""; drawNav(); drawMain(); } }, c.label)),
-        el("div", { class: "set-box" }, rows)));
-    }
-    setKids(main, el("div", { class: "set-page" }, el("h2", {}, `Settings matching “${S.ui.setQuery.trim()}”`),
-      found.length ? found : el("div", { class: "empty" }, "Nothing matches. Try another word.")));
+    const list = shown();
+    const out = [];
+    if (needs() && F() !== "needs" && !q) out.push(el("div", { class: "set-alert" }, el("b", {}, "Setup needs you"), el("span", { class: "grow" }, `${needs()} thing${needs() === 1 ? "" : "s"} to finish so Bastion can read the game`),
+      el("button", { class: "small", onclick: () => jump("setup") }, "Go to Setup")));
+    list.forEach((c, i) => {
+      const body = el("div", { class: "set-sbody" }, c.draw());
+      if (q) {
+        const rows = [...body.querySelectorAll(".set-row")];
+        const hit = c.label.toLowerCase().includes(q) || groupOf[c.id].toLowerCase().includes(q);
+        let any = hit;
+        if (!hit) for (const r of rows) { const m = r.textContent.toLowerCase().includes(q); r.hidden = !m; any = any || m; }
+        if (!hit) body.querySelectorAll(".set-group").forEach((g) => { if (![...g.querySelectorAll(".set-row")].some((r) => !r.hidden)) g.hidden = true; });
+        if (!any) return;
+      }
+      const n = body.querySelectorAll(".set-row, [role=radiogroup]").length, ch = changed(c), st = c.status ? c.status() : null;
+      const prev = list[i - 1], next = list[i + 1];
+      const sec = el("section", { class: "set-sec", id: "set-" + c.id, "aria-labelledby": "set-h-" + c.id },
+        el("div", { class: "set-sh" },
+          el("span", { class: "set-sh-ic" }, setIcon(c.id, 22)),
+          el("div", {}, el("div", { class: "set-sh-g" }, groupOf[c.id]), el("h2", { id: "set-h-" + c.id }, c.label)),
+          el("span", { class: "set-chip" }, `${n} setting${n === 1 ? "" : "s"}${ch ? ` · ${ch} changed` : ""}`),
+          st && st[1] === "warn" ? el("span", { class: "set-chip warn" }, st[0]) : null,
+          el("span", { class: "grow" }),
+          prev && !q ? el("button", { class: "link set-sh-nav", onclick: () => jump(prev.id) }, "↑ " + prev.label) : null,
+          next && !q ? el("button", { class: "link set-sh-nav", onclick: () => jump(next.id) }, next.label + " ↓") : null),
+        body);
+      secEls[c.id] = sec;
+      out.push(sec);
+    });
+    if (!out.length) out.push(el("div", { class: "empty" }, q ? "Nothing matches. Try another word." : F() === "changed" ? "Everything is at its default." : "Nothing needs you."));
+    setKids(main, el("div", { class: "set-page" }, out, el("div", { class: "set-end faint" }, "That's every setting")));
   };
-  const search = el("input", { type: "search", placeholder: "Search settings", "aria-label": "Search settings", value: S.ui.setQuery || "",
-    oninput: (e) => { S.ui.setQuery = e.target.value; drawNav(); drawMain(); } });
+  // The index follows the scroll.
+  main.addEventListener("scroll", () => {
+    S.ui.setScroll = main.scrollTop;
+    const top = main.scrollTop + 40;
+    let cur = null;
+    for (const c of shown()) { const e = secEls[c.id]; if (e && e.isConnected && e.offsetTop <= top) cur = c.id; }
+    if (cur && cur !== S.ui.setCat) { S.ui.setCat = cur; drawNav(); }
+  }, { passive: true });
+  const search = el("input", { type: "search", placeholder: "Filter settings", "aria-label": "Filter settings", value: S.ui.setQuery || "",
+    oninput: (e) => { S.ui.setQuery = e.target.value; drawMain(); main.scrollTop = 0; } });
   drawNav();
+  drawFilters();
   drawMain();
+  // Keep the place after a change redraws the page; jump when opened at a section.
+  requestAnimationFrame(() => {
+    if (S.ui.setJump && secEls[S.ui.setJump]) { main.scrollTop = secEls[S.ui.setJump].offsetTop - 12; S.ui.setCat = S.ui.setJump; drawNav(); }
+    else if (S.ui.setScroll) main.scrollTop = S.ui.setScroll;
+    S.ui.setJump = null;
+  });
   return el("div", { class: "set-wrap" },
     el("aside", { class: "set-side" },
       el("h1", {}, "Settings"),
       el("label", { class: "set-search" }, setIcon("search", 15), search),
       navBox,
       el("div", { class: "set-foot" }, el("div", {}, `Bastion ${S.version || ""}`), savedAt)),
-    main);
+    el("div", { class: "set-col" }, filters, main));
 }
 
 function autostartSwitch() {

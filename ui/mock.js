@@ -631,6 +631,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     }),
     get_raw_telemetry: () => ({ actor: { state: { playerName: snapshot.player_name, uecBalance: String(balance), location: { hierarchy: snapshot.location.map((d) => ({ displayName: d })) } } } }),
     get_settings: () => ({ ...settings }),
+    default_settings: () => ({ theme: "default", icon_follows_theme: true, splash: "shield", close_action: "quit", mini_hotkey: "Alt+Shift+P", mini_on_top: true, mini_no_focus: true, update_channel: "stable", sounds: { on: true, volume: 50, style: "holo", idle: true, goal: true, pickup: true, friend: true, blueprint: true, ui: false }, afk: { on: false, warn_min: 10, last_min: 15, alt_tabbed: true, stick: false, menus: true } }),
     save_settings: ({ settings: s }) => { Object.assign(settings, s); mockAcc(); },
     switch_account: ({ name }) => { const all = [settings.handle, ...(settings.alt_handles || [])]; const h = all.find((x) => x && x.toLowerCase() === (name || "").toLowerCase());
       if (name && !h) throw "That isn't one of your accounts"; settings.account = !name || h === settings.handle ? "" : h; mockAcc(); emit({ kind: "telemetry", ...snapshot }); return null; },
