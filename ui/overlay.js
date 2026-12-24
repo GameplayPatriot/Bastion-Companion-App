@@ -236,10 +236,11 @@ function onCore(ev) {
       const where = (snap.location || []).slice(-1)[0] || "";
       const wasMenu = menuOpen();
       nowSnap = snap;
+      qtTrack(snap);
       if (prevSnap) {
         if (prevSnap.armistice != null && snap.armistice != null && prevSnap.armistice !== snap.armistice)
           popup("armistice", { icon: "shield", color: snap.armistice ? "green" : "amber", kicker: "Armistice", title: snap.armistice ? "Entered Armistice" : "Left Armistice", sub: where, pill: snap.armistice ? "Armistice" : "Left Armistice", pillSub: where });
-        if (prevSnap.qt_destination && !snap.qt_destination)
+        if (prevSnap.qt_destination && !snap.qt_destination && qtLongEnough())
           popup("quantum", { icon: "quantum", color: "blue", kicker: "Quantum", title: "Quantum jump arrived", sub: prevSnap.qt_destination, pill: "Arrived", pillSub: prevSnap.qt_destination });
         newerAlerts(prevSnap, snap);
       }
@@ -309,6 +310,23 @@ function newerAlerts(a, b) {
 // Contracts already announced, so one never pops up twice.
 const announced = new Set();
 const announcedAt = new Map();
+
+// "Quantum jump arrived" only after a real trip: short hops (under
+// QT_MIN_SECONDS of travel) arrive almost as soon as they start, so no pop-up.
+const QT_MIN_SECONDS = 10;
+let qtTrip = null; // { since: ms when travel was first seen, eta: longest ETA seen }
+function qtTrack(snap) {
+  const q = snap && snap.ship && snap.ship.quantum;
+  if (!snap || !snap.qt_destination) return;
+  if (q && q.state === "Traveling") {
+    if (!qtTrip) qtTrip = { since: Date.now(), eta: 0 };
+    if (q.eta_s > qtTrip.eta) qtTrip.eta = q.eta_s;
+  }
+}
+function qtLongEnough() {
+  const t = qtTrip; qtTrip = null;
+  return !!t && ((Date.now() - t.since) / 1000 >= QT_MIN_SECONDS || t.eta >= QT_MIN_SECONDS);
+}
 
 // Countdown at the top during a quantum jump.
 let qtFrom = null;
