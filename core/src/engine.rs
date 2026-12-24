@@ -263,6 +263,31 @@ impl MoneyContext {
 const CLAIM_MIN: i64 = 5_000;
 
 /// "RSI_Meteor" -> "RSI Meteor" when the name list doesn't know the class.
+/// AFK warning, between ticks.
+#[derive(Default)]
+struct AfkState {
+    level: u8,
+    state: String,
+    minutes: u64,
+    front: bool,
+    /// Ship speed last tick, and when it last changed (the joystick option).
+    speed: Option<f64>,
+    moved_at: Option<std::time::Instant>,
+}
+
+/// How far along the AFK warning is after this many seconds without input:
+/// 0 nothing, 1 first warning, 2 last warning.
+pub fn afk_level(idle_s: u64, a: &crate::settings::Afk) -> u8 {
+    let a = a.clone().fixed();
+    if idle_s >= a.last_min as u64 * 60 {
+        2
+    } else if idle_s >= a.warn_min as u64 * 60 {
+        1
+    } else {
+        0
+    }
+}
+
 /// New ships and vehicles UEX doesn't list yet (core/data/extra_ships.json):
 /// each is added only while UEX has no ship by that name, with the maker's
 /// name as UEX writes it when UEX has another ship from that maker.
@@ -327,6 +352,12 @@ pub struct Engine {
     /// What the user sees: telemetry plus Game.log location etc.
     snapshot: Mutex<Snapshot>,
     log_loc: Mutex<LogLocation>,
+    /// The ship Game.log last said you got in or out of: (name, still in it).
+    /// Telemetry sends nothing for ground vehicles, and keeps its last ship
+    /// after you get out, so this fills in for both.
+    log_vehicle: Mutex<Option<(String, bool)>>,
+    /// AFK warning: where it stands now (see afk_tick).
+    afk_state: Mutex<AfkState>,
     session: Mutex<SessionInfo>,
     /// The install being followed ("LIVE", "PTU", …) and where its history
     /// (wallet, transactions, kills, inventory) is kept: the data folder for
@@ -440,6 +471,8 @@ impl Engine {
             tele_snap: Mutex::new(Snapshot::default()),
             snapshot: Mutex::new(Snapshot::default()),
             log_loc: Mutex::new(LogLocation::default()),
+            log_vehicle: Mutex::new(None),
+            afk_state: Mutex::new(AfkState::default()),
             session: Mutex::new(SessionInfo::default()),
             channel: RwLock::new(channel),
             hist: RwLock::new(hist.clone()),
@@ -1093,6 +1126,17 @@ impl Engine {
         if s.player_name.is_none() {
             s.player_name = self.log_handle.lock().unwrap().clone();
         }
+        // The ship you're in: Game.log knows about ground vehicles (telemetry
+        // sends nothing for them) and when you got out (telemetry keeps the
+        // last ship it saw).
+        if let Some((name, inside)) = self.log_vehicle.lock().unwrap().clone() {
+            let same = s.vehicle.as_deref().is_some_and(|v| crate::ships::same_ship(v, &name));
+            if inside && !same {
+                s.vehicle = Some(name);
+            } else if !inside && same {
+                s.vehicle = None;
+            }
+        }
         s.account = Some(self.account_info());
         // Contract: telemetry's tracked one if it sent one, else the one Game.log saw.
         {
@@ -1706,7 +1750,23 @@ impl Engine {
                     d.recent_ships.pop_front();
                 }
             }
+            LogEvent::ShipChannel { ship, owner, joined, .. } => {
+                // Someone else's ship you're riding in isn't yours to track.
+                if !self.is_me(&owner) {
+                    return;
+                }
+                let name = crate::places::ship_name(&ship);
+                let mut lv = self.log_vehicle.lock().unwrap();
+                match (&*lv, joined) {
+                    // Got out of a ship you'd since left anyway: nothing to do.
+                    (Some((cur, _)), false) if !crate::ships::same_ship(cur, &name) => return,
+                    _ => *lv = Some((name, joined)),
+                }
+                drop(lv);
+                self.publish();
+            }
             LogEvent::GameQuit { at } => {
+                *self.log_vehicle.lock().unwrap() = None;
                 // Logging off at a station with your ship out: it's stored there.
                 let here = self.here(&[]);
                 let changed = self.fleet.lock().unwrap().logged_off(here, &at);
@@ -1732,6 +1792,7 @@ impl Engine {
                 }
                 self.record_session();
                 *self.log_loc.lock().unwrap() = LogLocation::default();
+                *self.log_vehicle.lock().unwrap() = None;
                 *self.session.lock().unwrap() = SessionInfo::default();
                 self.gear.lock().unwrap().clear();
                 self.contracts.lock().unwrap().clear();
@@ -2525,6 +2586,121 @@ impl Engine {
         Ok(serde_json::json!({ "style": style, "grid": grid }))
     }
 
+    /// AFK warning settings. Saved straight away.
+    pub fn set_afk(&self, a: crate::settings::Afk) -> Result<crate::settings::Afk> {
+        let a = a.fixed();
+        let s = {
+            let mut s = self.settings.write().unwrap();
+            s.afk = a.clone();
+            s.clone()
+        };
+        self.store.save(SETTINGS, &s)?;
+        Ok(a)
+    }
+
+    /// Every few seconds, from the app: is Star Citizen in front, and how many
+    /// seconds since any key or mouse input (None where Windows can't say).
+    /// Warns once per step (first, then last), on the overlay when the game is
+    /// in front and the overlay is on, otherwise by returning the text for a
+    /// Windows notification. Never presses anything.
+    pub fn afk_tick(&self, front: bool, idle: Option<u64>) -> Option<String> {
+        let a = self.settings.read().unwrap().afk.clone().fixed();
+        let overlay_on = self.settings.read().unwrap().overlay.on;
+        let running = self.game_running.load(std::sync::atomic::Ordering::Relaxed);
+        let snap = self.snapshot.lock().unwrap().clone();
+        let mut st = self.afk_state.lock().unwrap();
+        let Some(mut idle) = idle.filter(|_| a.on && running) else {
+            let changed = st.state != "off";
+            *st = AfkState { state: "off".into(), ..AfkState::default() };
+            drop(st);
+            if changed {
+                self.emit(CoreEvent::Afk { state: "off".into(), minutes: 0, front });
+            }
+            return None;
+        };
+        // Flying with a stick: the ship's speed changing counts as activity.
+        if a.stick {
+            let sp = snap.ship.as_ref().and_then(|s| s.get("speed")).and_then(|v| v.as_f64());
+            if let (Some(n), Some(o)) = (sp, st.speed) {
+                if (n - o).abs() > 0.5 {
+                    st.moved_at = Some(std::time::Instant::now());
+                }
+            }
+            st.speed = sp;
+            if let Some(t) = st.moved_at {
+                idle = idle.min(t.elapsed().as_secs());
+            }
+        }
+        let menu = snap.game.as_ref().and_then(|g| g.get("menu_open")).and_then(|v| v.as_bool()).unwrap_or(false);
+        let mut level = afk_level(idle, &a);
+        if (menu && !a.menus) || (!front && !a.alt_tabbed) {
+            level = 0;
+        }
+        let minutes = idle / 60;
+        let state = ["active", "warn", "last"][level as usize].to_string();
+        let mut notify = None;
+        if level > st.level {
+            let (title, sub) = if level == 2 {
+                ("Last warning: still AFK?".to_string(), format!("No input for {minutes} minutes. The game may kick you soon."))
+            } else {
+                ("AFK warning".to_string(), format!("No input for {minutes} minutes. The AFK kick may be coming."))
+            };
+            crate::applog::info(&format!("AFK {}: {minutes} min without input{}", if level == 2 { "last warning" } else { "warning" }, if front { "" } else { " (alt-tabbed)" }));
+            if front && overlay_on {
+                self.emit(CoreEvent::OverlaySocial {
+                    alert: if level == 2 { "afk_last" } else { "afk" }.into(),
+                    title,
+                    sub: format!("{sub} Press any key or move the mouse."),
+                    pill: format!("AFK? {minutes} min"),
+                    pill_sub: "No input".into(),
+                });
+            } else {
+                notify = Some(if front { sub } else { format!("Star Citizen has had no input for {minutes} minutes and you're alt-tabbed. Go back before the AFK kick.") });
+            }
+        } else if level == 0 && st.level > 0 {
+            crate::applog::info("AFK warning cleared: input again");
+        }
+        let changed = st.state != state || st.minutes != minutes || st.front != front;
+        st.level = level;
+        st.state = state.clone();
+        st.minutes = minutes;
+        st.front = front;
+        drop(st);
+        if changed {
+            self.emit(CoreEvent::Afk { state, minutes, front });
+        }
+        notify
+    }
+
+    /// Bastion's Wikelo list: every contract with what he wants for it
+    /// (built-in, from the Star Citizen Wiki).
+    pub fn wikelo(&self) -> Value {
+        serde_json::from_str(include_str!("../data/wikelo.json")).unwrap_or(Value::Null)
+    }
+
+    /// Your Wikelo goals and heads-ups (Database › Wikelo). Saved straight away.
+    /// Only contracts in Bastion's list, each once; only the known heads-ups.
+    pub fn set_wikelo(&self, goals: &[String], alerts: &[String]) -> Result<serde_json::Value> {
+        let known = self.wikelo();
+        let names: std::collections::HashSet<&str> =
+            known["contracts"].as_array().map(|a| a.iter().filter_map(|c| c["contract"].as_str()).collect()).unwrap_or_default();
+        let mut g: Vec<String> = Vec::new();
+        for x in goals {
+            if names.contains(x.as_str()) && !g.contains(x) && g.len() < 60 {
+                g.push(x.clone());
+            }
+        }
+        let a: Vec<String> = crate::settings::WIKELO_ALERTS.iter().filter(|k| alerts.iter().any(|x| x == *k)).map(|k| k.to_string()).collect();
+        let s = {
+            let mut s = self.settings.write().unwrap();
+            s.wikelo_goals = g.clone();
+            s.wikelo_alerts = a.clone();
+            s.clone()
+        };
+        self.store.save(SETTINGS, &s)?;
+        Ok(serde_json::json!({ "goals": g, "alerts": a }))
+    }
+
     /// Choose the start-up screen. Saved straight away.
     pub fn set_splash(&self, splash: &str) -> Result<String> {
         let splash = if crate::settings::SPLASHES.contains(&splash) { splash } else { "shield" }.to_string();
@@ -2550,6 +2726,8 @@ impl Engine {
 
     pub fn save_settings(self: &Arc<Self>, mut s: Settings) -> Result<()> {
         s.overlay.tidy();
+        s.afk = s.afk.clone().fixed();
+        s.sounds = s.sounds.clone().fixed();
         // Alts: tidy the list; an alt that's removed (or became the main) stops being shown.
         let mut seen = std::collections::HashSet::new();
         let main = s.handle.trim().to_lowercase();
@@ -2623,6 +2801,8 @@ impl Engine {
             "game_version_set": self.settings.read().unwrap().game_version,
             "theme": self.settings.read().unwrap().theme,
             "nav": { "style": self.settings.read().unwrap().nav_style, "grid": self.settings.read().unwrap().nav_grid },
+            "wikelo": { "goals": self.settings.read().unwrap().wikelo_goals, "alerts": self.settings.read().unwrap().wikelo_alerts },
+            "afk": self.settings.read().unwrap().afk,
             "splash": self.settings.read().unwrap().splash,
             "welcome_done": self.settings.read().unwrap().welcome_done,
             "edition": self.edition(),
@@ -4485,6 +4665,111 @@ mod death_tests {
         feed(&e, &lines);
         let again = e.inventory();
         assert_eq!(inv["inventories"], again["inventories"]);
+    }
+
+    #[test]
+    fn afk_warning() {
+        use crate::settings::Afk;
+        let a = Afk::default();
+        assert_eq!((afk_level(0, &a), afk_level(599, &a), afk_level(600, &a), afk_level(899, &a), afk_level(900, &a)), (0, 0, 1, 1, 2));
+
+        let dir = tempfile::tempdir().unwrap();
+        let seen = Arc::new(Mutex::new(Vec::<CoreEvent>::new()));
+        let s2 = seen.clone();
+        let e = Arc::new(Engine::new(dir.path(), move |ev| s2.lock().unwrap().push(ev)).unwrap());
+        let afk = |seen: &Arc<Mutex<Vec<CoreEvent>>>| seen.lock().unwrap().iter().filter_map(|ev| match ev { CoreEvent::OverlaySocial { alert, .. } if alert.starts_with("afk") => Some(alert.clone()), _ => None }).collect::<Vec<_>>();
+        // Off by default, and off while the game isn't running.
+        assert_eq!(e.afk_tick(true, Some(2000)), None);
+        e.set_afk(Afk { on: true, ..Afk::default() }).unwrap();
+        assert_eq!(e.afk_tick(true, Some(2000)), None);
+        assert!(afk(&seen).is_empty());
+        e.game_running.store(true, std::sync::atomic::Ordering::Relaxed);
+        {
+            let mut s = e.settings.write().unwrap();
+            s.overlay.on = true;
+        }
+        // In front with the overlay on: warnings on the overlay, once per step.
+        assert_eq!(e.afk_tick(true, Some(30)), None);
+        assert_eq!(e.afk_tick(true, Some(610)), None);
+        assert_eq!(e.afk_tick(true, Some(640)), None);
+        assert_eq!(afk(&seen), ["afk"]);
+        e.afk_tick(true, Some(905));
+        assert_eq!(afk(&seen), ["afk", "afk_last"]);
+        // Any input clears it; the next quiet spell warns again.
+        e.afk_tick(true, Some(3));
+        e.afk_tick(true, Some(601));
+        assert_eq!(afk(&seen), ["afk", "afk_last", "afk"]);
+        // Alt-tabbed: a Windows notification instead.
+        e.afk_tick(true, Some(1));
+        assert!(e.afk_tick(false, Some(700)).unwrap().contains("alt-tabbed"));
+        assert_eq!(afk(&seen).len(), 3);
+        // Alt-tabbed warnings off: nothing.
+        e.afk_tick(true, Some(1));
+        e.set_afk(Afk { on: true, alt_tabbed: false, ..Afk::default() }).unwrap();
+        assert_eq!(e.afk_tick(false, Some(700)), None);
+        // Menus don't count when "menus" is off.
+        e.set_afk(Afk { on: true, menus: false, ..Afk::default() }).unwrap();
+        e.snapshot.lock().unwrap().game = Some(json!({"menu_open": true}));
+        e.afk_tick(true, Some(1));
+        e.afk_tick(true, Some(700));
+        assert_eq!(afk(&seen).len(), 3);
+        // The status the app shows.
+        assert!(seen.lock().unwrap().iter().any(|ev| matches!(ev, CoreEvent::Afk { state, minutes: 11, .. } if state == "active")));
+    }
+
+    #[test]
+    fn wikelo_list_and_goals() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = Arc::new(Engine::new(dir.path(), |_| {}).unwrap());
+        let w = e.wikelo();
+        let cs = w["contracts"].as_array().unwrap();
+        assert!(cs.len() >= 60, "{}", cs.len());
+        for c in cs {
+            assert!(!c["contract"].as_str().unwrap().is_empty() && !c["reward"].as_str().unwrap().is_empty(), "{c}");
+            assert!(["ships", "weapons", "armor", "favors", "other"].contains(&c["kind"].as_str().unwrap()), "{c}");
+            let needs = c["needs"].as_array().unwrap();
+            assert!(!needs.is_empty(), "{c}");
+            for n in needs {
+                assert!(n["qty"].as_i64().unwrap() > 0 && !n["item"].as_str().unwrap().is_empty(), "{c}");
+            }
+        }
+        assert_eq!(w["emporiums"].as_array().unwrap().len(), 3);
+        assert!(w["source"].as_str().unwrap().contains("Star Citizen Wiki"));
+        // Goals: only Bastion's contracts, each once; only known heads-ups.
+        let r = e
+            .set_wikelo(
+                &["Make a Ursa Mod".into(), "Not a contract".into(), "Make a Ursa Mod".into(), "Pulse Plus".into()],
+                &["land".into(), "nonsense".into(), "pickup".into()],
+            )
+            .unwrap();
+        assert_eq!(r["goals"], json!(["Make a Ursa Mod", "Pulse Plus"]));
+        assert_eq!(r["alerts"], json!(["pickup", "land"]));
+        let again = Engine::new(dir.path(), |_| {}).unwrap();
+        assert_eq!(again.settings.read().unwrap().wikelo_goals, ["Make a Ursa Mod", "Pulse Plus"]);
+    }
+
+    #[test]
+    fn ground_vehicles_from_game_log() {
+        // Telemetry sends nothing for ground vehicles: Game.log's ship channel says.
+        let dir = tempfile::tempdir().unwrap();
+        let e = Arc::new(Engine::new(dir.path(), |_| {}).unwrap());
+        e.add_ship(OwnedShip { id: String::new(), name: "Ursa Medivac".into(), manufacturer: "RSI".into(), uex_id: None, ownership: "in-game".into(), note: String::new(), added_at: String::new() }).unwrap();
+        let ch = |what: &str, owner: &str| format!(r#"<2026-12-23T02:00:53.871Z> [Notice] <SHUDEvent_OnNotification> Added notification "You have {what} channel 'RSI Ursa Medivac : {owner}'."#);
+        let fleet = |e: &Arc<Engine>| e.fleet.lock().unwrap().locations.get("rsi ursa medivac").map(|w| w.state.clone());
+        feed(&e, &[LOGIN]);
+        // Riding in someone else's: not yours.
+        feed(&e, &[&ch("joined", "SomeoneElse")]);
+        assert_eq!(fleet(&e), None);
+        feed(&e, &[&ch("joined", "GameplayPatriot")]);
+        assert_eq!(e.snapshot.lock().unwrap().vehicle.as_deref(), Some("RSI Ursa Medivac"));
+        assert_eq!(fleet(&e).as_deref(), Some("in_use"));
+        assert!(e.fleet.lock().unwrap().seen.iter().any(|s| s.name == "RSI Ursa Medivac"));
+        feed(&e, &[&ch("left the", "GameplayPatriot")]);
+        assert_eq!(e.snapshot.lock().unwrap().vehicle, None);
+        assert!(matches!(fleet(&e).as_deref(), Some("left" | "parked")));
+        // Telemetry's last ship stays in its data after you get out: Game.log wins.
+        e.on_telemetry(json!({"vehicle": {"state": {"name": "RSI Ursa Medivac"}}}));
+        assert_eq!(e.snapshot.lock().unwrap().vehicle, None);
     }
 
     #[test]

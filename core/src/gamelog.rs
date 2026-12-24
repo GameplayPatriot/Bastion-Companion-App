@@ -87,6 +87,11 @@ pub enum LogEvent {
     ContractEnded { at: String, mission: String, how: String },
     /// "Contract Complete: Retake Boarded Vessel:" (the reward follows).
     ContractComplete { at: String, name: String, mission: String },
+    /// `Added notification "You have joined channel 'RSI Ursa Medivac : Owner'.`
+    /// (or "left the channel"): you got in (or out of) a ship or vehicle.
+    /// Telemetry sends nothing for ground vehicles, so this is how Bastion
+    /// knows you're in one. `owner` is the handle after the colon.
+    ShipChannel { at: String, ship: String, owner: String, joined: bool },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -174,6 +179,11 @@ static LOCATION: Lazy<Regex> = Lazy::new(|| {
 });
 static NOTIFY: Lazy<Regex> =
     Lazy::new(|| Regex::new(r#"<SHUDEvent_OnNotification> Added notification "(?P<t>[^"]*)""#).unwrap());
+/// The ship's voice channel (English game text). The text runs onto the
+/// next line, so this doesn't need the closing quote that NOTIFY does.
+static SHIP_CHANNEL: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r#"<SHUDEvent_OnNotification> Added notification "You have (?P<j>joined|left) (?:the )?channel '(?P<s>[^':]+?) : (?P<o>[^']+?)'"#).unwrap()
+});
 static NAMED: Lazy<Regex> = Lazy::new(|| Regex::new(r"^(?P<p>[^:]{2,60}):\s+(?P<n>[^:]+?):\s*$").unwrap());
 static MARKUP: Lazy<Regex> = Lazy::new(|| Regex::new(r"</?[A-Za-z][A-Za-z0-9]*>").unwrap());
 
@@ -372,6 +382,15 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
     }
     if let Some(c) = LOCATION.captures(line) {
         return Some(LogEvent::Location { at: at(), player: c["p"].to_string(), code: c["l"].to_string() });
+    }
+    if line.contains("channel '") {
+        if let Some(c) = SHIP_CHANNEL.captures(line) {
+            let ship = c["s"].trim();
+            // A ship is "Maker Model": one word is some other kind of channel.
+            if ship.split_whitespace().count() >= 2 {
+                return Some(LogEvent::ShipChannel { at: at(), ship: ship.to_string(), owner: c["o"].trim().to_string(), joined: &c["j"] == "joined" });
+            }
+        }
     }
     if let Some(c) = NOTIFY.captures(line) {
         let t = c["t"].trim();
@@ -574,6 +593,27 @@ fn read_range(path: &PathBuf, from: u64, to: u64) -> std::io::Result<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn ship_channels() {
+        use super::{parse_line, LogEvent};
+        let j = r#"<2026-12-23T02:00:53.871Z> [Notice] <SHUDEvent_OnNotification> Added notification "You have joined channel 'RSI Ursa Medivac : Pilot'."#;
+        match parse_line(j) {
+            Some(LogEvent::ShipChannel { ship, owner, joined, at }) => {
+                assert_eq!((ship.as_str(), owner.as_str(), joined), ("RSI Ursa Medivac", "Pilot", true));
+                assert_eq!(at, "2026-12-23T02:00:53.871Z");
+            }
+            e => panic!("{e:?}"),
+        }
+        let l = r#"<2026-12-23T02:01:47.137Z> [Notice] <SHUDEvent_OnNotification> Added notification "You have left the channel 'RSI Ursa Medivac : Pilot'."#;
+        assert!(matches!(parse_line(l), Some(LogEvent::ShipChannel { joined: false, .. })));
+        // The same text repeated by the queue isn't a second event.
+        let again = r#"<2026-12-23T02:01:57.144Z> [Notice] <UpdateNotificationItem> Notification "You have left the channel 'RSI Ursa Medivac : Pilot'."#;
+        assert!(!matches!(parse_line(again), Some(LogEvent::ShipChannel { .. })));
+        // One word isn't a ship.
+        let party = r#"<2026-12-23T02:01:57.144Z> [Notice] <SHUDEvent_OnNotification> Added notification "You have joined channel 'Party : Pilot'."#;
+        assert!(!matches!(parse_line(party), Some(LogEvent::ShipChannel { .. })));
+    }
+
     #[test]
     fn death_lines_since_4_4() {
         let d = r#"<2026-12-13T23:17:48.077Z> [Notice] <SHUDEvent_OnNotification> Added notification "Standby, Local Emergency Services Are En Route: " [37] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#;

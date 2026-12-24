@@ -172,10 +172,13 @@ const SOCIAL_LOOK = {
   friend_req: ["people", "green", "Friend request"],
   join_req: ["people", "amber", "Join request"],
   friend_online: ["people", "green", "Friend online"],
+  afk: ["clock", "amber", "AFK warning"],
+  afk_last: ["clock", "red", "Last AFK warning"],
 };
 function onSocial(ev) {
   const [ic, color, kicker] = SOCIAL_LOOK[ev.alert] || ["people", "blue", "Bastion"];
-  popup(ev.alert, { icon: ic, color, kicker, title: ev.title, sub: ev.sub || "", pill: ev.pill || ev.title, pillSub: ev.pill_sub || "" });
+  // AFK warnings come as a banner, and show even while a game menu is open.
+  popup(ev.alert, { icon: ic, color, kicker, title: ev.title, sub: ev.sub || "", pill: ev.pill || ev.title, pillSub: ev.pill_sub || "" }, ev.alert.startsWith("afk") ? "banner" : undefined);
 }
 
 // ---- Things to watch ----

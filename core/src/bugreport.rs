@@ -204,6 +204,30 @@ pub fn screenshots_zip(what: &str, shots: &[Vec<u8>]) -> Result<Vec<u8>> {
     Ok(buf.into_inner())
 }
 
+/// Overlay alerts made from telemetry, or that can be (contracts come from
+/// either it or Game.log). The rest come from Game.log or Bastion itself.
+const TELEMETRY_ALERTS: [&str; 9] = ["money", "armistice", "quantum", "crimestat", "shield_face", "hull_low", "master_mode", "contract_new", "objective"];
+
+/// A line of Bastion's own log that was made from the game's telemetry: your
+/// balance, health, ship, or an overlay alert about them. Kept on the PC.
+/// Every log line built from telemetry must match here (see the test).
+pub fn from_telemetry(line: &str) -> bool {
+    // The text after "<date> <time> [LEVEL] ".
+    let msg = line.split_once("] ").map(|(_, m)| m).unwrap_or(line);
+    if ["Balance ", "New ship seen: ", "Telemetry: died", "Downed (health"].iter().any(|p| msg.starts_with(p)) {
+        return true;
+    }
+    if let Some(o) = msg.strip_prefix("Overlay: ") {
+        if o.starts_with("money under the minimum") {
+            return true;
+        }
+        let o = o.strip_prefix("not ready, skipped ").or_else(|| o.strip_prefix("menu open, holding ")).unwrap_or(o);
+        let kind = o.split([':', ' ']).next().unwrap_or("");
+        return TELEMETRY_ALERTS.contains(&kind);
+    }
+    false
+}
+
 /// The cleaned logs, for the preview and the zip.
 pub struct Cleaned {
     pub game_log: String,
@@ -225,8 +249,14 @@ pub fn clean_logs(inputs: &Inputs) -> Cleaned {
         .filter_map(|p| {
             let text = std::fs::read_to_string(p).ok()?;
             let mut out: Vec<String> = Vec::new();
-            let (mut waiting, mut skipped) = (false, 0usize);
+            let (mut waiting, mut skipped, mut tele) = (false, 0usize, 0usize);
             for line in text.lines() {
+                // CIG's Developer Terms keep telemetry on the player's PC: lines
+                // made from it (balances, ship alerts…) never go in a report.
+                if from_telemetry(line) {
+                    tele += 1;
+                    continue;
+                }
                 let w = line.contains(" is Waiting: ");
                 if w && waiting {
                     skipped += 1;
@@ -241,6 +271,9 @@ pub fn clean_logs(inputs: &Inputs) -> Cleaned {
             }
             if skipped > 0 {
                 out.push(format!("    (… {skipped} more lines of waiting for the game …)"));
+            }
+            if tele > 0 {
+                out.push(format!("    ({tele} {} made from the game's telemetry left out: it stays on the player's PC)", if tele == 1 { "line" } else { "lines" }));
             }
             Some((p.file_name()?.to_string_lossy().to_string(), out.join("\n")))
         })
@@ -384,6 +417,78 @@ mod tests {
         assert!(!all.contains("GameplayPatriot"), "{all}");
         assert!(all.contains("Player's repair didn't show"));
         assert_eq!(all.matches("is Waiting").count(), 1, "repeats are dropped");
+    }
+}
+
+#[cfg(test)]
+mod telemetry_lines {
+    use super::from_telemetry;
+
+    #[test]
+    fn telemetry_lines_stay_on_the_pc() {
+        // Every app-log line Bastion builds from telemetry (engine.rs emit(),
+        // the Downed and died lines, and the overlay's notes for its telemetry alerts).
+        for l in [
+            "2026-12-20 22:07:22.209 [INFO] Balance -10 → 1542544 at Nyx System › Nyx › Station Bought a drink",
+            "2026-12-20 22:07:22.209 [INFO] New ship seen: Drake Clipper",
+            "2026-12-20 22:07:22.209 [INFO] Telemetry: died (guessed ship)",
+            "2026-12-20 22:07:22.209 [INFO] Downed (health just before: 12%)",
+            "2026-12-20 22:39:29.988 [INFO] Overlay: shield_face: A shield face is down",
+            "2026-12-21 15:38:14.704 [INFO] Overlay: quantum: Quantum jump arrived (overlay hidden)",
+            "2026-12-21 15:38:14.704 [INFO] Overlay: money: +5,000 aUEC",
+            "2026-12-21 15:38:14.704 [INFO] Overlay: money is off, skipped: +5,000 aUEC",
+            "2026-12-21 15:38:14.704 [INFO] Overlay: money under the minimum, skipped: 10",
+            "2026-12-21 15:38:14.704 [INFO] Overlay: menu open, holding hull_low: Hull 20%",
+            "2026-12-21 15:38:14.704 [INFO] Overlay: not ready, skipped crimestat: CrimeStat is now 2",
+            "2026-12-21 15:38:14.704 [INFO] Overlay: armistice: Entered Armistice",
+            "2026-12-21 15:38:14.704 [INFO] Overlay: master_mode: SCM mode",
+            "2026-12-21 15:38:14.704 [INFO] Overlay: objective: Objective 1 of 2 done",
+            "2026-12-21 15:38:14.704 [INFO] Overlay: contract_new: Remove Hostile Forces",
+        ] {
+            assert!(from_telemetry(l), "{l}");
+        }
+        // Game.log and Bastion's own lines stay: they're what makes a report useful.
+        for l in [
+            "2026-12-20 22:07:22.209 [INFO] Contract accepted: Cargo delivery",
+            "2026-12-20 22:07:22.209 [INFO] Blueprint received: Something",
+            "2026-12-20 22:07:22.209 [INFO] Overlay: blueprint: Blueprint received: Something",
+            "2026-12-20 22:07:22.209 [INFO] Overlay: kills: You were killed",
+            "2026-12-20 22:07:22.209 [INFO] Overlay on",
+            "2026-12-20 22:07:22.209 [INFO] Combat: death (A → B, gamelog)",
+            "2026-12-20 22:07:22.209 [INFO] telemetry is Connected: streaming",
+            "2026-12-20 22:07:22.209 [INFO] Transaction added by hand: +500",
+        ] {
+            assert!(!from_telemetry(l), "{l}");
+        }
+    }
+
+    #[test]
+    fn reports_leave_them_out() {
+        let data = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(data.path().join("logs")).unwrap();
+        std::fs::write(
+            data.path().join("logs").join("app-2026-12-22.log"),
+            "2026-12-22 10:00:00.000 [INFO] Balance -10 → 1542544 at Levski Bought a drink\n2026-12-22 10:00:01.000 [INFO] Contract accepted: Cargo delivery\n",
+        )
+        .unwrap();
+        let inputs = super::Inputs {
+            data_dir: data.path(),
+            game_log: data.path().join("Game.log"),
+            app_version: "0.4.3".into(),
+            game_version: "5.0".into(),
+            settings_json: serde_json::json!({}),
+            telemetry_fields: vec![],
+            screenshots: vec![],
+            alts: vec![],
+            what_happened: String::new(),
+            me: None,
+            my_ids: vec![],
+            org: None,
+        };
+        let c = super::clean_logs(&inputs);
+        let t = &c.app_logs[0].1;
+        assert!(!t.contains("1542544") && !t.contains("Levski"), "{t}");
+        assert!(t.contains("Contract accepted") && t.contains("1 line made from the game's telemetry left out"), "{t}");
     }
 }
 

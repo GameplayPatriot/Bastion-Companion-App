@@ -34,6 +34,9 @@ pub enum CoreEvent {
     OverlaySocial { alert: String, title: String, sub: String, pill: String, pill_sub: String },
     /// The theme changed (so the pop-out switches too).
     ThemeChanged { theme: String },
+    /// AFK warning: "off", "active", "warn" or "last"; minutes since your last
+    /// input; whether Star Citizen is in front.
+    Afk { state: String, minutes: u64, front: bool },
 }
 
 /// One row of the Equipped gear card, e.g. Core → [Morozov-SH-I Core Gideon].

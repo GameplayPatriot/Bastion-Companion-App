@@ -54,6 +54,13 @@ pub fn ship_key(name: &str) -> String {
     name.to_lowercase().split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
+/// Two names for one ship: "RSI Ursa Medivac" and "Ursa Medivac" match
+/// (the Hangar page matches the same way).
+pub fn same_ship(a: &str, b: &str) -> bool {
+    let (a, b) = (ship_key(a), ship_key(b));
+    !a.is_empty() && !b.is_empty() && (a == b || a.ends_with(&format!(" {b}")) || b.ends_with(&format!(" {a}")))
+}
+
 fn parse_at(at: &str) -> Option<chrono::DateTime<chrono::Utc>> {
     chrono::DateTime::parse_from_rfc3339(at).ok().map(|d| d.with_timezone(&chrono::Utc))
 }
@@ -74,12 +81,9 @@ impl Fleet {
     /// it; where it is now isn't known until you next use it).
     /// Returns true when it changed.
     pub fn forget_destroyed(&mut self, name: &str) -> bool {
-        let key = ship_key(name);
-        if self.locations.get(&key).is_some_and(|w| w.state == "destroyed") {
-            self.locations.remove(&key);
-            return true;
-        }
-        false
+        let before = self.locations.len();
+        self.locations.retain(|_, w| !(w.state == "destroyed" && same_ship(&w.name, name)));
+        self.locations.len() != before
     }
 
     /// Record where a ship is. Older news never replaces newer, and getting
@@ -218,6 +222,11 @@ mod location_tests {
         assert!(!f.locations.contains_key("rsi ursa medivac"));
         // A ship that isn't destroyed keeps where it is.
         assert!(!f.forget_destroyed("Drake Clipper"));
+        // Added under a shorter name than the game uses.
+        f.put_location("RSI Ursa Medivac", vec![], "destroyed", "2026-12-22T05:00:00Z");
+        assert!(f.forget_destroyed("Ursa Medivac"));
+        assert!(!f.locations.contains_key("rsi ursa medivac"));
+        assert!(same_ship("Drake Cutlass-Black", "Cutlass Black") && !same_ship("RSI Ursa", "RSI Ursa Medivac"));
         assert_eq!(f.locations["drake clipper"].state, "parked");
     }
 }

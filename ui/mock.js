@@ -76,11 +76,12 @@
     34: [{ id: 5, mine: false, body: "Still available?", at: new Date(Date.now() - 7300e3).toISOString() }, { id: 6, mine: true, body: "Yep, at Everus Harbor", at: new Date(Date.now() - 7200e3).toISOString() }] };
   const mockAppFlags = { telemetry_off: { on: false, note: "", at: new Date().toISOString() } };
   const mockFlags = [{ id: 1, kind: "post", ref_id: 14, snapshot: "wts · Escort for hauling runs · Stanton · pay upfront, trust me", reason: "Asked me to pay before the run, then went quiet", status: "open", outcome: null, created_at: new Date(Date.now() - 5400e3).toISOString(), reporter: "Orla_Finch", target: "Pike_Larsen", target_id: "a4", target_reports: 2, target_suspended: false, still_there: true }];
-  const mockShare = { presence: true, fleet: true, stats: true, amounts: false };
+  const mockWikelo = { goals: ["Make a Ursa Mod", "Pulse Plus", "Clipper Fight Now"], alerts: ["ready", "pickup"] };
+const mockShare = { presence: true, fleet: true, stats: true };
   const seen = (m) => new Date(Date.now() - m * 60e3).toISOString();
   const mockCrew = [
-    { id: "me", name: "GameplayPatriot", me: true, avatar: "https://cdn.discordapp.com/avatars/demo/a.png", verified: true, online: "game", seen_at: seen(0), place: "Port Tressler", ship: "Drake Cutlass Black", activity: "Flying", rank: "Founder", role: "admin" },
-    { id: "u2", name: "Vexa_Hauls", avatar: "https://cdn.discordapp.com/avatars/demo/a.png", verified: true, online: "game", seen_at: seen(1), place: "Lorville", ship: "Drake Caterpillar", activity: "Flying", rank: "Officer", role: "admin" },
+    { id: "me", name: "GameplayPatriot", me: true, avatar: "https://cdn.discordapp.com/avatars/demo/a.png", verified: true, online: "game", seen_at: seen(0), place: "Port Tressler", ship: null, activity: null, rank: "Founder", role: "admin" },
+    { id: "u2", name: "Vexa_Hauls", avatar: "https://cdn.discordapp.com/avatars/demo/a.png", verified: true, online: "game", seen_at: seen(1), place: "Lorville", ship: null, activity: null, rank: "Officer", role: "admin" },
     { id: "u3", name: "NovaHex", verified: true, online: "app", seen_at: seen(2), place: null, ship: null, activity: null, rank: "Member", role: "member" },
     { id: "u4", name: "MarrowSC", verified: true, online: null, seen_at: seen(300), place: null, ship: null, activity: null, rank: "Recruit", role: "member" },
     { id: "u5", name: "QuietOne", verified: true, online: null, seen_at: null, place: null, ship: null, activity: null, rank: null, role: "member" },
@@ -191,6 +192,8 @@
   };
   const settings = { touch: { monitor: "", monitor_size: "", auto_open: false, close_with_game: false, hotkey: "Alt+Shift+T" }, handle: mq.has("alts") ? "PatriotPilot" : "", alt_handles: mq.has("alts") ? ["PatriotHauler", "PatriotMiner"] : [], account: "",
     update_auto_download: true, update_install_on_close: true, update_channel: "stable",
+    sounds: { on: true, volume: 60, style: "holo", idle: true, goal: true, pickup: true, friend: true, blueprint: true },
+    afk: { on: true, warn_min: 10, last_min: 15, alt_tabbed: true, stick: false, menus: true },
     overlay: { on: mq.has("overlay"), style: "card", corner: "top-right", banner_at: "top", seconds: 6, size: "medium", opacity: 90, hotkey: "Alt+Shift+O", session_bar: true, bar_at: "auto", game_front_only: true, money_min: 1000, quantum_countdown: true, quantum_style: "top", perf_strip: false, wait_in_menus: true,
       events: { blueprint: "default", wanted: "banner", set_done: "banner", money: "compact", refinery: "default", kills: "off", armistice: "off", quantum: "off", hourly: "off", contract_new: "card", objective: "card", crimestat: "card", shield_face: "compact", hull_low: "banner", master_mode: "off" } },
     sc_path: "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE", game_log_path: "", grpc_addr: "http://127.0.0.1:2942",
@@ -468,15 +471,15 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       if (name === "presence_update" || name === "fleet_update" || name === "stats_update") return null;
       if (name === "org_crew") return mockCrew;
       if (name === "org_fleet") return { members: mockCrew.length, sharing: 4, owners: [
-        { name: "GameplayPatriot", id: "me", ships: ["Drake Cutlass Black", "Crusader C2 Hercules"], flying: "Drake Cutlass Black" },
-        { name: "Vexa_Hauls", id: "u2", ships: ["Drake Caterpillar", "Crusader C2 Hercules", "Anvil Valkyrie"], flying: "Drake Caterpillar" },
+        { name: "GameplayPatriot", id: "me", ships: ["Drake Cutlass Black", "Crusader C2 Hercules"], flying: null },
+        { name: "Vexa_Hauls", id: "u2", ships: ["Drake Caterpillar", "Crusader C2 Hercules", "Anvil Valkyrie"], flying: null },
         { name: "NovaHex", id: "u3", ships: ["Argo MOLE", "MISC Prospector"], flying: null },
         { name: "MarrowSC", id: "u4", ships: ["Aegis Vulture", "Drake Cutlass Black"], flying: null }] };
       if (name === "org_stats") return { members: mockCrew.length, rows: [
-        { name: "Vexa_Hauls", id: "u2", earned: 2140000, earned_pos: 1, missions: 31, kills: 4, deaths: 2, hours: 22.5 },
-        { name: "GameplayPatriot", id: "me", me: true, earned: 1380000, earned_pos: 2, missions: 18, kills: 7, deaths: 3, hours: 14 },
-        { name: "NovaHex", id: "u3", earned: null, earned_pos: 3, missions: 9, kills: 0, deaths: 1, hours: 11.2 }] };
-      if (name === "member_profile") { const m = mockCrew.find((x) => x.id === a.p_user) || mockCrew[0]; return { ...m, bio: "Hauler and part-time medic.", joined: "2026-12-05T00:00:00Z", friend: false, orgs: [{ sid: "PATRIOT", name: "Patriot Industries", rank: m.rank }], ships: ["Drake Caterpillar", "Crusader C2 Hercules"], stats: { missions: 31, kills: 4, deaths: 2, earned: 2140000, hours: 22.5 }, events: 6, posts: [{ id: 11, kind: "wts", item: "Gold", price: 6050 }] }; }
+        { name: "Vexa_Hauls", id: "u2", missions: 31, kills: 4, deaths: 2, hours: 22.5 },
+        { name: "GameplayPatriot", id: "me", me: true, missions: 18, kills: 7, deaths: 3, hours: 14 },
+        { name: "NovaHex", id: "u3", missions: 9, kills: 0, deaths: 1, hours: 11.2 }] };
+      if (name === "member_profile") { const m = mockCrew.find((x) => x.id === a.p_user) || mockCrew[0]; return { ...m, bio: "Hauler and part-time medic.", joined: "2026-12-05T00:00:00Z", friend: false, orgs: [{ sid: "PATRIOT", name: "Patriot Industries", rank: m.rank }], ships: ["Drake Caterpillar", "Crusader C2 Hercules"], stats: { missions: 31, kills: 4, deaths: 2, hours: 22.5 }, events: 6, posts: [{ id: 11, kind: "wts", item: "Gold", price: 6050 }] }; }
       if (name === "friends_list") return mockFriends;
       if (name === "friend_request") { mockFriends.outgoing.push({ id: "x" + Date.now(), name: a.p_handle, at: new Date().toISOString() }); return null; }
       if (name === "friend_answer") { const i = mockFriends.incoming.findIndex((r) => r.id === a.p_user); if (i >= 0) { const r = mockFriends.incoming.splice(i, 1)[0]; if (a.p_accept) mockFriends.friends.push({ id: r.id, name: r.name, online: "app", seen_at: new Date().toISOString() }); } else { mockFriends.friends = mockFriends.friends.filter((f) => f.id !== a.p_user); mockFriends.outgoing = mockFriends.outgoing.filter((f) => f.id !== a.p_user); } return null; }
@@ -582,6 +585,8 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       chips: [{ title: "Fire modes", items: ["Auto", "Semi"] }, { title: "Attachment slots", items: ["Optics (S2)", "Barrel (S2)", "Underbarrel (S2)"] }],
       details: [{ k: "Class", v: "Ballistic" }, { k: "Type", v: "Assault Rifle" }, { k: "Size", v: "2" }, { k: "Mass", v: "2.65 kg" }, { k: "Volume", v: "13,000 µSCU" }] } } : { image: "", info: null }),
     item_image: ({ uuid }) => (uuid ? "https://media.starcitizen.tools/demo/p4ar.webp" : ""),
+    wikelo: () => ({"note": "Wikelo's contracts change between patches. Check the contract in game before hauling anything.", "emporiums": [{"name": "Dasi Station", "near": "Hurston"}, {"name": "Selo Station", "near": "Crusader"}, {"name": "Kinga Station", "near": "microTech"}], "aliases": {"Quantanium": ["Quantainium"], "MG Scrip": ["Mercenary Guild Scrip", "Merc Scrip"], "ASD Secure Drive": ["ASD Drive"]}, "source": "Star Citizen Wiki, Wikelo page (demo: a few contracts)", "contracts": [{"contract": "Make ATLS shoot", "reward": "Argo ATLS IKTI", "kind": "ships", "needs": [{"qty": 2, "item": "Wikelo Favor"}, {"qty": 5, "item": "Irradiated Valakkar Fang (Apex)"}, {"qty": 1, "item": "Argo ATLS"}, {"qty": 2, "item": "NN-13 Cannon"}]}, {"contract": "Make a Ursa Mod", "reward": "RSI Ursa Medivac Wikelo Special", "kind": "ships", "needs": [{"qty": 4, "item": "Wikelo Favor"}, {"qty": 20, "item": "Saldynium"}, {"qty": 20, "item": "Jaclium"}]}, {"contract": "Pulse Plus", "reward": "Mirai Pulse Wikelo Special", "kind": "ships", "needs": [{"qty": 4, "item": "Wikelo Favor"}]}, {"contract": "Clipper Fight Now", "reward": "Drake Clipper Wikelo War Special", "kind": "ships", "needs": [{"qty": 1, "item": "Metamaterial Test #152"}], "also": "Blueprint"}, {"contract": "Fortune ship for you", "reward": "MISC Fortune Wikelo Special", "kind": "ships", "needs": [{"qty": 3, "item": "Wikelo Favor"}, {"qty": 1, "item": "Carinite (Pure)"}]}, {"contract": "Golem Rocks", "reward": "Drake Golem Wikelo Work Special", "kind": "ships", "needs": [{"qty": 2, "item": "Wikelo Favor"}, {"qty": 15, "item": "ASD Secure Drive"}]}, {"contract": "Prospects Look Good", "reward": "MISC Prospector Wikelo Work Special", "kind": "ships", "needs": [{"qty": 6, "item": "Wikelo Favor"}, {"qty": 20, "item": "Carinite"}, {"qty": 30, "item": "Saldynium"}, {"qty": 40, "item": "Jaclium"}, {"qty": 1, "item": "Carinite (Pure)"}]}, {"contract": "Hot Shot", "reward": "Tripledown \"Heatwave\" Pistol", "kind": "weapons", "needs": [{"qty": 20, "item": "Carinite"}, {"qty": 20, "item": "Bluemoon Fungus"}, {"qty": 1, "item": "Tripledown Pistol"}], "also": "20 magazines"}, {"contract": "Snow Snipe", "reward": "Zenith \"Snow Camo\" Laser Sniper Rifle", "kind": "weapons", "needs": [{"qty": 7, "item": "ASD Secure Drive"}, {"qty": 1, "item": "Zenith Laser Sniper Rifle"}], "also": "20 batteries"}, {"contract": "Do Lava Suit", "reward": "Strata Heatwave armor set (5 pieces)", "kind": "armor", "needs": [{"qty": 30, "item": "Carinite"}, {"qty": 4, "item": "RCMBNT-PWL-1"}, {"qty": 4, "item": "RCMBNT-PWL-2"}, {"qty": 4, "item": "RCMBNT-PWL-3"}, {"qty": 1, "item": "Strata Arms"}, {"qty": 1, "item": "Strata Legs"}, {"qty": 1, "item": "Strata Helmet"}, {"qty": 1, "item": "Strata Backpack"}, {"qty": 1, "item": "Strata Core"}]}, {"contract": "Turn Things to Favor", "reward": "1 Wikelo Favor", "kind": "favors", "needs": [{"qty": 50, "item": "Carinite"}]}, {"contract": "Want Polaris? Need something special.", "reward": "1 Polaris Bit", "kind": "favors", "needs": [{"qty": 24, "item": "Quantanium", "unit": "SCU"}]}]}),
+    set_wikelo: ({ goals, alerts }) => { mockWikelo.goals = goals; mockWikelo.alerts = alerts; return { goals, alerts }; },
     wikelo_ships: () => ({ source: "Star Citizen Wiki, Wikelo page (demo)", note: "Wikelo's contracts change between patches.",
       rewards: [{ contract: "Prospects Look Good", reward: "MISC Prospector Wikelo Work Special", ships: ["Prospector"] },
                 { contract: "Most Special Wolf", reward: "Kruger L-21 Wolf Wikelo War Special", ships: ["L-21 Wolf"], needs: "Very Good Customer rank" }] }),
@@ -610,6 +615,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     get_autostart: () => false,
     set_autostart: ({ on }) => on,
     get_state: () => (mockAcc(), {
+      wikelo: mockWikelo,
       game: { version: "4.10.201.48085", patch: "4.10.0", branch: "sc-alpha-4.10.0", build: "13220821", channel: "LIVE" },
       snapshot, handle: "PatriotPilot", channel: mockChan.channel, channel_mode: mockChan.mode, history_channels: ["LIVE", "PTU"],
       installs: [{ channel: "LIVE", dir: "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE", playing: mockChan.channel === "LIVE" }, { channel: "PTU", dir: "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\PTU", playing: mockChan.channel === "PTU" }],
@@ -679,6 +685,12 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
             it("klwe_pistol_energy_01", "Arclight Pistol", "Klaus & Werner", "weapons", 1, 4300),
             it("klwe_sniper_energy_01", "Arrowhead Sniper Rifle", "Klaus & Werner", "weapons", 1, 4300),
             it("crlf_paramed_01", "ParaMed Medical Device", "CureLife", "tools", 1, 4300)], { game_count: 9 }),
+          inv("loc:2147600003", "location", "Kinga Station", "Pyro › Wikelo Emporium", [
+            it("wikelo_favor", "Wikelo Favor", "", "other", 3, 900),
+            it("saldynium", "Saldynium", "", "other", 14, 900),
+            it("jaclium", "Jaclium", "", "other", 20, 900),
+            it("asd_secure_drive", "ASD Secure Drive", "", "other", 1, 900),
+            it("carinite", "Carinite", "", "other", 6, 900)]),
           inv("loc:2147600001", "location", "Area18", "Stanton › ArcCorp", [
             it("ksar_rifle_energy_01", "Karna Rifle", "Kastak Arms", "weapons", 1, 0.5, { bought: 1 })]),
           inv("box:976728617725", "container", "Backpack", "Morozov-CH Backpack Gideon", [
@@ -741,7 +753,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       const h = handlers[cmd];
       setTimeout(() => (h ? res(h(args || {})) : rej("Unknown command " + cmd)), 60);
     }),
-    listen: async (name, cb) => { (name === "release" ? releaseListeners : name.startsWith("touch") ? (named[name] = named[name] || []) : listeners).push(cb); },
+    listen: async (name, cb) => { (name === "release" ? releaseListeners : name.startsWith("touch") || name === "auth-changed" ? (named[name] = named[name] || []) : listeners).push(cb); },
     emit: (name, payload) => emitNamed(name, payload),
   };
 

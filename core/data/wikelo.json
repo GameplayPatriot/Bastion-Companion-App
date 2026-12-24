@@ -1,0 +1,1664 @@
+{
+ "source": "Star Citizen Wiki, Wikelo page (starcitizen.tools, CC BY-SA 4.0), checked 23 December 2026",
+ "note": "Wikelo's contracts change between patches. Check the contract in game before hauling anything.",
+ "emporiums": [
+  {
+   "name": "Dasi Station",
+   "near": "Hurston"
+  },
+  {
+   "name": "Selo Station",
+   "near": "Crusader"
+  },
+  {
+   "name": "Kinga Station",
+   "near": "microTech"
+  }
+ ],
+ "aliases": {
+  "Quantanium": [
+   "Quantainium"
+  ],
+  "MG Scrip": [
+   "Mercenary Guild Scrip",
+   "Merc Scrip"
+  ],
+  "ASD Secure Drive": [
+   "ASD Drive"
+  ]
+ },
+ "contracts": [
+  {
+   "contract": "ATLS Cool Metal Color",
+   "reward": "ATLS Cool Metal Color paint",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 1,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 1,
+     "item": "Carinite (Pure)"
+    },
+    {
+     "qty": 1,
+     "item": "Argo ATLS"
+    }
+   ]
+  },
+  {
+   "contract": "ATLS Orange Line",
+   "reward": "ATLS Orange Line paint",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 1,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 36,
+     "item": "Quantanium",
+     "unit": "SCU"
+    },
+    {
+     "qty": 1,
+     "item": "Argo ATLS"
+    },
+    {
+     "qty": 8,
+     "item": "Copper",
+     "unit": "SCU"
+    },
+    {
+     "qty": 8,
+     "item": "Tungsten",
+     "unit": "SCU"
+    },
+    {
+     "qty": 8,
+     "item": "Corundum",
+     "unit": "SCU"
+    }
+   ]
+  },
+  {
+   "contract": "ATLS Snowland Color",
+   "reward": "ATLS Snowland Color paint",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 1,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 1,
+     "item": "Irradiated Valakkar Pearl (Grade AAA)"
+    },
+    {
+     "qty": 1,
+     "item": "Argo ATLS"
+    }
+   ]
+  },
+  {
+   "contract": "Make ATLS shoot",
+   "reward": "Argo ATLS IKTI",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 2,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 5,
+     "item": "Irradiated Valakkar Fang (Apex)"
+    },
+    {
+     "qty": 1,
+     "item": "Argo ATLS"
+    },
+    {
+     "qty": 2,
+     "item": "NN-13 Cannon"
+    }
+   ]
+  },
+  {
+   "contract": "Make jumpy ATLS shoot",
+   "reward": "Argo ATLS GEO IKTI",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 1,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 1,
+     "item": "Argo ATLS"
+    },
+    {
+     "qty": 2,
+     "item": "NN-13 Cannon"
+    },
+    {
+     "qty": 5,
+     "item": "Irradiated Valakkar Fang (Apex)"
+    },
+    {
+     "qty": 36,
+     "item": "Quantanium",
+     "unit": "SCU"
+    }
+   ]
+  },
+  {
+   "contract": "Make a Ursa Mod",
+   "reward": "RSI Ursa Medivac Wikelo Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 4,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 20,
+     "item": "Saldynium"
+    },
+    {
+     "qty": 20,
+     "item": "Jaclium"
+    }
+   ]
+  },
+  {
+   "contract": "Pulse Plus",
+   "reward": "Mirai Pulse Wikelo Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 4,
+     "item": "Wikelo Favor"
+    }
+   ]
+  },
+  {
+   "contract": "Asgard Fight Mod.",
+   "reward": "Anvil Asgard Wikelo War Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 50,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 3,
+     "item": "ASD Secure Drive"
+    },
+    {
+     "qty": 5,
+     "item": "RCMBNT-PWL-1"
+    },
+    {
+     "qty": 5,
+     "item": "RCMBNT-PWL-2"
+    },
+    {
+     "qty": 5,
+     "item": "RCMBNT-PWL-3"
+    },
+    {
+     "qty": 5,
+     "item": "RCMBNT-RGL-1"
+    },
+    {
+     "qty": 5,
+     "item": "RCMBNT-RGL-2"
+    },
+    {
+     "qty": 5,
+     "item": "RCMBNT-RGL-3"
+    },
+    {
+     "qty": 5,
+     "item": "RCMBNT-XTL-1"
+    },
+    {
+     "qty": 5,
+     "item": "RCMBNT-XTL-2"
+    },
+    {
+     "qty": 5,
+     "item": "RCMBNT-XTL-3"
+    }
+   ]
+  },
+  {
+   "contract": "Build a Mod Scorpius",
+   "reward": "RSI Scorpius Wikelo Sneak Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 15,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 4,
+     "item": "DCHS-05 Orbital Positioning Comp-Board"
+    },
+    {
+     "qty": 1,
+     "item": "Tevarin War Service Marker (Pristine)"
+    }
+   ]
+  },
+  {
+   "contract": "Clipper Fight Now",
+   "reward": "Drake Clipper Wikelo War Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 1,
+     "item": "Metamaterial Test #152"
+    }
+   ],
+   "also": "Blueprint"
+  },
+  {
+   "contract": "Extra Special Wolf",
+   "reward": "Kruger L-22 Alpha Wolf Wikelo War Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 1,
+     "item": "Metamaterial Test #146"
+    }
+   ],
+   "also": "Blueprint"
+  },
+  {
+   "contract": "F8 War Mod",
+   "reward": "Anvil F8C Lightning Wikelo War Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 40,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 4,
+     "item": "Carinite (Pure)"
+    },
+    {
+     "qty": 4,
+     "item": "Irradiated Valakkar Pearl (Grade AAA)"
+    },
+    {
+     "qty": 4,
+     "item": "Tevarin War Service Marker (Pristine)"
+    }
+   ]
+  },
+  {
+   "contract": "Firebird Mod",
+   "reward": "Aegis Sabre Firebird Wikelo War Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 15,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 4,
+     "item": "DCHS-05 Orbital Positioning Comp-Board"
+    },
+    {
+     "qty": 3,
+     "item": "Ace Interceptor Helmet"
+    },
+    {
+     "qty": 1,
+     "item": "Government Cartography Agency Medal (Pristine)"
+    }
+   ]
+  },
+  {
+   "contract": "Fortune ship for you",
+   "reward": "MISC Fortune Wikelo Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 3,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 1,
+     "item": "Carinite (Pure)"
+    }
+   ]
+  },
+  {
+   "contract": "Golem Rocks",
+   "reward": "Drake Golem Wikelo Work Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 2,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 15,
+     "item": "ASD Secure Drive"
+    }
+   ]
+  },
+  {
+   "contract": "Guardian Fight Mod",
+   "reward": "Mirai Guardian Wikelo War Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 20,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 15,
+     "item": "Irradiated Valakkar Pearl (Grade AA)"
+    },
+    {
+     "qty": 10,
+     "item": "Ace Interceptor Helmet"
+    },
+    {
+     "qty": 1,
+     "item": "Tevarin War Service Marker (Pristine)"
+    }
+   ]
+  },
+  {
+   "contract": "Guardian Wik-X",
+   "reward": "Mirai Guardian MX Wikelo War Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 25,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 30,
+     "item": "Vanduul Plating"
+    },
+    {
+     "qty": 30,
+     "item": "Vanduul Metal"
+    },
+    {
+     "qty": 15,
+     "item": "Ace Interceptor Helmet"
+    },
+    {
+     "qty": 2,
+     "item": "Large Artifact Fragment (Pristine)"
+    }
+   ]
+  },
+  {
+   "contract": "Guardian take down ship",
+   "reward": "Mirai Guardian QI Wikelo Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 25,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 15,
+     "item": "Irradiated Valakkar Pearl (Grade AA)"
+    },
+    {
+     "qty": 15,
+     "item": "DCHS-05 Orbital Positioning Comp-Board"
+    },
+    {
+     "qty": 2,
+     "item": "UEE 6th Platoon Medal (Pristine)"
+    }
+   ]
+  },
+  {
+   "contract": "More than a Max",
+   "reward": "MISC Starlancer MAX Wikelo Work Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 30,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 10,
+     "item": "Ace Interceptor Helmet"
+    },
+    {
+     "qty": 3,
+     "item": "Carinite (Pure)"
+    },
+    {
+     "qty": 3,
+     "item": "Irradiated Valakkar Pearl (Grade AAA)"
+    }
+   ]
+  },
+  {
+   "contract": "Most Special Wolf",
+   "reward": "Kruger L-21 Wolf Wikelo War Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 5,
+     "item": "Wikelo Favor"
+    }
+   ],
+   "rank": "Very Good Customer",
+   "also": "Antium Midnight Sun armor set and Fresnel Deepwater LMG"
+  },
+  {
+   "contract": "New Move big Starlancer Ship",
+   "reward": "MISC Starlancer TAC Wikelo War Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 50,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 15,
+     "item": "Ace Interceptor Helmet"
+    },
+    {
+     "qty": 30,
+     "item": "ASD Secure Drive"
+    },
+    {
+     "qty": 3,
+     "item": "Irradiated Valakkar Pearl (Grade AAA)"
+    },
+    {
+     "qty": 3,
+     "item": "Tevarin War Service Marker (Pristine)"
+    },
+    {
+     "qty": 3,
+     "item": "DCHS-05 Orbital Positioning Comp-Board"
+    },
+    {
+     "qty": 3,
+     "item": "Carinite (Pure)"
+    }
+   ]
+  },
+  {
+   "contract": "Now make Polaris. Short Time Deal.",
+   "reward": "RSI Polaris Wikelo Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 50,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 15,
+     "item": "Polaris Bit"
+    },
+    {
+     "qty": 10,
+     "item": "DCHS-05 Orbital Positioning Comp-Board"
+    },
+    {
+     "qty": 20,
+     "item": "Carinite"
+    },
+    {
+     "qty": 20,
+     "item": "Irradiated Valakkar Fang (Apex)"
+    },
+    {
+     "qty": 20,
+     "item": "MG Scrip"
+    },
+    {
+     "qty": 15,
+     "item": "Ace Interceptor Helmet"
+    },
+    {
+     "qty": 15,
+     "item": "Irradiated Valakkar Pearl (Grade AAA)"
+    },
+    {
+     "qty": 15,
+     "item": "UEE 6th Platoon Medal (Pristine)"
+    },
+    {
+     "qty": 15,
+     "item": "Carinite (Pure)"
+    },
+    {
+     "qty": 15,
+     "item": "ASD Secure Drive"
+    },
+    {
+     "qty": 1,
+     "item": "RCMBNT-PWL-1"
+    },
+    {
+     "qty": 1,
+     "item": "RCMBNT-PWL-2"
+    },
+    {
+     "qty": 1,
+     "item": "RCMBNT-PWL-3"
+    },
+    {
+     "qty": 1,
+     "item": "RCMBNT-RGL-1"
+    },
+    {
+     "qty": 1,
+     "item": "RCMBNT-RGL-2"
+    },
+    {
+     "qty": 1,
+     "item": "RCMBNT-RGL-3"
+    },
+    {
+     "qty": 1,
+     "item": "RCMBNT-XTL-1"
+    },
+    {
+     "qty": 1,
+     "item": "RCMBNT-XTL-2"
+    },
+    {
+     "qty": 1,
+     "item": "RCMBNT-XTL-3"
+    }
+   ]
+  },
+  {
+   "contract": "Peregrine Wikelo Mod",
+   "reward": "Aegis Sabre Peregrine Wikelo Speedy Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 4,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 1,
+     "item": "DCHS-05 Orbital Positioning Comp-Board"
+    }
+   ]
+  },
+  {
+   "contract": "Prospects Look Good",
+   "reward": "MISC Prospector Wikelo Work Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 6,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 20,
+     "item": "Carinite"
+    },
+    {
+     "qty": 30,
+     "item": "Saldynium"
+    },
+    {
+     "qty": 40,
+     "item": "Jaclium"
+    },
+    {
+     "qty": 1,
+     "item": "Carinite (Pure)"
+    }
+   ]
+  },
+  {
+   "contract": "Prowler More Utility",
+   "reward": "Esperia Prowler Utility Wikelo Work Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 40,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 20,
+     "item": "Yormandi Eye"
+    },
+    {
+     "qty": 10,
+     "item": "Yormandi Tongue"
+    },
+    {
+     "qty": 3,
+     "item": "Irradiated Valakkar Pearl (Grade AAA)"
+    },
+    {
+     "qty": 3,
+     "item": "Carinite (Pure)"
+    }
+   ]
+  },
+  {
+   "contract": "RSI Meteor Mod",
+   "reward": "RSI Meteor Wikelo Sneak Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 10,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 10,
+     "item": "Vanduul Plating"
+    },
+    {
+     "qty": 10,
+     "item": "Vanduul Metal"
+    },
+    {
+     "qty": 5,
+     "item": "Ace Interceptor Helmet"
+    },
+    {
+     "qty": 1,
+     "item": "Large Artifact Fragment (Pristine)"
+    }
+   ]
+  },
+  {
+   "contract": "Ready for Raft?",
+   "reward": "Argo RAFT Wikelo Work Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 8,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 10,
+     "item": "Irradiated Valakkar Fang (Adult)"
+    },
+    {
+     "qty": 20,
+     "item": "Irradiated Valakkar Fang (Juvenile)"
+    },
+    {
+     "qty": 5,
+     "item": "Irradiated Kopion Horn"
+    },
+    {
+     "qty": 1,
+     "item": "Irradiated Valakkar Pearl (Grade AAA)"
+    }
+   ]
+  },
+  {
+   "contract": "Red Fight Apollo",
+   "reward": "RSI Apollo Triage Wikelo Sneak Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 30,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 48,
+     "item": "Savrilium",
+     "unit": "SCU"
+    }
+   ]
+  },
+  {
+   "contract": "Sneaky Stabber",
+   "reward": "Anvil F8C Lightning Wikelo Sneak Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 40,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 15,
+     "item": "DCHS-05 Orbital Positioning Comp-Board"
+    },
+    {
+     "qty": 3,
+     "item": "Carinite (Pure)"
+    },
+    {
+     "qty": 3,
+     "item": "Irradiated Valakkar Pearl (Grade AAA)"
+    }
+   ]
+  },
+  {
+   "contract": "Sneaky Starfighter Ion",
+   "reward": "Crusader Ares Star Fighter Ion Wikelo Sneak Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 10,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 10,
+     "item": "Yormandi Eye"
+    },
+    {
+     "qty": 5,
+     "item": "Ace Interceptor Helmet"
+    },
+    {
+     "qty": 1,
+     "item": "Tevarin War Service Marker (Pristine)"
+    }
+   ]
+  },
+  {
+   "contract": "Special Idris For Killing",
+   "reward": "Aegis Idris-P Wikelo War Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 50,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 50,
+     "item": "Polaris Bit"
+    },
+    {
+     "qty": 50,
+     "item": "DCHS-05 Orbital Positioning Comp-Board"
+    },
+    {
+     "qty": 50,
+     "item": "Carinite"
+    },
+    {
+     "qty": 50,
+     "item": "Irradiated Valakkar Fang (Apex)"
+    },
+    {
+     "qty": 50,
+     "item": "MG Scrip"
+    },
+    {
+     "qty": 50,
+     "item": "Ace Interceptor Helmet"
+    },
+    {
+     "qty": 30,
+     "item": "Irradiated Valakkar Pearl (Grade AAA)"
+    },
+    {
+     "qty": 30,
+     "item": "UEE 6th Platoon Medal (Pristine)"
+    },
+    {
+     "qty": 30,
+     "item": "Carinite (Pure)"
+    },
+    {
+     "qty": 30,
+     "item": "ASD Secure Drive"
+    },
+    {
+     "qty": 5,
+     "item": "RCMBNT-PWL-1"
+    },
+    {
+     "qty": 5,
+     "item": "RCMBNT-PWL-2"
+    },
+    {
+     "qty": 5,
+     "item": "RCMBNT-PWL-3"
+    },
+    {
+     "qty": 5,
+     "item": "RCMBNT-RGL-1"
+    },
+    {
+     "qty": 5,
+     "item": "RCMBNT-RGL-2"
+    },
+    {
+     "qty": 5,
+     "item": "RCMBNT-RGL-3"
+    },
+    {
+     "qty": 5,
+     "item": "RCMBNT-XTL-1"
+    },
+    {
+     "qty": 5,
+     "item": "RCMBNT-XTL-2"
+    },
+    {
+     "qty": 5,
+     "item": "RCMBNT-XTL-3"
+    }
+   ],
+   "rank": "Very Best Customer"
+  },
+  {
+   "contract": "Spirit Cargo mod",
+   "reward": "Crusader C1 Spirit Wikelo Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 8,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 1,
+     "item": "Tevarin War Service Marker (Pristine)"
+    }
+   ]
+  },
+  {
+   "contract": "Starfighter Inferno Special",
+   "reward": "Crusader Ares Star Fighter Inferno Wikelo War Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 10,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 5,
+     "item": "Yormandi Tongue"
+    },
+    {
+     "qty": 5,
+     "item": "Ace Interceptor Helmet"
+    },
+    {
+     "qty": 1,
+     "item": "UEE 6th Platoon Medal (Pristine)"
+    }
+   ]
+  },
+  {
+   "contract": "Starlifter A2 War Mod",
+   "reward": "Crusader A2 Hercules Starlifter Wikelo War Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 50,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 20,
+     "item": "Polaris Bit"
+    },
+    {
+     "qty": 20,
+     "item": "MG Scrip"
+    },
+    {
+     "qty": 6,
+     "item": "ASD Secure Drive"
+    },
+    {
+     "qty": 6,
+     "item": "Irradiated Valakkar Pearl (Grade AAA)"
+    },
+    {
+     "qty": 6,
+     "item": "Tevarin War Service Marker (Pristine)"
+    },
+    {
+     "qty": 6,
+     "item": "DCHS-05 Orbital Positioning Comp-Board"
+    },
+    {
+     "qty": 6,
+     "item": "Carinite (Pure)"
+    }
+   ]
+  },
+  {
+   "contract": "Upgrade Intrepid",
+   "reward": "Crusader Intrepid Wikelo Work Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 3,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 1,
+     "item": "Government Cartography Agency Medal (Pristine)"
+    }
+   ]
+  },
+  {
+   "contract": "Want Taurus ship",
+   "reward": "RSI Constellation Mk IV Taurus Wikelo War Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 30,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 3,
+     "item": "Carinite (Pure)"
+    },
+    {
+     "qty": 3,
+     "item": "Irradiated Valakkar Pearl (Grade AAA)"
+    },
+    {
+     "qty": 3,
+     "item": "Government Cartography Agency Medal (Pristine)"
+    }
+   ]
+  },
+  {
+   "contract": "What is Terrapin?",
+   "reward": "Anvil Terrapin Medic Wikelo Savior Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 15,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 10,
+     "item": "ASD Secure Drive"
+    },
+    {
+     "qty": 1,
+     "item": "Tevarin War Service Marker (Pristine)"
+    }
+   ]
+  },
+  {
+   "contract": "Where Wolf? Here Wolf",
+   "reward": "Kruger L-21 Wolf Wikelo Sneak Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 10,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 10,
+     "item": "Vanduul Plating"
+    },
+    {
+     "qty": 10,
+     "item": "Vanduul Metal"
+    },
+    {
+     "qty": 1,
+     "item": "Large Artifact Fragment (Pristine)"
+    }
+   ]
+  },
+  {
+   "contract": "Wikelo Navy F7",
+   "reward": "Anvil F7 Hornet Mk Wikelo",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 16,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 3,
+     "item": "DCHS-05 Orbital Positioning Comp-Board"
+    },
+    {
+     "qty": 5,
+     "item": "Ace Interceptor Helmet"
+    },
+    {
+     "qty": 1,
+     "item": "Government Cartography Agency Medal (Pristine)"
+    }
+   ]
+  },
+  {
+   "contract": "Zeus Cargo Special",
+   "reward": "RSI Zeus Mk II CL",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 20,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 15,
+     "item": "Carinite"
+    },
+    {
+     "qty": 10,
+     "item": "Ace Interceptor Helmet"
+    },
+    {
+     "qty": 2,
+     "item": "Carinite (Pure)"
+    }
+   ]
+  },
+  {
+   "contract": "Zeus Special",
+   "reward": "RSI Zeus Mk II ES Wikelo Work Special",
+   "kind": "ships",
+   "needs": [
+    {
+     "qty": 10,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 1,
+     "item": "UEE 6th Platoon Medal (Pristine)"
+    }
+   ]
+  },
+  {
+   "contract": "Big Style LMG",
+   "reward": "F55 \"Shadowflux\" LMG",
+   "kind": "weapons",
+   "needs": [
+    {
+     "qty": 1,
+     "item": "F55 LMG"
+    },
+    {
+     "qty": 5,
+     "item": "Vanduul Metal"
+    },
+    {
+     "qty": 20,
+     "item": "Jaclium"
+    }
+   ],
+   "also": "20 magazines and the blueprint"
+  },
+  {
+   "contract": "Curious Weapon",
+   "reward": "Boomtube \"Clanguard\" Rocket Launcher",
+   "kind": "weapons",
+   "needs": [
+    {
+     "qty": 2,
+     "item": "Vanduul Plating"
+    },
+    {
+     "qty": 2,
+     "item": "Vanduul Metal"
+    },
+    {
+     "qty": 1,
+     "item": "Boomtube Rocket Launcher"
+    }
+   ],
+   "also": "1 Boomtube rocket"
+  },
+  {
+   "contract": "Fun Kopion Skull Gun",
+   "reward": "Parallax \"Fun Kopion Skull\" rifle",
+   "kind": "weapons",
+   "needs": [
+    {
+     "qty": 10,
+     "item": "Carinite"
+    },
+    {
+     "qty": 15,
+     "item": "Saldynium"
+    },
+    {
+     "qty": 1,
+     "item": "Parallax Energy Assault Rifle"
+    },
+    {
+     "qty": 20,
+     "item": "Tundra Kopion Horn"
+    },
+    {
+     "qty": 20,
+     "item": "Jaclium"
+    }
+   ],
+   "also": "20 batteries"
+  },
+  {
+   "contract": "Fun Military Skull Gun",
+   "reward": "Parallax \"Fun Military Skull\" rifle",
+   "kind": "weapons",
+   "needs": [
+    {
+     "qty": 10,
+     "item": "Carinite"
+    },
+    {
+     "qty": 15,
+     "item": "Saldynium"
+    },
+    {
+     "qty": 1,
+     "item": "Parallax Energy Assault Rifle"
+    },
+    {
+     "qty": 20,
+     "item": "Irradiated Valakkar Fang (Juvenile)"
+    },
+    {
+     "qty": 20,
+     "item": "Jaclium"
+    }
+   ],
+   "also": "20 batteries"
+  },
+  {
+   "contract": "Hot Shot",
+   "reward": "Tripledown \"Heatwave\" Pistol",
+   "kind": "weapons",
+   "needs": [
+    {
+     "qty": 20,
+     "item": "Carinite"
+    },
+    {
+     "qty": 20,
+     "item": "Bluemoon Fungus"
+    },
+    {
+     "qty": 1,
+     "item": "Tripledown Pistol"
+    }
+   ],
+   "also": "20 magazines"
+  },
+  {
+   "contract": "Make VOLT shotgun angrier",
+   "reward": "Prism \"Irradiated\" Laser Shotgun",
+   "kind": "weapons",
+   "needs": [
+    {
+     "qty": 10,
+     "item": "Irradiated Valakkar Fang (Adult)"
+    },
+    {
+     "qty": 5,
+     "item": "Irradiated Valakkar Fang (Juvenile)"
+    },
+    {
+     "qty": 1,
+     "item": "Prism Laser Shotgun"
+    }
+   ],
+   "also": "20 batteries"
+  },
+  {
+   "contract": "Red Fight Shotgun",
+   "reward": "R97 \"Crimson Camo\" Shotgun",
+   "kind": "weapons",
+   "needs": [
+    {
+     "qty": 3,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 10,
+     "item": "Sadaryx"
+    },
+    {
+     "qty": 1,
+     "item": "R97 Shotgun"
+    }
+   ],
+   "also": "20 magazines"
+  },
+  {
+   "contract": "Snow Snipe",
+   "reward": "Zenith \"Snow Camo\" Laser Sniper Rifle",
+   "kind": "weapons",
+   "needs": [
+    {
+     "qty": 7,
+     "item": "ASD Secure Drive"
+    },
+    {
+     "qty": 1,
+     "item": "Zenith Laser Sniper Rifle"
+    }
+   ],
+   "also": "20 batteries"
+  },
+  {
+   "contract": "Too Much Gun",
+   "reward": "Vendetta \"Snow Camo\" HMG",
+   "kind": "weapons",
+   "needs": [
+    {
+     "qty": 1,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 1,
+     "item": "Vendetta HMG"
+    }
+   ],
+   "also": "20 magazines and the blueprint"
+  },
+  {
+   "contract": "Yormandi Gun",
+   "reward": "Fresnel \"Yormandi\" Energy LMG",
+   "kind": "weapons",
+   "needs": [
+    {
+     "qty": 6,
+     "item": "Yormandi Eye"
+    },
+    {
+     "qty": 3,
+     "item": "Yormandi Tongue"
+    },
+    {
+     "qty": 1,
+     "item": "Fresnel Energy LMG"
+    }
+   ]
+  },
+  {
+   "contract": "Your Best Shot",
+   "reward": "Killshot \"Dominion Camo\" Rifle",
+   "kind": "weapons",
+   "needs": [
+    {
+     "qty": 1,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 1,
+     "item": "Killshot Rifle"
+    },
+    {
+     "qty": 1,
+     "item": "Expired Quantanium Fuel Canister"
+    }
+   ],
+   "also": "20 magazines and the blueprint"
+  },
+  {
+   "contract": "Armor with Vanduul",
+   "reward": "Testudo Clanguard armor set (5 pieces)",
+   "kind": "armor",
+   "needs": [
+    {
+     "qty": 15,
+     "item": "Vanduul Plating"
+    },
+    {
+     "qty": 15,
+     "item": "Vanduul Metal"
+    },
+    {
+     "qty": 5,
+     "item": "Testudo Turfwar armor (one of each of its 5 pieces)",
+     "check": true
+    }
+   ]
+  },
+  {
+   "contract": "Do Lava Suit",
+   "reward": "Strata Heatwave armor set (5 pieces)",
+   "kind": "armor",
+   "needs": [
+    {
+     "qty": 30,
+     "item": "Carinite"
+    },
+    {
+     "qty": 4,
+     "item": "RCMBNT-PWL-1"
+    },
+    {
+     "qty": 4,
+     "item": "RCMBNT-PWL-2"
+    },
+    {
+     "qty": 4,
+     "item": "RCMBNT-PWL-3"
+    },
+    {
+     "qty": 1,
+     "item": "Strata Arms"
+    },
+    {
+     "qty": 1,
+     "item": "Strata Legs"
+    },
+    {
+     "qty": 1,
+     "item": "Strata Helmet"
+    },
+    {
+     "qty": 1,
+     "item": "Strata Backpack"
+    },
+    {
+     "qty": 1,
+     "item": "Strata Core"
+    }
+   ]
+  },
+  {
+   "contract": "Heavy and Bright",
+   "reward": "BUL-H4 Helmet, Armor and H4-PBF Ammo Carrier, Snow Camo",
+   "kind": "armor",
+   "needs": [
+    {
+     "qty": 1,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 1,
+     "item": "BUL-H4 Helmet"
+    },
+    {
+     "qty": 1,
+     "item": "BUL-H4 Armor"
+    },
+    {
+     "qty": 1,
+     "item": "H4-PBF Ammo Carrier"
+    }
+   ],
+   "also": "Their blueprints"
+  },
+  {
+   "contract": "Hide Snow Suit",
+   "reward": "Geist Snow Camo armor set (5 pieces)",
+   "kind": "armor",
+   "needs": [
+    {
+     "qty": 4,
+     "item": "ASD Secure Drive"
+    },
+    {
+     "qty": 5,
+     "item": "Geist ASD Edition armor (one of each of its 5 pieces)",
+     "check": true
+    }
+   ]
+  },
+  {
+   "contract": "Make glowy armor",
+   "reward": "Bokto armor set (4 pieces)",
+   "kind": "armor",
+   "needs": [
+    {
+     "qty": 1,
+     "item": "Antium Core"
+    },
+    {
+     "qty": 1,
+     "item": "Antium Helmet"
+    },
+    {
+     "qty": 1,
+     "item": "Antium Arms"
+    },
+    {
+     "qty": 1,
+     "item": "Antium Legs"
+    },
+    {
+     "qty": 1,
+     "item": "Irradiated Valakkar Pearl (Grade AAA)"
+    }
+   ]
+  },
+  {
+   "contract": "Monolith Armor Very Smooth",
+   "reward": "Monolith Shadowflux armor set (5 pieces)",
+   "kind": "armor",
+   "needs": [
+    {
+     "qty": 1,
+     "item": "Monolith Legs"
+    },
+    {
+     "qty": 1,
+     "item": "Monolith Arms"
+    },
+    {
+     "qty": 1,
+     "item": "Monolith Core"
+    },
+    {
+     "qty": 1,
+     "item": "Monolith Helmet"
+    },
+    {
+     "qty": 1,
+     "item": "Monolith Backpack"
+    },
+    {
+     "qty": 10,
+     "item": "Vanduul Metal"
+    },
+    {
+     "qty": 25,
+     "item": "Saldynium"
+    }
+   ],
+   "also": "Their blueprints"
+  },
+  {
+   "contract": "Red Fight Armor",
+   "reward": "Monde Crimson Camo armor set (5 pieces)",
+   "kind": "armor",
+   "needs": [
+    {
+     "qty": 3,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 10,
+     "item": "Sadaryx"
+    },
+    {
+     "qty": 1,
+     "item": "Monde Helmet"
+    },
+    {
+     "qty": 1,
+     "item": "Monde Core"
+    },
+    {
+     "qty": 1,
+     "item": "Monde Arms"
+    },
+    {
+     "qty": 1,
+     "item": "Monde Legs"
+    },
+    {
+     "qty": 1,
+     "item": "Warden Backpack Monde"
+    }
+   ]
+  },
+  {
+   "contract": "Shiny Builder Suit",
+   "reward": "Corbel Crush armor set (5 pieces)",
+   "kind": "armor",
+   "needs": [
+    {
+     "qty": 1,
+     "item": "Corbel Core Mire"
+    },
+    {
+     "qty": 1,
+     "item": "Corbel Arms Mire"
+    },
+    {
+     "qty": 1,
+     "item": "Corbel Legs Mire"
+    },
+    {
+     "qty": 1,
+     "item": "Novikov Backpack Mire"
+    },
+    {
+     "qty": 1,
+     "item": "Corbel Helmet Mire"
+    },
+    {
+     "qty": 10,
+     "item": "ASD Secure Drive"
+    },
+    {
+     "qty": 3,
+     "item": "RCMBNT-RGL-1"
+    },
+    {
+     "qty": 3,
+     "item": "RCMBNT-RGL-2"
+    },
+    {
+     "qty": 3,
+     "item": "RCMBNT-RGL-3"
+    }
+   ]
+  },
+  {
+   "contract": "Suit Up Take Off",
+   "reward": "Tailwind Flight Suit and Helmet, Dominion Camo",
+   "kind": "armor",
+   "needs": [
+    {
+     "qty": 1,
+     "item": "Wikelo Favor"
+    },
+    {
+     "qty": 1,
+     "item": "Tailwind Flight Suit"
+    },
+    {
+     "qty": 1,
+     "item": "Tailwind Flight Helmet"
+    },
+    {
+     "qty": 1,
+     "item": "Expired Quantanium Fuel Canister"
+    }
+   ],
+   "also": "Their blueprints"
+  },
+  {
+   "contract": "Test Armor",
+   "reward": "Palatino Mark I armor set (5 pieces)",
+   "kind": "armor",
+   "needs": [
+    {
+     "qty": 14,
+     "item": "Yormandi Eye"
+    },
+    {
+     "qty": 7,
+     "item": "Yormandi Tongue"
+    },
+    {
+     "qty": 5,
+     "item": "Palatino armor (one of each of its 5 pieces)",
+     "check": true
+    }
+   ]
+  },
+  {
+   "contract": "Trade Council Scrip for Favors?",
+   "reward": "1 Wikelo Favor",
+   "kind": "favors",
+   "needs": [
+    {
+     "qty": 50,
+     "item": "Council Scrip"
+    }
+   ]
+  },
+  {
+   "contract": "Trade Merc Scrip for Favors?",
+   "reward": "1 Wikelo Favor",
+   "kind": "favors",
+   "needs": [
+    {
+     "qty": 50,
+     "item": "MG Scrip"
+    }
+   ]
+  },
+  {
+   "contract": "Trade Worm Parts for Favors?",
+   "reward": "1 Wikelo Favor",
+   "kind": "favors",
+   "needs": [
+    {
+     "qty": 12,
+     "item": "Irradiated Valakkar Pearl (Grade AA)"
+    }
+   ]
+  },
+  {
+   "contract": "Turn Things to Favor",
+   "reward": "1 Wikelo Favor",
+   "kind": "favors",
+   "needs": [
+    {
+     "qty": 50,
+     "item": "Carinite"
+    }
+   ]
+  },
+  {
+   "contract": "Want Polaris? Need something special.",
+   "reward": "1 Polaris Bit",
+   "kind": "favors",
+   "needs": [
+    {
+     "qty": 24,
+     "item": "Quantanium",
+     "unit": "SCU"
+    }
+   ]
+  },
+  {
+   "contract": "Very Hungry",
+   "reward": "Lots of IAE apparel, Red Alert weapons, 69 Citrus Beef Burritos and 420 Snaggle Sticks",
+   "kind": "other",
+   "needs": [
+    {
+     "qty": 1,
+     "item": "Berry Blend Smoothie"
+    },
+    {
+     "qty": 1,
+     "item": "Ermer Family Farms Fat Free Ice Cream"
+    }
+   ]
+  }
+ ]
+}
