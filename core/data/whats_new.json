@@ -1,4 +1,7 @@
 {
+  "0.4.3-beta.8": [
+    "Fixed: tab hover animations. Flicker on, Scan sweep, Signal glitch and Sonar ping kept restarting or cutting off, because the bottom bar was rebuilt every time a page updated. It's now only rebuilt when something on it changes. The previews in Settings \u203a Navigation no longer jump or reset either: each one plays its own animation, and Settings waits to update while you're pointing at them"
+  ],
   "0.4.3-beta.7": [
     "New: Settings is one scrolling page. The index on the left is grouped (Look & feel, In the game, Data & accounts, Help) and follows you as you scroll; click any section to jump to it. Each section has a clear header with how many settings it holds and how many you've changed, plus links to the sections before and after. Filters at the top show only what you've changed from the defaults, or only what needs you, and the box on the left filters every setting as you type",
     "New: Interface sounds (Settings \u203a Sounds, off until you turn them on). Quiet ticks for changing page, buttons, switches, menus, picking an option, search, sliders, and things being saved, copied, removed, sent or failing. About half as loud as the alert sounds, in the same style",

@@ -112,6 +112,7 @@ const SIDE = MINI || TOUCH;
 let pendingRender = false;
 function refresh(pages) {
   if (pages && !SIDE && !pages.includes(S.page)) return;
+  if (document.querySelector(".tabfx-pick:hover")) { pendingRender = true; return; }
   const a = document.activeElement;
   if (a && $("#main").contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) {
     pendingRender = true;
@@ -638,7 +639,14 @@ function renderNavX() {
   mb.setAttribute("aria-expanded", String(NAVX.menu)); mb.classList.toggle("on", NAVX.menu);
   const pages = (sec) => (SECTION_PAGES[sec] || []);
   // Bottom tabs
-  if (style === "bottom") {
+  // Rebuilt only when something on it changes: a page redraws often, and
+  // replacing the tab under the pointer restarts its hover animation.
+  const bsig = style === "bottom" ? JSON.stringify([cur, S.page === "settings", NAVX.pop, NAVX.grid,
+    NAV_SECS.map(([k]) => [navDot(k), pages(k).map((p) => p.id || p.page || p.label || p).join(",")])]) : "";
+  if (style === "bottom" && bsig === NAVX.bsig && $("#nx-bottom").childElementCount) {
+    // nothing changed on the bar
+  } else if (style === "bottom") {
+    NAVX.bsig = bsig;
     setKids($("#nx-bottom"), ...NAV_SECS.map(([k, n]) => {
       const open = NAVX.pop === k, here = cur === k;
       return el("div", { class: "nx-tabwrap" },
@@ -653,7 +661,7 @@ function renderNavX() {
       el("div", { class: "nx-tabwrap nx-tabwrap-set" }, ...tabFxBits("▸ OPEN"),
         el("button", { class: "nx-tab nx-tab-set" + (S.page === "settings" ? " here" : ""), onclick: () => navGo("settings") },
           el("span", { class: "nx-fx-ring", "aria-hidden": "true" }), navCog(20), el("span", {}, "Settings"))));
-  } else setKids($("#nx-bottom"));
+  } else { NAVX.bsig = ""; setKids($("#nx-bottom")); }
   // Folding sidebar
   if (style === "sidebar") {
     if (cur && NAVX.fold[cur] === undefined) NAVX.fold[cur] = true;
@@ -6290,9 +6298,11 @@ function applyTabFx(id, keep = true) {
 }
 function tabFxPicker() {
   const cur = savedTabFx();
-  return el("div", { class: "tabfx-pick", role: "radiogroup", "aria-label": "Tab hover animation" }, TABFX.map((f) =>
-    el("button", { class: "tabfx-opt" + (f.id === cur ? " on" : ""), role: "radio", "aria-checked": String(f.id === cur), "data-quiet": "1",
-      onmouseenter: () => applyTabFx(f.id, false), onmouseleave: () => applyTabFx(savedTabFx(), false),
+  // Each preview tab plays its own animation (styles.css, .tabfx-opt[data-fx]); the
+  // page waits to redraw while the pointer is here, so a preview isn't cut short.
+  return el("div", { class: "tabfx-pick", role: "radiogroup", "aria-label": "Tab hover animation",
+    onmouseleave: () => { if (pendingRender) { pendingRender = false; render(); } } }, TABFX.map((f) =>
+    el("button", { class: "tabfx-opt" + (f.id === cur ? " on" : ""), role: "radio", "aria-checked": String(f.id === cur), "data-quiet": "1", "data-fx": f.id,
       onclick: () => { applyTabFx(f.id); uiSound("select"); render(); } },
       el("span", { class: "nx-tabwrap", "aria-hidden": "true" }, ...tabFxBits("▸ 9 PAGES"),
         el("span", { class: "nx-tab" + (f.id === cur ? " here" : "") }, el("span", { class: "nx-fx-ring" }), navSecIcon("lookup", 21), el("span", {}, "Database"))),
