@@ -645,11 +645,14 @@ function renderNavX() {
         open ? el("div", { class: "nx-pop card" + (NAVX.grid ? " grid" : ""), role: "dialog", "aria-label": `${n} pages` },
           el("div", { class: "nx-pop-h" }, el("b", {}, n), el("span", { class: "faint" }, `${pages(k).length} page${pages(k).length === 1 ? "" : "s"}`)),
           el("div", { class: "nx-pop-list" }, pages(k).map((p) => navPageItem(p, k)))) : null,
+        ...tabFxBits(`▸ ${pages(k).length} PAGE${pages(k).length === 1 ? "" : "S"}`),
         el("button", { class: "nx-tab" + (open ? " open" : "") + (here ? " here" : ""), "aria-expanded": String(open), "aria-haspopup": "dialog",
           onclick: (e) => { e.stopPropagation(); NAVX.pop = open ? "" : k; renderNavX(); } },
-          navSecIcon(k, 21), el("span", {}, n), navDot(k) && !here ? el("i", { class: "nx-dot", "aria-label": "Something new" }) : null));
+          el("span", { class: "nx-fx-ring", "aria-hidden": "true" }), navSecIcon(k, 21), el("span", {}, n), navDot(k) && !here ? el("i", { class: "nx-dot", "aria-label": "Something new" }) : null));
     }), el("span", { class: "nx-sep", "aria-hidden": "true" }),
-      el("button", { class: "nx-tab nx-tab-set" + (S.page === "settings" ? " here" : ""), onclick: () => navGo("settings") }, navCog(20), el("span", {}, "Settings")));
+      el("div", { class: "nx-tabwrap nx-tabwrap-set" }, ...tabFxBits("▸ OPEN"),
+        el("button", { class: "nx-tab nx-tab-set" + (S.page === "settings" ? " here" : ""), onclick: () => navGo("settings") },
+          el("span", { class: "nx-fx-ring", "aria-hidden": "true" }), navCog(20), el("span", {}, "Settings"))));
   } else setKids($("#nx-bottom"));
   // Folding sidebar
   if (style === "sidebar") {
@@ -6265,6 +6268,36 @@ const THEMES = [
   { id: "deepspace", name: "Deep Space", sub: "True black for OLED screens", sw: ["#000000", "#141414", "#e8eef7"] },
   { id: "synthwave", name: "Synthwave", sub: "Neon pink and cyan on purple", sw: ["#120724", "#2a1352", "#ff4fd8"] },
 ];
+// Bottom tab hover animations (Settings › Navigation › Bottom tabs), kept on this PC.
+const TABFX = [
+  { id: "off", name: "Simple", sub: "Just brightens" },
+  { id: "flicker", name: "Flicker on", sub: "Powers up like a projection" },
+  { id: "lift", name: "Projected lift", sub: "Tilts up with a light cone" },
+  { id: "sweep", name: "Scan sweep", sub: "A bright band passes over" },
+  { id: "lock", name: "Target lock", sub: "Brackets and a readout" },
+  { id: "glitch", name: "Signal glitch", sub: "A split-second colour split" },
+  { id: "ping", name: "Sonar ping", sub: "A ring pulses from the icon" },
+];
+function tabFxBits(readout) {
+  return [el("span", { class: "nx-fx-br", "aria-hidden": "true" }), el("span", { class: "nx-fx-beam", "aria-hidden": "true" }), el("span", { class: "nx-fx-ro", "aria-hidden": "true" }, readout)];
+}
+function savedTabFx() { try { return localStorage.getItem("bastion.tabfx") || "off"; } catch { return "off"; } }
+function applyTabFx(id, keep = true) {
+  const v = TABFX.some((x) => x.id === id) ? id : "off";
+  document.body.dataset.tabfx = v;
+  if (keep) try { localStorage.setItem("bastion.tabfx", v); } catch {}
+  return v;
+}
+function tabFxPicker() {
+  const cur = savedTabFx();
+  return el("div", { class: "tabfx-pick", role: "radiogroup", "aria-label": "Tab hover animation" }, TABFX.map((f) =>
+    el("button", { class: "tabfx-opt" + (f.id === cur ? " on" : ""), role: "radio", "aria-checked": String(f.id === cur), "data-quiet": "1",
+      onmouseenter: () => applyTabFx(f.id, false), onmouseleave: () => applyTabFx(savedTabFx(), false),
+      onclick: () => { applyTabFx(f.id); uiSound("select"); render(); } },
+      el("span", { class: "nx-tabwrap", "aria-hidden": "true" }, ...tabFxBits("▸ 9 PAGES"),
+        el("span", { class: "nx-tab" + (f.id === cur ? " here" : "") }, el("span", { class: "nx-fx-ring" }), navSecIcon("lookup", 21), el("span", {}, "Database"))),
+      el("b", {}, f.name), el("small", {}, f.sub))));
+}
 function applyTheme(id) {
   const t = THEMES.some((x) => x.id === id) ? id : "default";
   document.documentElement.dataset.theme = t;
@@ -6812,7 +6845,9 @@ function settingsView(s) {
           el("span", { class: "nav-mini nav-mini-" + n.id, "aria-hidden": "true" }, el("i"), el("i"), el("i"), el("i")),
           el("b", {}, n.name, n.id === "bottom" ? el("span", { class: "nav-def" }, "Default") : null), el("small", {}, n.sub)))))],
         "Changes straight away, so try each one"),
-      NAVX.style === "bottom" ? sgroup("Bottom tabs", [srow("Pop-up shows pages as", el("div", { class: "seg-toggle", role: "group", "aria-label": "Pop-up layout" },
+      NAVX.style === "bottom" ? sgroup("Bottom tabs", [
+        srow("Hover animation", el("span", { class: "faint" }, TABFX.find((f) => f.id === savedTabFx())?.name || "Simple"), "Point at one to try it, click to choose. Follows your theme's colour"),
+        el("div", { class: "set-pad" }, tabFxPicker()),srow("Pop-up shows pages as", el("div", { class: "seg-toggle", role: "group", "aria-label": "Pop-up layout" },
         el("button", { class: NAVX.grid ? "" : "on", "aria-pressed": String(!NAVX.grid), onclick: async () => { await setNav("bottom", false); render(); } }, "List"),
         el("button", { class: NAVX.grid ? "on" : "", "aria-pressed": String(NAVX.grid), onclick: async () => { await setNav("bottom", true); render(); } }, "Grid")))]) : null,
       NAVX.style === "wheel" ? sgroup("Quick wheel", [srow("Open the wheel", el("span", { class: "faint" }, "Corner button or Alt+Q"), "The round button in the bottom-right corner opens it, or press Alt+Q while Bastion has focus. Settings is on the wheel too")]) : null,
@@ -9558,6 +9593,7 @@ PAGES.cargo = () => {
 (async function boot() {
   readNav();
   loadCustomSounds();
+  applyTabFx(savedTabFx(), false);
   NAV_LINKS().forEach((a) => a.addEventListener("click", () => go(a.dataset.page)));
   document.querySelectorAll("#sections [data-section]").forEach((b) => b.addEventListener("click", () => {
     const sec = b.dataset.section;

@@ -2244,3 +2244,48 @@ html[data-theme="synthwave"] :is(input, select, textarea, button.primary) { text
 html[data-theme="synthwave"] :is(.card, .qa, .cg-tile, .dash-now) { box-shadow: 0 0 0 1px rgba(255, 79, 216, .08), 0 8px 30px rgba(255, 79, 216, .06); }
 .theme-opt { min-width: 0; }
 .theme-opt b, .theme-opt small { white-space: normal; overflow-wrap: anywhere; }
+
+/* Bottom tab hover animations (Settings › Navigation › Bottom tabs). body[data-tabfx]
+   picks one; "off" keeps the plain brighten. Colours follow the theme's accent. */
+.nx-fx-br, .nx-fx-beam, .nx-fx-ro, .nx-fx-ring { display: none; pointer-events: none; }
+body[data-tabfx]:not([data-tabfx="off"]) :is(.nx-fx-br, .nx-fx-beam, .nx-fx-ro, .nx-fx-ring) { display: block; opacity: 0; }
+.nx-tab { transition: transform .22s ease, filter .22s ease, color .2s, background .2s; }
+.nx-tab > :is(svg, span) { position: relative; z-index: 2; transition: letter-spacing .25s; }
+body[data-tabfx]:not([data-tabfx="off"]) .nx-tab::before { content: ""; position: absolute; inset: 0; z-index: 1; background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--accent-main) 16%, transparent) 0 1px, transparent 1px 3px); opacity: 0; transition: opacity .2s; }
+body[data-tabfx]:not([data-tabfx="off"]) .nx-tab::after { content: ""; position: absolute; left: 0; right: 0; top: -45%; height: 40%; z-index: 1; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--accent-main) 50%, white 10%), transparent); opacity: 0; }
+body[data-tabfx]:not([data-tabfx="off"]) .nx-tabwrap:hover .nx-tab:not(.open) { color: var(--text); background: color-mix(in srgb, var(--accent-main) 16%, var(--panel)); box-shadow: inset 0 0 0 1px var(--accent-main), inset 0 0 16px color-mix(in srgb, var(--accent-main) 30%, transparent); }
+.nx-fx-br { position: absolute; inset: -6px; z-index: 3; transform: scale(1.2); transition: opacity .18s, transform .22s cubic-bezier(.2, .9, .3, 1.3);
+  background: linear-gradient(var(--accent-main), var(--accent-main)) 0 0 / 12px 2px, linear-gradient(var(--accent-main), var(--accent-main)) 0 0 / 2px 12px, linear-gradient(var(--accent-main), var(--accent-main)) 100% 0 / 12px 2px, linear-gradient(var(--accent-main), var(--accent-main)) 100% 0 / 2px 12px,
+  linear-gradient(var(--accent-main), var(--accent-main)) 0 100% / 12px 2px, linear-gradient(var(--accent-main), var(--accent-main)) 0 100% / 2px 12px, linear-gradient(var(--accent-main), var(--accent-main)) 100% 100% / 12px 2px, linear-gradient(var(--accent-main), var(--accent-main)) 100% 100% / 2px 12px; background-repeat: no-repeat; }
+.nx-fx-ro { position: absolute; left: -10px; right: -10px; bottom: calc(100% + 8px); text-align: center; font: 700 10px var(--mono, monospace); letter-spacing: .12em; color: var(--accent-main); transform: translateY(4px); transition: opacity .2s, transform .2s; white-space: nowrap; }
+.nx-fx-beam { position: absolute; left: 20%; right: 20%; top: 100%; height: 12px; clip-path: polygon(0 0, 100% 0, 62% 100%, 38% 100%); background: linear-gradient(180deg, color-mix(in srgb, var(--accent-main) 50%, transparent), transparent); transition: opacity .25s; }
+.nx-fx-ring { position: absolute; left: 50%; top: 9px; width: 28px; height: 28px; margin-left: -14px; border-radius: 50%; border: 1.5px solid var(--accent-main); z-index: 1; }
+body[data-tabfx="flicker"] .nx-tabwrap:hover .nx-tab:not(.open) { animation: nxFlick .5s steps(1) both; }
+body[data-tabfx="flicker"] .nx-tabwrap:hover .nx-tab:not(.open)::before { opacity: 1; }
+body[data-tabfx="lift"] .nx-tabwrap:hover .nx-tab:not(.open) { transform: perspective(500px) translateY(-5px) rotateX(14deg); }
+body[data-tabfx="lift"] .nx-tabwrap:hover .nx-fx-beam { opacity: 1; }
+body[data-tabfx="sweep"] .nx-tabwrap:hover .nx-tab:not(.open)::after { animation: nxSweep .7s ease-out both; }
+body[data-tabfx="sweep"] .nx-tabwrap:hover .nx-tab:not(.open)::before { opacity: .6; }
+body[data-tabfx="lock"] .nx-tabwrap:hover .nx-fx-br { opacity: 1; transform: scale(1); }
+body[data-tabfx="lock"] .nx-tabwrap:hover .nx-fx-ro { opacity: 1; transform: none; }
+body[data-tabfx="lock"] .nx-tabwrap:hover .nx-tab:not(.open) > span { letter-spacing: .16em; }
+body[data-tabfx="glitch"] .nx-tabwrap:hover .nx-tab:not(.open) > :is(svg, span) { animation: nxGlitch .45s steps(2) both; }
+body[data-tabfx="glitch"] .nx-tabwrap:hover .nx-tab:not(.open)::before { opacity: .8; }
+body[data-tabfx="ping"] .nx-tabwrap:hover .nx-fx-ring { animation: nxPing .9s ease-out both; }
+body[data-tabfx="ping"] .nx-tabwrap:hover .nx-tab:not(.open) > svg { animation: nxPop .35s ease-out both; }
+@keyframes nxFlick { 0% { opacity: .35 } 12% { opacity: 1 } 24% { opacity: .5 } 36% { opacity: 1 } 52% { opacity: .75 } 64%, 100% { opacity: 1 } }
+@keyframes nxSweep { from { top: -45%; opacity: 1 } to { top: 110%; opacity: 0 } }
+@keyframes nxGlitch { 0% { transform: translateX(-3px); filter: drop-shadow(2px 0 #ff4f7b) drop-shadow(-2px 0 #63d8ff) } 35% { transform: translateX(2px); filter: drop-shadow(-2px 0 #ff4f7b) drop-shadow(2px 0 #63d8ff) } 70% { transform: translateX(-1px) } 100% { transform: none; filter: none } }
+@keyframes nxPing { 0% { opacity: .9; transform: scale(.6) } 100% { opacity: 0; transform: scale(2.4) } }
+@keyframes nxPop { 0% { transform: scale(1) } 45% { transform: scale(1.25) translateY(-2px) } 100% { transform: scale(1.08) } }
+@media (prefers-reduced-motion: reduce) {
+  .nx-tab, .nx-tab *, .nx-tab::before, .nx-tab::after, .nx-tabwrap > span { animation: none !important; transition: none !important; }
+  body[data-tabfx="lift"] .nx-tabwrap:hover .nx-tab { transform: none; }
+}
+/* The picker in Settings: each option is a real tab to hover. */
+.tabfx-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px 14px; padding-top: 26px; }
+.tabfx-opt { display: flex; flex-direction: column; gap: 6px; align-items: stretch; background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; }
+.tabfx-opt .nx-tabwrap { flex: none; width: 100%; }
+.tabfx-opt b { font-size: 13px; } .tabfx-opt small { color: var(--muted); font-size: 12px; line-height: 1.3; }
+.tabfx-opt.on b { color: var(--accent-main); }
+.nx-tabwrap-set { flex: none; min-width: 0; }

@@ -1,6 +1,7 @@
 {
   "0.4.3-beta.7": [
     "New: Interface sounds (Settings \u203a Sounds, off until you turn them on). Quiet ticks for changing page, buttons, switches, menus, picking an option, search, sliders, and things being saved, copied, removed, sent or failing. About half as loud as the alert sounds, in the same style",
+    "New: tab hover animations (Settings \u203a Navigation \u203a Bottom tabs). Pick how the bottom tabs react when you point at them: Simple, Flicker on, Projected lift, Scan sweep, Target lock (brackets and a page count), Signal glitch or Sonar ping. Point at each one in Settings to try it. They follow your theme's colour, and stay still if Windows is set to reduce motion",
     "Fixed: the overlay no longer says \"Quantum jump arrived\" after a short hop (under 10 seconds of travel)"
   ],
   "0.4.3-beta.6": [
