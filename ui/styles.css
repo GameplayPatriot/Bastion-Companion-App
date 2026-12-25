@@ -2318,3 +2318,12 @@ body[data-tabfx="ping"] #nx-bottom .nx-tabwrap:hover .nx-tab:not(.open) > svg, .
 .set-end { text-align: center; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; padding: 10px 0 30px; }
 .set-one { position: relative; }
 .set-sh-nav, .set-sh-nav:hover { color: var(--accent); }
+
+/* Report a bug in its own window (report.html). */
+body.report { margin: 0; height: 100vh; overflow: hidden; background: var(--bg-2); }
+.report-main { height: 100vh; overflow: auto; }
+.br-page { min-height: 100vh; box-sizing: border-box; padding: 18px 22px; }
+.br-win.br-full { width: 100%; max-width: none; max-height: none; overflow: visible; border: 0; border-radius: 0; box-shadow: none; padding: 0; background: transparent; }
+body.report #main.report-main { padding: 0; margin: 0; max-width: none; }
+.br-full #br-title { font-size: 22px; letter-spacing: 0; text-transform: none; color: var(--text); }
+.br-full > .row:last-child { position: sticky; bottom: 0; z-index: 2; background: var(--bg-2); padding: 12px 0; margin-top: 4px !important; border-top: 1px solid var(--line); }

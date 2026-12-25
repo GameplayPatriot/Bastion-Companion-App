@@ -1,4 +1,7 @@
 {
+  "0.4.3-beta.10": [
+    "Report a bug opens in its own window. Click back to Bastion or the game to check something, then return: what you typed and your screenshots are still there. Cancel asks first if you've typed anything, and when you send, Bastion shows the report number in the main window"
+  ],
   "0.4.3-beta.9": [
     "New: a clock on the overlay's session bar (Settings \u203a In-game overlay \u203a Session bar, off until you turn it on). Your PC's time over the game, so you don't need to alt-tab. Pick 12-hour, 24-hour or like Windows, put it first or last on the bar, add the time in UTC for org events, and keep the bar up for the clock in menus and loading screens"
   ],

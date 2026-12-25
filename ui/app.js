@@ -106,7 +106,9 @@ const MINI = document.body.classList.contains("mini") || /mini\.html$/.test(loca
 // The touch screen window (touch.html, drawn by touch.js).
 const TOUCH = document.body.classList.contains("touch");
 // Either of the small side windows (not the main window).
-const SIDE = MINI || TOUCH;
+// The bug report window (report.html): only the report form, nothing else.
+const REPORT = document.body.classList.contains("report");
+const SIDE = MINI || TOUCH || REPORT;
 
 // Re-render the current page, but never while someone is typing in it.
 let pendingRender = false;
@@ -145,6 +147,7 @@ function render() {
 }
 
 function renderNow() {
+  if (REPORT) return; // the report form draws itself
   const fn = TOUCH ? touchView : MINI ? miniView : PAGES[S.page] || PAGES.dashboard;
   const scroll = $("#main").scrollTop;
   $("#main").replaceChildren(...[SIDE ? null : accountBar(), fn()].filter(Boolean));
@@ -498,7 +501,7 @@ function applyFold() {
   document.body.classList.toggle("nav-folded", folded);
 }
 function setFold(on) { NAV_FOLD.pref = on ? "1" : "0"; try { localStorage.setItem("bastion.navFolded", NAV_FOLD.pref); } catch {} applyFold(); }
-window.addEventListener("resize", () => { if (NAV_FOLD.pref == null) applyFold(); });
+window.addEventListener("resize", () => { if (!REPORT && NAV_FOLD.pref == null) applyFold(); });
 
 // ---------------------------------------------------------------------------
 // Navigation styles (Settings › Navigation). "bottom" is the default: the
@@ -7125,14 +7128,34 @@ function diagnosticsSection(s) {
 
 // Report a bug: what happened, what's in it, what's taken out, a look at the
 // cleaned log, then send it to Bastion's server (or save the zip instead).
-function openBugReport() {
+// Report a bug opens in its own window in the app, so the player can click back
+// to Bastion or the game to check something without losing what they typed.
+// In a plain browser (the demo), or if the window can't open, it's a dialog.
+function openBugReport(opts = {}) {
+  if (!REPORT && T && !opts.inPage) {
+    api.invoke("open_report_window").catch(() => openBugReport({ inPage: true }));
+    return;
+  }
   document.querySelector(".br-dlg")?.remove();
-  const back = el("div", { class: "welcome-back br-dlg", role: "dialog", "aria-modal": "true", "aria-labelledby": "br-title" });
-  const close = () => { back.remove(); document.removeEventListener("keydown", onKey); document.removeEventListener("paste", onPaste); };
+  const inWin = REPORT;
+  const back = el("div", inWin ? { class: "br-dlg br-page" } : { class: "welcome-back br-dlg", role: "dialog", "aria-modal": "true", "aria-labelledby": "br-title" });
+  const close = () => {
+    if (inWin) { try { T?.window?.getCurrentWindow?.().close(); } catch {} return; }
+    back.remove(); document.removeEventListener("keydown", onKey); document.removeEventListener("paste", onPaste);
+  };
+  // Cancel in the window asks first if something was typed, so nothing is lost by accident.
+  const cancel = () => { if (inWin && (title.value.trim() || what.value.trim() || shots.length) && !confirm("Close without sending? What you typed will be lost.")) return; close(); };
+  // Tell the main window (toast, refresh "Your reports"), then close this one.
+  const done = (msg) => {
+    if (inWin) { Promise.resolve(api.emit("bastion-report-done", { msg })).catch(() => {}).finally(close); return; }
+    toast(msg, "good"); close();
+  };
   const onKey = (e) => { if (e.key === "Escape") close(); };
-  document.addEventListener("keydown", onKey);
-  back.addEventListener("click", (e) => { if (e.target === back) close(); });
-  const card = el("div", { class: "welcome br-win" });
+  if (!inWin) {
+    document.addEventListener("keydown", onKey);
+    back.addEventListener("click", (e) => { if (e.target === back) close(); });
+  }
+  const card = el("div", { class: "welcome br-win" + (inWin ? " br-full" : "") });
   back.append(card);
   document.body.append(back);
   const title = el("input", { type: "text", maxlength: "120", placeholder: "e.g. Repair at Levski didn't show in Transactions", "aria-label": "What went wrong?", style: "width:100%" });
@@ -7195,7 +7218,7 @@ function openBugReport() {
   drawShots();
   const save = el("button", { class: "ghost", onclick: async () => {
     save.disabled = true; save.textContent = "Saving…";
-    try { const path = await call("export_bug_report", { what: words(), screenshots: shots }); toast("Saved " + path.split(/[\\/]/).pop() + " to your Downloads folder.", "good"); close(); }
+    try { const path = await call("export_bug_report", { what: words(), screenshots: shots }); done("Saved " + path.split(/[\\/]/).pop() + " to your Downloads folder."); }
     catch (e) { toast(String(e), "error"); save.disabled = false; save.textContent = "Save as a file instead"; }
   } }, "Save as a file instead");
   const send = el("button", { class: "primary", onclick: async () => {
@@ -7205,13 +7228,14 @@ function openBugReport() {
     try {
       const r = await call("send_bug_report", { title: title.value, details: what.value, includeLogs: logs.checked, withName: named.checked, screenshots: shots });
       const withShots = shots.length && !r.note ? ` with ${shots.length} screenshot${shots.length === 1 ? "" : "s"}` : "";
-      toast(`Sent as report #${r.id}${withShots}. You'll see what happens to it under Settings › Help & diagnostics.${r.note ? " " + r.note : ""}`, "good");
-      MYREP.list = null; close(); render();
+      MYREP.list = null;
+      done(`Sent as report #${r.id}${withShots}. You'll see what happens to it under Settings › Help & diagnostics.${r.note ? " " + r.note : ""}`);
+      render();
     } catch (e) { toast(String(e), "error"); send.disabled = false; send.textContent = "Send report"; }
   } }, "Send report");
   const chip = (t) => el("span", { class: "br-chip" }, t);
   setKids(card,
-    el("div", { class: "row", style: "gap:10px" }, el("h2", { id: "br-title", class: "grow", style: "margin:0" }, "Report a bug"), el("button", { class: "ghost small", "aria-label": "Close", onclick: close }, "✕")),
+    el("div", { class: "row", style: "gap:10px" }, el("h2", { id: "br-title", class: "grow", style: "margin:0" }, "Report a bug"), inWin ? null : el("button", { class: "ghost small", "aria-label": "Close", onclick: close }, "✕")),
     el("p", { class: "sub" }, "Goes straight to the Bastion developer. No account needed. Your name and IDs are taken out of the logs first."),
     el("div", { class: "br-grid" },
       el("div", { class: "br-col" },
@@ -7233,7 +7257,7 @@ function openBugReport() {
         el("div", { class: "sub", style: "margin:0" }, "This is the end of Game.log as it will be sent. Have a scroll first."))),
     el("div", { class: "row", style: "justify-content:flex-end;gap:8px;margin-top:14px" },
       el("span", { class: "faint grow", style: "font-size:12px" }, "Up to 5 reports an hour. Stored privately and deleted after 90 days."),
-      el("button", { class: "ghost", onclick: close }, "Cancel"), save, send));
+      el("button", { class: "ghost", onclick: cancel }, "Cancel"), save, send));
   title.focus();
   call("bug_report_preview").then((p) => {
     pre.textContent = p.game_log || "(Game.log is empty or wasn't found)";
@@ -9680,9 +9704,17 @@ PAGES.cargo = () => {
 // Boot
 // ---------------------------------------------------------------------------
 (async function boot() {
+  if (REPORT) {
+    // The bug report window: sign-in status (for "include my name"), then the form.
+    await authRefresh().catch(() => {});
+    openBugReport();
+    return;
+  }
   readNav();
   loadCustomSounds();
   applyTabFx(savedTabFx(), false);
+  // From the bug report window: show what happened here, and refresh "Your reports".
+  api.listen?.("bastion-report-done", (e) => { if (e?.payload?.msg) toast(e.payload.msg, "good"); MYREP.list = null; render(); });
   NAV_LINKS().forEach((a) => a.addEventListener("click", () => go(a.dataset.page)));
   document.querySelectorAll("#sections [data-section]").forEach((b) => b.addEventListener("click", () => {
     const sec = b.dataset.section;
