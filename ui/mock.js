@@ -624,7 +624,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     get_autostart: () => false,
     set_autostart: ({ on }) => on,
     get_state: () => (mockAcc(), {
-      wikelo: mockWikelo,
+      wikelo: mockWikelo, helmet: { at: "hip", name: "Arden-SL Helmet" },
       game: { version: "4.10.201.48085", patch: "4.10.0", branch: "sc-alpha-4.10.0", build: "13220821", channel: "LIVE" },
       snapshot, handle: "PatriotPilot", channel: mockChan.channel, channel_mode: mockChan.mode, history_channels: ["LIVE", "PTU"],
       installs: [{ channel: "LIVE", dir: "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE", playing: mockChan.channel === "LIVE" }, { channel: "PTU", dir: "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\PTU", playing: mockChan.channel === "PTU" }],

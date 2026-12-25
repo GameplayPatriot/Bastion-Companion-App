@@ -1,7 +1,28 @@
 {
+  "0.4.3": [
+    "New navigation: sections sit along the bottom of the window and their pages pop up above them. Settings › Navigation has the side rail, a folding sidebar or one big menu instead, plus hover animations for the tabs",
+    "New: an Industrial tab. Mining Codex shows every mineable material with its best sell price, how much you hold, what's refining, the Wikelo goals and the blueprints that use it. Commodities and the Refinery calculator moved here",
+    "New: Refinery timers. Log the real order from the refinery terminal and Bastion times it, tells you when it's ready (also on the overlay) and learns from it so the calculator gets more exact. Sharing your orders anonymously to help everyone's calculator is off unless you turn it on",
+    "New: Database › Wikelo. Every Wikelo contract, what he wants, how much you already have and where. Mark rewards as goals for one shopping list",
+    "New: AFK warning (off until you turn it on) and a helmet reminder when you leave a station or your ship is delivered without your helmet on (Settings › AFK & helmet)",
+    "New: sounds for an AFK warning, a Wikelo goal ready, picking up an item a goal needs, friend and trade messages, a wanted blueprint and the helmet reminder. Use your own sound files if you like. Quiet interface sounds too (off until you turn them on)",
+    "New: several RSI accounts. Add your alts in Settings › Setup; each keeps its own history, and Bastion stops recording if the game is on a different account than the one it shows",
+    "New: a touch screen dashboard for a second display, a tablet or a touch monitor, with panels and tabs you arrange yourself",
+    "New: a clock on the overlay's session bar (off until you turn it on), six new themes, and Settings as one page you can scroll or jump around in",
+    "Report a bug opens in its own window, keeps what you typed while you check something, and takes up to 3 screenshots",
+    "Blueprints after 5.0: blueprints the Wiki doesn't list yet are kept as owned, and Bastion checks the Wiki for new ones every day",
+    "Fixes: sliders couldn't be dragged while the game ran; screenshots couldn't be added to bug reports; sounds ignored your settings; the AFK warning missed alt-tabbing; Armistice stayed on after leaving it on 5.0; false \"shield face down\" alerts; \"Quantum jump arrived\" after short hops; and more",
+    "CIG's Developer Terms: aUEC from the game's telemetry is no longer shown or ranked in org stats, and telemetry lines are left out of bug reports. Telemetry stays on your PC"
+  ],
+  "0.4.3-beta.11": [
+    "New: helmet reminder (Settings › AFK & helmet). When you leave a station or city, or your ship is delivered, Bastion reminds you if your helmet is on your hip or you have none on: on the overlay, as a pop-up and with its own sound. Equipped gear also shows where your helmet is. Bastion reads it from Game.log, which notes when a helmet goes onto your head or your hip but not when you put one in your backpack, so \"no helmet\" is only known after you load in or respawn without one",
+    "Fixed: a helmet moved between your head and your hip showed twice in Equipped gear",
+    "Fixed: sliders (like Materials and quality in Blueprints) could only be clicked, not dragged, while the game was running. Bastion now waits until you let go before it redraws the page",
+    "Fixed: screenshots couldn't be added to a bug report (\"That image couldn't be read\"), whether picked or pasted"
+  ],
   "0.4.3-beta.10": [
     "New: an Industrial tab. Mining Codex lists every mineable material with its best sell price (UEX), how much you hold, what's refining, the Wikelo goals that need it and the blueprints that use it. Commodities and the Refinery calculator moved here from Database",
-    "New: Refinery timers (Industrial \u203a Refinery Timers). Log the real order from the refinery terminal and Bastion times it with the terminal's own processing time, tells you when it's ready, and saves the numbers as quotes so the calculator gets more exact",
+    "New: Refinery timers (Industrial › Refinery Timers). Log the real order from the refinery terminal and Bastion times it with the terminal's own processing time, tells you when it's ready, and saves the numbers as quotes so the calculator gets more exact",
     "New: share your refinery orders to make everyone's calculator better (off unless you turn it on, in Refinery Timers). Only the terminal numbers you type in and the date are shared, never your name, handle, org, location or anything from the game. Sign in to Social Tools to share; you can remove everything you shared at any time",
     "Report a bug opens in its own window. Click back to Bastion or the game to check something, then return: what you typed and your screenshots are still there. Cancel asks first if you've typed anything, and when you send, Bastion shows the report number in the main window",
     "Fixed: sounds ignored your settings. The volume slider, the Holo/Terminal/Soft style and each sound's switch now work, and interface sounds play when turned on (they were silent before)",
@@ -9,21 +30,21 @@
     "Fixed: the bottom tabs grew taller once a hover animation was picked. They're back to their normal size with every animation"
   ],
   "0.4.3-beta.9": [
-    "New: a clock on the overlay's session bar (Settings \u203a In-game overlay \u203a Session bar, off until you turn it on). Your PC's time over the game, so you don't need to alt-tab. Pick 12-hour, 24-hour or like Windows, put it first or last on the bar, add the time in UTC for org events, and keep the bar up for the clock in menus and loading screens"
+    "New: a clock on the overlay's session bar (Settings › In-game overlay › Session bar, off until you turn it on). Your PC's time over the game, so you don't need to alt-tab. Pick 12-hour, 24-hour or like Windows, put it first or last on the bar, add the time in UTC for org events, and keep the bar up for the clock in menus and loading screens"
   ],
   "0.4.3-beta.8": [
-    "Fixed: tab hover animations. Flicker on, Scan sweep, Signal glitch and Sonar ping kept restarting or cutting off, because the bottom bar was rebuilt every time a page updated. It's now only rebuilt when something on it changes. The previews in Settings \u203a Navigation no longer jump or reset either: each one plays its own animation, and Settings waits to update while you're pointing at them"
+    "Fixed: tab hover animations. Flicker on, Scan sweep, Signal glitch and Sonar ping kept restarting or cutting off, because the bottom bar was rebuilt every time a page updated. It's now only rebuilt when something on it changes. The previews in Settings › Navigation no longer jump or reset either: each one plays its own animation, and Settings waits to update while you're pointing at them"
   ],
   "0.4.3-beta.7": [
     "New: Settings is one scrolling page. The index on the left is grouped (Look & feel, In the game, Data & accounts, Help) and follows you as you scroll; click any section to jump to it. Each section has a clear header with how many settings it holds and how many you've changed, plus links to the sections before and after. Filters at the top show only what you've changed from the defaults, or only what needs you, and the box on the left filters every setting as you type",
-    "New: Interface sounds (Settings \u203a Sounds, off until you turn them on). Quiet ticks for changing page, buttons, switches, menus, picking an option, search, sliders, and things being saved, copied, removed, sent or failing. About half as loud as the alert sounds, in the same style",
-    "New: tab hover animations (Settings \u203a Navigation \u203a Bottom tabs). Pick how the bottom tabs react when you point at them: Simple, Flicker on, Projected lift, Scan sweep, Target lock (brackets and a page count), Signal glitch or Sonar ping. Point at each one in Settings to try it. They follow your theme's colour, and stay still if Windows is set to reduce motion",
+    "New: Interface sounds (Settings › Sounds, off until you turn them on). Quiet ticks for changing page, buttons, switches, menus, picking an option, search, sliders, and things being saved, copied, removed, sent or failing. About half as loud as the alert sounds, in the same style",
+    "New: tab hover animations (Settings › Navigation › Bottom tabs). Pick how the bottom tabs react when you point at them: Simple, Flicker on, Projected lift, Scan sweep, Target lock (brackets and a page count), Signal glitch or Sonar ping. Point at each one in Settings to try it. They follow your theme's colour, and stay still if Windows is set to reduce motion",
     "Fixed: the overlay no longer says \"Quantum jump arrived\" after a short hop (under 10 seconds of travel)"
   ],
   "0.4.3-beta.6": [
-    "New: Database \u203a Wikelo. Every Wikelo contract (68, from the Star Citizen Wiki) with what he wants for it, how much of it is already in your inventory and where it is. Mark rewards as goals to get one shopping list for all of them, plus optional heads-ups when you pick up an item on your list, a goal is ready to turn in, or you reach a Wikelo Emporium",
-    "New: AFK warning (Settings \u203a AFK warning, off until you turn it on). With Star Citizen in front and no key or mouse input for 10 minutes, the overlay warns you, then again at 15. Both times are yours to set. Alt-tabbed, or with the overlay off, it's a Windows notification. Bastion only learns which program is in front and the seconds since your last input, never which key, and never presses anything for you. A joystick/HOTAS option counts your ship's speed changing as activity",
-    "New: Sounds (Settings \u203a Sounds). Short chimes for an idle (AFK) warning, a Wikelo goal ready, picking up an item a goal needs, a friend or trade message, and a blueprint from your wanted list dropping. Each has a Play button and its own switch, with a volume and three styles (Holo, Terminal, Soft). Or pick Use my own for any of them to play your own MP3, WAV, OGG or M4A file (up to 2 MB and 10 seconds). It stays in Bastion on your PC and is never uploaded",
+    "New: Database › Wikelo. Every Wikelo contract (68, from the Star Citizen Wiki) with what he wants for it, how much of it is already in your inventory and where it is. Mark rewards as goals to get one shopping list for all of them, plus optional heads-ups when you pick up an item on your list, a goal is ready to turn in, or you reach a Wikelo Emporium",
+    "New: AFK warning (Settings › AFK warning, off until you turn it on). With Star Citizen in front and no key or mouse input for 10 minutes, the overlay warns you, then again at 15. Both times are yours to set. Alt-tabbed, or with the overlay off, it's a Windows notification. Bastion only learns which program is in front and the seconds since your last input, never which key, and never presses anything for you. A joystick/HOTAS option counts your ship's speed changing as activity",
+    "New: Sounds (Settings › Sounds). Short chimes for an idle (AFK) warning, a Wikelo goal ready, picking up an item a goal needs, a friend or trade message, and a blueprint from your wanted list dropping. Each has a Play button and its own switch, with a volume and three styles (Holo, Terminal, Soft). Or pick Use my own for any of them to play your own MP3, WAV, OGG or M4A file (up to 2 MB and 10 seconds). It stays in Bastion on your PC and is never uploaded",
     "Hangar: ground vehicles like the Ursa Medivac now show where they are. The game's telemetry sends nothing for them, so Bastion reads Game.log instead (when you get in or out of your own vehicle). This also notices getting out of a ship sooner",
     "Hangar: adding a ship again under a slightly different name (\"Ursa Medivac\" for \"RSI Ursa Medivac\") now clears its old \"Needs a claim\"",
     "On/off switches are easier to tell apart in every theme: off is a dark outline with a dim knob on the left, on is filled with a tick on the right (WatchTower's two golds were hard to tell apart)",
@@ -33,10 +54,10 @@
   ],
   "0.4.3-beta.5": [
     "New navigation: the sections now sit along the bottom of the window. Click one and its pages pop up above it, each with its own icon and a line on what it's for. Pick a page and the pop-up closes; click anywhere else or press Esc to close it",
-    "Settings \u203a Navigation: choose how you get around. Bottom tabs (the default), Side rail (the icon rail and page list from before), Folding sidebar (one sidebar, each section folds open), One big menu (every page from one Menu button) or Quick wheel (no bars, just a round button in the corner, or Alt+Q, that opens a wheel of sections and pages). It changes straight away",
+    "Settings › Navigation: choose how you get around. Bottom tabs (the default), Side rail (the icon rail and page list from before), Folding sidebar (one sidebar, each section folds open), One big menu (every page from one Menu button) or Quick wheel (no bars, just a round button in the corner, or Alt+Q, that opens a wheel of sections and pages). It changes straight away",
     "Bottom tabs: the pop-up can show pages as a list or a grid",
-    "With the rail hidden, your picture and its menu, Report a bug and where you are (section \u203a page) move to the top bar",
-    "Six new themes in Settings \u203a Appearance: Holo Glass (frosted blue), WatchTower (terminal green on black with gold accents), Midnight Violet, Crimson Night (black and red), Deep Space (true black for OLED screens) and Synthwave (neon pink and cyan). The app icon matches each one"
+    "With the rail hidden, your picture and its menu, Report a bug and where you are (section › page) move to the top bar",
+    "Six new themes in Settings › Appearance: Holo Glass (frosted blue), WatchTower (terminal green on black with gold accents), Midnight Violet, Crimson Night (black and red), Deep Space (true black for OLED screens) and Synthwave (neon pink and cyan). The app icon matches each one"
   ],
   "0.4.3-beta.4": [
     "Blueprints after 5.0: the Star Citizen Wiki's blueprint list is still from 4.10.3. Bastion now says so at the top of the Blueprints page, and checks the Wiki again once a day and each time you start the game, so the new blueprints show up as soon as the Wiki adds them (before, it could wait a week)",
@@ -44,15 +65,15 @@
     "Those new blueprints go under the right tab by their name: batteries under Ammo, scopes and sights under Weapons, refills and canisters under Food & medical, tractor beams under Tools and mining gadgets under Mining"
   ],
   "0.4.3-beta.3": [
-    "Several RSI accounts: add your alts in Settings \u203a Setup. Each account keeps its own transactions, kill feed, inventory, hangar, play time, blueprints and contracts. Your existing history stays with your main account",
+    "Several RSI accounts: add your alts in Settings › Setup. Each account keeps its own transactions, kill feed, inventory, hangar, play time, blueprints and contracts. Your existing history stays with your main account",
     "Switch accounts from the bottom bar (click your handle) or your picture's menu. Bastion never switches by itself",
     "If the game is logged into a different one of your accounts than the one Bastion shows, Bastion stops recording and offers to switch, so one account's play never ends up in another's history",
     "Social Tools always use your main account. Bug reports hide your alt handles too",
     "Your picture's menu: \"Switch account\" is now \"Switch Discord account\", to tell it apart",
     "Touch screen: a full-screen dashboard for a second display, such as a Corsair Xeneon Edge strip, a tablet or a touch monitor. Open it with the new button beside the pop-out button (the first click asks which display), Alt+Shift+T or the tray menu. It never takes the keyboard from the game",
-    "It fits any screen: panels fill a grid sized to the display and your touch size, and anything that doesn't fit moves to a second page you swipe to with the \u2039 \u203a arrows. Short, wide screens get their tabs at the side",
-    "Make it your own: tap \u270e Edit to add, remove, move and resize panels (14 to pick from), set how much each one shows, and keep tabs such as Flying, Mining and Trading. \u2699 Options has theme (matches the app unless you pick its own), touch size, left or right hand, spacing, a layout lock, high contrast, bigger or bold text, colour-blind friendly colours and reduce motion",
-    "Settings \u203a Window & pop-out \u203a Touch screen: the display, open it when Bastion starts, close it when the game closes, and its hotkey",
+    "It fits any screen: panels fill a grid sized to the display and your touch size, and anything that doesn't fit moves to a second page you swipe to with the ‹ › arrows. Short, wide screens get their tabs at the side",
+    "Make it your own: tap ✎ Edit to add, remove, move and resize panels (14 to pick from), set how much each one shows, and keep tabs such as Flying, Mining and Trading. ⚙ Options has theme (matches the app unless you pick its own), touch size, left or right hand, spacing, a layout lock, high contrast, bigger or bold text, colour-blind friendly colours and reduce motion",
+    "Settings › Window & pop-out › Touch screen: the display, open it when Bastion starts, close it when the game closes, and its hotkey",
     "Fixed: the overlay showed \"Contract accepted\" twice, because Game.log and the telemetry both report a new contract"
   ],
   "0.4.3-beta.2": [
@@ -65,7 +86,7 @@
     "Fixed: a refinery order showed as Ship services. The game doesn't log refinery orders, so Bastion now names the charge when you track the job on the Refinery page (before or within 5 minutes after paying). Any transaction can also be tagged Refinery by hand"
   ],
   "0.4.3-beta.1": [
-    "Settings \u203a Updates \u203a About Bastion: buttons to read CIG's licence and notice for the official telemetry schema, which ship with the app",
+    "Settings › Updates › About Bastion: buttons to read CIG's licence and notice for the official telemetry schema, which ship with the app",
     "Bug reports now also reach the developer straight away, so they can be looked at sooner"
   ],
   "0.4.2": [
@@ -73,26 +94,26 @@
     "Status sharing no longer sends anything from the game's telemetry, as CIG's developer terms ask. Your org sees whether you're in game and your place from Game.log; your ship, activity and shard aren't shared any more, and \"Same shard\" is gone",
     "Fixed: a contract you track in the game now shows from the telemetry (title, giver, objective, time left). The game sends its details once and Bastion was dropping them on the next update",
     "A tracked contract that Game.log says has ended no longer lingers on the card",
-    "New: delete your Social Tools account and everything Bastion's server keeps about you, in Social Tools \u203a Sharing settings \u203a Delete account. Your history on this PC stays",
-    "New About box in Settings \u203a Updates: what Bastion does, how it uses your data and how to reach us. Bastion is unofficial and independent, and neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games"
+    "New: delete your Social Tools account and everything Bastion's server keeps about you, in Social Tools › Sharing settings › Delete account. Your history on this PC stays",
+    "New About box in Settings › Updates: what Bastion does, how it uses your data and how to reach us. Bastion is unofficial and independent, and neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games"
   ],
   "0.4.1": [
-    "Telemetry passphrase: newer Star Citizen builds ask for one. Paste it in Settings \u203a Setup \u203a Telemetry (each version, LIVE and PTU, keeps its own). It only goes to the game on your PC, never to Bastion's server or bug reports",
-    "Contracts: the Dashboard card and a new Pilot \u203a Contracts page show what you've taken this game session, each objective ticked off as you go, and what ended (completed, abandoned, failed) with the reward. Works on Live from Game.log. A \u2715 hides one in Bastion only",
+    "Telemetry passphrase: newer Star Citizen builds ask for one. Paste it in Settings › Setup › Telemetry (each version, LIVE and PTU, keeps its own). It only goes to the game on your PC, never to Bastion's server or bug reports",
+    "Contracts: the Dashboard card and a new Pilot › Contracts page show what you've taken this game session, each objective ticked off as you go, and what ended (completed, abandoned, failed) with the reward. Works on Live from Game.log. A ✕ hides one in Bastion only",
     "Add to Route Planner fills in pickups, drop-offs, cargo and SCU when the mission names them",
     "Overlay: \"Contract accepted\" and \"Objective done\" alerts",
     "Newer telemetry (PTU now, Live when it gets there): CrimeStat, what you're doing, ship mode, shields per face, hull, fuel and the quantum jump on the Dashboard; overlay alerts for CrimeStat, shield face down, hull below 25% and ship mode; a quantum countdown (top bar, card, compact, banner or off); pop-ups wait while a game menu is open; an optional FPS / ping strip",
-    "New Pilot \u203a Session page: time on each activity, FPS, the 5% low, frame times, video memory, ping, and the server's FPS and shard (needs Game Telemetry Debug Info in the game)",
+    "New Pilot › Session page: time on each activity, FPS, the 5% low, frame times, video memory, ping, and the server's FPS and shard (needs Game Telemetry Debug Info in the game)",
     "Crew: org-mates who share their status see what you're doing and a \"Same shard\" tag",
     "After a Star Citizen patch, Bastion reads the game's new telemetry layout by itself. No false passphrase warning while the game starts. Bug reports list which telemetry fields the game sent (names only)"
   ],
   "0.4.1-beta.4": [
-    "New Pilot \u203a Contracts page: every contract you've taken this game session with its objectives, which one the game has tracked, and the ones that ended (completed, failed, abandoned) with the reward",
-    "Contract card: a \u2715 hides a contract you're done with (only in Bastion; the game isn't touched). Taking that contract again brings it back",
-    "Add to Route Planner fills in pickups and drop-offs when the mission names them (like courier runs: \"Collect \u2026 From A\", \"Deliver \u2026 To B\")",
+    "New Pilot › Contracts page: every contract you've taken this game session with its objectives, which one the game has tracked, and the ones that ended (completed, failed, abandoned) with the reward",
+    "Contract card: a ✕ hides a contract you're done with (only in Bastion; the game isn't touched). Taking that contract again brings it back",
+    "Add to Route Planner fills in pickups and drop-offs when the mission names them (like courier runs: \"Collect … From A\", \"Deliver … To B\")",
     "Fixed: the \"Contract accepted\" pop-up could show three times",
     "Abandoned and failed contracts now leave the card and the Contracts page by themselves (the game does log it)",
-    "Overlay: the quantum countdown can now be the bar at the top, a card, a compact pill, a banner, or off (Settings \u203a Overlay). It stays up for the whole jump with time and distance left"
+    "Overlay: the quantum countdown can now be the bar at the top, a card, a compact pill, a banner, or off (Settings › Overlay). It stays up for the whole jump with time and distance left"
   ],
   "0.4.1-beta.3": [
     "Contracts from Game.log: the Dashboard shows the contract you took even when the telemetry doesn't send it (Live, or an untracked contract on the PTU), with every objective ticked off as you go",
@@ -105,19 +126,19 @@
   "0.4.1-beta.2": [
     "Newer telemetry (PTU now, Live when it gets there): the Dashboard shows your tracked contract (objective, progress, time left, and a button to add it to the Route Planner), your CrimeStat, and what you're doing (mining, salvage, combat and so on)",
     "Ship card: NAV / SCM / Stealth, shields with each face, hull, hydrogen and quantum fuel, and the quantum jump in progress",
-    "Overlay: a quantum countdown at the top, and new alerts for an objective done, CrimeStat changes, a shield face down, hull below 25% and ship mode changes. Each can be a card, pill, banner or off in Settings \u203a Overlay \u203a From the newer telemetry",
+    "Overlay: a quantum countdown at the top, and new alerts for an objective done, CrimeStat changes, a shield face down, hull below 25% and ship mode changes. Each can be a card, pill, banner or off in Settings › Overlay › From the newer telemetry",
     "Overlay: alerts wait while a game menu is open and show when you close it (can be turned off). An optional FPS / ping / server strip sits in the corner",
-    "New Pilot \u203a Session page: time spent on each activity this session, plus FPS, the 5% low, frame times, video memory, ping and the server's FPS and shard. Performance needs Game Telemetry Debug Info turned on in the game",
+    "New Pilot › Session page: time spent on each activity this session, plus FPS, the 5% low, frame times, video memory, ping and the server's FPS and shard. Performance needs Game Telemetry Debug Info turned on in the game",
     "Crew: if you both share your status, your org sees what you're doing and a \"Same shard\" tag when you're on the same server. Turning status sharing off clears it",
     "Live doesn't send any of this yet, so nothing changes there until it does"
   ],
   "0.4.1-beta.1": [
-    "Telemetry passphrase: newer Star Citizen builds (PTU now) ask for one. Copy it from the game's Options \u203a Comms, FOIP, VR & Head Tracking \u203a Game Telemetry Passphrase and paste it in Settings \u203a Setup \u203a Telemetry",
+    "Telemetry passphrase: newer Star Citizen builds (PTU now) ask for one. Copy it from the game's Options › Comms, FOIP, VR & Head Tracking › Game Telemetry Passphrase and paste it in Settings › Setup › Telemetry",
     "Each version (LIVE, PTU) keeps its own passphrase. It only goes to the game on your PC, never to Bastion's server, and never into bug reports",
     "If the passphrase is missing or was regenerated in the game, the Dashboard says so, with a button straight to the box"
   ],
   "0.4.0": [
-    "New look: a side rail for Pilot, Database, My org, Everyone and Calendar, with a live status card (in game or not, your ship and place, this session's aUEC and kills). Fold the page list away with \u00ab for more room",
+    "New look: a side rail for Pilot, Database, My org, Everyone and Calendar, with a live status card (in game or not, your ship and place, this session's aUEC and kills). Fold the page list away with « for more room",
     "Social Tools: sign in with Discord from your picture at the bottom of the rail. Set your profile picture and name, verify your RSI handle with a one-time code in your RSI bio, and turn on two-step sign-in with any authenticator app",
     "Orgs: Bastion reads your main org and affiliations from your RSI profile. Ask to set up your org; once it's approved you're its first admin",
     "My org: Home, Crew, member profiles, Fleet and Stats. You choose what your org sees in Sharing settings, and everything starts off. Your balance is never shared",
@@ -164,9 +185,9 @@
   "0.4.0-beta.9": [
     "New look: a side rail for Pilot, Database, My org, Everyone and Calendar, with each section's pages next to it",
     "A live status card on top: in game or not, your ship and place, and this session's aUEC and kills",
-    "Fold the page list away with \u00ab for more room; the rail keeps a mini status. Small windows fold it by themselves",
+    "Fold the page list away with « for more room; the rail keeps a mini status. Small windows fold it by themselves",
     "Report a bug is always at the bottom, and red dots and counts show new kills and unread trade chats",
-    "Social Tools is open to everyone on Beta updates (Settings \u203a Updates) to test",
+    "Social Tools is open to everyone on Beta updates (Settings › Updates) to test",
     "Authenticator apps now show Bastion as \"Bastion SC\""
   ],
   "0.4.0-beta.8": [
@@ -183,8 +204,8 @@
   ],
   "0.4.0-beta.6": [
     "Report a bug now sends straight to the developer (no Discord needed). Anonymous unless you choose to add your name, and you can still save it as a file",
-    "My reports in Settings \u203a Help & diagnostics shows what happened to reports you sent",
-    "Anonymous check-ins: a random install ID, version and Windows version, so the developer knows how many people use Bastion. Turn it off in Settings \u203a Help & diagnostics",
+    "My reports in Settings › Help & diagnostics shows what happened to reports you sent",
+    "Anonymous check-ins: a random install ID, version and Windows version, so the developer knows how many people use Bastion. Turn it off in Settings › Help & diagnostics",
     "Behind the scenes: an admin dashboard for the developer, locked behind two-step sign-in"
   ],
   "0.4.0-beta.5": [
@@ -219,7 +240,7 @@
     "Hangar: logging off with a ship out (in it, or left nearby) now counts it as stored where you were",
     "Hangar: ships you've flown that aren't in your list appear under Other ships you've flown, with where they are and a button to add them",
     "New ships and vehicles in the Hangar search and Ships tab: Anvil Auxilia, MISC Raptor, MISC Pelican, Greycat MFC and Origin M60. They're marked \"New: details to come\" until UEX lists them, then UEX's details are used",
-    "Database \u203a Shop has a Weapons tab next to Items and Armor, for personal and ship weapons with their ammo and attachments",
+    "Database › Shop has a Weapons tab next to Items and Armor, for personal and ship weapons with their ammo and attachments",
     "Pictures you've saved show straight away on every page, even online (some pages used to download a different size of the same picture first)",
     "Pictures you've already saved show straight away while you scroll the ship and item lists, many at once, instead of one after another",
     "Blueprints: names from the StarStrings translation mod now match (\"Mil/3/B Sedulity\", \"Ind/0/B BroadSpec-Go\"), and so do short names like \"Arclight\" for the Arclight Pistol",
@@ -233,7 +254,7 @@
     "Inventory: the freight elevator test feature from beta.3 is removed (the game doesn't log what's on the elevator, so it couldn't say much)"
   ],
   "0.3.11-beta.4": [
-    "Database \u203a Shop has a Weapons tab next to Items and Armor, for personal and ship weapons with their ammo and attachments",
+    "Database › Shop has a Weapons tab next to Items and Armor, for personal and ship weapons with their ammo and attachments",
     "Maker names from UEX show properly (\"Grey's Market\", not \"Grey&apos;s Market\") in the Hangar and the ship lookup, including ships you added before",
     "Transactions: mission rewards are labelled with the mission's name (\"Mission: Retake Boarded Vessel\") and have their own Missions category. Bastion matches the reward to the game's Contract Complete notice, including rewards from earlier in the same game session"
   ],
@@ -257,11 +278,11 @@
   ],
   "0.3.10": [
     "Updates now work end to end. If you're on 0.3.8 or older, install this version by hand once (there's no 0.3.9 release: its test builds became 0.3.10); after that Bastion updates itself (it installs when you close it, never mid-game)",
-    "Settings \u203a Updates says clearly when it couldn't check for updates, and why, with a Check again button",
+    "Settings › Updates says clearly when it couldn't check for updates, and why, with a Check again button",
     "In-game overlay: a card tells you when a Bastion update is ready",
     "In-game overlay is more reliable: turning it off and on quickly no longer makes it vanish, it catches up after being hidden, and it reloads itself if it ever stops updating",
     "In-game overlay: the session bar has its own position setting next to the cards, with a preview, and sample cards show in the game when you change where things go",
-    "The overlay's show/hide hotkey is now Alt+Shift+O (other apps' overlays use Ctrl+Shift+O). If you had the old one, it's moved over; you can pick any key in Settings \u203a In-game overlay",
+    "The overlay's show/hide hotkey is now Alt+Shift+O (other apps' overlays use Ctrl+Shift+O). If you had the old one, it's moved over; you can pick any key in Settings › In-game overlay",
     "The overlay hotkey tries again if another program (or the last Bastion still closing) was holding it, and Settings tells you if it still can't be used",
     "Transactions: repairs, refuels and rearms show as Ship services at the place you were landed, and a run of them reads as one visit you can open up",
     "Transactions: insurance claims show as Insurance claim with the ship's name",
@@ -274,14 +295,14 @@
     "Transactions: contracts that cost money to take (like salvage rights) show as Contract with the contract's name",
     "Transactions: click the tag on any transaction to change it (Shop, Ship services, Claim) when Bastion guessed wrong",
     "Bug reports and diagnostics are saved to your Downloads folder, not the Desktop (OneDrive often takes over the Desktop)",
-    "Settings \u203a Help: Make a bug report saves a small zip for the Discord bug-reports channel, with your name, other players' names, IDs, IP addresses and Windows user name taken out, and a look at it before it's saved",
-    "Settings \u203a Names & data: Download all pictures saves every item and ship picture so they show without internet",
+    "Settings › Help: Make a bug report saves a small zip for the Discord bug-reports channel, with your name, other players' names, IDs, IP addresses and Windows user name taken out, and a look at it before it's saved",
+    "Settings › Names & data: Download all pictures saves every item and ship picture so they show without internet",
     "Cargo Grids: boxes fill each grid, biggest first and then smaller ones in the gaps, with the count of each size",
-    "Cargo Grids: the Galaxy's cargo lift is 6 \u00d7 12 \u00d7 3 (216 SCU) for 5.0, making 792 SCU with the Cargo Module and rear hangar",
+    "Cargo Grids: the Galaxy's cargo lift is 6 × 12 × 3 (216 SCU) for 5.0, making 792 SCU with the Cargo Module and rear hangar",
     "The window buttons stay on the top bar in every theme, even in a narrow window"
   ],
   "0.3.8": [
-    "Commodities \u203a Sale estimate: list what's in your hold and see what it sells for, at the best place for each commodity and at the best single stop, with a warning when a terminal won't take that much",
+    "Commodities › Sale estimate: list what's in your hold and see what it sells for, at the best place for each commodity and at the best single stop, with a warning when a terminal won't take that much",
     "Blueprints: All with Everything now lists every blueprint (under your wanted ones and what you can craft), with Show more for long lists",
     "Blueprints: magazines and other ammo are under Ammo, not Weapons",
     "Cargo Grids: each grid can show a tag with its letter and SCU (the Grid SCU button turns them on or off), and turning the model no longer highlights the numbers on the boxes",
@@ -290,18 +311,18 @@
   "0.3.7": [
     "The app icon now matches your theme: red, green, teal, amber or cyan shield on the taskbar, tray, windows and pop-out",
     "Bastion's desktop and Start menu shortcuts follow the theme too (Windows can take a little while to show it)",
-    "Settings \u203a Appearance \u203a App icon: turn off \u201cMatch the theme\u201d to keep the red shield"
+    "Settings › Appearance › App icon: turn off “Match the theme” to keep the red shield"
   ],
   "0.3.6": [
-    "Keybinds now tells you where each bind is in the game: Options \u203a Keybindings \u203a Advanced Controls Customization \u203a its section (e.g. Flight - Quantum Travel)",
+    "Keybinds now tells you where each bind is in the game: Options › Keybindings › Advanced Controls Customization › its section (e.g. Flight - Quantum Travel)",
     "Each bind also gives its name, with a Copy button, and a single word to type into the game's own keybindings search",
-    "Where Bastion isn't sure of the section it says \u201cprobably\u201d; the game renames sections now and then, and its search always works",
-    "Searching Keybinds also finds section names, so \u201cQuantum Travel\u201d lists everything in that section"
+    "Where Bastion isn't sure of the section it says “probably”; the game renames sections now and then, and its search always works",
+    "Searching Keybinds also finds section names, so “Quantum Travel” lists everything in that section"
   ],
   "0.3.5": [
     "Lookup is now called Database, with the tabs Commodities, Ships, Shop, Refinery, Blueprints, Cargo Grids and Keybinds",
     "Ships and Shop are the two halves of the old Database page: ship lookup, and weapons, armor and gear with where to buy them",
-    "New Keybinds tab: search what you want to do (\u201clanding\u201d, \u201cquantum\u201d, \u201cmedpen\u201d) and see the key, whether it's tap or hold, and what else is on that key",
+    "New Keybinds tab: search what you want to do (“landing”, “quantum”, “medpen”) and see the key, whether it's tap or hold, and what else is on that key",
     "Keybinds reads what you've changed in the game (your keybindings file and exported layouts, read-only) and marks it, with the default it replaced",
     "Map view: your keyboard coloured by what each key does in each mode, or a grid of each stick's buttons, hats and axes",
     "Default keys come from the Star Citizen Wiki's controls guide (CC BY-SA 4.0). Patches can change them before Bastion's list is updated"
@@ -319,10 +340,10 @@
     "Settings save as you change them; there's no Save button any more",
     "Search settings by name, from the box at the top of the list",
     "Setup shows what still needs you (game folder, handle, telemetry) with the fix right there",
-    "A short tour for people opening Bastion for the first time: setup check, picking a look, and a quick look around. Replay it any time from Settings \u203a Help & diagnostics"
+    "A short tour for people opening Bastion for the first time: setup check, picking a look, and a quick look around. Replay it any time from Settings › Help & diagnostics"
   ],
   "0.3.2": [
-    "The overlay's session bar can go anywhere: any corner, top or bottom centre, or away from the pop-ups as before (Settings \u203a In-game overlay \u203a Session bar at). Pop-ups that share its spot start just past it"
+    "The overlay's session bar can go anywhere: any corner, top or bottom centre, or away from the pop-ups as before (Settings › In-game overlay › Session bar at). Pop-ups that share its spot start just past it"
   ],
   "0.3.1": [
     "Deaths are back in the Kill Feed. Since patch 4.4 the game doesn't log kills, so Bastion now reads what it does log: being downed and then respawning (a death on foot), being thrown out of a destroyed ship (a death in a ship, with who destroyed it and why), and being downed and then picked up (Revived)",
@@ -333,12 +354,12 @@
     "The overlay's Kills and deaths pop-ups include ships lost, ship kills and revives"
   ],
   "0.3.0": [
-    "Bastion now comes as a normal installer and updates itself from GitHub: it checks every few hours, downloads quietly and installs when you restart or close it, never mid-game. Settings \u203a Updates has Check now, Stable or Beta, and every version on GitHub. Updates are signed, and Bastion won't install one that doesn't match",
+    "Bastion now comes as a normal installer and updates itself from GitHub: it checks every few hours, downloads quietly and installs when you restart or close it, never mid-game. Settings › Updates has Check now, Stable or Beta, and every version on GitHub. Updates are signed, and Bastion won't install one that doesn't match",
     "New blueprint library: category tabs with how much of each you own, cards with the item's picture, and armor and clothing grouped into sets (Morozov-SH 3 of 4). The front page shows what you've starred as Wanted and what you can craft now from your stored materials",
     "Wanted blueprints: star the ones you're after. The side panel lists the contracts that can give the most of them, with mission data from the Star Citizen Wiki",
     "Catching up: import blueprints you already own from a list or another tracker's export (check the list first, undo later from History), or switch on Quick mark and click the ones you have",
     "Blueprint unlocks are recognised in any game language, and names the game sends that Bastion can't match are kept under History so you can say which blueprint they are",
-    "In-game overlay (Settings \u203a In-game overlay, off until you turn it on): pop-ups over the game for blueprints, wanted drops, completed sets, aUEC, refinery jobs and more, as cards, compact pills or banners, each one your choice or off, plus a session bar. It's Bastion's own see-through window: set the game to Borderless Windowed",
+    "In-game overlay (Settings › In-game overlay, off until you turn it on): pop-ups over the game for blueprints, wanted drops, completed sets, aUEC, refinery jobs and more, as cards, compact pills or banners, each one your choice or off, plus a session bar. It's Bastion's own see-through window: set the game to Borderless Windowed",
     "The default look's highlights are red instead of orange"
   ],
   "0.2.28": [
@@ -359,7 +380,7 @@
   ],
   "0.2.23": [
     "One Bastion for everyone: Bastion Admin is now just Bastion. Your settings, history, pictures and layouts came across, and the old Bastion Admin install was removed",
-    "When the game says GameplayPatriot is playing, Bastion asks at start-up whether to open in Admin mode or Public view. Switch any time with the tag by the logo or in Settings \u203a Admin mode"
+    "When the game says GameplayPatriot is playing, Bastion asks at start-up whether to open in Admin mode or Public view. Switch any time with the tag by the logo or in Settings › Admin mode"
   ],
   "0.2.22": [
     "LIVE and PTU: Bastion finds every Star Citizen install (LIVE, PTU, EPTU, Tech Preview) and follows the one you're playing. Click the version in the status bar to pick one instead",
@@ -377,7 +398,7 @@
     "Bastion now comes in two editions: the public one, with Social Tools marked coming soon, and the admin one (labelled Admin next to the org name)"
   ],
   "0.2.18": [
-    "Themes: pick a look in Settings \u203a Theme. Bastion (the default navy and red), Terminal, Teal Terminal, Industrial (amber cockpit screens) and MFD (cyan cockpit screens)",
+    "Themes: pick a look in Settings › Theme. Bastion (the default navy and red), Terminal, Teal Terminal, Industrial (amber cockpit screens) and MFD (cyan cockpit screens)",
     "The theme switches straight away, applies to the pop-out too, and is remembered next time"
   ],
   "0.2.17": [
@@ -392,7 +413,7 @@
     "Combat shows a chart of kills and deaths across the last day, and transactions are easier to read"
   ],
   "0.2.15": [
-    "Lookup \u203a Market is now called Commodities"
+    "Lookup › Market is now called Commodities"
   ],
   "0.2.14": [
     "Cargo Grids: boxes show their size on every side (all but 1 SCU), and the blue grid outline now only marks empty space"
@@ -408,11 +429,11 @@
     "Scroll in the 3D view to zoom"
   ],
   "0.2.10": [
-    "Cargo Grids: set the most boxes of any size to use (for example 4 \u00d7 32 SCU). Bastion packs those first, then fills the space left with smaller boxes, and says if your boxes won't all fit",
+    "Cargo Grids: set the most boxes of any size to use (for example 4 × 32 SCU). Bastion packs those first, then fills the space left with smaller boxes, and says if your boxes won't all fit",
     "Each box size has its own colour in the 3D view"
   ],
   "0.2.9": [
-    "New: Lookup \u203a Cargo Grids. Every ship's cargo grids in 3D, from the Star Citizen Wiki. Drag to turn the view, show boxes of any size and see how many fit in each grid",
+    "New: Lookup › Cargo Grids. Every ship's cargo grids in 3D, from the Star Citizen Wiki. Drag to turn the view, show boxes of any size and see how many fit in each grid",
     "Boxes keep their height and only turn flat on the floor, the way they do in the game",
     "Ships marked with a diamond have a real layout that places the grids where they sit in the ship"
   ],
@@ -436,17 +457,17 @@
   ],
   "0.2.3": [
     "Blueprints you receive are marked owned automatically: Bastion reads the game's \"Received Blueprint\" notifications in Game.log and pops up a message when you get one",
-    "On first start Bastion also scans your old logs (Game.log and logbackups) for blueprints you've already received. Blueprints \u203a Scan old logs runs it again",
+    "On first start Bastion also scans your old logs (Game.log and logbackups) for blueprints you've already received. Blueprints › Scan old logs runs it again",
     "Your own I own this blueprint switch still wins over the logs"
   ],
   "0.2.2": [
-    "New: Lookup \u203a Blueprints, laid out like the in-game fabricator, with every crafting blueprint from the Star Citizen Wiki",
+    "New: Lookup › Blueprints, laid out like the in-game fabricator, with every crafting blueprint from the Star Citizen Wiki",
     "Craft: search the library, filter by type or owned only, mark blueprints you own, and see each material's amount and minimum quality, where to get the blueprint and the craft time",
     "Drag a quality slider for each material (or set them all) and watch how the stats change, using the Wiki's quality figures",
     "Dismantle: see what your stored items give back and roughly what that's worth, or search by material to find every item that returns it"
   ],
   "0.1.45": [
-    "Type your game version in Settings \u203a Game (for example 4.10.3 LIVE) and the status bar shows exactly that. Leave it empty to use the version from Game.log",
+    "Type your game version in Settings › Game (for example 4.10.3 LIVE) and the status bar shows exactly that. Leave it empty to use the version from Game.log",
     "The version in the status bar is now a small pill with a LIVE or PTU tag, and the live-version check from UEX is gone"
   ],
   "0.1.44": [
@@ -462,7 +483,7 @@
   ],
   "0.1.41": [
     "Refinery: every commodity now keeps the same share for each method: 45% (High yield), 38.25% (Moderate) or 31.5% (Low)",
-    "The station's bonus now multiplies the yield (Corundum at HUR-L2: 45% \u00d7 1.01 = 45.45%, matching your terminal exactly)",
+    "The station's bonus now multiplies the yield (Corundum at HUR-L2: 45% × 1.01 = 45.45%, matching your terminal exactly)",
     "Materials whose quotes keep a different share (construction materials so far) use a factor learned from your quotes, shown under the methods table"
   ],
   "0.1.40": [

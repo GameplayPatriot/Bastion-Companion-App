@@ -262,6 +262,7 @@ pre.raw { background: var(--bg-2); border: 1px solid var(--line); border-radius:
 .toast { background: var(--panel-2); border: 1px solid var(--line); border-left: 3px solid var(--blue); padding: 10px 14px; border-radius: 8px; max-width: 380px; box-shadow: 0 8px 24px rgba(0,0,0,.35); animation: in .18s ease-out; }
 .toast.error { border-left-color: var(--red); }
 .toast.good { border-left-color: var(--green); }
+.toast.warn { border-left-color: var(--amber); }
 @keyframes in { from { transform: translateY(8px); opacity: 0; } }
 
 ul.steps { margin: 6px 0 0; padding-left: 18px; color: var(--muted); }

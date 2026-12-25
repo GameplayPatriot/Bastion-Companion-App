@@ -84,6 +84,8 @@ pub struct Settings {
     pub overlay: Overlay,
     /// AFK warning (Settings › AFK warning): off until turned on.
     pub afk: Afk,
+    /// Helmet reminder (Settings › AFK & reminders).
+    pub helmet: HelmetReminder,
     /// Sounds (Settings › Sounds): short chimes Bastion plays itself.
     pub sounds: Sounds,
     /// Share refinery orders you log (Industrial › Refinery timers) anonymously,
@@ -145,6 +147,7 @@ impl Default for Settings {
             update_channel: "stable".into(),
             overlay: Overlay::default(),
             afk: Afk::default(),
+            helmet: HelmetReminder::default(),
             sounds: Sounds::default(),
             refinery_share: false,
             touch: Touch::default(),
@@ -196,6 +199,26 @@ impl Default for Touch {
 /// while, warn before the game's AFK kick. Bastion only learns which program
 /// is in front and the seconds since the last input (never which key), and
 /// never presses anything itself.
+/// Remind you to put your helmet on (from Game.log: the game logs when a
+/// helmet goes onto your head or onto the hook at your hip).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct HelmetReminder {
+    pub on: bool,
+    /// When you leave a station or city (its armistice zone).
+    pub leave_armistice: bool,
+    /// When your ship is delivered to the pad or hangar.
+    pub ship_out: bool,
+    /// Also when it's on your hip (off: only when you have none on you).
+    pub hip: bool,
+}
+
+impl Default for HelmetReminder {
+    fn default() -> Self {
+        HelmetReminder { on: true, leave_armistice: true, ship_out: true, hip: true }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Afk {
@@ -242,13 +265,15 @@ pub struct Sounds {
     pub pickup: bool,
     pub friend: bool,
     pub blueprint: bool,
+    /// Helmet reminder.
+    pub helmet: bool,
     /// Interface sounds (tabs, buttons, switches, menus, search): off until turned on.
     pub ui: bool,
 }
 
 impl Default for Sounds {
     fn default() -> Self {
-        Sounds { on: true, volume: 60, style: "holo".into(), idle: true, goal: true, pickup: true, friend: true, blueprint: true, ui: false }
+        Sounds { on: true, volume: 60, style: "holo".into(), idle: true, goal: true, pickup: true, friend: true, blueprint: true, helmet: true, ui: false }
     }
 }
 
@@ -314,7 +339,7 @@ pub struct Overlay {
     pub upgraded: u32,
 }
 
-pub const OVERLAY_EVENTS: [(&str, &str); 22] = [
+pub const OVERLAY_EVENTS: [(&str, &str); 23] = [
     // Contracts (Game.log, and the newer telemetry)
     ("contract_new", "card"),
     ("objective", "card"),
@@ -340,6 +365,7 @@ pub const OVERLAY_EVENTS: [(&str, &str); 22] = [
     ("quantum", "off"),
     ("hourly", "off"),
     ("update", "card"),
+    ("helmet", "banner"),
 ];
 
 impl Default for Overlay {
