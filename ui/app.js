@@ -139,6 +139,26 @@ function throttledRefresh() {
 
 // Coalesce bursts of updates into one redraw.
 let renderQueued = false;
+// While a slider is held, redraws wait until it's let go: a redraw mid-drag
+// replaces the slider and the drag stops (live game events redraw often).
+let SLIDING = false;
+const slideHeld = new Set();
+function holdWhileSliding(fn) {
+  if (!SLIDING) return false;
+  slideHeld.add(fn);
+  return true;
+}
+addEventListener("pointerdown", (e) => { if (e.target.matches?.("input[type=range]")) SLIDING = true; }, true);
+for (const ev of ["pointerup", "pointercancel", "blur"]) {
+  addEventListener(ev, () => {
+    if (!SLIDING) return;
+    SLIDING = false;
+    const fns = [...slideHeld];
+    slideHeld.clear();
+    setTimeout(() => fns.forEach((f) => f()), 0);
+  }, true);
+}
+
 function render() {
   if (renderQueued) return;
   renderQueued = true;
@@ -148,6 +168,7 @@ function render() {
 
 function renderNow() {
   if (REPORT) return; // the report form draws itself
+  if (holdWhileSliding(renderNow)) return;
   const fn = TOUCH ? touchView : MINI ? miniView : PAGES[S.page] || PAGES.dashboard;
   const scroll = $("#main").scrollTop;
   $("#main").replaceChildren(...[SIDE ? null : accountBar(), fn()].filter(Boolean));
@@ -9236,6 +9257,7 @@ PAGES.blueprints = () => {
   }
 
   function draw() {
+    if (holdWhileSliding(draw)) return;
     drawHeader();
     setKids(body, BP.mode === "craft" ? (BP.view === "library" ? libraryView() : craftView()) : dismantleView());
   }
