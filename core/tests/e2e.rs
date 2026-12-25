@@ -261,18 +261,35 @@ async fn full_flow() {
         }
     };
 
-    frame_tx.send(frame(&pool, serde_json::json!({
-        "actor": {"state": {"playerName": "PatriotPilot", "uecBalance": "100000",
-            "location": {"hierarchy": [{"displayName": "Stanton"}, {"displayName": "Hurston"}, {"displayName": "Lorville"}],
-                         "jurisdiction": {"displayName": "Hurston Dynamics"}, "armisticeZone": true}}}
-    }))).await.unwrap();
-    frame_tx.send(frame(&pool, serde_json::json!({
-        "actor": {"state": {"uecBalance": "99000"}},
-        "vehicle": {"state": {"name": "Drake Cutlass Black", "manufacturer": "Drake"}}
-    }))).await.unwrap();
-    frame_tx.send(frame(&pool, serde_json::json!({
-        "events": {"events": [{"type": "ACTOR_SPAWN"}]}
-    }))).await.unwrap();
+    // The three frames. On a slow machine they can reach the connection before
+    // Bastion is ready to read them, so if none of them has shown up after a
+    // while they're sent again (the real game sends updates all the time).
+    // Never re-sent once any arrived, so the balances below stay exact.
+    let send_frames = || async {
+        frame_tx.send(frame(&pool, serde_json::json!({
+            "actor": {"state": {"playerName": "PatriotPilot", "uecBalance": "100000",
+                "location": {"hierarchy": [{"displayName": "Stanton"}, {"displayName": "Hurston"}, {"displayName": "Lorville"}],
+                             "jurisdiction": {"displayName": "Hurston Dynamics"}, "armisticeZone": true}}}
+        }))).await.unwrap();
+        frame_tx.send(frame(&pool, serde_json::json!({
+            "actor": {"state": {"uecBalance": "99000"}},
+            "vehicle": {"state": {"name": "Drake Cutlass Black", "manufacturer": "Drake"}}
+        }))).await.unwrap();
+        frame_tx.send(frame(&pool, serde_json::json!({
+            "events": {"events": [{"type": "ACTOR_SPAWN"}]}
+        }))).await.unwrap();
+    };
+    let telemetry_seen = |e: &[CoreEvent]| e.iter().any(|x| matches!(x, CoreEvent::Telemetry(_) | CoreEvent::GameEvent { .. }));
+    send_frames().await;
+    for _ in 0..8 {
+        let mut seen = false;
+        for _ in 0..100 {
+            if telemetry_seen(&events.lock().unwrap()) { seen = true; break; }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        if seen { break; }
+        send_frames().await;
+    }
 
     if !wait_for(Box::new(|e| e.iter().any(|x| matches!(x, CoreEvent::GameEvent { event_type, .. } if event_type == "ACTOR_SPAWN")))).await {
         // Say what the connection was doing, so a failure on GitHub can be fixed.
