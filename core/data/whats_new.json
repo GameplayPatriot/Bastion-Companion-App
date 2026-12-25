@@ -1,4 +1,7 @@
 {
+  "0.4.3-beta.9": [
+    "New: a clock on the overlay's session bar (Settings \u203a In-game overlay \u203a Session bar, off until you turn it on). Your PC's time over the game, so you don't need to alt-tab. Pick 12-hour, 24-hour or like Windows, put it first or last on the bar, add the time in UTC for org events, and keep the bar up for the clock in menus and loading screens"
+  ],
   "0.4.3-beta.8": [
     "Fixed: tab hover animations. Flicker on, Scan sweep, Signal glitch and Sonar ping kept restarting or cutting off, because the bottom bar was rebuilt every time a page updated. It's now only rebuilt when something on it changes. The previews in Settings \u203a Navigation no longer jump or reset either: each one plays its own animation, and Settings waits to update while you're pointing at them"
   ],

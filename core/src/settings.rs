@@ -280,6 +280,16 @@ pub struct Overlay {
     pub bar_at: String,
     /// Hide it when Star Citizen isn't the window in front.
     pub game_front_only: bool,
+    /// A clock (the PC's own time) on the session bar.
+    pub clock: bool,
+    /// "auto" (follows Windows), "12" or "24".
+    pub clock_format: String,
+    /// "first" or "last" on the bar.
+    pub clock_pos: String,
+    /// Also show the time in UTC.
+    pub clock_utc: bool,
+    /// Keep the bar up for the clock alone (menus, loading screens).
+    pub clock_keep: bool,
     /// aUEC pop-ups only for amounts at least this big.
     pub money_min: i64,
     /// Each kind of pop-up: "default" (the style above), "card", "compact", "banner" or "off".
@@ -342,6 +352,11 @@ impl Default for Overlay {
             session_bar: true,
             bar_at: "auto".into(),
             game_front_only: true,
+            clock: false,
+            clock_format: "auto".into(),
+            clock_pos: "first".into(),
+            clock_utc: false,
+            clock_keep: true,
             money_min: 1000,
             events: OVERLAY_EVENTS.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
             quantum_countdown: true,

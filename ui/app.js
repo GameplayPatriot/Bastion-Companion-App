@@ -7753,6 +7753,15 @@ function overlayCard(s) {
       ]) : null,
       o.on ? sgroup("Session bar and hotkey", [
         srow("Session bar", swO("session_bar", "Session bar"), "Play time, aUEC this session, where you are, Armistice"),
+        ...(o.session_bar ? [
+          srow("Clock on the session bar", swO("clock", "Clock on the session bar"), "Your PC's time, so you can see it without alt-tabbing"),
+          ...(o.clock ? [
+            srow("Clock format", segO("clock_format", [["auto", "Like Windows"], ["12", "12-hour"], ["24", "24-hour"]], "Clock format")),
+            srow("Clock on the bar", segO("clock_pos", [["first", "First"], ["last", "Last"]], "Clock position")),
+            srow("Also show UTC", swO("clock_utc", "Also show UTC"), "Handy for org events across time zones"),
+            srow("Keep the bar up for the clock", swO("clock_keep", "Keep the bar up for the clock"), "In menus and loading screens too, when there's nothing else to show"),
+          ] : []),
+        ] : []),
         srow("Show or hide it", el("input", { value: o.hotkey || "", placeholder: "Alt+Shift+O", style: "width:160px", "aria-label": "Overlay hotkey",
           onchange: (e) => { o.hotkey = e.target.value.trim(); save(true); setTimeout(checkKey, 800); } }), "A hotkey that works while you play"),
         keyProblem,
