@@ -403,7 +403,9 @@ async function checkJobs() {
     if (!ready(j) || jobsSeen.has(j.id)) continue;
     jobsSeen.add(j.id);
     const where = j.terminal || j.station || j.location || "";
-    popup("refinery", { icon: "flask", color: "blue", kicker: "Refinery", title: "Refinery job ready", sub: [j.material, where].filter(Boolean).join(" · "), pill: "Refinery ready", pillSub: where });
+    const mats = (j.materials || []).map((m) => String(m.name || "").replace(/\s*\((raw|ore)\)/i, "")).filter(Boolean);
+    const what = [j.out_scu ? `${j.out_scu} SCU` : "", mats.length > 2 ? `${mats.slice(0, 2).join(", ")} +${mats.length - 2}` : mats.join(", ") || j.material || ""].filter(Boolean).join(" ");
+    popup("refinery", { icon: "flask", color: "blue", kicker: "Refinery", title: "Refinery job ready", sub: [what, where].filter(Boolean).join(" · "), pill: "Refinery ready", pillSub: where });
   }
 }
 
