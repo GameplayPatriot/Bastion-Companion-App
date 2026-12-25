@@ -4,6 +4,10 @@ A desktop companion app for Star Citizen, built in Rust with [Tauri 2](https://t
 
 It only **reads**: the game's own telemetry stream, `Game.log` and your keybindings file. It never touches game memory, injects anything or sends anything to the game. The one file it writes is `user.cfg`, to add the telemetry line, and only when you ask it to.
 
+![Bastion's dashboard](docs/screenshots/dashboard.png)
+
+*Pictures in this README come from the demo version, with made-up data.*
+
 > **Bastion is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games.** It is a free, fan-made tool for Star Citizen, with no ads, paid features or paywalls. Star Citizen is a trademark of Cloud Imperium Games.
 
 ## Your data and privacy
@@ -13,6 +17,7 @@ Read this before installing.
 - **What stays on your PC:** everything Bastion reads from the game (its telemetry, `Game.log` and keybindings) and everything it works out from them (your history, transactions, inventory, settings). The game's telemetry never leaves your PC.
 - **Social Tools (optional, off until you sign in):** if you sign in with Discord, Bastion's server keeps your profile (name, picture, RSI handle if you verify it), your org membership, trade posts and messages, and calendar events. Status sharing is off until you turn it on; when on, your org sees whether you're in game and the place from your `Game.log`. Nothing from the telemetry is shared. Your aUEC is never shared.
 - **Anonymous check-ins:** while it runs, Bastion tells its server every few hours that an install is in use (counted once a day), with a random install ID, Bastion's version, the game channel (LIVE or PTU) and the Windows version. Nothing that identifies you. Turn it off in Settings › Help & diagnostics.
+- **Refinery order sharing (optional, off until you turn it on):** in Industrial › Refinery Timers you can share the refinery orders you log, to make everyone's refinery calculator more exact. Only the numbers you type in from the terminal (refinery, method, material, amounts, cost, time, bonus) and the date are shared, never your name, handle, org, location or anything from the telemetry. It needs Social Tools sign-in so you can remove everything you shared at any time.
 - **Bug reports:** only sent when you choose to. They include your recent `Game.log`, Bastion's own log and any screenshots you add (sent as they are), with your UEX token, telemetry passphrase and personal details removed. They go to Bastion's server (kept 90 days) and to the developer's private Discord channel, where only the developer can read them.
 - **Deleting your data:** Social Tools › Sharing settings › **Delete account** removes everything Bastion's server keeps about you, at once. Uninstalling and deleting `%APPDATA%\com.patriotindustries.bastion\` removes everything on your PC.
 - **Limits:** Bastion only knows what the game writes to `Game.log` and sends through its telemetry. Some things the game doesn't share (for example who killed you on foot since patch 4.4, or where a hauling contract's cargo is picked up), and the newer telemetry fields only come from game versions that send them.
@@ -37,35 +42,35 @@ Bastion reads the game's telemetry with CIG's official telemetry schema from the
 ## What it does
 
 **Pilot**
-- **Dashboard**: where you are (system › planet › city, jurisdiction, Armistice), your wallet with a graph for the session, your ship and vitals, this session's play time and aUEC per hour, recent transactions, deaths and your equipped gear.
+- **Dashboard**: where you are (system › planet › city, jurisdiction, Armistice), your wallet with a graph for the session, your ship and vitals, this session's play time and aUEC per hour, recent transactions, deaths and your equipped gear (with where your helmet is).
 - **Transactions**: every change in your aUEC balance with where you were and what you were flying. Filter by this game session, 24 hours, 7 days or all; add notes; export to CSV.
 - **Kill Feed**: your deaths (on foot and in ships), revives, ships you lost and ships you destroyed or disabled. Since patch 4.4 the game doesn't log who killed whom, so player and NPC kills can't be counted.
-- **Inventory**: your places down the left (All items, what's on you, each station, Lost on death) and a table of items for whatever you pick. All items shows every place an item is in, with a total; a station shows what's there and where else you have the same thing. Filter by type, sort, search, add items by hand.
+- **Inventory**: every place you keep things, what's in each, and every place an item is in.
 - **Hangar**: your ships, plus ones you've flown recently that you can add with one click.
-- **Contracts**: every contract you've taken this game session with its objectives ticked off as you go, the one you track in game, and the ones that ended (completed, abandoned, failed) with the reward. Add one to the Route Planner in one click.
-- **Session**: time spent on each activity, plus FPS, frame times, video memory, ping and the server's performance (needs Game Telemetry Debug Info turned on in the game).
-- **Route Planner**: enter your hauling missions and get the order of stops.
+- **Contracts**: every contract you've taken this game session with its objectives ticked off as you go. Add one to the Route Planner in one click.
+- **Session** and **Route Planner**: time on each activity and performance; the order of stops for your hauling missions.
+
+**Database**
+- **Ships**, **Shop** (weapons, armor, clothing, gear), **Blueprints** (what you own, what you can craft now, which contracts give the ones you want), **Cargo Grids** (every ship's grids in 3D), **Keybinds** (find any key and where it is in the game's menus) and **Wikelo** (every Wikelo contract, what he wants and how much you already have).
+
+**Industrial**
+- **Mining Codex**: every mineable material, its best sell price, what you hold, what's refining, the Wikelo goals that need it and the blueprints that use it.
+- **Commodities**: where to buy and sell, and what a whole hold sells for.
+- **Refinery Calculator**: compares every refining method for a load.
+- **Refinery Timers**: log the real order from the terminal and Bastion times it, tells you when it's ready and learns from it.
 
 **Social Tools** (optional, sign in with Discord)
 - **Profiles** with RSI handle verification, **friends**, your **org** (crew, fleet, stats), a **trade board** with private chats, and a **calendar** of game and org events. Everything you share starts off and is up to you (Sharing settings), and you can delete your account there.
 
-**Database**
-- **Commodities**: where to buy and sell any commodity. **Sale estimate**: list what's in your hold (several commodities) and see what it sells for at the best place for each, and at the best single stop.
-- **Ships**: every ship with pictures, stats, where to buy or rent, and Wikelo rewards.
-- **Shop**: weapons, armor, clothing and gear, with stats and where to buy.
-- **Refinery**: compares every refining method for a load; tracks your jobs.
-- **Blueprints**: a library of every blueprint, what you own, what you can craft now, and which contracts give the ones you want.
-- **Cargo Grids**: every ship's cargo grids in 3D, how many boxes of each size fit, and each grid's SCU.
-- **Keybinds**: search any action for its key and where it is in the game's keybinding menu, with your own changes, your sticks, and a keyboard map.
-
 **Also**
-- **In-game overlay**: pop-ups over the game (blueprints, ships lost, aUEC, Armistice, contracts accepted and objectives done, CrimeStat, shields and hull, and more), a quantum travel countdown and a session bar.
+- **In-game overlay**: pop-ups over the game (blueprints, ships lost, aUEC, Armistice, contracts, CrimeStat, shields and hull, refinery jobs ready, AFK and helmet reminders), a quantum travel countdown and a session bar with an optional clock.
+- **AFK warning** before the game's idle kick, and a **helmet reminder** when you head out without it on.
+- **Sounds** for the moments that matter, with your own sound files if you like, and quiet interface sounds (both can be turned off).
+- **Alt accounts**: each RSI account keeps its own history.
+- **Touch screen**: a dashboard for a second display, a tablet or a touch monitor.
 - **Pop-out**: a small always-on-top window with your location and wallet (Alt+Shift+P).
-- **Themes**: Bastion, Terminal, Teal Terminal, Industrial and MFD. The app icon follows the theme.
-- **First-run tour**: a short tour for new users; replay it from Settings › Help & diagnostics.
+- **Themes**: eleven of them, and the app icon follows the theme.
 - **Updates itself** from GitHub releases.
-
-*Each page's section further down has a picture of it (from the demo version, with made-up data).*
 
 ## Where the data comes from
 
@@ -78,7 +83,10 @@ Bastion reads the game's telemetry with CIG's official telemetry schema from the
 | Deaths, revives, ships lost and destroyed | `Game.log` (see "Deaths and ships") |
 | Transactions | Telemetry balance changes, labelled with the item when Game.log has a matching shop line |
 | Inventory | `Game.log` inventory moves (store, move, equip) and shop buys/sells; items can be added by hand |
-| Equipped gear | `Game.log` (`AttachmentReceived` lines) |
+| Equipped gear, where your helmet is | `Game.log` (`AttachmentReceived` lines) |
+| AFK warning | Windows' idle time and which program is in front (never which key) |
+| Wikelo contracts | [Star Citizen Wiki](https://starcitizen.tools) |
+| Shared refinery orders | Players who chose to share (terminal numbers only), through Bastion's server |
 | Your keybindings | The game's `actionmaps.xml` and exported layouts (read-only) |
 | Default keybinds | [Star Citizen Wiki, Guide:Controls](https://starcitizen.tools/Guide:Controls) (CC BY-SA 4.0), bundled |
 | Item names, pictures, blueprints, cargo grid sizes | [Star Citizen Wiki API](https://api.star-citizen.wiki) |
@@ -157,7 +165,9 @@ App data (settings, transactions, deaths, inventory, fleet) is stored in `%APPDA
 
 ## Layout and search
 
-Pilot and Database are tabs across the top; the pages of the open tab are listed under it, and each tab remembers its last page. Settings and the pop-out window are the icons at the top right. The bar along the bottom shows Telemetry and Game.log status, your ship, Armistice and place, refinery jobs and your handle.
+![The Industrial tab's pages](docs/screenshots/navigation.png)
+
+The sections (Pilot, Database, Industrial, My org, Everyone, Calendar) sit along the bottom of the window. Click one and its pages pop up above it, each with an icon and a line on what it's for; pick a page and the pop-up closes, or click anywhere else or press Esc. Settings is the last tab. Settings › Navigation offers a side rail, a folding sidebar or one big menu instead, a list or grid for the pop-up, and hover animations for the tabs. The bar along the very bottom shows Telemetry and Game.log status, your ship, Armistice and place, refinery jobs and your handle.
 
 The window has no Windows title bar: the top bar takes its place. Drag the window by any empty part of it, double-click to maximise, and use the buttons at the top right to minimise, maximise or close. Edge snapping and Win + arrow keys still work.
 
@@ -167,15 +177,13 @@ The window has no Windows title bar: the top bar takes its place. Drag the windo
 
 ![Settings](docs/screenshots/settings.png)
 
-Settings has its categories down the left (Setup, Appearance, In-game overlay, Window & pop-out, Updates, Names & data, Help & diagnostics, Advanced), each with how it's set at a glance, and one category at a time on the right. Changes save as you make them; there's no Save button. The search box at the top finds any setting by name. Setup lists what still needs you (game folder, handle, telemetry) with the fix next to it.
+Settings is one page you can scroll. The index on the left is grouped (Look & feel, In the game, Data & accounts, Help) and follows you as you scroll; click a section to jump to it. Each section's header says how many settings it has and how many you've changed, and the filters at the top show everything, only what you've changed, or what still needs you. Changes save as you make them; there's no Save button. The box at the top left finds any setting by name.
 
 ## First-run tour
 
 New installs (`welcome_done` false) get a short tour (`startTour` in `ui/app.js`): a welcome, a setup check with a button to turn telemetry on, theme and start-up screen, then spotlights on the Dashboard, the page tabs, search, the Blueprint library and the pop-out, and a last step with shortcuts to try. Esc skips, the arrow keys move; spotlights whose part of the app isn't there are skipped. Replay it from Settings › Help & diagnostics › **Replay the tour**. In the browser demo, add `?welcome`.
 
 ## Dashboard
-
-![Dashboard](docs/screenshots/dashboard.png)
 
 Pilot › Dashboard: a Now column with location (and badges), wallet with a balance graph for the session, ship (with its SCU from UEX) and vitals, then quick links (Commodities, Refinery, Cargo Grids opened on your ship, Blueprints with any received this session), combat over the last 24 hours, this session (time played, places visited, aUEC per hour), recent transactions, the kill feed and equipped gear. The session comes from Game.log (`state.session`: `started_at`, `places`, `blueprints`) and resets with each new game session.
 
@@ -207,11 +215,11 @@ Pilot › Inventory: places down the left (All items with a total, what's on you
 - Filter by type (Weapons, Armor, Tools & medical, Ammo, Consumables, Other; `item_type` in `core/src/stash.rs`), sort by name, type, count or when it last moved, and search.
 - The game logs moves, not lists, so stashes fill in as you store, move, buy or equip things. When you die, what was in your backpack and armor moves to Lost on death until you click Got it back / Gone. A new patch asks whether your stashes were wiped.
 
-## Database
+## Commodities, Ships and Shop
 
-![Commodities › Sale estimate](docs/screenshots/sale-estimate.png)
+![Commodities](docs/screenshots/commodities.png)
 
-Database › Commodities shows where to buy and sell each commodity. Its **Sale estimate** view (`cargoEstimate` in `ui/app.js`) takes what's in your hold (commodity + SCU, several lines) and shows the best place to sell each, and the best single stop for all of it (terminals ranked by how many of your commodities they buy, then total), optionally within one system. It warns when a load is bigger than the terminal's reported demand (`scu_sell`). Prices are UEX community reports and change through the day.
+Industrial › Commodities shows where to buy and sell each commodity. Its **Sale estimate** view (`cargoEstimate` in `ui/app.js`) takes what's in your hold (commodity + SCU, several lines) and shows the best place to sell each, and the best single stop for all of it (terminals ranked by how many of your commodities they buy, then total), optionally within one system. It warns when a load is bigger than the terminal's reported demand (`scu_sell`). Prices are UEX community reports and change through the day.
 
 Database › Ships (page id `dbships`) and Database › Shop (page id `shop`, with an Items / Armor switch) share one page; each keeps its own open tabs, and the old page id `database` opens Shop. Ships lists every ship with its Wiki picture, filters for Wikelo rewards and your hangar, and manufacturers; each ship opens in a tab with prices, rentals and Wikelo contracts. Shop lists items by category (UEX Corp categories; armor under Armor). Paint and colour editions are grouped under one tile per base item, and the item's tab has an Edition toggle. Click an item to open it in its own tab, with its picture, description, the key stats for its type (DPS, rate of fire, range and magazine for weapons; damage reduction, weight class, temperature range and slot for armor), fire modes and attachment slots, and where to buy or sell it. Your fleet is Pilot › Hangar; its Details button opens the ship in Database › Ships.
 
@@ -221,6 +229,12 @@ Database › Ships (page id `dbships`) and Database › Shop (page id `shop`, wi
 ### Wikelo ships
 
 Ship lookup marks ships you can earn from Wikelo (badge and a "Wikelo" filter) and lists the contract and reward. The list is built in (`core/data/wikelo_ships.json`), taken from the Star Citizen Wiki's Wikelo page in December 2026. Wikelo's contracts change between patches, so update that file when they do.
+
+## Wikelo
+
+![Wikelo](docs/screenshots/wikelo.png)
+
+Database › Wikelo lists every Wikelo contract (from the Star Citizen Wiki) with what he wants for it, how much of each item is already in your inventory and where it is. Mark rewards as goals to get one shopping list for all of them; Bastion tells you (with a sound, if you like) when everything for a goal is in your inventory, and when you pick up an item a goal needs.
 
 ## Blueprints
 
@@ -242,17 +256,34 @@ Library: category tabs (Armor, Clothing, Weapons, Tools, Ammo, Ship components, 
 
 Stats come from the blueprint's slots (the Wiki's `aspects`); each slot's material quality moves the stat modifiers, applied to the crafted item's base stat (`GET /api/items/{output_item_uuid}`). Dismantle: Items I own matches your stored items to blueprints; Material search lists what items give back; "Worth" uses UEX average sell prices.
 
-## Refinery
+## Industrial
+
+### Mining Codex
+
+![Mining Codex](docs/screenshots/mining-codex.png)
+
+Industrial › Mining Codex lists every mineable material (ship, ROC and hand mining), with a search and filters. Pick one for what it's mined with, its best sell price raw and refined (UEX), how much you hold and where, any refinery job that has it, the Wikelo goals that need it and every blueprint that uses it, with whether you own it, want it or can craft it now.
+
+### Refinery calculator
+
+![Refinery calculator](docs/screenshots/refinery.png)
+
 
 **All Refinery figures are rough estimates.** The refinery terminal's own numbers are the ones that count.
 
-Database › Refinery: pick a refinery and enter each material and amount (as the terminal lists them). Bastion compares all nine methods: refining time, fee, yield and SCU out, tagging the most SCU, the fastest and the best per hour among high-yield methods.
+Industrial › Refinery Calculator: pick a refinery and enter each material and amount (as the terminal lists them). Bastion compares all nine methods: refining time, fee, yield and SCU out, tagging the most SCU, the fastest and the best per hour among high-yield methods.
 
 - Yield: every commodity keeps the same share for each method: 45% (High yield methods), 38.25% (Moderate) or 31.5% (Low). The station's bonus for the commodity (UEX `refineries_yields`) multiplies it. Materials whose saved quotes keep a different share get a factor learned from those quotes.
 - Each method has a fixed time multiplier (XCR 0.5, Cormack 1, Gaskin 2, Kazen 3, Electrostarolysis 4, Pyrometric 8, Thermonatic 12, Ferron 16, Dinyx 48), and the fee grows with the amount by cost tier.
 - **Save a real quote** (`refinery_quotes.json`) sets the time and fee scale; quotes at the chosen refinery are preferred, since workload changes time and fee. Each number says where it comes from.
 - "Best refineries for this load" ranks refineries by the extra SCU their bonuses give your materials.
-- "I started this job · track it" saves the job; the page shows time left, and Bastion pops up a notice when it's ready.
+- Orders other players chose to share count too, after odd ones are left out, and the page says how many it used.
+
+### Refinery timers
+
+![Refinery timers](docs/screenshots/refinery-timers.png)
+
+Industrial › Refinery Timers: copy the order from the refinery terminal when you confirm it (refinery, method, each material's QTY and YIELD in cSCU, cost and the terminal's processing time). Bastion times it with the terminal's own time, shows it with time left, and tells you when it's ready, in the app and on the overlay. Each material is saved as a quote, so the calculator gets more exact. Sharing your orders anonymously to help everyone's calculator is off until you turn it on (see [Your data and privacy](#your-data-and-privacy)).
 
 ## Cargo Grids
 
@@ -284,6 +315,16 @@ Settings › In-game overlay (off by default). It's a second window (`ui/overlay
 
 Each kind of pop-up uses the default style (card, compact pill or banner), its own style, or is off. Cards and pills stack in a corner (newest first, three at most); banners show at the top or bottom centre. The session bar (play time, aUEC, location, Armistice) can sit in any corner or centred at the top or bottom. Test a card / pill / banner sends a sample.
 
+## AFK warning and helmet reminder
+
+Settings › AFK & helmet. The **AFK warning** (off until you turn it on) warns you on the overlay, or with a Windows notification when you're alt-tabbed, after 10 and 15 minutes without a key or mouse press in the game; both times are yours to set. Bastion only learns which program is in front and how long since your last input, never which key, and it never presses anything for you.
+
+The **helmet reminder** goes off when you leave a station or city, or your ship is delivered, and your helmet is on your hip or you have none on. It comes from `Game.log`, which notes a helmet going onto your head or the hook at your hip; it doesn't note one going into your backpack, so "no helmet" is only known after you load in or respawn without one.
+
+## Sounds
+
+Settings › Sounds: short chimes for an AFK warning, a Wikelo goal ready, picking up an item a goal needs, friend and trade messages, a wanted blueprint dropping and the helmet reminder. Each has its own switch and Play button, and can use your own MP3, WAV, OGG or M4A file (kept on your PC, never uploaded). Pick a volume and a style (Holo, Terminal or Soft). Interface sounds (quiet ticks for pages, buttons, switches and sliders) are off until you turn them on.
+
 ## LIVE, PTU and other installs
 
 `core/src/channels.rs` finds the installs (LIVE, PTU, EPTU, TECH-PREVIEW, HOTFIX) next to the game folder setting and in the default RSI location. Settings `channel_mode` is `auto` (follow the one being played; it switches when another starts writing its log) or a channel to stick to. Pick it from the version pill in the status bar or Settings › Setup.
@@ -298,7 +339,7 @@ A session is one Game.log. It's live ("Playing now") only while `StarCitizen.exe
 
 The main window starts hidden; a small start-up screen (`ui/splash.html`) plays in the chosen style (`shield`, `boot`, `checklist`, `preflight` or `off`) until the app is ready. It isn't shown when Bastion starts with Windows.
 
-Settings › Appearance › Theme switches between Bastion (default), Terminal, Teal Terminal, Industrial and MFD (`set_theme`, which also switches the pop-out). In `ui/styles.css` the default palette is `:root`; each theme is an `html[data-theme="…"]` block that swaps the variables. New colours should use the variables, not hex, so they follow the theme.
+Settings › Appearance › Theme switches between Bastion (default), Terminal, Teal Terminal, Industrial, MFD, Holo Glass, WatchTower, Midnight Violet, Crimson Night, Deep Space and Synthwave (`set_theme`, which also switches the pop-out). In `ui/styles.css` the default palette is `:root`; each theme is an `html[data-theme="…"]` block that swaps the variables. New colours should use the variables, not hex, so they follow the theme.
 
 The **app icon** follows the theme (`src-tauri/src/icon.rs`, setting `icon_follows_theme`, on by default; Settings › Appearance › App icon). The themed icons in `src-tauri/icons/themes/` are the standard icon recoloured to each theme's background and accent. Windows, the pop-out, the overlay, the start-up screen and the tray change at once. On Windows, Bastion's desktop and Start menu shortcuts (any `.lnk` whose target is Bastion's exe) get their icon pointed at a copy of the theme's `.ico` in the app data folder, or back at the exe for the red default. Bastion.exe's own icon is built in and stays red.
 
