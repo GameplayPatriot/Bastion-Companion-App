@@ -174,6 +174,7 @@ const SOCIAL_LOOK = {
   friend_online: ["people", "green", "Friend online"],
   afk: ["clock", "amber", "AFK warning"],
   afk_last: ["clock", "red", "Last AFK warning"],
+  helmet: ["shield", "amber", "Helmet reminder"],
 };
 function onSocial(ev) {
   const [ic, color, kicker] = SOCIAL_LOOK[ev.alert] || ["people", "blue", "Bastion"];

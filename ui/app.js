@@ -1539,6 +1539,14 @@ function armorSet(bySlot) {
   return { good: false, text: `${names.length} of 4 armor pieces` };
 }
 
+// Where your helmet is (from Game.log), next to Equipped gear.
+function helmetBadge() {
+  const h = S.helmet || S.state?.helmet;
+  if (!h || !["head", "hip", "off"].includes(h.at)) return null;
+  const [txt, cls] = { head: ["Helmet on", "green"], hip: ["Helmet on your hip", "amber"], off: ["No helmet", "amber"] }[h.at];
+  return el("span", { class: "badge " + cls, title: h.name || "" }, txt);
+}
+
 function gearCard(gear) {
   gear = gear || [];
   if (!gear.length) {
@@ -1583,6 +1591,7 @@ function gearCard(gear) {
   const card = el("div", { class: "card span3" },
     el("div", { class: "row", style: "margin-bottom:12px" },
       el("h2", { class: "grow", style: "margin:0" }, "Equipped gear"),
+      helmetBadge(),
       set ? el("span", { class: "badge " + (set.good ? "green" : "") }, set.text) : null,
       el("span", { class: "faint", style: "font-size:12px" }, "Click a piece to see it · double-click a name to rename it")),
     el("div", { class: "gear-doll" },
@@ -6807,6 +6816,7 @@ const SOUNDS = {
   pickup: { label: "Item picked up", when: "You pick up an item a Wikelo goal needs", notes: [SN(0, 1319, .08, .8), SN(.07, 1760, .14, .7)] },
   friend: { label: "Friend or trade message", when: "A friend comes online, a friend request, or a trade reply", notes: [SN(0, 698, .1), SN(.09, 932, .22, .9)] },
   blueprint: { label: "Wanted blueprint", when: "A blueprint on your wanted list drops", notes: [SN(0, 880, .12), SN(.1, 1320, .22, .8)] },
+  helmet: { label: "Helmet reminder", when: "You head out without your helmet on", notes: [SN(0, 523, .12), SN(.14, 523, .12), SN(.3, 392, .32, .9)] },
 };
 // Interface sounds: quieter, shorter, and off until turned on (Settings › Sounds).
 const UI_SOUNDS = {
@@ -6999,6 +7009,21 @@ function setIcon(name, size = 18) {
   s.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${SET_ICONS[name] || ""}</svg>`;
   return s;
 }
+// Settings › AFK & helmet › Helmet reminder.
+function helmetGroup(s, save) {
+  const h = s.helmet || (s.helmet = { on: true, leave_armistice: true, ship_out: true, hip: true });
+  const hsw = (key, label, dis) => switchEl(h[key] !== false && (!dis || h.on !== false), label, (v) => { h[key] = v; save(label); });
+  const now = S.helmet || S.state?.helmet;
+  const where = { head: "On your head", hip: "On your hip", off: "Not on you", unknown: "Not seen yet" }[now?.at || "unknown"];
+  return sgroup("Helmet reminder", [
+    srow("Remind me to put my helmet on", hsw("on", "Helmet reminder"), "When your helmet isn't on your head as you head out"),
+    srow("When I leave a station or city", hsw("leave_armistice", "When I leave a station or city", true), "As you leave its armistice zone"),
+    srow("When my ship is delivered", hsw("ship_out", "When my ship is delivered", true), "When a ship you called arrives at the pad or hangar"),
+    srow("Also when it's on my hip", hsw("hip", "Also when it's on my hip", true), "Off: only when you have no helmet on you"),
+    srow("Right now", el("span", { class: now?.at === "head" ? "pos" : now?.at === "hip" || now?.at === "off" ? "warn" : "faint" }, where + (now?.name ? ` · ${now.name}` : ""))),
+  ], "From Game.log: the game notes when a helmet goes onto your head or onto the hook at your hip. It doesn't note taking one off into your backpack, so Bastion only knows you have none when you load in or respawn without one. Shown on the overlay, as a pop-up here and with the Helmet reminder sound.");
+}
+
 // Open Settings at a category (from a banner or button elsewhere).
 function goSettings(cat) {
   if (cat) { S.ui.setCat = cat; S.ui.setJump = cat; }
@@ -7133,7 +7158,7 @@ function settingsView(s) {
     ].filter(Boolean) },
     { id: "overlay", label: "In-game overlay", status: () => s.overlay?.on ? ["On", "pos"] : null, draw: () => [overlayCard(s, true)] },
     { id: "sounds", label: "Sounds", status: () => s.sounds?.on === false ? ["Off", "muted"] : null, draw: () => {
-      const d = s.sounds || (s.sounds = { on: true, volume: 60, style: "holo", idle: true, goal: true, pickup: true, friend: true, blueprint: true, ui: false });
+      const d = s.sounds || (s.sounds = { on: true, volume: 60, style: "holo", idle: true, goal: true, pickup: true, friend: true, blueprint: true, helmet: true, ui: false });
       const save = (what) => { commit(what); render(); };
       const play = (id) => el("button", { class: "small ghost", "data-quiet": "1", "aria-label": `Play ${SOUNDS[id].label}`, onclick: () => playSound(id, { trySound: true }) }, "▶ Play");
       const pick = (id) => {
@@ -7172,7 +7197,7 @@ function settingsView(s) {
           "Item picked up only plays when that Wikelo heads-up is on (Wikelo › My goals). Use my own takes an MP3, WAV, OGG or M4A file (up to 2 MB and 10 seconds). It stays in Bastion on this PC and is never uploaded."),
       ];
     } },
-    { id: "afk", label: "AFK warning", status: () => s.afk?.on ? ["On", "pos"] : null, draw: () => {
+    { id: "afk", label: "AFK & helmet", status: () => s.afk?.on || s.helmet?.on !== false ? ["On", "pos"] : null, draw: () => {
       const a = s.afk || (s.afk = { on: false, warn_min: 10, last_min: 15, alt_tabbed: true, stick: false, menus: true });
       const save = (what) => { commit(what); render(); };
       const asw = (key, label) => switchEl(!!a[key], label, (v) => { a[key] = v; save(label); });
@@ -7189,6 +7214,7 @@ function settingsView(s) {
           srow("I fly with a joystick or HOTAS", asw("stick", "Joystick or HOTAS"), "Windows may not count stick input, so changes in your ship's speed count as activity too"),
           srow("Count the game's menus as AFK", asw("menus", "Count menus as AFK"), "Off: no warning while an in-game menu is open"),
         ], "Bastion only learns which program is in front and the seconds since your last key or mouse input, never which key. It never presses anything for you, and nothing leaves this PC."),
+        helmetGroup(s, save),
       ];
     } },
     { id: "window", label: "Window & pop-out", draw: () => [
@@ -7973,6 +7999,7 @@ const OVERLAY_KINDS = [
   ["quantum", "Quantum jump arrived", ""],
   ["hourly", "Every hour played", ""],
   ["update", "A Bastion update is ready", ""],
+  ["helmet", "Helmet reminder (no helmet on, or it's on your hip)", ""],
 ];
 function overlayCard(s) {
   const o = s.overlay = { events: {}, ...(s.overlay || {}) };
@@ -8188,6 +8215,7 @@ function onCore(ev) {
       throttledRefresh();
       break;
     case "afk": if (["warn", "last"].includes(ev.state) && ev.state !== S.afk?.state) playSound("idle"); S.afk = ev; updateStatusBar(); break;
+    case "helmet": S.helmet = ev; if (ev.remind) { toast("⛑ " + ev.remind, "warn"); playSound("helmet"); } if (S.page === "pilot" || S.page === "home") refresh([S.page]); break;
     case "theme_changed":
       applyTheme(ev.theme);
       if (S.state) S.state.theme = ev.theme;

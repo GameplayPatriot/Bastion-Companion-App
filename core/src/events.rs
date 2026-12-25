@@ -37,6 +37,9 @@ pub enum CoreEvent {
     /// AFK warning: "off", "active", "warn" or "last"; minutes since your last
     /// input; whether Star Citizen is in front.
     Afk { state: String, minutes: u64, front: bool },
+    /// Where your helmet is: "head", "hip", "off" or "unknown". `remind`
+    /// is set when Bastion reminds you (leaving a station, a ship delivered).
+    Helmet { at: String, name: String, remind: Option<String> },
 }
 
 /// One row of the Equipped gear card, e.g. Core → [Morozov-SH-I Core Gideon].

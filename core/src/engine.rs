@@ -281,6 +281,18 @@ struct AfkState {
 
 /// How far along the AFK warning is after this many seconds without input:
 /// 0 nothing, 1 first warning, 2 last warning.
+/// Where your helmet is. The game logs an attachment when a helmet goes onto
+/// your head (port "Armor_Helmet") or onto the hook at your hip
+/// ("helmethook_attach"). It logs nothing when you take one off into your
+/// backpack, so "off" is only known when your character loads without one.
+#[derive(Debug, Default)]
+struct HelmetState {
+    /// "head", "hip", "off" or "" (not known yet).
+    at: String,
+    class: String,
+    last_remind: Option<std::time::Instant>,
+}
+
 pub fn afk_level(idle_s: u64, a: &crate::settings::Afk) -> u8 {
     let a = a.clone().fixed();
     if idle_s >= a.last_min as u64 * 60 {
@@ -362,6 +374,8 @@ pub struct Engine {
     log_vehicle: Mutex<Option<(String, bool)>>,
     /// AFK warning: where it stands now (see afk_tick).
     afk_state: Mutex<AfkState>,
+    /// Where your helmet is, from Game.log.
+    helmet: Mutex<HelmetState>,
     session: Mutex<SessionInfo>,
     /// The install being followed ("LIVE", "PTU", …) and where its history
     /// (wallet, transactions, kills, inventory) is kept: the data folder for
@@ -477,6 +491,7 @@ impl Engine {
             log_loc: Mutex::new(LogLocation::default()),
             log_vehicle: Mutex::new(None),
             afk_state: Mutex::new(AfkState::default()),
+            helmet: Mutex::new(HelmetState::default()),
             session: Mutex::new(SessionInfo::default()),
             channel: RwLock::new(channel),
             hist: RwLock::new(hist.clone()),
@@ -1634,6 +1649,7 @@ impl Engine {
                 if self.is_replaying() {
                     return;
                 }
+                self.helmet_remind("ship");
                 let mut c = self.money_ctx.lock().unwrap();
                 c.last_spawn = Some((std::time::Instant::now(), vehicle_id.clone()));
                 // The newest claim still waiting for a ship gets this one.
@@ -1848,6 +1864,9 @@ impl Engine {
             LogEvent::Armistice { at, inside } => {
                 self.session.lock().unwrap().seen(&at);
                 if !inside {
+                    self.helmet_remind("leave");
+                }
+                if !inside {
                     // Left the station/city: purchases can't be placed there any more.
                     *self.last_loc_request.lock().unwrap() = None;
                 }
@@ -1880,9 +1899,17 @@ impl Engine {
                     }
                     if let Some(slot) = crate::places::gear_slot(&port, &class) {
                         g.retain(|k, (s, _, _)| !(k.starts_with("worn:") && s == slot));
-                        g.insert(port, (slot.to_string(), class, at));
+                        // A helmet is on your head or on your hip, never both:
+                        // no line says it left the other one.
+                        let hip = port.eq_ignore_ascii_case("helmethook_attach");
+                        if slot == "Helmet" {
+                            let other = if hip { "armor_helmet" } else { "helmethook_attach" };
+                            g.retain(|k, (_, c, _)| !(k.eq_ignore_ascii_case(other) && *c == class));
+                        }
+                        g.insert(port.clone(), (slot.to_string(), class.clone(), at.clone()));
                     }
                 }
+                self.helmet_attach(&at, &port, &class);
                 self.emit_gear();
                 self.lookup_gear_names();
             }
@@ -2607,6 +2634,100 @@ impl Engine {
     /// Warns once per step (first, then last), on the overlay when the game is
     /// in front and the overlay is on, otherwise by returning the text for a
     /// Windows notification. Never presses anything.
+    /// Keep track of where your helmet is (head, hip, or none since your
+    /// character loaded without one).
+    fn helmet_attach(&self, at: &str, port: &str, class: &str) {
+        let mut h = self.helmet.lock().unwrap();
+        let before = (h.at.clone(), h.class.clone());
+        if port.eq_ignore_ascii_case("Head_ItemPort") {
+            // Your character (re)loaded. Its gear comes in a burst around the
+            // head: a helmet logged within 3 seconds of it is still on you (one
+            // logged just after sets it again below). Otherwise there's none.
+            let now = chrono::DateTime::parse_from_rfc3339(at).ok();
+            let g = self.gear.lock().unwrap();
+            let near = g.iter().find(|(k, (s, _, t))| {
+                s == "Helmet"
+                    && (k.eq_ignore_ascii_case("armor_helmet") || k.eq_ignore_ascii_case("helmethook_attach"))
+                    && matches!((chrono::DateTime::parse_from_rfc3339(t).ok(), now), (Some(a), Some(b)) if (b - a).num_seconds().abs() <= 3)
+            });
+            match near {
+                Some((k, (_, c, _))) => {
+                    h.at = if k.eq_ignore_ascii_case("helmethook_attach") { "hip" } else { "head" }.into();
+                    h.class = c.clone();
+                }
+                None => {
+                    h.at = "off".into();
+                    h.class.clear();
+                }
+            }
+        } else if port.eq_ignore_ascii_case("Armor_Helmet") || port.eq_ignore_ascii_case("helmethook_attach") {
+            h.at = if port.eq_ignore_ascii_case("helmethook_attach") { "hip" } else { "head" }.into();
+            h.class = class.to_string();
+        }
+        let changed = before != (h.at.clone(), h.class.clone());
+        drop(h);
+        if changed {
+            self.emit_helmet(None);
+        }
+    }
+
+    fn emit_helmet(&self, remind: Option<String>) {
+        let (at, class) = {
+            let h = self.helmet.lock().unwrap();
+            (h.at.clone(), h.class.clone())
+        };
+        let name = if class.is_empty() { String::new() } else { self.names.resolve(&crate::names::key(&class)).name };
+        self.emit(CoreEvent::Helmet { at: if at.is_empty() { "unknown".into() } else { at }, name, remind });
+    }
+
+    /// Where your helmet is, for the UI: "head", "hip", "off" or "unknown".
+    pub fn helmet_status(&self) -> Value {
+        let h = self.helmet.lock().unwrap();
+        let name = if h.class.is_empty() { String::new() } else { self.names.resolve(&crate::names::key(&h.class)).name };
+        json!({ "at": if h.at.is_empty() { "unknown" } else { h.at.as_str() }, "name": name })
+    }
+
+    /// Leaving a station or city, or a ship delivered: remind you if your
+    /// helmet isn't on your head. Not while catching up on an old log, and at
+    /// most once every two minutes.
+    fn helmet_remind(&self, why: &str) {
+        if self.is_replaying() {
+            return;
+        }
+        let set = self.settings.read().unwrap().helmet.clone();
+        if !set.on || (why == "leave" && !set.leave_armistice) || (why == "ship" && !set.ship_out) {
+            return;
+        }
+        let (at, name) = {
+            let mut h = self.helmet.lock().unwrap();
+            let due = match h.at.as_str() {
+                "off" => true,
+                "hip" => set.hip,
+                _ => false,
+            };
+            if !due || h.last_remind.map(|t| t.elapsed().as_secs() < 120).unwrap_or(false) {
+                return;
+            }
+            h.last_remind = Some(std::time::Instant::now());
+            let name = if h.class.is_empty() { String::new() } else { self.names.resolve(&crate::names::key(&h.class)).name };
+            (h.at.clone(), name)
+        };
+        let title = if at == "hip" { "Your helmet is on your hip" } else { "No helmet on" }.to_string();
+        let when = if why == "ship" { "Your ship is out." } else { "You've left the armistice zone." };
+        let sub = if at == "hip" {
+            format!("{when} Put {} on before you step outside.", if name.is_empty() { "it".to_string() } else { name.clone() })
+        } else {
+            format!("{when} Bastion hasn't seen a helmet on you since you loaded in.")
+        };
+        crate::applog::info(&format!("Helmet reminder ({why}): {at}"));
+        let overlay_on = self.settings.read().unwrap().overlay.on;
+        if overlay_on {
+            self.emit(CoreEvent::OverlaySocial { alert: "helmet".into(), title: title.clone(), sub: sub.clone(),
+                pill: if at == "hip" { "Helmet on hip".into() } else { "No helmet".into() }, pill_sub: String::new() });
+        }
+        self.emit_helmet(Some(format!("{title}. {sub}")));
+    }
+
     pub fn afk_tick(&self, front: bool, idle: Option<u64>) -> Option<String> {
         let a = self.settings.read().unwrap().afk.clone().fixed();
         let overlay_on = self.settings.read().unwrap().overlay.on;
@@ -2816,6 +2937,7 @@ impl Engine {
             "nav": { "style": self.settings.read().unwrap().nav_style, "grid": self.settings.read().unwrap().nav_grid },
             "wikelo": { "goals": self.settings.read().unwrap().wikelo_goals, "alerts": self.settings.read().unwrap().wikelo_alerts },
             "afk": self.settings.read().unwrap().afk,
+            "helmet": self.helmet_status(),
             "splash": self.settings.read().unwrap().splash,
             "welcome_done": self.settings.read().unwrap().welcome_done,
             "edition": self.edition(),
@@ -4678,6 +4800,50 @@ mod death_tests {
         feed(&e, &lines);
         let again = e.inventory();
         assert_eq!(inv["inventories"], again["inventories"]);
+    }
+
+    #[test]
+    fn helmet_reminder() {
+        let dir = tempfile::tempdir().unwrap();
+        let seen = Arc::new(Mutex::new(Vec::<CoreEvent>::new()));
+        let s2 = seen.clone();
+        let e = Arc::new(Engine::new(dir.path(), move |ev| s2.lock().unwrap().push(ev)).unwrap());
+        e.settings.write().unwrap().overlay.on = true;
+        let reminders = |seen: &Arc<Mutex<Vec<CoreEvent>>>| seen.lock().unwrap().iter().filter_map(|ev| match ev { CoreEvent::OverlaySocial { alert, title, .. } if alert == "helmet" => Some(title.clone()), _ => None }).collect::<Vec<_>>();
+        let att = |at: &str, class: &str, port: &str| e.on_log_event(LogEvent::Attach { at: at.into(), player: "GameplayPatriot".into(), class: class.into(), port: port.into() });
+        let at = |e: &Engine| e.helmet_status()["at"].as_str().unwrap().to_string();
+        assert_eq!(at(&e), "unknown");
+        // Loaded in with a helmet on the hip (logged just before the head).
+        att("2026-12-15T19:14:18.140Z", "kap_combat_light_helmet_02_03_01", "helmethook_attach");
+        att("2026-12-15T19:14:18.140Z", "PU_Protos_Head", "Head_ItemPort");
+        assert_eq!(at(&e), "hip");
+        e.on_log_event(LogEvent::Armistice { at: "2026-12-15T19:14:30.000Z".into(), inside: false });
+        assert_eq!(reminders(&seen), ["Your helmet is on your hip"]);
+        // Not again within two minutes.
+        e.on_log_event(LogEvent::Armistice { at: "2026-12-15T19:14:40.000Z".into(), inside: false });
+        assert_eq!(reminders(&seen).len(), 1);
+        // On the head: no reminder, and the gear card shows it once.
+        att("2026-12-15T19:14:41.870Z", "kap_combat_light_helmet_02_03_01", "Armor_Helmet");
+        assert_eq!(at(&e), "head");
+        assert_eq!(e.gear().iter().filter(|s| s.slot == "Helmet").map(|s| s.items.len()).sum::<usize>(), 1);
+        e.helmet.lock().unwrap().last_remind = None;
+        e.on_log_event(LogEvent::Armistice { at: "2026-12-15T19:15:00.000Z".into(), inside: false });
+        assert_eq!(reminders(&seen).len(), 1);
+        // Reloaded (respawn) with no helmet: "off", and reminded.
+        att("2026-12-15T19:30:00.000Z", "PU_Protos_Head", "Head_ItemPort");
+        assert_eq!(at(&e), "off");
+        e.on_log_event(LogEvent::Armistice { at: "2026-12-15T19:31:00.000Z".into(), inside: false });
+        assert_eq!(reminders(&seen), ["Your helmet is on your hip", "No helmet on"]);
+        // A helmet logged just after the head counts.
+        att("2026-12-15T19:40:00.000Z", "PU_Protos_Head", "Head_ItemPort");
+        att("2026-12-15T19:40:01.000Z", "kap_combat_light_helmet_02_03_01", "Armor_Helmet");
+        assert_eq!(at(&e), "head");
+        // Turned off: no reminder.
+        e.settings.write().unwrap().helmet.on = false;
+        att("2026-12-15T19:50:00.000Z", "kap_combat_light_helmet_02_03_01", "helmethook_attach");
+        e.helmet.lock().unwrap().last_remind = None;
+        e.on_log_event(LogEvent::Armistice { at: "2026-12-15T19:51:00.000Z".into(), inside: false });
+        assert_eq!(reminders(&seen).len(), 2);
     }
 
     #[test]
