@@ -2251,7 +2251,7 @@ html[data-theme="synthwave"] :is(.card, .qa, .cg-tile, .dash-now) { box-shadow: 
 body[data-tabfx]:not([data-tabfx="off"]) #nx-bottom :is(.nx-fx-br, .nx-fx-beam, .nx-fx-ro, .nx-fx-ring) { display: block; opacity: 0; }
 .tabfx-opt:not([data-fx="off"]) :is(.nx-fx-br, .nx-fx-beam, .nx-fx-ro, .nx-fx-ring) { display: block; opacity: 0; }
 .nx-tab { transition: transform .22s ease, filter .22s ease, color .2s, background .2s; }
-.nx-tab > :is(svg, span) { position: relative; z-index: 2; transition: letter-spacing .25s; }
+.nx-tab > :is(svg, span):not(.nx-fx-ring) { position: relative; z-index: 2; transition: letter-spacing .25s; }
 body[data-tabfx]:not([data-tabfx="off"]) #nx-bottom .nx-tab::before { content: ""; position: absolute; inset: 0; z-index: 1; background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--accent-main) 16%, transparent) 0 1px, transparent 1px 3px); opacity: 0; transition: opacity .2s; }
 .tabfx-opt:not([data-fx="off"]) .nx-tab::before { content: ""; position: absolute; inset: 0; z-index: 1; background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--accent-main) 16%, transparent) 0 1px, transparent 1px 3px); opacity: 0; transition: opacity .2s; }
 body[data-tabfx]:not([data-tabfx="off"]) #nx-bottom .nx-tab::after { content: ""; position: absolute; left: 0; right: 0; top: -45%; height: 40%; z-index: 1; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--accent-main) 50%, white 10%), transparent); opacity: 0; }

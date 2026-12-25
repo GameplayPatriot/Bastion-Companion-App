@@ -2,7 +2,8 @@
   "0.4.3-beta.10": [
     "Report a bug opens in its own window. Click back to Bastion or the game to check something, then return: what you typed and your screenshots are still there. Cancel asks first if you've typed anything, and when you send, Bastion shows the report number in the main window",
     "Fixed: sounds ignored your settings. The volume slider, the Holo/Terminal/Soft style and each sound's switch now work, and interface sounds play when turned on (they were silent before)",
-    "Fixed: the AFK warning didn't go off while alt-tabbed if you were using other programs. Typing elsewhere doesn't reach Star Citizen, so Bastion now counts from your last key or mouse input with the game in front"
+    "Fixed: the AFK warning didn't go off while alt-tabbed if you were using other programs. Typing elsewhere doesn't reach Star Citizen, so Bastion now counts from your last key or mouse input with the game in front",
+    "Fixed: the bottom tabs grew taller once a hover animation was picked. They're back to their normal size with every animation"
   ],
   "0.4.3-beta.9": [
     "New: a clock on the overlay's session bar (Settings \u203a In-game overlay \u203a Session bar, off until you turn it on). Your PC's time over the game, so you don't need to alt-tab. Pick 12-hour, 24-hour or like Windows, put it first or last on the bar, add the time in UTC for org events, and keep the bar up for the clock in menus and loading screens"
