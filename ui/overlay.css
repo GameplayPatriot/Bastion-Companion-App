@@ -97,3 +97,7 @@ body.preview { background: #04060b radial-gradient(circle at 22% 118%, #1b2a3a 0
 .ov-qlive { animation: none; }
 .ov-qtrack { height: 4px; margin-top: 6px; border-radius: 2px; background: rgba(255,255,255,.1); overflow: hidden; }
 .ov-qtrack > div { height: 100%; background: #c58bf2; transition: width .4s linear; }
+
+.ov-bar .clock { font-family: var(--mono); font-weight: 700; color: var(--text, #fff); }
+.ov-bar .clock small { font-weight: 500; color: var(--muted); margin-left: 6px; }
+.ov-bar .sep { width: 1px; height: calc(16px * var(--s)); background: var(--edge); }

@@ -433,6 +433,7 @@ function drawBar() {
     return;
   }
   if (!O || !O.session_bar || !state) { bar.hidden = true; return; }
+  const clock = barClock();
   const m = sessionMinutes();
   const snap = state.snapshot || {};
   const where = (snap.location || []).slice(-1)[0] || "";
@@ -446,11 +447,28 @@ function drawBar() {
     snap.armistice ? el("span", { class: "it safe" }, icon("shield", 14), "Armistice") : null,
   ].filter(Boolean);
   const something = (net != null && net !== 0) || where || snap.armistice;
-  if (!something) { bar.hidden = true; return; }
+  if (!something && !(clock && O.clock_keep !== false)) { bar.hidden = true; return; }
+  if (clock) {
+    const sep = items.length ? el("span", { class: "sep", "aria-hidden": "true" }) : null;
+    if (O.clock_pos === "last") items.push(sep, clock); else items.unshift(clock, sep);
+  }
   bar.hidden = false;
   bar.className = "ov-bar " + barPlace();
-  bar.replaceChildren(SHIELD_MARK(), ...items);
+  bar.replaceChildren(SHIELD_MARK(), ...items.filter(Boolean));
 }
+// The PC's own time on the session bar (Settings › In-game overlay › Session bar).
+function barClock() {
+  if (!O || !O.clock) return null;
+  const d = new Date();
+  const f = O.clock_format === "12" ? { hour12: true } : O.clock_format === "24" ? { hour12: false } : {};
+  const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", ...f });
+  const utc = `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} UTC`;
+  return el("span", { class: "it clock", title: "Your PC's time" }, time, O.clock_utc ? el("small", {}, utc) : null);
+}
+// Redraw at the start of each minute while the clock is on.
+(function clockTick() {
+  setTimeout(() => { if (O && O.clock && O.session_bar) drawBar(); clockTick(); }, 60000 - (Date.now() % 60000) + 50);
+})();
 async function refreshState() {
   state = (await call("get_state").catch(() => state)) || state;
   if (state && state.snapshot && !prevSnap) prevSnap = state.snapshot;

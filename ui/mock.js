@@ -194,7 +194,7 @@ const mockShare = { presence: true, fleet: true, stats: true };
     update_auto_download: true, update_install_on_close: true, update_channel: "stable",
     sounds: { on: true, volume: 60, style: "holo", idle: true, goal: true, pickup: true, friend: true, blueprint: true, ui: true },
     afk: { on: true, warn_min: 10, last_min: 15, alt_tabbed: true, stick: false, menus: true },
-    overlay: { on: mq.has("overlay"), style: "card", corner: "top-right", banner_at: "top", seconds: 6, size: "medium", opacity: 90, hotkey: "Alt+Shift+O", session_bar: true, bar_at: "auto", game_front_only: true, money_min: 1000, quantum_countdown: true, quantum_style: "top", perf_strip: false, wait_in_menus: true,
+    overlay: { on: mq.has("overlay"), style: "card", corner: "top-right", banner_at: "top", seconds: 6, size: "medium", opacity: 90, hotkey: "Alt+Shift+O", session_bar: true, bar_at: "auto", game_front_only: true, clock: true, clock_format: "auto", clock_pos: "first", clock_utc: true, clock_keep: true, money_min: 1000, quantum_countdown: true, quantum_style: "top", perf_strip: false, wait_in_menus: true,
       events: { blueprint: "default", wanted: "banner", set_done: "banner", money: "compact", refinery: "default", kills: "off", armistice: "off", quantum: "off", hourly: "off", contract_new: "card", objective: "card", crimestat: "card", shield_face: "compact", hull_low: "banner", master_mode: "off" } },
     sc_path: "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE", game_log_path: "", grpc_addr: "http://127.0.0.1:2942",
     schema_path: "", uex_token: "", telemetry_enabled: true, telemetry_passphrases: {}, gamelog_enabled: true, org_name: "Patriot Industries", game_version: "",
