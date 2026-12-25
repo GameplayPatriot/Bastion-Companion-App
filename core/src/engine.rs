@@ -273,6 +273,10 @@ struct AfkState {
     /// Ship speed last tick, and when it last changed (the joystick option).
     speed: Option<f64>,
     moved_at: Option<std::time::Instant>,
+    /// The last tick with Star Citizen in front, and its seconds since input.
+    /// While alt-tabbed, typing in other programs doesn't reach the game, so the
+    /// AFK time keeps counting from the game's last input.
+    game_seen: Option<(std::time::Instant, u64)>,
 }
 
 /// How far along the AFK warning is after this many seconds without input:
@@ -2618,6 +2622,15 @@ impl Engine {
             }
             return None;
         };
+        // Alt-tabbed: input in other programs doesn't reach the game, so count
+        // from the last input while the game was in front (or the system's
+        // idle time, if that's longer).
+        if front {
+            st.game_seen = Some((std::time::Instant::now(), idle));
+        } else {
+            let base = *st.game_seen.get_or_insert((std::time::Instant::now(), idle));
+            idle = idle.max(base.1 + base.0.elapsed().as_secs());
+        }
         // Flying with a stick: the ship's speed changing counts as activity.
         if a.stick {
             let sp = snap.ship.as_ref().and_then(|s| s.get("speed")).and_then(|v| v.as_f64());
@@ -4703,6 +4716,12 @@ mod death_tests {
         e.afk_tick(true, Some(1));
         assert!(e.afk_tick(false, Some(700)).unwrap().contains("alt-tabbed"));
         assert_eq!(afk(&seen).len(), 3);
+        // Alt-tabbed and typing in another program (system idle 2 s): the game
+        // still had no input for 700 s, so it warns.
+        e.afk_tick(true, Some(1));
+        e.afk_state.lock().unwrap().game_seen = Some((std::time::Instant::now() - std::time::Duration::from_secs(700), 0));
+        e.afk_state.lock().unwrap().level = 0;
+        assert!(e.afk_tick(false, Some(2)).unwrap().contains("alt-tabbed"));
         // Alt-tabbed warnings off: nothing.
         e.afk_tick(true, Some(1));
         e.set_afk(Afk { on: true, alt_tabbed: false, ..Afk::default() }).unwrap();

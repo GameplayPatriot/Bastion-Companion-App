@@ -86,6 +86,9 @@ pub struct Settings {
     pub afk: Afk,
     /// Sounds (Settings › Sounds): short chimes Bastion plays itself.
     pub sounds: Sounds,
+    /// Share refinery orders you log (Industrial › Refinery timers) anonymously,
+    /// so everyone's calculator gets better. Off unless turned on.
+    pub refinery_share: bool,
     /// The touch screen window (a full-screen dashboard on a second display).
     pub touch: Touch,
     /// Anonymous check-ins: a random install ID, the version, update channel
@@ -143,6 +146,7 @@ impl Default for Settings {
             overlay: Overlay::default(),
             afk: Afk::default(),
             sounds: Sounds::default(),
+            refinery_share: false,
             touch: Touch::default(),
             checkins: true,
             checkin_note_seen: false,
@@ -449,6 +453,7 @@ mod overlay_tests {
         assert!(old.wikelo_goals.is_empty() && old.wikelo_alerts == ["ready"]);
         assert_eq!(old.afk, Afk::default());
         assert_eq!(old.sounds, Sounds::default());
+        assert!(!old.refinery_share);
         assert!(!old.afk.on);
         let bad = Afk { warn_min: 90, last_min: 1, ..Afk::default() }.fixed();
         assert_eq!((bad.warn_min, bad.last_min), (59, 60));

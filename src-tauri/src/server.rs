@@ -289,7 +289,7 @@ pub const ORG_CALLS: [&str; 9] = [
 ];
 
 /// Calendar, trade board, blocking and reporting calls a player may make.
-pub const SOCIAL_CALLS: [&str; 35] = [
+pub const SOCIAL_CALLS: [&str; 38] = [
     "app_flags_get",
     "trade_mark_sold",
     "share_settings",
@@ -325,6 +325,9 @@ pub const SOCIAL_CALLS: [&str; 35] = [
     "my_orgs",
     "org_roster",
     "org_request_join",
+    "refinery_share",
+    "refinery_unshare",
+    "refinery_shared_list",
 ];
 
 pub async fn social(auth: &Auth, name: &str, args: Value) -> Result<Value, String> {
@@ -334,7 +337,7 @@ pub async fn social(auth: &Auth, name: &str, args: Value) -> Result<Value, Strin
     let args = if args.is_object() { args } else { json!({}) };
     // Star Citizen events show without an account.
     let st = auth.status();
-    if name == "events_list" && (!st.signed_in || st.needs_code) {
+    if (name == "events_list" || name == "refinery_shared_list") && (!st.signed_in || st.needs_code) {
         return public_rpc(name, args).await;
     }
     // Bastion-wide switches: the same for everyone, signed in or not.

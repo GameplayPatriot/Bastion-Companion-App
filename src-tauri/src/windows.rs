@@ -8,6 +8,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Windo
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 pub const MINI: &str = "mini";
+pub const REPORT: &str = "report";
 pub const OVERLAY: &str = "overlay";
 pub const TOUCH: &str = "touch";
 
@@ -246,6 +247,33 @@ pub fn toggle_mini(app: &AppHandle) -> Result<(), String> {
             }
         }
     });
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Report a bug: its own window, so the player can click back to Bastion (or
+// the game) to check something without losing what they've typed.
+// ---------------------------------------------------------------------------
+pub fn open_report(app: &AppHandle) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window(REPORT) {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(app, REPORT, WebviewUrl::App("report.html".into()))
+        .title("Bastion – Report a bug")
+        .inner_size(1060.0, 780.0)
+        .min_inner_size(720.0, 520.0)
+        .resizable(true)
+        .center()
+        .build()
+        .map_err(|e| {
+            let m = format!("Couldn't open the bug report window: {e}");
+            pi_core::applog::error(&m);
+            m
+        })?;
+    crate::icon::apply(app);
     Ok(())
 }
 

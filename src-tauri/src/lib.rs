@@ -889,6 +889,12 @@ async fn toggle_mini(app: tauri::AppHandle) -> Res<()> {
     windows::toggle_mini(&app)
 }
 
+/// Report a bug opens in its own window (or comes to the front if it's open).
+#[tauri::command]
+async fn open_report_window(app: tauri::AppHandle) -> Res<()> {
+    windows::open_report(&app)
+}
+
 #[tauri::command]
 async fn mini_ready(app: tauri::AppHandle) {
     windows::mini_ready(&app)
@@ -1267,6 +1273,7 @@ pub fn run() {
             export_bug_report,
             open_logs_folder,
             toggle_mini,
+            open_report_window,
             list_monitors,
             set_touch_settings,
             set_touch,
