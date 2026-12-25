@@ -6258,7 +6258,7 @@ async function switchAccount() {
 // ---------------------------------------------------------------------------
 PAGES.settings = () => {
   const wrap = el("div", { class: "set-host" }, el("div", { class: "empty" }, "Loading…"));
-  call("get_settings").then((s) => setKids(wrap, settingsView(s)));
+  call("get_settings").then((s) => { S.settings = s; setKids(wrap, settingsView(s)); });
   return wrap;
 };
 
@@ -6655,7 +6655,7 @@ function playCustom(c, buf) {
 // try: play even if sounds are off or this moment is switched off (the Play buttons).
 function playSound(id, { trySound = false } = {}) {
   try {
-    const cfg = S.state?.settings?.sounds || {};
+    const cfg = S.settings?.sounds || {};
     if (SIDE || !SOUNDS[id]) return;
     if (!trySound && (cfg.on === false || cfg[id] === false)) return;
     const now = Date.now();
@@ -6671,7 +6671,7 @@ function playSound(id, { trySound = false } = {}) {
 // An interface sound: only with "Interface sounds" on (or trySound), about half as loud.
 function uiSound(id, { off = false, pitch = 1, trySound = false } = {}) {
   try {
-    const cfg = S.state?.settings?.sounds || {};
+    const cfg = S.settings?.sounds || {};
     if (SIDE) return;
     if (!trySound && (cfg.on === false || cfg.ui !== true)) return;
     const notes = UI_SOUNDS[off && UI_SOUNDS[id + "_off"] ? id + "_off" : id];
@@ -6772,6 +6772,7 @@ function settingsView(s) {
       saving = saving.then(async () => {
         try {
           await call("save_settings", { settings: s });
+          S.settings = s;
           if (S.betaChannel !== (s.update_channel === "beta")) { S.betaChannel = s.update_channel === "beta"; applyGate(); }
           S.state = await call("get_state");
           updateStatus();
@@ -9713,6 +9714,8 @@ PAGES.cargo = () => {
   readNav();
   loadCustomSounds();
   applyTabFx(savedTabFx(), false);
+  // A copy of the settings for things that read them while you use the app (sounds).
+  call("get_settings").then((st) => { S.settings = st; }).catch(() => {});
   // From the bug report window: show what happened here, and refresh "Your reports".
   api.listen?.("bastion-report-done", (e) => { if (e?.payload?.msg) toast(e.payload.msg, "good"); MYREP.list = null; render(); });
   NAV_LINKS().forEach((a) => a.addEventListener("click", () => go(a.dataset.page)));
