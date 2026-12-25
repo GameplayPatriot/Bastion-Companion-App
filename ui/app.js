@@ -159,7 +159,7 @@ function renderNow() {
 // Pages by section (top tabs). Settings sits on its own, in the top bar.
 const NAV_LINKS = () => document.querySelectorAll(".pagenav a[data-page], .topbar [data-page], .rail [data-page]");
 const SECTION_OF = {};
-const SECTION_PAGES = { pilot: [], lookup: [], org: [], all: [], cal: [] };
+const SECTION_PAGES = { pilot: [], lookup: [], industry: [], org: [], all: [], cal: [] };
 const lastInSection = {};
 function readNav() {
   document.querySelectorAll(".pagenav a[data-page]").forEach((a) => {
@@ -186,6 +186,7 @@ function applyGate() {
 const SIDE_INFO = {
   pilot: ["Pilot", () => "From your own game"],
   lookup: ["Database", () => "Look things up"],
+  industry: ["Industrial", () => "Mining, refining and selling"],
   org: ["My org", () => (typeof socMainOrg === "function" && socMainOrg()?.name) || S.state?.org_name || "Your org"],
   all: ["Everyone", () => "Everyone on Bastion"],
   cal: ["Calendar", () => "Star Citizen and org events"],
@@ -523,9 +524,9 @@ const NAVX = {
   grid: (() => { try { return localStorage.getItem("bastion.navGrid") === "1"; } catch { return false; } })(),
   pop: "", menu: false, wheel: false, wsec: "", fold: {}, built: false,
 };
-const NAV_SECS = [["pilot", "Pilot"], ["lookup", "Database"], ["org", "My org"], ["all", "Everyone"], ["cal", "Calendar"]];
+const NAV_SECS = [["pilot", "Pilot"], ["lookup", "Database"], ["industry", "Industrial"], ["org", "My org"], ["all", "Everyone"], ["cal", "Calendar"]];
 const NAV_SUB = { dashboard: "Live status", transactions: "aUEC in and out", kills: "Deaths and kills", inventory: "Stored items", hangar: "Your ships", contracts: "Accepted and done", session: "This session", routes: "Plan runs",
-  market: "Prices", dbships: "Specs", shop: "Where to buy", refinery: "Yields", blueprints: "Crafting", cargo: "Layouts", keybinds: "Controls", wikelo: "Banu contracts",
+  market: "Prices", dbships: "Specs", shop: "Where to buy", refinery: "Compare methods", codex: "Materials", reftimers: "Your orders", blueprints: "Crafting", cargo: "Layouts", keybinds: "Controls", wikelo: "Banu contracts",
   home: "Org news", crew: "Members", fleet: "Org ships", stats: "Org numbers", socialsettings: "What you share", trade: "Buy and sell", orgdir: "Directory", friends: "Your friends", calendar: "Events" };
 const NAV_ICON = {
   dashboard: "M4 16a8 8 0 0 1 16 0M12 16l4-5M3 20h18", transactions: "M4 8h13l-3-3M20 16H7l3 3",
@@ -752,7 +753,7 @@ function afkChip() {
 // ---------------------------------------------------------------------------
 const PAL = { open: false, items: [], sel: 0, seq: 0, timer: null };
 const PAGE_WORDS = { kills: "kill feed deaths combat", transactions: "money wallet auec", hangar: "ships fleet", contracts: "contracts missions objectives hauling bounty delivery accepted completed failed", session: "session performance fps frame time gpu vram ping packet loss server shard activity mining", routes: "route planner hauling haul contracts missions delivery cargo stops pickup drop off", inventory: "items stash",
-  market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", wikelo: "wikelo banu emporium favors favor contracts trade special ships rewards goals dasi selo kinga", refinery: "refine ore yield", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "navigation menu bottom tabs sidebar wheel rail layout touch screen touchscreen xeneon edge tablet second display options setup theme colours colors look terminal teal industrial mfd holo glass watchtower violet purple crimson red deep space black oled synthwave neon start-up startup splash loading screen ptu live eptu version channel", home: "org home social", crew: "members location social org", trade: "board buy sell listings wts wtb chat pickup social", calendar: "calendar events ops operations free fly patch ptu schedule rsvp social", fleet: "org fleet ships social", stats: "org stats leaderboard social", orgdir: "orgs org directory recruiting social", friends: "friends social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
+  market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", wikelo: "wikelo banu emporium favors favor contracts trade special ships rewards goals dasi selo kinga", refinery: "refine ore yield calculator", codex: "mining codex minerals ores gems mine quantanium laranite agricium hadanite rock", reftimers: "refinery timer timers orders jobs ready collect", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "navigation menu bottom tabs sidebar wheel rail layout touch screen touchscreen xeneon edge tablet second display options setup theme colours colors look terminal teal industrial mfd holo glass watchtower violet purple crimson red deep space black oled synthwave neon start-up startup splash loading screen ptu live eptu version channel", home: "org home social", crew: "members location social org", trade: "board buy sell listings wts wtb chat pickup social", calendar: "calendar events ops operations free fly patch ptu schedule rsvp social", fleet: "org fleet ships social", stats: "org stats leaderboard social", orgdir: "orgs org directory recruiting social", friends: "friends social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
 
 function openPalette(text = "") {
   const back = $("#palette");
@@ -819,7 +820,7 @@ async function searchPalette(q) {
     .filter((a) => !(!socialOpen() && isSocial(a.dataset.section)))
     .filter((a) => !q || has(a.textContent + " " + (PAGE_WORDS[a.dataset.page] || "")))
     .slice(0, q ? 4 : 12)
-    .map((a) => ({ group: "Go to", label: a.textContent.trim(), hint: { pilot: "Pilot", lookup: "Database", org: "Social Tools" }[a.dataset.section] || "",
+    .map((a) => ({ group: "Go to", label: a.textContent.trim(), hint: { pilot: "Pilot", lookup: "Database", industry: "Industrial", org: "Social Tools" }[a.dataset.section] || "",
       run: () => go(a.dataset.page) }));
   PAL.items = pageItems;
   PAL.sel = 0;
@@ -2332,7 +2333,9 @@ PAGES.market = () => {
     loading(listBox);
     try {
       all = (await uexCached("commodities")) || [];
-      const pick = S.marketPick != null ? all.find((x) => x.id === S.marketPick) : null;
+      const mp = S.marketPick, pick = mp == null ? null : typeof mp === "string"
+        ? all.find((x) => matKey(x.name) === matKey(mp) && !/raw|ore/i.test(x.name)) || all.find((x) => matKey(x.name) === matKey(mp))
+        : all.find((x) => x.id === mp);
       S.marketPick = null;
       if (pick) { search.value = pick.name; drawList(); listBox.querySelector(".pick")?.classList.add("on"); showPrices(pick); }
       else drawList();
@@ -3910,6 +3913,35 @@ function refObservations(quotes, audits, bonusAt, bonusByName = () => null) {
   }
   return obs.filter((o) => o.q > 0 && o.out > 0 && METHOD_TRAITS[o.key]);
 }
+// Orders other players chose to share (Industrial › Refinery timers). Loaded
+// once per session, without who shared them; yours are left out (they're in
+// your own quotes already). Odd ones are dropped before they count.
+S.refShared = null;
+async function loadSharedOrders(force) {
+  if (S.refShared && !force) return S.refShared;
+  try { const l = await sc("refinery_shared_list"); S.refShared = Array.isArray(l) ? l : []; } catch { S.refShared = S.refShared || []; }
+  return S.refShared;
+}
+function sharedObservations(shared, own, bonusAt, bonusByName) {
+  const obs = refObservations((shared || []).filter((o) => !o.mine), [], bonusAt, bonusByName).map((o) => ({ ...o, shared: true }));
+  if (!obs.length) return [];
+  const mine = refObservations(own || [], [], bonusAt, bonusByName);
+  // Kept share: within 25% of the middle of everyone's for that method and material.
+  const kept = (o) => o.out / o.q;
+  const groups = {};
+  for (const o of [...obs, ...mine]) (groups[o.key + "|" + o.mat] = groups[o.key + "|" + o.mat] || []).push(kept(o));
+  // Time: within 4× of the middle for the amount, across all methods.
+  const tnorm = (o) => o.min / METHOD_TRAITS[o.key].t / Math.sqrt(o.q);
+  const tm = median([...obs, ...mine].filter((o) => o.min > 0).map(tnorm));
+  return obs.filter((o) => {
+    const g = groups[o.key + "|" + o.mat], m = median(g);
+    if (g.length >= 3 && Math.abs(kept(o) - m) > 0.25 * m) return false;
+    if (kept(o) > 0.9) return false;
+    if (tm && o.min > 0 && (tnorm(o) > tm * 4 || tnorm(o) < tm / 4)) return false;
+    return true;
+  });
+}
+
 const isSalvage = (name) => /construction|salvage|rubble|rmc|recycled|scrap/i.test(name || "");
 const stationKey = (o, i) => (matKey(o.terminal) || "?" + i);
 
@@ -4039,7 +4071,9 @@ PAGES.refinery = () => {
   const termById = (id) => terminals.find((t) => String(t.id) === String(id));
   const terminalName = () => (termById(R.terminal) || {}).label || "";
   const rebuild = () => {
-    model = refineryModel(methods, refObservations(S.refQuotes, audits, bonusAt, bonusByName), terminalName());
+    const sharedObs = sharedObservations(S.refShared, S.refQuotes, bonusAt, bonusByName);
+    model = refineryModel(methods, [...refObservations(S.refQuotes, audits, bonusAt, bonusByName), ...sharedObs], terminalName());
+    model.nShared = sharedObs.length;
   };
 
   // Which refinery gives this load the most extra SCU (bonus table from UEX).
@@ -4099,7 +4133,7 @@ PAGES.refinery = () => {
           ? `Your quotes show these keep a different share: ${Object.entries(model.C).filter(([, c]) => c.f !== 1).map(([m, c]) => `${(S.refQuotes.find((q) => matKey(q.material) === m) || {}).material || m} ${(c.f * 100).toFixed(0)}% of that`).join(", ")}. `
           : "") +
         (model.salvageF != null ? `Other salvage without quotes uses ${(model.salvageF * 100).toFixed(0)}% of that. ` : "") +
-        `Time and fee: from your ${S.refQuotes.length} saved quote${S.refQuotes.length === 1 ? "" : "s"}, ${model.timeLocal ? "at this refinery" : "at other refineries (workload changes both)"}.`));
+        `Time and fee: from your ${S.refQuotes.length} saved quote${S.refQuotes.length === 1 ? "" : "s"}${model.nShared ? ` and ${model.nShared} order${model.nShared === 1 ? "" : "s"} other players shared` : ""}, ${model.timeLocal ? "at this refinery" : "at other refineries (workload changes both)"}.`));
 
     const q = quotes.find((x) => x.fit.key === R.sel) || quotes[0];
     const ready = q.minutes != null ? new Date(Date.now() + q.minutes * 60e3) : null;
@@ -4174,10 +4208,17 @@ PAGES.refinery = () => {
       materials: q.per.map((r) => ({ name: r.name, scu: r.scu, out: Math.round(r.out * 100) / 100 })),
       summary: `${q.fit.name} at ${terminalName()}`,
     };
-    try { const j = await call("add_refinery_job", { job }); S.refJobs.unshift(j); drawJobs(); toast("Tracking it. Bastion will tell you when it's ready.", "good"); }
+    try { const j = await call("add_refinery_job", { job }); S.refJobs.unshift(j); drawJobs(); toast("Tracking it in Refinery timers. Bastion will tell you when it's ready.", "good"); }
     catch (e) { toast(String(e), "error"); }
   };
-  const drawJobs = () => { const c = refineryJobsCard(drawJobs); setKids(jobsBox, c); jobsBox.style.display = c ? "" : "none"; };
+  const drawJobs = () => {
+    const n = (S.refJobs || []).length, ready = (S.refJobs || []).filter((j) => j.started_at + j.minutes * 60 <= Date.now() / 1000).length;
+    setKids(jobsBox, el("button", { class: "card ref-timerlink", onclick: () => go("reftimers") },
+      el("span", { class: "ref-timerlink-ic", "aria-hidden": "true" }, setIcon("clock", 18)),
+      el("span", { class: "grow" }, el("b", {}, n ? `${n} refinery order${n === 1 ? "" : "s"} running${ready ? ` · ${ready} ready` : ""}` : "Refinery timers"),
+        el("div", { class: "faint", style: "font-size:12px" }, "Log the real order from the terminal and Bastion times it, and learns from it.")),
+      el("span", { class: "faint" }, "Open ›")));
+  };
   const drawAll = () => { drawBest(); drawResults(); };
 
   const drawOrder = () => {
@@ -4213,7 +4254,7 @@ PAGES.refinery = () => {
   };
 
   Promise.all([uexCached("refineries_methods"), uexCached("refineries_yields"), uexCached("refineries_audits").catch(() => []),
-    uexCached("refineries_capacities").catch(() => []), call("refinery_quotes").catch(() => [])]).then(([m, y, a, c, q]) => {
+    uexCached("refineries_capacities").catch(() => []), call("refinery_quotes").catch(() => []), loadSharedOrders()]).then(([m, y, a, c, q]) => {
     methods = m || []; yields = y || []; audits = a || []; caps = c || []; S.refQuotes = q || [];
     addKnownBonuses(yields);
     const tmap = new Map(), cmap = new Map();
@@ -4238,7 +4279,7 @@ PAGES.refinery = () => {
 
   drawJobs();
   return el("div", {},
-    head("Refinery", "Compare every refining method: time, fee and the SCU you get back"),
+    head("Refinery calculator", "Compare every refining method: time, fee and the SCU you get back"),
     el("div", { class: "banner warn ref-disclaimer", role: "note" },
       el("span", { class: "ref-mark", "aria-hidden": "true" }, "!"),
       el("span", {}, el("b", {}, "All figures here are rough estimates. "),
@@ -4249,7 +4290,228 @@ PAGES.refinery = () => {
       el("div", { class: "grid", style: "min-width:0" }, jobsBox, methodsBox, selBox, quotesBox)));
 };
 
-// Tracked refinery jobs, with time left. Shown on the Refinery page.
+// ---------------------------------------------------------------------------
+// Industrial › Mining codex: every mineable material, what it's worth (UEX),
+// and what your game says about it: inventory, refinery jobs, Wikelo goals
+// and the blueprints that use it.
+// ---------------------------------------------------------------------------
+const CODEX_SHIP = "Ship mining", CODEX_ROC = "Vehicle (ROC)", CODEX_HAND = "Hand mining";
+const CODEX = [
+  ["Quantanium", CODEX_SHIP, "#c9a6ff", true], ["Taranite", CODEX_SHIP, "#7fd3c8"], ["Bexalite", CODEX_SHIP, "#ffb3d1"], ["Laranite", CODEX_SHIP, "#8fb7ff"],
+  ["Agricium", CODEX_SHIP, "#ffd27a"], ["Borase", CODEX_SHIP, "#c7d38a"], ["Hephaestanite", CODEX_SHIP, "#ff9b7a"], ["Gold", CODEX_SHIP, "#f2cf5b"],
+  ["Beryl", CODEX_SHIP, "#9ee0b5"], ["Titanium", CODEX_SHIP, "#b9c4d4"], ["Tungsten", CODEX_SHIP, "#9aa3b5"], ["Copper", CODEX_SHIP, "#e0965c"],
+  ["Iron", CODEX_SHIP, "#b08f7a"], ["Corundum", CODEX_SHIP, "#d98f9a"], ["Quartz", CODEX_SHIP, "#e3e8f0"], ["Aluminum", CODEX_SHIP, "#c9d2dc"],
+  ["Hadanite", CODEX_ROC, "#ff8fb8"], ["Aphorite", CODEX_ROC, "#a99cff"], ["Dolivine", CODEX_ROC, "#8fe0a0"], ["Janalite", CODEX_ROC, "#ffd08f"],
+  ["Beradom", CODEX_HAND, "#9fd6ff"], ["Feynmaline", CODEX_HAND, "#ffb38a"], ["Glacosite", CODEX_HAND, "#bfe8ff"],
+].map(([name, kind, color, volatile]) => ({ name, kind, color, volatile: !!volatile }));
+const CX = { q: "", kind: "all", pick: "Laranite", bps: null, prices: {} };
+const cxKey = (s) => normName(String(s || "").replace(/\((raw|ore)\)/i, ""));
+const cxMatch = (s, m) => cxKey(s).includes(normName(m));
+
+PAGES.codex = () => {
+  const listBox = el("div", { class: "cx-list" }), detail = el("div", { class: "cx-detail" });
+  const search = el("input", { type: "search", placeholder: "Find a material", "aria-label": "Find a material", value: CX.q,
+    oninput: (e) => { CX.q = e.target.value; drawList(); } });
+  const kinds = el("div", { class: "row", style: "gap:6px;flex-wrap:wrap" });
+  const drawKinds = () => setKids(kinds, [["all", "All"], ["ship", "Ship"], ["roc", "ROC"], ["hand", "Hand"]].map(([id, l]) =>
+    el("button", { class: "small" + (CX.kind === id ? " primary" : " ghost"), "aria-pressed": String(CX.kind === id), onclick: () => { CX.kind = id; drawKinds(); drawList(); } }, l)));
+  const kindOf = { ship: CODEX_SHIP, roc: CODEX_ROC, hand: CODEX_HAND };
+  const drawList = () => {
+    const q = CX.q.trim().toLowerCase();
+    const shown = CODEX.filter((m) => (CX.kind === "all" || m.kind === kindOf[CX.kind]) && m.name.toLowerCase().includes(q));
+    setKids(listBox, shown.length ? shown.map((m) => el("button", { class: "cx-item" + (m.name === CX.pick ? " on" : ""), "aria-current": m.name === CX.pick ? "true" : null,
+      onclick: () => { CX.pick = m.name; drawList(); drawDetail(); } },
+      el("i", { class: "cx-sw", style: `background:${m.color}` }), el("span", { class: "grow" }, m.name),
+      el("small", { class: "faint" }, m.kind === CODEX_SHIP ? "Ship" : m.kind === CODEX_ROC ? "ROC" : "Hand"))) : el("div", { class: "empty" }, "No material matches."));
+  };
+  const kv = (rows) => el("div", { class: "cx-kv" }, rows.flatMap(([k, v]) => [el("span", { class: "faint" }, k), el("b", {}, v)]));
+  const drawDetail = () => {
+    const m = CODEX.find((x) => x.name === CX.pick) || CODEX[0];
+    const have = bpHave(m.name);
+    const jobs = (S.refJobs || []).filter((j) => (j.materials || []).some((x) => cxMatch(x.name, m.name)));
+    const goals = (WK.data?.contracts || []).filter((c) => (WK.goals || S.state?.wikelo?.goals || []).includes(c.id) && (c.needs || []).some((n) => cxMatch(n.item, m.name)));
+    const bps = (CX.bps || []).filter((b) => (b.ingredients || []).some((i) => cxMatch(i.name, m.name)));
+    const pr = CX.prices[m.name];
+    const priceRows = pr === undefined ? [["Prices", "Loading from UEX…"]] : pr && pr.length ? pr.map((x) => [x.label, x.best ? `${fmt(x.best.price_sell)} aUEC per SCU at ${x.best.terminal_name}` : "No reported sell price"]) : [["Prices", "UEX doesn't list it"]];
+    const status = (b) => bpCanCraft(b) ? ["Can craft now", "badge green"] : b.owned ? ["Owned", "badge"] : b.wanted ? ["★ Wanted", "badge amber"] : ["Not owned", "badge faint"];
+    setKids(detail,
+      el("div", { class: "row", style: "gap:14px;align-items:center" },
+        el("span", { class: "cx-ic", style: `background:${m.color}`, "aria-hidden": "true" }),
+        el("div", { class: "grow" }, el("div", { class: "label" }, m.kind), el("h2", { style: "margin:0;font-size:26px" }, m.name)),
+        m.volatile ? el("span", { class: "badge amber" }, "Volatile · sell or refine it fast") : null),
+      el("div", { class: "cx-cards" },
+        el("div", { class: "card" }, el("h3", {}, "About it"), kv([
+          ["Mined with", m.kind === CODEX_SHIP ? "A mining ship (Prospector, MOLE…)" : m.kind === CODEX_ROC ? "A ROC, or by hand" : "A hand-held multi-tool"],
+          ["Then", m.kind === CODEX_SHIP ? "Refine the ore, then sell" : "Sell it as it is"]])),
+        el("div", { class: "card" }, el("h3", {}, "What it's worth"), kv(priceRows),
+          el("button", { class: "link", style: "margin-top:8px", onclick: () => { S.marketPick = m.name; S.ui.marketView = ""; go("market"); } }, "See it in Commodities ›"))),
+      el("div", { class: "card" }, el("h3", {}, "From your game"),
+        el("div", { class: "cx-three" },
+          el("div", {}, el("div", { class: "faint" }, "In your inventory"), el("b", { class: "mono cx-big" }, String(have.count || 0)), el("div", { class: "faint" }, have.places.slice(0, 2).join(", ") || (S.inv ? "None stored" : "Open your inventory in the game"))),
+          el("div", {}, el("div", { class: "faint" }, "At the refinery"), el("b", { class: "mono cx-big" }, `${jobs.length} job${jobs.length === 1 ? "" : "s"}`), el("div", { class: "faint" }, jobs[0] ? `${jobs[0].terminal}` : "Nothing refining")),
+          el("div", {}, el("div", { class: "faint" }, "Wikelo goals that need it"), el("b", { class: "mono cx-big" }, String(goals.length)), el("div", { class: "faint" }, goals[0] ? goals[0].reward : "No goal needs it")))),
+      el("div", { class: "card" },
+        el("div", { class: "row", style: "justify-content:space-between;align-items:baseline" }, el("h3", { style: "margin:0" }, "Blueprints that use it"),
+          el("span", { class: "faint", style: "font-size:13px" }, CX.bps == null ? "Loading…" : bps.length ? `${bps.length} blueprint${bps.length === 1 ? "" : "s"} · ${bps.filter(bpCanCraft).length} you can craft now` : "")),
+        CX.bps != null && !bps.length ? el("div", { class: "faint", style: "margin-top:8px" }, "No blueprint uses it yet. When the Wiki adds one, it shows here.") : null,
+        bps.length ? el("table", { style: "margin-top:6px" }, el("tbody", {}, bps.slice(0, 40).map((b) => {
+          const ing = b.ingredients.find((i) => cxMatch(i.name, m.name)), st = status(b);
+          return el("tr", {}, el("td", {}, el("b", {}, b.name), el("div", { class: "faint", style: "font-size:12px" }, b.type || "")),
+            el("td", { class: "num mono" }, ing && ing.quantity_scu != null ? `${fmtScu(ing.quantity_scu)} SCU` : ""),
+            el("td", { class: "num" }, el("span", { class: st[1] }, st[0])));
+        }))) : null,
+        bps.length ? el("button", { class: "link", style: "margin-top:8px", onclick: () => { BP.query = m.name; go("blueprints"); } }, "Open these in Blueprints ›") : null),
+      el("div", { class: "faint", style: "font-size:12px" }, "Prices come from UEX and blueprint recipes from the Star Citizen Wiki. Your numbers come from Game.log and your inventory."));
+    if (pr === undefined) loadPrices(m);
+  };
+  const loadPrices = async (m) => {
+    try {
+      const all = (await uexCached("commodities")) || [];
+      const hits = all.filter((c) => cxMatch(c.name, m.name) && normName(c.name).length <= normName(m.name).length + 6).slice(0, 2);
+      const out = [];
+      for (const c of hits) {
+        const rows = (await uexCached("commodities_prices", { id_commodity: String(c.id) })) || [];
+        const best = rows.filter((r) => r.price_sell > 0).sort((a, b) => b.price_sell - a.price_sell)[0];
+        out.push({ label: /raw|ore/i.test(c.name) ? "Raw ore" : hits.length > 1 ? "Refined" : "Best sell", best });
+      }
+      CX.prices[m.name] = out;
+    } catch { CX.prices[m.name] = null; }
+    if (S.page === "codex" && CX.pick === m.name) drawDetail();
+  };
+  if (CX.bps == null) call("blueprints").then((d) => { CX.bps = (d && d.items) || []; if (S.page === "codex") drawDetail(); }).catch(() => { CX.bps = []; });
+  if (!WK.data) wkLoad().then(() => { if (S.page === "codex") drawDetail(); }).catch(() => {});
+  if (!S.inv) call("get_inventory").then((inv) => { if (inv) { S.inv = inv; if (S.page === "codex") drawDetail(); } }).catch(() => {});
+  drawKinds(); drawList(); drawDetail();
+  return el("div", {}, head("Mining codex", "Every mineable material, what it's worth and what you hold"),
+    el("div", { class: "cx-grid" }, el("div", { class: "card cx-side" }, el("label", { class: "set-search", style: "margin:0" }, setIcon("search", 15), search), kinds, listBox), detail));
+};
+
+// ---------------------------------------------------------------------------
+// Industrial › Refinery timers: log the real order from the refinery terminal.
+// Bastion times it with the terminal's own time, saves each material as a
+// quote (so the calculator learns from it) and, if the player turned sharing
+// on, shares the numbers anonymously so everyone's calculator gets better.
+// ---------------------------------------------------------------------------
+const RTF = { terminal: "", method: "", rows: [{ material: "", qty: "", yld: "" }], cost: "", hh: "", mm: "", bonus: "" };
+PAGES.reftimers = () => {
+  const formBox = el("div", { class: "card" }, el("div", { class: "empty" }, "Loading refineries from UEX…"));
+  const jobsBox = el("div"), checkBox = el("div", { class: "card" }), shareBox = el("div", { class: "card rt-share" });
+  let methods = [], terminals = [], commodities = [];
+  const signedIn = () => !!AUTH.status?.signed_in && !AUTH.status.needs_code;
+  const sharing = () => !!S.settings?.refinery_share;
+
+  const drawJobs = () => setKids(jobsBox, refineryJobsCard(drawJobs) || el("div", { class: "card" }, el("h2", {}, "Running orders"),
+    el("div", { class: "faint" }, "Nothing refining. Log an order when you confirm it at the terminal and it shows here with a timer.")));
+
+  const drawForm = () => {
+    const opt = (list, cur) => list.map(([v, l]) => el("option", { value: v, selected: String(v) === String(cur) }, l));
+    const termSel = el("select", { "aria-label": "Refinery", onchange: (e) => { RTF.terminal = e.target.value; } }, opt([["", "Pick the refinery"], ...terminals.map((x) => [x, x])], RTF.terminal));
+    const methSel = el("select", { "aria-label": "Method", onchange: (e) => { RTF.method = e.target.value; } }, opt([["", "Pick the method"], ...methods.map((x) => [x, x])], RTF.method));
+    const num = (key, ph, obj = RTF, min = "0") => { const i = el("input", { type: "number", min, placeholder: ph, value: obj[key] ?? "" }); i.addEventListener("input", () => { obj[key] = i.value; }); return i; };
+    const rows = el("div", { class: "rt-rows" },
+      el("div", { class: "rt-row head" }, el("span", {}, "Material"), el("span", {}, "QTY"), el("span", {}, "YIELD"), el("span")),
+      RTF.rows.map((r, i) => el("div", { class: "rt-row" },
+        el("select", { "aria-label": "Material", onchange: (e) => { r.material = e.target.value; } }, opt([["", "Material"], ...commodities.map((c) => [c, c])], r.material)),
+        num("qty", "e.g. 1800", r), num("yld", "e.g. 812", r),
+        RTF.rows.length > 1 ? el("button", { class: "small ghost", "aria-label": "Remove material", onclick: () => { RTF.rows.splice(i, 1); drawForm(); } }, "✕") : el("span"))));
+    const submit = async () => {
+      const mats = RTF.rows.filter((r) => r.material && +r.qty > 0);
+      const minutes = (+RTF.hh || 0) * 60 + (+RTF.mm || 0);
+      if (!RTF.terminal || !RTF.method) return toast("Pick the refinery and the method.", "error");
+      if (!mats.length) return toast("Add at least one material with its QTY.", "error");
+      if (mats.some((r) => +r.yld > +r.qty)) return toast("YIELD can't be more than QTY. Both are in cSCU, as the terminal shows them.", "error");
+      if (!minutes) return toast("Enter the processing time the terminal shows.", "error");
+      const out = mats.reduce((t, r) => t + (+r.yld || 0), 0) / REF_UNITS_PER_SCU;
+      const job = { terminal: RTF.terminal, method: RTF.method, minutes, out_scu: Math.round(out * 100) / 100,
+        materials: mats.map((r) => ({ name: r.material, scu: +r.qty / REF_UNITS_PER_SCU, out: (+r.yld || 0) / REF_UNITS_PER_SCU })),
+        summary: `${RTF.method} at ${RTF.terminal}` };
+      // One quote per material. Time and fee belong to the whole order, so
+      // they're only kept when it's one material (else the calculator would
+      // think each material took the whole time).
+      const one = mats.length === 1;
+      const quotes = mats.filter((r) => +r.yld > 0).map((r) => ({ method: RTF.method, material: r.material, id_commodity: null, terminal: RTF.terminal, id_terminal: null,
+        quantity: +r.qty, yield: +r.yld, cost: one ? +RTF.cost || 0 : 0, minutes: one ? minutes : 0, bonus: RTF.bonus === "" ? null : +RTF.bonus, quality: 0, note: "Logged order" }));
+      try {
+        const j = await call("add_refinery_job", { job }); S.refJobs.unshift(j);
+        for (const q of quotes) S.refQuotes.unshift(await call("add_refinery_quote", { quote: q }));
+        let shared = 0;
+        if (sharing() && signedIn() && quotes.length) {
+          try { shared = await sc("refinery_share", { orders: quotes.map(({ note, id_commodity, id_terminal, ...q }) => q) }); loadSharedOrders(true); }
+          catch (e) { toast("Saved, but sharing didn't work: " + e, "error"); }
+        }
+        RTF.rows = [{ material: "", qty: "", yld: "" }]; RTF.cost = RTF.hh = RTF.mm = RTF.bonus = "";
+        toast(`Timing it. Bastion will tell you when it's ready${quotes.length ? ", and the calculator learned from it" : ""}${shared ? " (shared anonymously)" : ""}.`, "good");
+        drawForm(); drawJobs(); drawCheck();
+      } catch (e) { toast(String(e), "error"); }
+    };
+    setKids(formBox,
+      el("h2", {}, "Log a real order"),
+      el("div", { class: "sub", style: "margin:0 0 12px" }, "Copy it from the refinery terminal when you confirm. QTY and YIELD as the terminal shows them (in cSCU, so 800 = 8 SCU). The timer uses the terminal's own processing time."),
+      el("div", { class: "rt-two" }, el("label", { class: "field" }, "Refinery", termSel), el("label", { class: "field" }, "Method", methSel)),
+      rows,
+      el("button", { class: "small", style: "margin:6px 0 12px", onclick: () => { RTF.rows.push({ material: "", qty: "", yld: "" }); drawForm(); } }, "+ Add material"),
+      el("div", { class: "rt-three" },
+        el("label", { class: "field" }, "Total cost (aUEC)", num("cost", "e.g. 4812")),
+        el("label", { class: "field" }, "Processing time", el("div", { class: "row", style: "gap:6px;flex-wrap:nowrap" }, num("hh", "h"), el("span", { class: "faint" }, "h"), num("mm", "m"), el("span", { class: "faint" }, "m"))),
+        el("label", { class: "field" }, "Refinery bonus (%) · optional", num("bonus", "e.g. 3", RTF, "-100"))),
+      el("div", { class: "row", style: "margin-top:12px;gap:12px;align-items:center" },
+        el("button", { class: "primary", onclick: submit }, "Start timer"),
+        el("span", { class: "faint", style: "font-size:12px" }, sharing() && signedIn() ? "This order will be shared anonymously (Sharing is on)." : "Stays on this PC.")));
+  };
+
+  const drawCheck = () => {
+    const logged = S.refQuotes.filter((q) => q.note === "Logged order").length, nShared = (S.refShared || []).filter((o) => !o.mine).length;
+    setKids(checkBox, el("h2", {}, "What the calculator learns from"),
+      el("div", { class: "rt-src" },
+        el("div", {}, el("span", { class: "rt-dot you" }), el("b", {}, "Your orders"), el("div", { class: "faint" }, `${S.refQuotes.length} saved quote${S.refQuotes.length === 1 ? "" : "s"}${logged ? `, ${logged} from orders logged here` : ""}`)),
+        el("div", {}, el("span", { class: "rt-dot shared" }), el("b", {}, "Other players · opt-in"), el("div", { class: "faint" }, S.refShared == null ? "Loading…" : `${nShared} shared order${nShared === 1 ? "" : "s"} from the last 120 days; odd ones are left out`)),
+        el("div", {}, el("span", { class: "rt-dot uex" }), el("b", {}, "UEX"), el("div", { class: "faint" }, "Refinery bonuses and method list"))),
+      el("button", { class: "link", style: "margin-top:10px", onclick: () => go("refinery") }, "Open the Refinery calculator ›"));
+  };
+
+  const drawShare = () => {
+    const on = sharing();
+    const toggle = async () => {
+      try {
+        const s = await call("get_settings"); s.refinery_share = !on;
+        await call("save_settings", { settings: s }); S.settings = s;
+        toast(s.refinery_share ? "Sharing on. Orders you log from now on are shared anonymously." : "Sharing off. Nothing more is shared.", "good");
+      } catch (e) { toast(String(e), "error"); }
+      drawShare(); drawForm();
+    };
+    const unshare = async () => {
+      try { const n = await sc("refinery_unshare"); await loadSharedOrders(true); toast(`Removed ${n || 0} shared order${n === 1 ? "" : "s"}.`, "good"); drawCheck(); }
+      catch (e) { toast(String(e), "error"); }
+    };
+    setKids(shareBox,
+      el("div", { class: "row", style: "align-items:center;gap:12px" },
+        el("div", { class: "grow" }, el("h2", { style: "margin:0" }, "Help everyone's calculator"), el("div", { class: "faint", style: "font-size:13px" }, "Off unless you turn it on")),
+        el("button", { class: "switch" + (on ? " on" : ""), role: "switch", "aria-checked": String(on), "aria-label": "Share my refinery orders anonymously", disabled: !signedIn() && !on, onclick: toggle }, el("i"))),
+      el("div", { class: "rt-share-what" },
+        el("div", {}, el("b", {}, "Shared"), el("div", { class: "faint" }, "Refinery, method, material, QTY, YIELD, cost, time, bonus and the date")),
+        el("div", {}, el("b", {}, "Never shared"), el("div", { class: "faint" }, "Your name, handle or org, the exact time, your location, ship or anything from the game's telemetry"))),
+      !signedIn() ? el("div", { class: "faint", style: "font-size:12px;margin-top:8px" }, "Sign in to Social Tools to share, so you can remove what you shared later. Shared orders from others still help your calculator without signing in.") : null,
+      signedIn() ? el("button", { class: "small ghost", style: "margin-top:10px", onclick: unshare }, "Remove everything I shared") : null);
+  };
+
+  Promise.all([uexCached("refineries_methods"), uexCached("refineries_yields"), call("refinery_quotes").catch(() => []), loadSharedOrders()]).then(([m, y, q]) => {
+    methods = [...new Set((m || []).map((x) => /^cormack$/i.test(x.name.trim()) ? "Cormack Method" : x.name))].sort();
+    terminals = [...new Set((y || []).map((r) => [r.space_station_name || r.city_name || r.outpost_name || r.terminal_name, r.star_system_name].filter(Boolean).join(" · ")).filter(Boolean))].sort();
+    commodities = [...new Set([...(y || []).map((r) => r.commodity_name), ...(q || []).map((x) => x.material)].filter(Boolean))].sort();
+    S.refQuotes = q || [];
+    drawForm(); drawCheck();
+  }).catch((e) => setKids(formBox, el("div", { class: "empty" }, "Couldn't load refineries from UEX: " + e)));
+  if (S.settings == null) call("get_settings").then((s) => { S.settings = s; drawShare(); drawForm(); }).catch(() => {});
+  if (!AUTH.status) authRefresh();
+
+  drawJobs(); drawCheck(); drawShare();
+  return el("div", {}, head("Refinery timers", "Log the real order from the terminal: Bastion times it and learns from it"),
+    el("div", { class: "rt-grid" },
+      el("div", { class: "grid", style: "min-width:0;align-content:start" }, formBox, jobsBox),
+      el("div", { class: "grid", style: "min-width:0;align-content:start" }, checkBox, shareBox)));
+};
+
+// Tracked refinery jobs, with time left. Shown on Industrial › Refinery timers.
 function refineryJobsCard(redraw) {
   const jobs = S.refJobs || [];
   if (!jobs.length) return null;
@@ -4281,7 +4543,7 @@ function checkRefineryJobs() {
       if (now - (j.started_at + j.minutes * 60) < 6 * 3600) toast(`Refinery job ready: ${j.out_scu} SCU at ${j.terminal}`, "good");
     }
   }
-  if (S.page === "refinery") refresh(["refinery"]);
+  if (S.page === "refinery" || S.page === "reftimers") refresh([S.page]);
 }
 
 // ---------------------------------------------------------------------------
@@ -6729,6 +6991,7 @@ const SET_ICONS = {
   help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.7 9.5a2.4 2.4 0 014.6.9c0 1.6-2.3 2-2.3 3.4M12 16.8h.01"/>',
   advanced: '<path d="M8 6L3 12l5 6M16 6l5 6-5 6M14 4l-4 16"/>',
   admin: '<path d="M12 3l7 3v5.5c0 4.4-3 7.6-7 9.5-4-1.9-7-5.1-7-9.5V6z"/><path d="M9.5 12l2 2 3.5-3.5"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
 };
 function setIcon(name, size = 18) {

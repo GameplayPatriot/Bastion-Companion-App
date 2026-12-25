@@ -294,6 +294,12 @@ const mockBlueprints = [
   dismantle: { time_seconds: Math.round(secs / 3), time_label: Math.max(1, Math.round(secs / 180)) + "m", efficiency: 0.5 },
 }));
 
+  let mockShared = [
+    { terminal: "ARC-L1", method: "Dinyx Solventation", material: "Laranite (Raw)", quantity: 1800, yield: 812, cost: 4812, minutes: 1310, bonus: 0, quality: 500, shared_on: "2026-12-20", mine: false },
+    { terminal: "ARC-L1", method: "Ferron Exchange", material: "Laranite (Raw)", quantity: 1200, yield: 540, cost: 4100, minutes: 360, bonus: 0, quality: 480, shared_on: "2026-12-21", mine: false },
+    { terminal: "HUR-L2", method: "Cormack Method", material: "Agricium (Ore)", quantity: 900, yield: 284, cost: 3900, minutes: 30, bonus: 0, quality: 520, shared_on: "2026-12-22", mine: false },
+    { terminal: "HUR-L2", method: "Cormack Method", material: "Agricium (Ore)", quantity: 900, yield: 890, cost: 10, minutes: 1, bonus: 0, quality: 0, shared_on: "2026-12-22", mine: false },
+  ];
 const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", material: "Construction Material Salvage", id_commodity: null, terminal: "Levski", id_terminal: null,
     quantity: 41600, yield: 6739, cost: 19967, minutes: 277, note: "From a stream screenshot (Levski)" },
     ...[["Dinyx Solventation", 160, 63, 48], ["Ferron Exchange", 160, 127, 16], ["Pyrometric Chromalysis", 160, 383, 8], ["Thermonatic Deposition", 136, 63, 12],
@@ -440,6 +446,9 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     open_event_link: () => {},
     social_call: ({ name, args }) => {
       const a = args || {};
+      if (name === "refinery_shared_list") return mockShared.slice();
+      if (name === "refinery_share") { if (!mockAuth.signed_in) throw "Sign in first"; for (const o of a.orders || []) mockShared.unshift({ ...o, shared_on: new Date().toISOString().slice(0, 10), mine: true }); return (a.orders || []).length; }
+      if (name === "refinery_unshare") { const n = mockShared.filter((o) => o.mine).length; mockShared = mockShared.filter((o) => !o.mine); return n; }
       if (name === "events_list") return mockEvents.filter((e) => mockAuth.signed_in || e.scope === "sc");
       if (name === "event_rsvp") { const e = mockEvents.find((x) => x.id === a.p_id); e.mine = a.p_answer || null; return e; }
       if (name === "org_event_save") { const p = a.p; if (p.id) { const e = mockEvents.find((x) => x.id === p.id); if (p.starts_at !== e.starts_at && !(e.month_only && !p.month_only && p.starts_at.slice(0, 7) === e.starts_at.slice(0, 7))) { e.was_starts_at = e.starts_at; e.was_month_only = e.month_only; } Object.assign(e, p, { updated_at: new Date().toISOString() }); return e; } const e = ev({ ...p, id: Date.now(), scope: "org", sid: a.p_sid, org: "Patriot Industries", host: "GameplayPatriot", going: 0, maybe: 0, can_edit: true }); mockEvents.push(e); return e; }
