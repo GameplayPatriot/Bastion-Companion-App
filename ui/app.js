@@ -7502,9 +7502,10 @@ function openBugReport(opts = {}) {
     if (shots.length + shrinking >= 3) { toast("Three screenshots at most", "error"); return; }
     shrinking++; drawShots();
     try {
-      const url = URL.createObjectURL(blob);
+      // Read it as a data: URL. The app's security rules allow data: pictures
+      // but not blob: ones, so a blob: URL never loads in the app.
+      const url = await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(blob); });
       const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = url; });
-      URL.revokeObjectURL(url);
       const k = Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight));
       const c = document.createElement("canvas");
       c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));

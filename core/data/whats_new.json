@@ -2,7 +2,8 @@
   "0.4.3-beta.11": [
     "New: helmet reminder (Settings \u203a AFK & helmet). When you leave a station or city, or your ship is delivered, Bastion reminds you if your helmet is on your hip or you have none on: on the overlay, as a pop-up and with its own sound. Equipped gear also shows where your helmet is. Bastion reads it from Game.log, which notes when a helmet goes onto your head or your hip but not when you put one in your backpack, so \"no helmet\" is only known after you load in or respawn without one",
     "Fixed: a helmet moved between your head and your hip showed twice in Equipped gear",
-    "Fixed: sliders (like Materials and quality in Blueprints) could only be clicked, not dragged, while the game was running. Bastion now waits until you let go before it redraws the page"
+    "Fixed: sliders (like Materials and quality in Blueprints) could only be clicked, not dragged, while the game was running. Bastion now waits until you let go before it redraws the page",
+    "Fixed: screenshots couldn't be added to a bug report (\"That image couldn't be read\"), whether picked or pasted"
   ],
   "0.4.3-beta.10": [
     "New: an Industrial tab. Mining Codex lists every mineable material with its best sell price (UEX), how much you hold, what's refining, the Wikelo goals that need it and the blueprints that use it. Commodities and the Refinery calculator moved here from Database",
