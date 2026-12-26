@@ -208,6 +208,27 @@ async fn scan_death_logs(engine: Eng<'_>) -> Res<Value> {
 }
 
 #[tauri::command]
+fn touch_layouts(engine: Eng) -> Value {
+    engine.touch_layouts()
+}
+
+#[tauri::command]
+fn save_touch_layouts(layouts: Value, engine: Eng) -> Res<()> {
+    engine.save_touch_layouts(&layouts).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn game_actions(engine: Eng<'_>) -> Res<Value> {
+    engine.game_actions().await.map_err(|e| e.to_string())
+}
+
+/// One game action for one tap on an action key (never repeated or timed).
+#[tauri::command]
+async fn trigger_game_action(name: String, hold_ms: Option<u32>, engine: Eng<'_>) -> Res<Value> {
+    engine.trigger_game_action(&name, hold_ms).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn cargo_layouts(engine: Eng) -> Value {
     engine.cargo_layouts()
 }
@@ -1270,6 +1291,10 @@ pub fn run() {
             scan_blueprint_logs,
             scan_death_logs,
             cargo_layouts,
+            touch_layouts,
+            save_touch_layouts,
+            game_actions,
+            trigger_game_action,
             cargo_ship,
             cargo_save_layout,
             cargo_delete_layout,

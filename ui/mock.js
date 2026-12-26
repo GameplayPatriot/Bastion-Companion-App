@@ -308,6 +308,26 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
         bonus: 8, quality: 0, quantity: 800, yield: y, cost: c, minutes: t, note: "Levski sweep (refinery at extreme workload)" })),
     { id: "seed-corundum-1", method: "Pyrometric Chromalysis", material: "Corundum (Raw)", id_commodity: null, terminal: "HUR-L2", id_terminal: null, bonus: null, quality: null,
       quantity: 1377, yield: 625, cost: 537, minutes: 17 + 23 / 60, note: "Two lots: quality 504 (911 to 414) and 793 (466 to 211); 122 inert not refined" }];
+  // Touch screen layouts and game action keys (cockpit mode). In the demo the
+  // layouts live in this browser; ?seated starts in a pilot seat, and
+  // window.__mockSeat(true/false) sits down or gets up.
+  const mockActions = [
+    ["v_toggle_landing_system", "Flight", false], ["v_toggle_vtol", "Flight", false], ["v_toggle_decoupled_mode", "Flight", false], ["v_flightready", "Flight", true],
+    ["v_lights", "Ship systems", false], ["v_power_toggle", "Ship systems", true], ["v_open_all_doors", "Doors", false], ["v_close_all_doors", "Doors", false], ["v_lock_all_doors", "Doors", false], ["v_toggle_ramp", "Doors", false],
+    ["v_exit_seat", "Seat", true], ["v_operator_mode_flight", "Seat", false], ["v_operator_mode_mining", "Seat", false], ["v_operator_mode_scan", "Seat", false],
+    ["pc_mobiglas", "Player", false], ["pc_flashlight", "Player", false], ["emote_wave", "Emotes", false], ["emote_salute", "Emotes", false], ["emote_point", "Emotes", false],
+  ];
+  const seatShip = () => ({ shields: 0.82, faces: [1, 0.9, 0.35, 0.95], hull: 0.97, mode: "SCM", spooled: true, quantum: { state: "Traveling", spool: 1, calibration: 1, destination: "Port Tressler", eta_s: 42, left_m: 3.1e9 }, hydrogen: 0.58, quantum_fuel: 0.81, speed: 214, landed: false });
+  window.__mockSeat = (on) => { snapshot.locomotion = on ? "Seated" : "On foot"; snapshot.ship = on ? seatShip() : undefined; emit({ kind: "telemetry", ...snapshot }); };
+  if (mq.has("seated")) { snapshot.locomotion = "Seated"; snapshot.ship = seatShip(); }
+  setInterval(() => {
+    const q = snapshot.ship?.quantum;
+    if (!q || q.state !== "Traveling") return;
+    q.eta_s = q.eta_s > 1 ? q.eta_s - 1 : 42;
+    q.left_m = 3.1e9 * (q.eta_s / 42) * 0.32 + 0.1e9;
+    emit({ kind: "telemetry", ...snapshot });
+  }, 1000);
+
   const handlers = {
     blueprints: () => ({ fetched_at: Date.now() / 1000, running: false, error: "", received: mockBpReceived.length, unmatched: mq.has("caught") ? [] : mockBpUnmatched,
       logs_since: mq.has("caught") ? null : "2026-10-02T18:11:00Z",
@@ -552,6 +572,10 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     set_play_estimate: ({ channel, minutes, since }) => { mockEst[channel || "LIVE"] = [minutes, since.trim()]; },
     choose_mode: ({ admin, remember }) => { mockAdmin.on = admin; if (remember) mockAdmin.ask = false; mockAdmin.asking = false; },
     set_blueprint_owned: ({ uuid, owned }) => { mockBpOwned[uuid] = owned; if (owned) mockBpMarks[uuid] = { by: "you", at: Date.now() / 1000 }; else delete mockBpMarks[uuid]; },
+    touch_layouts: () => { try { return JSON.parse(localStorage.getItem("mock.touchLayouts") || "null"); } catch { return null; } },
+    save_touch_layouts: ({ layouts }) => { localStorage.setItem("mock.touchLayouts", JSON.stringify(layouts)); return null; },
+    game_actions: () => ({ actions: mockActions.map(([name, category, holdable]) => ({ name, category, holdable })) }),
+    trigger_game_action: ({ name }) => ({ status: !mockActions.some((a) => a[0] === name) ? "unknown_action" : name.startsWith("v_") && snapshot.locomotion !== "Seated" ? "map_inactive" : "ok", message: "" }),
     cargo_layouts: () => ({ admin: true, layouts: Object.fromEntries(Object.entries(mockCargoLocal).map(([k, v]) => [k, { source: "draft", layout: { v: 2, ...v } }])) }),
     cargo_ship: ({ name }) => {
       const k = String(name).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join(" ");

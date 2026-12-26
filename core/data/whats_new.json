@@ -1,6 +1,12 @@
 {
   "0.4.4-beta.1": [
-    "New: make Bastion bigger or smaller (Settings › Appearance › Size). Interface zoom scales everything (text, buttons, icons and spacing) from 70% to 160%; Ctrl +, Ctrl − and Ctrl 0 work too. Text size grows only the text, from 80% to 160%, with a sample to check it. Both apply to every Bastion window except the in-game overlay, which keeps its own Small, Medium and Large"
+    "New: make Bastion bigger or smaller (Settings › Appearance › Size). Interface zoom scales everything (text, buttons, icons and spacing) from 70% to 160%; Ctrl +, Ctrl − and Ctrl 0 work too. Text size grows only the text, from 80% to 160%, with a sample to check it. Both apply to every Bastion window except the in-game overlay, which keeps its own Small, Medium and Large",
+    "New: cockpit mode for the touch screen. Build your own cockpit on a 16 × 10 grid: action keys, info tiles and MFD screens, placed anywhere and any size. There's a cockpit layout for any ship (or one per ship) and an on-foot one, with Pilot, Miner, Hauler and On foot templates to start from",
+    "New: action keys. Each key sends one game action per tap, from the game's own list, through CIG's official Game Telemetry Actions (turn them on in the game's options; combat isn't offered). Bastion never repeats, chains or times them, and never presses keys on your PC. Holdable actions can be held up to 10 seconds",
+    "New: MFD screens with ten pages (Ship, QT, Fuel, Keys, Check, Jobs, Refine, Session, Where, Timers), six looks (Phosphor, Amber CRT, Glass, Vector, Daylight, Night red), and corner arrows or buttons along the top and bottom to change pages. The QT page animates while you travel: Star streaks, Route map or Minimal",
+    "New: the touch screen can switch layouts when you sit down or get up, with a Power cycle, Slide or Quick fade transition (or none). Only Bastion's screen changes: nothing is sent to the game. Reduce motion turns the animations off",
+    "New: edit touch screen layouts with the mouse in the main window: right-click the touch screen button › Edit layouts, Settings › Window & pop-out › Touch screen, or Open full editor on the touch screen. Undo, Tidy up, arrow keys to nudge and Shift + arrows to resize",
+    "Touch screen layouts, MFD looks and pages are now saved in Bastion's data folder, so they come back every time Bastion starts (your existing dashboard tabs move over by themselves)"
   ],
   "0.4.3": [
     "New navigation: sections sit along the bottom of the window and their pages pop up above them. Settings › Navigation has the side rail, a folding sidebar or one big menu instead, plus hover animations for the tabs",

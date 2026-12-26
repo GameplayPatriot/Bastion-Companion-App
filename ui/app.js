@@ -171,7 +171,10 @@ function renderNow() {
   if (holdWhileSliding(renderNow)) return;
   const fn = TOUCH ? touchView : MINI ? miniView : PAGES[S.page] || PAGES.dashboard;
   const scroll = $("#main").scrollTop;
-  $("#main").replaceChildren(...[SIDE ? null : accountBar(), fn()].filter(Boolean));
+  const out = [SIDE ? null : accountBar(), fn()].filter(Boolean);
+  // The touch screen's cockpit keeps one page and updates it in place, so its
+  // animations keep running: putting the same page back would restart them.
+  if (!(out.length === 1 && $("#main").childNodes.length === 1 && $("#main").firstChild === out[0])) $("#main").replaceChildren(...out);
   $("#main").scrollTop = scroll;
   renderCorner();
   updateRail();
@@ -566,7 +569,7 @@ const NAV_ICON = {
   codex: "M12 3l7 6-7 12-7-12zM5 9h14M12 3v18", reftimers: "M12 4a8 8 0 1 1 0 16a8 8 0 1 1 0-16M12 8v4l3 2M9 2h6",
 };
 const NAV_COG = "M17.29 4.62 L19.68 2.84 L21.16 4.32 L19.38 6.71 A7.6 7.6 0 0 1 20.43 9.27 L23.38 9.70 L23.38 11.79 L20.43 12.22 A7.6 7.6 0 0 1 19.38 14.79 L21.16 17.17 L19.68 18.66 L17.29 16.88 A7.6 7.6 0 0 1 14.73 17.94 L14.30 20.89 L12.21 20.89 L11.78 17.94 A7.6 7.6 0 0 1 9.22 16.88 L6.83 18.66 L5.35 17.17 L7.13 14.79 A7.6 7.6 0 0 1 6.07 12.22 L3.12 11.79 L3.12 9.70 L6.07 9.27 A7.6 7.6 0 0 1 7.13 6.71 L5.35 4.32 L6.83 2.84 L9.22 4.62 A7.6 7.6 0 0 1 11.78 3.56 L12.21 .61 L14.30 .61 L14.73 3.56 A7.6 7.6 0 0 1 17.29 4.62Z";
-const navLabel = (p) => p === "settings" ? "Settings" : (document.querySelector(`.pagenav a[data-page="${p}"] .pn-label`)?.textContent || p);
+const navLabel = (p) => p === "settings" ? "Settings" : p === "touchedit" ? "Touch screen layouts" : (document.querySelector(`.pagenav a[data-page="${p}"] .pn-label`)?.textContent || p);
 function navSvg(d, size = 18, extra) {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   s.setAttribute("width", size); s.setAttribute("height", size); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("fill", "none");
@@ -1292,6 +1295,8 @@ async function openPlayTime(channel = "LIVE") {
 
 // ---------------------------------------------------------------------------
 const PAGES = {};
+// The touch screen layout editor (cockpit.js): opened from the touch screen menu, Settings or the touch screen itself.
+if (typeof ckEditorPage === "function") PAGES.touchedit = ckEditorPage;
 
 // Opening the Dashboard also looks for a new version (at most every 5 minutes).
 // The answer arrives as a "release" event, which shows the update banner.
@@ -7661,6 +7666,7 @@ async function touchMenu(btn, st) {
             try { await call("set_touch_settings", { touch: t }); await api.invoke("set_touch", { on: true }); close(); } catch (e) { toast(String(e), "error"); }
           } }, `Open on ${pick.label}`),
           st.touch?.monitor ? el("button", { onclick: () => { api.invoke("set_touch", { on: false }).catch(() => {}); close(); } }, "Close it") : null),
+        el("button", { class: "tp-edit", onclick: () => openTouchEditor() }, "Edit layouts…"),
         el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));line-height:1.45" }, "Opens full screen there, with no title bar, and never takes the keyboard from the game. Bastion keeps a layout for each screen: tap ✎ Edit on it to choose panels, tabs, theme, touch size and more. Hotkey: " + (t.hotkey || "Alt+Shift+T") + "."),
       ] : el("div", { class: "faint" }, "Couldn't list your displays."));
   };
@@ -7693,8 +7699,9 @@ function touchSettingsGroup(s, commit) {
     srow("Close when the game closes", swT("close_with_game", "Close the touch screen when the game closes")),
     srow("Touch screen hotkey", el("input", { type: "text", value: t.hotkey ?? "Alt+Shift+T", placeholder: "e.g. Alt+Shift+T", "aria-label": "Touch screen hotkey", style: "width:180px",
       onchange: (e) => { t.hotkey = e.target.value; commit("Touch screen hotkey"); } }), "Shows or hides it, also while the game is in front"),
+    srow("Layouts", el("button", { class: "primary", onclick: () => openTouchEditor() }, "Edit layouts"), "Build your own cockpit: action keys, info tiles and MFD screens, with the mouse"),
     srow("Try it", el("button", { onclick: () => api.invoke("toggle_touch").catch((e) => toast(String(e), "error")) }, "Show / hide touch screen")),
-  ], "Panels, tabs, theme, touch size and accessibility are set on the touch screen itself: tap ✎ Edit, then ⚙ Options.");
+  ], "Cockpit layouts are edited here or on the touch screen (✎ Edit). The dashboard tabs' panels, theme, touch size and accessibility are set on the touch screen itself: tap ✎ Edit, then ⚙ Options.");
 }
 
 // ---------------------------------------------------------------------------
