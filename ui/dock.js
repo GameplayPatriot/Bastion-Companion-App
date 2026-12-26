@@ -1,0 +1,404 @@
+"use strict";
+// ---------------------------------------------------------------------------
+// Ring dock: a slim bar of ring icons on the edge of a display, over the game.
+// Each ring is a small gauge (quantum, contract, refinery, fuel) with its
+// number underneath; clicking one opens that section beside the bar. Rings
+// with nothing to show fold away. Loaded before app.js, which calls dockView().
+// Only reads what Bastion already knows; it never sends anything to the game.
+// ---------------------------------------------------------------------------
+const DK = {
+  open: null,        // which section is open
+  auto: false,       // opened by itself (folds back after a while)
+  autoTimer: 0,
+  hover: false,
+  set: null,         // dock settings
+  root: null,
+  q: "", chip: "all", results: [], seq: 0, typing: false,
+  inv: null, kb: null,
+  qt: { start: null, dest: null, was: false },
+  seenAlerts: new Set(),
+  lastSize: "",
+};
+
+const DK_ICONS = {
+  qt: '<path d="M5 19c3-1 5-3 6-6M14 4c3 0 6 3 6 6-3 0-4 2-6 4l-4-4c2-2 4-3 4-6zM9 15l-3 3"/>',
+  job: '<path d="M8 3h8v3H8zM6 5H5v16h14V5h-1M9 11h6M9 15h4"/>',
+  ref: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>',
+  fuel: '<path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h14M15 9h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V8l-3-3"/>',
+  find: '<path d="M11 4a7 7 0 1 1 0 14a7 7 0 1 1 0-14M20 20l-4-4"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/>',
+  gear: '<path d="M12 9a3 3 0 1 1 0 6a3 3 0 1 1 0-6M19 12l2-1-1-3-2 .3-1.5-1.5L17 5l-3-1-1 2h-2l-1-2-3 1 .5 2L6 8.5 4 8 3 11l2 1-2 1 1 3 2-.3 1.5 1.5L7 19l3 1 1-2h2l1 2 3-1-.5-2 1.5-1.5 2 .3 1-3z"/>',
+};
+const DK_NAMES = { qt: "Quantum", job: "Contract", ref: "Refinery", fuel: "Fuel", find: "Search Bastion", bell: "Alerts", gear: "Dock settings" };
+const DK_COLORS = { qt: "#c58bf2", job: "#7fb0ff", ref: "#3ccf8e", fuel: "#f0b341", find: "var(--dk-ink)", bell: "var(--dk-mut)", gear: "var(--dk-mut)" };
+
+function dkIcon(k, size = 17) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  for (const [a, v] of Object.entries({ width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) s.setAttribute(a, v);
+  s.innerHTML = DK_ICONS[k];
+  return s;
+}
+
+// What each ring shows right now. null = nothing to show.
+function dkSnap() { return S.state?.snapshot || {}; }
+const dkPct01 = (v) => (v == null || isNaN(v) ? null : Math.round(Math.max(0, Math.min(1, v)) * 100));
+function dkQt() {
+  const s = dkSnap(), q = s.ship?.quantum || {};
+  const traveling = q.state === "Traveling" || (q.eta_s > 0 && q.left_m > 0);
+  if (traveling) {
+    if (DK.qt.start == null || DK.qt.dest !== q.destination || q.left_m > DK.qt.start) { DK.qt.start = q.left_m || null; DK.qt.dest = q.destination; }
+  } else DK.qt.start = null;
+  const pct = traveling && DK.qt.start ? Math.max(0, Math.min(100, Math.round((1 - (q.left_m || 0) / DK.qt.start) * 100))) : 0;
+  const dest = q.destination || s.qt_destination || "";
+  const busy = traveling || /spool|calibrat/i.test(q.state || "");
+  return { traveling, busy, pct, eta: q.eta_s, left: q.left_m, dest, state: q.state || "", fuel: dkPct01(s.ship?.quantum_fuel), show: busy || !!s.qt_destination };
+}
+function dkJobs() {
+  const now = Date.now() / 1000;
+  return (S.refJobs || []).map((j) => { const end = j.started_at + j.minutes * 60; return { ...j, left: end - now, pct: Math.max(0, Math.min(100, ((now - j.started_at) / (j.minutes * 60)) * 100)) }; })
+    .filter((j) => j.left > -3600 * 6).sort((a, b) => a.left - b.left);
+}
+const dkClock = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `${m}:${String(x).padStart(2, "0")}`; };
+const dkDist = (m) => (m == null ? "" : m >= 1e9 ? (m / 1e9).toFixed(1) + " Gm" : m >= 1e6 ? (m / 1e6).toFixed(1) + " Mm" : m >= 1e3 ? Math.round(m / 1e3) + " km" : Math.round(m) + " m");
+
+function dkAlerts() {
+  const s = dkSnap(), out = [];
+  for (const j of dkJobs()) if (j.left <= 0) out.push({ id: "ref:" + j.id, tone: "good", title: "Refinery job ready", sub: [j.terminal, j.summary].filter(Boolean).join(" · ") });
+  const seated = s.locomotion === "Seated" && s.ship;
+  if (seated && dkPct01(s.ship.hydrogen) != null && dkPct01(s.ship.hydrogen) < 20) out.push({ id: "h2", tone: "warn", title: `Hydrogen at ${dkPct01(s.ship.hydrogen)}%`, sub: "Refuel at the next stop" });
+  if (seated && dkPct01(s.ship.quantum_fuel) != null && dkPct01(s.ship.quantum_fuel) < 20) out.push({ id: "qf", tone: "warn", title: `Quantum fuel at ${dkPct01(s.ship.quantum_fuel)}%`, sub: "May not reach far destinations" });
+  if (s.contract?.ends_at) { const min = (s.contract.ends_at - Date.now()) / 60e3; if (min > 0 && min < 15) out.push({ id: "cend:" + s.contract.id, tone: "warn", title: `Contract ends in ${Math.ceil(min)} min`, sub: s.contract.title || "" }); }
+  if (s.crime_stat > 0) out.push({ id: "cs" + s.crime_stat, tone: "bad", title: `CrimeStat ${s.crime_stat}`, sub: "Security will look for you" });
+  const h = S.helmet || S.state?.helmet;
+  if (h && (h.at === "hip" || h.at === "off") && s.armistice === true && h.remind) out.push({ id: "helmet", tone: "warn", title: h.at === "hip" ? "Helmet on your hip" : "No helmet", sub: h.remind });
+  return out;
+}
+
+function dkRings() {
+  const s = dkSnap(), qt = dkQt(), c = s.contract, jobs = dkJobs(), alerts = dkAlerts();
+  const ready = jobs.filter((j) => j.left <= 0).length, seated = s.locomotion === "Seated" && s.ship;
+  const h2 = seated ? dkPct01(s.ship.hydrogen) : null;
+  return [
+    { k: "qt", show: qt.show, pct: qt.pct, hint: qt.traveling && qt.eta != null ? dkClock(qt.eta) : qt.busy ? "SPOOL" : "SET", label: qt.traveling ? `Quantum, arriving in ${dkClock(qt.eta || 0)}` : "Quantum" },
+    { k: "job", show: !!(c && (c.total || c.title)), pct: c?.total ? Math.round(((c.done || 0) / c.total) * 100) : 0, hint: c?.total ? `${c.done || 0}/${c.total}` : "", label: c?.total ? `Contract, step ${c.done || 0} of ${c.total}` : "Contract" },
+    { k: "ref", show: jobs.length > 0, pct: ready ? 100 : Math.round(jobs[0]?.pct || 0), hint: ready ? "READY" : jobs[0] ? fmtDur(jobs[0].left / 60) : "", label: ready ? `Refinery, ${ready} ready` : "Refinery" },
+    { k: "fuel", show: h2 != null, pct: h2 || 0, hint: h2 != null ? `H₂ ${h2}` : "", label: h2 != null ? `Fuel, hydrogen ${h2}%` : "Fuel" },
+    { k: "find", show: true, pct: 0, hint: "", label: "Search Bastion" },
+    { sep: true },
+    { k: "bell", show: true, pct: 0, hint: "", badge: alerts.length || "", label: alerts.length ? `Alerts, ${alerts.length}` : "Alerts" },
+    { k: "gear", show: true, pct: 0, hint: "", label: "Dock settings" },
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// Sections
+// ---------------------------------------------------------------------------
+const dkRow = (a, b, cls = "") => el("div", { class: "dk-r" }, el("span", {}, a), el("span", { class: cls }, b));
+const dkBar = (pct, col) => el("div", { class: "dk-bar" }, el("i", { style: `width:${Math.max(0, Math.min(100, pct || 0))}%;background:${col}` }));
+const dkSec = (...k) => el("div", { class: "dk-sec" }, ...k);
+const dkLab = (t, cls = "") => el("div", { class: "dk-lab " + cls }, t);
+const dkNone = (t) => dkSec(el("div", { class: "dk-none" }, t));
+
+function dkPanelBody(k) {
+  const s = dkSnap();
+  if (k === "qt") {
+    const q = dkQt();
+    if (!q.show) return dkNone("No quantum route right now.");
+    return [
+      dkSec(dkLab(q.traveling ? "ARRIVING IN" : q.busy ? q.state.toUpperCase() : "ROUTE SET", "qt"),
+        el("div", { class: "dk-big-row" }, el("span", { class: "dk-big qt" }, q.traveling ? dkClock(q.eta || 0) : "—"), q.traveling ? el("span", { class: "dk-chip q" }, q.pct + "%") : null),
+        el("div", { class: "dk-sub" }, [q.dest ? "to " + q.dest : "", q.left ? dkDist(q.left) + " left" : ""].filter(Boolean).join(" · ")),
+        q.traveling ? dkBar(q.pct, "#c58bf2") : null),
+      dkSec(dkLab("WHEN YOU ARRIVE"),
+        s.contract?.objective ? dkRow("Contract", s.contract.objective) : null,
+        dkJobs().some((j) => j.left <= 0) ? dkRow("Refinery", `${dkJobs().filter((j) => j.left <= 0).length} ready`, "good") : null,
+        (() => { const h = S.helmet || S.state?.helmet; return h && h.at ? dkRow("Helmet", { head: "On", hip: "On your hip", off: "Not on" }[h.at] || h.at, h.at === "head" ? "good" : "amb") : null; })(),
+        q.fuel != null ? dkRow("Quantum fuel", q.fuel + "%", q.fuel < 20 ? "amb" : "") : null),
+    ];
+  }
+  if (k === "job") {
+    const c = s.contract;
+    if (!c) return dkNone("No contract being tracked.");
+    const min = c.ends_at ? (c.ends_at - Date.now()) / 60e3 : null;
+    return [
+      dkSec(dkLab("NOW"), el("div", { class: "dk-title" }, c.objective || c.title || "Contract"), el("div", { class: "dk-sub" }, [c.giver, c.title].filter(Boolean).join(" · ")),
+        c.total ? el("div", { class: "dk-steps" }, Array.from({ length: c.total }, (_, i) => el("i", { class: i < (c.done || 0) ? "on" : "" }))) : null),
+      dkSec(c.total ? dkRow("Steps", `${c.done || 0} of ${c.total}`) : null, min != null && min > 0 ? dkRow("Ends in", fmtDur(min), min < 15 ? "amb" : "") : null),
+    ];
+  }
+  if (k === "ref") {
+    const jobs = dkJobs();
+    if (!jobs.length) return dkNone("No refinery jobs. Track one in Refinery timers.");
+    return dkSec(dkLab("REFINERY JOBS"), jobs.slice(0, 5).map((j) => el("div", { class: "dk-job" },
+      dkRow([j.terminal, j.summary].filter(Boolean).join(" · ") || "Job", j.left <= 0 ? "Ready" : fmtDur(j.left / 60), j.left <= 0 ? "good" : "mono"),
+      dkBar(j.pct, j.left <= 0 ? "#3ccf8e" : "#5fc8ff"))));
+  }
+  if (k === "fuel") {
+    const sh = s.ship || {};
+    const h2 = dkPct01(sh.hydrogen), qf = dkPct01(sh.quantum_fuel);
+    if (h2 == null && qf == null) return dkNone("Sit in a ship's seat to see its fuel.");
+    return dkSec(dkLab(s.vehicle ? s.vehicle.toUpperCase() : "YOUR SHIP"),
+      h2 != null ? [dkRow("Hydrogen", h2 + "%", h2 < 20 ? "amb" : ""), dkBar(h2, "#f0b341")] : null,
+      qf != null ? [dkRow("Quantum fuel", qf + "%", qf < 20 ? "amb" : ""), dkBar(qf, "#c58bf2")] : null,
+      sh.shields != null ? [dkRow("Shields", dkPct01(sh.shields) + "%"), dkBar(dkPct01(sh.shields), "#5fa8ff")] : null,
+      sh.hull != null ? [dkRow("Hull", dkPct01(sh.hull) + "%", dkPct01(sh.hull) < 40 ? "amb" : ""), dkBar(dkPct01(sh.hull), "#8ea0bf")] : null);
+  }
+  if (k === "bell") {
+    const a = dkAlerts();
+    if (!a.length) return dkNone("Nothing needs you right now.");
+    return dkSec(el("div", { class: "dk-alerts" }, a.map((x) => el("div", { class: "dk-alert " + x.tone }, el("b", {}, x.title), x.sub ? el("span", {}, x.sub) : null))));
+  }
+  if (k === "gear") return dkGearBody();
+  if (k === "find") return dkSearchBody();
+  return null;
+}
+
+// Quick settings, right in the dock. Everything else is in Bastion's Settings.
+function dkGearBody() {
+  const d = DK.set || {};
+  const put = async (patch) => {
+    try {
+      const s = await call("get_settings");
+      s.dock = { ...(s.dock || {}), ...patch };
+      await call("save_settings", { settings: s });
+      DK.set = s.dock;
+      dkApplyLook();
+      dkPaint(true);
+    } catch (e) { console.warn(e); }
+  };
+  const pick = (label, key, opts) => el("div", { class: "dk-r" }, el("span", {}, label),
+    el("div", { class: "dk-seg", role: "group", "aria-label": label }, opts.map(([v, l]) => el("button", { class: d[key] === v ? "on" : "", "aria-pressed": String(d[key] === v), onclick: () => put({ [key]: v }) }, l))));
+  const tog = (label, key) => el("div", { class: "dk-r" }, el("span", {}, label),
+    el("button", { class: "dk-tog" + (d[key] ? " on" : ""), role: "switch", "aria-checked": String(!!d[key]), "aria-label": label, onclick: () => put({ [key]: !d[key] }) }, d[key] ? "On" : "Off"));
+  const horiz = d.edge === "top" || d.edge === "bottom";
+  return [
+    dkSec(pick("Edge", "edge", [["left", "Left"], ["right", "Right"], ["top", "Top"], ["bottom", "Bottom"]]),
+      pick("Along it", "align", horiz ? [["start", "Left"], ["center", "Middle"], ["end", "Right"]] : [["start", "Top"], ["center", "Middle"], ["end", "Bottom"]])),
+    dkSec(tog("See-through bar", "see_through"), tog("Numbers under rings", "hints"), tog("Keep empty rings", "keep_empty"), tog("Open by itself", "auto_open")),
+    dkSec(el("div", { class: "dk-r" }, el("span", {}, "Solid"),
+      el("input", { type: "range", min: "30", max: "100", step: "5", value: String(d.opacity ?? 90), "aria-label": "How solid", class: "dk-range",
+        onchange: (e) => put({ opacity: Number(e.target.value) }) })),
+      el("button", { class: "dk-link", onclick: () => api.invoke("dock_open_in_main", { target: { kind: "settings" } }).catch(() => {}) }, "More in Bastion's Settings")),
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// Search: the same as Bastion's search (Ctrl K), plus what you own and your keys.
+// ---------------------------------------------------------------------------
+const DK_CHIPS = [["all", "All"], ["items", "Items"], ["ships", "Ships"], ["prices", "Prices"], ["yours", "Yours"], ["keys", "Keys"]];
+function dkSearchBody() {
+  const input = el("input", { class: "dk-q", type: "text", placeholder: "Items, ships, prices, keys…", value: DK.q, "aria-label": "Search Bastion", autocomplete: "off", spellcheck: "false" });
+  // The dock can't take keys until asked (so the game keeps them); clicking
+  // the box asks, and Esc or picking a result hands them back.
+  input.addEventListener("mousedown", () => { if (!DK.typing) dkTyping(true); });
+  input.addEventListener("focus", () => { if (!DK.typing) dkTyping(true); });
+  input.addEventListener("input", () => { DK.q = input.value; dkRunSearch(); });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); dkTyping(false); input.blur(); }
+    if (e.key === "Enter") { const first = DK.results.find((r) => DK.chip === "all" || r.chip === DK.chip); if (first) dkPick(first); }
+  });
+  const chips = el("div", { class: "dk-chips", role: "group", "aria-label": "Show" }, DK_CHIPS.map(([v, l]) => el("button", { class: "dk-chip" + (DK.chip === v ? " q" : ""), "aria-pressed": String(DK.chip === v), onclick: (e) => {
+    DK.chip = v;
+    for (const b of chips.children) { const me = b === e.currentTarget; b.classList.toggle("q", me); b.setAttribute("aria-pressed", String(me)); }
+    dkDrawResults();
+    dkReportSize();
+  } }, l)));
+  const box = el("div", { class: "dk-results", "aria-live": "polite" });
+  DK.resultsBox = box;
+  dkDrawResults();
+  return [dkSec(el("div", { class: "dk-qbox" }, dkIcon("find", 14), input, el("span", { class: "dk-kbd" }, "Esc")), chips), box,
+    el("div", { class: "dk-sec dk-foot" }, "Enter opens it in Bastion · Esc gives the game its keys back")];
+}
+async function dkTyping(on) {
+  DK.typing = on;
+  await api.invoke("dock_typing", { on }).catch(() => {});
+}
+function dkRunSearch() {
+  clearTimeout(DK.searchTimer);
+  DK.searchTimer = setTimeout(dkSearch, 140);
+}
+async function dkSearch() {
+  const q = DK.q.trim(), ql = q.toLowerCase(), seq = ++DK.seq;
+  if (!q) { DK.results = []; return dkDrawResults(); }
+  const words = ql.split(/\s+/).filter(Boolean), has = (t) => words.every((w) => String(t || "").toLowerCase().includes(w));
+  if (!DK.inv) DK.inv = await call("get_inventory").catch(() => null);
+  if (!DK.kb) DK.kb = await call("keybinds").catch(() => null);
+  const [commodities, vehicles, items] = await Promise.all([
+    uexCached("commodities").catch(() => []), uexCached("vehicles").catch(() => []), call("search_items", { query: q, limit: 6 }).catch(() => []),
+  ]);
+  if (seq !== DK.seq) return;
+  const out = [];
+  for (const c of (commodities || []).filter((c) => has(`${c.name} ${c.code || ""}`)).slice(0, 4)) {
+    const sell = Number(c.price_sell) || 0;
+    out.push({ chip: "prices", group: "Prices", label: c.name, hint: sell ? fmt(sell) + " /SCU" : "Where to buy and sell", target: { kind: "commodity", id: c.id, name: c.name } });
+  }
+  for (const v of (vehicles || []).filter((v) => has(v.name_full || v.name)).slice(0, 4)) out.push({ chip: "ships", group: "Ships", label: v.name_full || v.name, hint: v.company_name || "", target: { kind: "ship", name: v.name_full || v.name } });
+  for (const it of items || []) out.push({ chip: "items", group: "Items", label: it.name, hint: it.manufacturer || "", target: { kind: "item", item: it } });
+  const mine = [];
+  (DK.inv?.inventories || []).forEach((i) => (i.items || []).forEach((it) => { if (has(it.name)) mine.push({ name: it.name, count: it.count, where: i.title }); }));
+  (S.state?.gear || []).forEach((g) => (g.items || []).forEach((it) => { if (has(it.name)) mine.push({ name: it.name, count: it.count, where: "Wearing" }); }));
+  for (const m of mine.slice(0, 5)) out.push({ chip: "yours", group: "Yours", label: m.name, hint: `${m.where} · × ${m.count}`, target: { kind: "inventory" } });
+  const binds = [...(DK.kb?.layouts?.[0]?.binds || []).filter((b) => !b.unbound), ...(DK.kb?.defaults?.binds || [])];
+  const seen = new Set();
+  for (const b of binds) {
+    if (!has(b.label) || seen.has(b.mode + b.label)) continue;
+    seen.add(b.mode + b.label);
+    out.push({ chip: "keys", group: "Keys", label: b.label, hint: (b.keys || []).join(" + ") + (b.how ? ` · ${b.how}` : ""), sub: b.mode, target: { kind: "keys", q } });
+    if (seen.size >= 5) break;
+  }
+  DK.results = out;
+  dkDrawResults();
+}
+function dkDrawResults() {
+  const box = DK.resultsBox;
+  if (!box) return;
+  const list = DK.results.filter((r) => DK.chip === "all" || r.chip === DK.chip);
+  if (!DK.q.trim()) return setKids(box, el("div", { class: "dk-sec dk-none" }, "Type to search items, ships, prices, what you own and your keys."));
+  if (!list.length) return setKids(box, el("div", { class: "dk-sec dk-none" }, "Nothing found. Try a shorter word."));
+  const out = [];
+  let g = null;
+  for (const r of list.slice(0, 12)) {
+    if (r.group !== g) { g = r.group; out.push(el("div", { class: "dk-lab dk-glab" }, g.toUpperCase())); }
+    out.push(el("button", { class: "dk-hit", onclick: () => dkPick(r) }, el("span", { class: "dk-hit-l" }, el("b", {}, r.label), r.sub ? el("small", {}, r.sub) : null), el("span", { class: "dk-hit-r" }, r.hint)));
+  }
+  setKids(box, out);
+  dkReportSize();
+}
+function dkPick(r) {
+  dkTyping(false);
+  api.invoke("dock_open_in_main", { target: r.target }).catch(() => {});
+}
+
+// Main window side: open what was picked in the dock.
+function dockOpenInMain(t) {
+  if (!t) return;
+  if (t.kind === "commodity") openCommodity({ id: t.id, name: t.name });
+  else if (t.kind === "ship") openShipInDatabase(t.name);
+  else if (t.kind === "item") openCatalogItem(t.item);
+  else if (t.kind === "keys") { S.kb.q = t.q || ""; go("keybinds"); }
+  else if (t.kind === "inventory") go("inventory");
+  else if (t.kind === "settings") goSettings("window");
+}
+
+// ---------------------------------------------------------------------------
+// Drawing. One root, painted in place, so rings don't flicker on each update.
+// ---------------------------------------------------------------------------
+function dkApplyLook() {
+  const d = DK.set || {}, r = document.documentElement;
+  r.dataset.dkEdge = d.edge || "right";
+  r.dataset.dkAlign = d.align || "center";
+  r.style.setProperty("--dk-a", String((d.opacity ?? 90) / 100));
+  document.body.classList.toggle("dk-see", !!d.see_through);
+  document.body.classList.toggle("dk-nohints", d.hints === false);
+}
+
+function dkToggle(k) {
+  clearTimeout(DK.autoTimer);
+  DK.auto = false;
+  if (DK.open === "find" && k !== "find" && DK.typing) dkTyping(false);
+  DK.open = DK.open === k ? null : k;
+  dkPaint(true);
+}
+
+function dkAutoOpen(k) {
+  if (!DK.set?.auto_open || DK.hover || (DK.open && !DK.auto)) return;
+  DK.open = k;
+  DK.auto = true;
+  clearTimeout(DK.autoTimer);
+  DK.autoTimer = setTimeout(() => { if (DK.auto && !DK.hover) { DK.open = null; DK.auto = false; dkPaint(true); } }, 10000);
+}
+
+function dkRingButton(r, keepEmpty) {
+  const C = 2 * Math.PI * 19, on = DK.open === r.k, empty = !r.show;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("width", "46"); svg.setAttribute("height", "46"); svg.setAttribute("viewBox", "0 0 46 46"); svg.setAttribute("aria-hidden", "true"); svg.setAttribute("class", "dk-rg");
+  svg.innerHTML = `<circle class="dk-bgc" cx="23" cy="23" r="19" stroke-width="3"/>` +
+    (r.pct > 0 && !empty ? `<circle cx="23" cy="23" r="19" fill="none" stroke="${DK_COLORS[r.k]}" stroke-width="3" stroke-dasharray="${(C * r.pct / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 23 23)" stroke-linecap="round"/>` : "");
+  const ic = el("span", { class: "dk-ri", style: `color:${DK_COLORS[r.k]}` }, dkIcon(r.k));
+  return el("button", { class: "dk-rb" + (on ? " on" : "") + (empty && keepEmpty ? " empty" : ""), "aria-label": r.label, "aria-expanded": String(on), title: DK_NAMES[r.k], onclick: () => dkToggle(r.k) },
+    svg, ic, r.hint && !empty ? el("small", {}, r.hint) : null, r.badge ? el("span", { class: "dk-badge" }, String(r.badge)) : null);
+}
+
+let dkSig = "";
+function dkPaint(force) {
+  if (!DK.root) return;
+  const rings = dkRings(), keep = !!DK.set?.keep_empty;
+  // Quantum and new alerts open by themselves.
+  const qt = dkQt();
+  if (qt.traveling && !DK.qt.was) dkAutoOpen("qt");
+  DK.qt.was = qt.traveling;
+  const alerts = dkAlerts(), fresh = alerts.filter((a) => !DK.seenAlerts.has(a.id));
+  alerts.forEach((a) => DK.seenAlerts.add(a.id));
+  if (fresh.length && DK.started) dkAutoOpen("bell");
+  // A section whose ring folded away closes too.
+  if (DK.open && !keep && rings.some((r) => r.k === DK.open && !r.show)) DK.open = null;
+  const visible = rings.filter((r) => r.sep || r.show || keep);
+  const sig = JSON.stringify([visible.map((r) => [r.k, r.pct, r.hint, r.badge, r.show]), DK.open]);
+  const typing = DK.open === "find" && document.activeElement?.closest?.(".dk-panel");
+  if (!force && sig === dkSig && DK.open !== "qt" && DK.open !== "ref" && DK.open !== "job") return;
+  dkSig = sig;
+  const bar = el("div", { class: "dk-bar-wrap", role: "toolbar", "aria-label": "Bastion ring dock", "aria-orientation": DK.set?.edge === "top" || DK.set?.edge === "bottom" ? "horizontal" : "vertical" },
+    visible.map((r) => (r.sep ? el("div", { class: "dk-sep" }) : dkRingButton(r, keep))));
+  let panel = null;
+  if (DK.open) {
+    const cur = DK.root.querySelector(".dk-panel");
+    // Search and settings don't follow the game: keep them as they are
+    // (and the search box with what's typed in it).
+    if (cur && DK.panelFor === DK.open && (typing || DK.open === "find" || (DK.open === "gear" && !force))) {
+      panel = cur;
+    } else {
+      DK.panelFor = DK.open;
+      panel = el("section", { class: "dk-panel", "aria-label": DK_NAMES[DK.open] },
+        el("div", { class: "dk-ph" }, dkIcon(DK.open, 14), el("span", {}, DK_NAMES[DK.open].toUpperCase()), el("button", { class: "dk-x", "aria-label": "Close", onclick: () => dkToggle(DK.open) }, "✕")),
+        dkPanelBody(DK.open));
+    }
+  }
+  // Swap only what changed: moving a focused search box would drop the focus.
+  const oldBar = DK.root.querySelector(".dk-bar-wrap"), oldPanel = DK.root.querySelector(".dk-panel");
+  if (oldBar) oldBar.replaceWith(bar); else DK.root.prepend(bar);
+  if (oldPanel !== panel) { if (oldPanel) oldPanel.remove(); if (panel) DK.root.append(panel); }
+  dkReportSize();
+}
+
+// Tell the window how big to be, and where the bar sits in it.
+function dkReportSize() {
+  requestAnimationFrame(() => {
+    const root = DK.root, bar = root?.querySelector(".dk-bar-wrap");
+    if (!root || !bar) return;
+    const horiz = DK.set?.edge === "top" || DK.set?.edge === "bottom";
+    const size = { w: Math.ceil(root.scrollWidth), h: Math.ceil(root.scrollHeight), bar: Math.ceil(horiz ? bar.offsetWidth : bar.offsetHeight), off: Math.floor(horiz ? bar.offsetLeft : bar.offsetTop) };
+    const key = JSON.stringify(size) + (DK.set?.edge || "") + (DK.set?.align || "");
+    if (key === DK.lastSize) return;
+    DK.lastSize = key;
+    api.invoke("dock_layout", { size }).catch(() => {});
+  });
+}
+
+function dockView() {
+  if (!DK.root) {
+    DK.root = el("div", { class: "dk-root" });
+    DK.root.addEventListener("mouseenter", () => { DK.hover = true; });
+    DK.root.addEventListener("mouseleave", () => { DK.hover = false; if (DK.auto) { clearTimeout(DK.autoTimer); DK.autoTimer = setTimeout(() => { if (DK.auto && !DK.hover) { DK.open = null; DK.auto = false; dkPaint(true); } }, 4000); } });
+  }
+  dkPaint(false);
+  return DK.root;
+}
+
+// Start-up (called by app.js in the dock window).
+async function dockStart() {
+  DK.set = (await call("get_settings").catch(() => ({}))).dock || {};
+  dkApplyLook();
+  S.refJobs = (await call("refinery_jobs").catch(() => [])) || [];
+  dkAlerts().forEach((a) => DK.seenAlerts.add(a.id)); // what's already there doesn't pop open
+  DK.qt.was = dkQt().traveling;
+  setInterval(async () => { S.refJobs = (await call("refinery_jobs").catch(() => S.refJobs)) || []; dkPaint(false); }, 30000);
+  setInterval(() => dkPaint(false), 1000); // countdowns
+  await api.listen("dock-settings", async () => {
+    DK.set = (await call("get_settings").catch(() => ({}))).dock || DK.set;
+    dkApplyLook();
+    DK.lastSize = "";
+    dkPaint(true);
+  });
+  addEventListener("blur", () => { if (DK.typing) dkTyping(false); });
+  DK.started = true;
+}

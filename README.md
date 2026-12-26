@@ -67,6 +67,7 @@ Bastion reads the game's telemetry with CIG's official telemetry schema from the
 - **AFK warning** before the game's idle kick, and a **helmet reminder** when you head out without it on.
 - **Sounds** for the moments that matter, with your own sound files if you like, and quiet interface sounds (both can be turned off).
 - **Alt accounts**: each RSI account keeps its own history.
+- **Ring dock**: a slim bar of ring gauges on the edge of your screen over the game (quantum, contract, refinery, fuel), with Bastion's search and alerts. Click a ring to open that section.
 - **Touch screen**: a dashboard for a second display, a tablet or a touch monitor.
 - **Themes**: eleven of them, and the app icon follows the theme.
 - **Updates itself** from GitHub releases.
@@ -307,6 +308,16 @@ Database › Keybinds (page id `keybinds`) lists Star Citizen's keys with the on
 - **List**: search what you want to do (similar words match too: "land" finds landing gear and docking; whole words only), filter by mode and device, and pick a row for its key, tap/hold, default, where it came from, and anything else on the same key in that mode.
 - **Find it in the game**: each bind says where it is in Options › Keybindings › Advanced Controls Customization (the section, e.g. "Flight - Quantum Travel"), and gives its name (with a Copy button) and one key word for the game's keybindings search. Sections come from `menu_section` in keybinds.rs for your own binds and the `menu` field in keybind_defaults.json for defaults; `menu_sure` is true where patch notes or the Wiki name that section, and the app says "probably" otherwise, since CIG renames sections now and then.
 - **Map**: the keyboard (with nav keys, numpad and mouse) coloured by what each key does in the chosen mode, with a red dot on keys you changed; click a key for everything on it. For Joystick, a grid per stick of its buttons, hats and axes, free ones in grey.
+
+## Ring dock
+
+Settings › Window & touch screen › Ring dock, Alt+Shift+P (changeable), or the tray menu. It's its own window (`ui/dock.html`, drawn by `ui/dock.js`): transparent, always on top, no taskbar button, and never focused, so the game keeps your keys. The window is only as big as the bar (and the section that's open), so the rest of the screen still goes to the game. It only shows over the game in Borderless Windowed.
+
+The rings are gauges: quantum (countdown and % of the jump, from telemetry), contract (steps done), refinery (your tracked jobs from Refinery Timers) and hydrogen while you're seated. A ring with nothing to show folds away unless **Keep empty rings** is on; Search, Alerts and Settings always stay. Alerts are worked out from what Bastion already knows: refinery jobs ready, low hydrogen or quantum fuel, a contract about to end, CrimeStat, and your helmet. With **Open by itself**, Quantum opens when a jump starts and Alerts when a new one comes in, and they fold back after 10 seconds (not while the mouse is over the dock).
+
+Search is the same as Ctrl K in the app (commodities and prices, ships, items) plus what you own and your keybindings. Clicking the box makes the dock focusable for the moment; Esc, picking a result or clicking back into the game hands the keys back, and the result opens in the main window.
+
+Edge (left, right, top, bottom), place along the edge (start, middle, end), display, see-through bar, how solid, numbers under the rings, keep empty rings, open by itself, keep on top and open at start are in Settings, and the first few in the dock's own Settings ring. The page tells the app its size and where the bar sits inside it (`dock_layout`), and `windows::dock_place` keeps the bar in the same spot when a section opens.
 
 ## In-game overlay
 

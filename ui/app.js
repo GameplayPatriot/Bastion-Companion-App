@@ -53,7 +53,7 @@ const ago = (iso) => {
 };
 
 function toast(msg, kind = "") {
-  if (typeof TOUCH !== "undefined" && TOUCH) return; // the touch screen stays clean
+  if (typeof TOUCH !== "undefined" && (TOUCH || DOCK)) return; // the touch screen and ring dock stay clean
   const t = el("div", { class: "toast " + kind }, msg);
   $("#toast").append(t);
   if (typeof uiSound === "function") {
@@ -104,10 +104,11 @@ const S = {
 const me = () => S.state.handle || "You";
 // The touch screen window (touch.html, drawn by touch.js).
 const TOUCH = document.body.classList.contains("touch");
+const DOCK = document.body.classList.contains("dock");
 // Either of the small side windows (not the main window).
 // The bug report window (report.html): only the report form, nothing else.
 const REPORT = document.body.classList.contains("report");
-const SIDE = TOUCH || REPORT;
+const SIDE = TOUCH || REPORT || DOCK;
 
 // Re-render the current page, but never while someone is typing in it.
 let pendingRender = false;
@@ -168,7 +169,7 @@ function render() {
 function renderNow() {
   if (REPORT) return; // the report form draws itself
   if (holdWhileSliding(renderNow)) return;
-  const fn = TOUCH ? touchView : PAGES[S.page] || PAGES.dashboard;
+  const fn = TOUCH ? touchView : DOCK ? dockView : PAGES[S.page] || PAGES.dashboard;
   const scroll = $("#main").scrollTop;
   const out = [SIDE ? null : accountBar(), fn()].filter(Boolean);
   // The touch screen's cockpit keeps one page and updates it in place, so its
@@ -7296,6 +7297,7 @@ function settingsView(s) {
           [["quit", "Quit the app"], ["minimize", "Minimize to the taskbar"], ["tray", "Keep running in the tray"]].map(([v, l]) => el("option", { value: v, selected: (s.close_action || "quit") === v }, l)))),
         srow("Start with Windows", autostartSwitch(), "Opens in the tray"),
       ]),
+      dockSettingsGroup(s, commit),
       touchSettingsGroup(s, commit),
     ] },
     { id: "updates", label: "Updates", status: () => {
@@ -7349,7 +7351,7 @@ function settingsView(s) {
   for (const c of CATS) if (!ORDER.includes(c)) { ORDER.push(c); groupOf[c.id] = "More"; }
   // Which settings each section holds, to count what was changed from the defaults.
   const KEYS = { look: ["theme", "icon_follows_theme", "splash"], nav: ["nav_style", "nav_grid"], sounds: ["sounds"], overlay: ["overlay"], afk: ["afk"],
-    window: ["close_action", "touch"], data: ["handle", "alt_handles", "uex_token", "org_name"],
+    window: ["close_action", "dock", "touch"], data: ["handle", "alt_handles", "uex_token", "org_name"],
     updates: ["update_channel", "update_auto_download", "update_install_on_close"], setup: ["sc_path", "game_log_path", "telemetry_enabled", "gamelog_enabled"],
     advanced: ["grpc_addr", "schema_path", "channel_mode"] };
   const diffs = (a, b) => {
@@ -7697,6 +7699,36 @@ async function touchMenu(btn, st) {
 }
 
 // Settings › Window & touch screen › Touch screen.
+// Ring dock: slim bar of ring icons over the game (its window is dock.html).
+function dockSettingsGroup(s, commit) {
+  s.dock = s.dock || {};
+  const d = s.dock;
+  const sel = el("select", { "aria-label": "Ring dock display", onchange: (e) => { d.monitor = e.target.value; commit("Ring dock display"); } }, el("option", { value: "" }, "Loading…"));
+  call("list_monitors").then((mons) => {
+    setKids(sel, el("option", { value: "", selected: !d.monitor }, "Main display"),
+      mons.map((m) => el("option", { value: m.id, selected: m.id === d.monitor }, monLabel(m) + (monNote(m) ? ` (${monNote(m)})` : ""))));
+  }).catch(() => setKids(sel, el("option", { value: d.monitor || "" }, d.monitor || "Main display")));
+  const swD = (key, label, def) => switchEl(d[key] ?? def, label, (v) => { d[key] = v; commit(label); });
+  const segD = (key, opts, label, def) => seg(opts, d[key] ?? def, (v) => { d[key] = v; commit(label); });
+  const horiz = d.edge === "top" || d.edge === "bottom";
+  return sgroup("Ring dock", [
+    srow("Try it", el("button", { class: "primary", onclick: () => api.invoke("toggle_dock").catch((e) => toast(String(e), "error")) }, "Show / hide ring dock"), "Rings for quantum, your contract, refinery jobs and fuel, plus Bastion's search, over the game"),
+    srow("Ring dock hotkey", el("input", { type: "text", value: d.hotkey ?? "Alt+Shift+P", placeholder: "e.g. Alt+Shift+P", "aria-label": "Ring dock hotkey", style: "width:180px",
+      onchange: (e) => { d.hotkey = e.target.value; commit("Ring dock hotkey"); } }), "Shows or hides it, also while the game is in front"),
+    srow("Edge", segD("edge", [["left", "Left"], ["right", "Right"], ["top", "Top"], ["bottom", "Bottom"]], "Ring dock edge", "right"), "Top and bottom lay the rings out in a row"),
+    srow("Along the edge", segD("align", horiz ? [["start", "Left"], ["center", "Middle"], ["end", "Right"]] : [["start", "Top"], ["center", "Middle"], ["end", "Bottom"]], "Where along the edge", "center")),
+    srow("Display", sel),
+    srow("See-through bar", swD("see_through", "See-through bar", false), "Only the rings show, with no bar behind them"),
+    srow("How solid", el("input", { type: "range", min: "30", max: "100", step: "5", value: String(d.opacity ?? 90), style: "width:200px", "aria-label": "How solid the ring dock is",
+      onchange: (e) => { d.opacity = Number(e.target.value); commit("How solid the ring dock is"); } }), "The bar and the sections that open from it"),
+    srow("Numbers under the rings", swD("hints", "Numbers under the rings", true)),
+    srow("Keep empty rings", swD("keep_empty", "Keep empty rings", false), "Off: rings with nothing to show fold away (no contract, no refinery jobs, not in a ship)"),
+    srow("Open by itself", swD("auto_open", "Open by itself", true), "Quantum opens when a jump starts, and alerts when something needs you; they fold back after 10 seconds"),
+    srow("Keep it on top", swD("on_top", "Keep the ring dock on top", true)),
+    srow("Open when Bastion starts", swD("open_at_start", "Open the ring dock when Bastion starts", false)),
+  ], "Set Star Citizen to Borderless Windowed (Graphics › Window Mode) to see it over the game. It never takes focus from the game, except while you type in its search; Esc hands the keys back.");
+}
+
 function touchSettingsGroup(s, commit) {
   s.touch = s.touch || {};
   const t = s.touch;
@@ -8159,7 +8191,7 @@ function onCore(ev) {
       const { kind, ...snap } = ev;
       const prevBalance = S.state.snapshot?.uec_balance;
       S.state.snapshot = snap;
-      if (snap) wkAfterPlace(snap.log_place);
+      if (snap && !DOCK) wkAfterPlace(snap.log_place);
       if (snap.player_name && !S.state.handle) S.state.handle = snap.player_name;
       if (S.state.session_start == null && snap.uec_balance != null) S.state.session_start = snap.uec_balance;
       if (S.state.session_start != null && snap.uec_balance != null) S.state.session_net = snap.uec_balance - S.state.session_start;
@@ -10034,6 +10066,15 @@ addEventListener("keydown", (e) => {
     openBugReport();
     return;
   }
+  if (DOCK) {
+    // The ring dock: live game state and refinery jobs, nothing else.
+    await api.listen("core", (e) => onCore(e.payload));
+    await reloadAll().catch(() => {});
+    await dockStart();
+    render();
+    setTimeout(() => api.invoke("dock_ready").catch(() => {}), 120);
+    return;
+  }
   readNav();
   loadCustomSounds();
   applyTabFx(savedTabFx(), false);
@@ -10074,6 +10115,7 @@ addEventListener("keydown", (e) => {
   if (!SIDE) {
     await api.listen("touch-changed", (e) => touchButton(!!e.payload));
     await api.listen("touch-go", (e) => { if (PAGES[e.payload]) go(e.payload); });
+    await api.listen("dock-open", (e) => dockOpenInMain(e.payload));
     api.invoke("touch_is_open").then((on) => touchButton(!!on)).catch(() => {});
     await api.listen("release", (e) => {
       const before = S.release?.status;

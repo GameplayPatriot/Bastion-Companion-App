@@ -1,4 +1,4 @@
-//! Tray icon, global hotkeys, the touch screen and overlay windows, and what the X button does.
+//! Tray icon, global hotkeys, the touch screen, ring dock and overlay windows, and what the X button does.
 
 use pi_core::Engine;
 use std::sync::Arc;
@@ -10,6 +10,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 pub const REPORT: &str = "report";
 pub const OVERLAY: &str = "overlay";
 pub const TOUCH: &str = "touch";
+pub const DOCK: &str = "dock";
 
 /// Hidden with the overlay hotkey (until pressed again).
 static OVERLAY_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -384,6 +385,156 @@ pub fn touch_at_start(app: &AppHandle) {
     });
 }
 
+// ---------------------------------------------------------------------------
+// Ring dock: a slim bar of ring icons on the edge of a display, over the game.
+// It never takes focus, except while its search box is being typed in.
+// ---------------------------------------------------------------------------
+
+/// The size the dock page last asked for, so a settings change can place it again.
+static DOCK_SIZE: std::sync::Mutex<Option<DockSize>> = std::sync::Mutex::new(None);
+
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+pub struct DockSize {
+    /// The window's size in CSS pixels.
+    pub w: f64,
+    pub h: f64,
+    /// How long the bar is along its edge, and where it starts inside the
+    /// window, so opening a section doesn't move the bar.
+    pub bar: f64,
+    pub off: f64,
+}
+
+fn dock_monitor(app: &AppHandle) -> Option<tauri::Monitor> {
+    let id = engine(app).settings().dock.monitor;
+    if !id.is_empty() {
+        if let Some(m) = app.available_monitors().ok()?.into_iter().find(|m| monitor_id(m) == id) {
+            return Some(m);
+        }
+    }
+    app.primary_monitor().ok().flatten().or_else(|| app.available_monitors().ok()?.into_iter().next())
+}
+
+pub fn dock_open(app: &AppHandle) -> bool {
+    app.get_webview_window(DOCK).map(|w| w.is_visible().unwrap_or(false)).unwrap_or(false)
+}
+
+/// Where the window goes: the bar keeps its place on the chosen edge, and the
+/// window grows away from the edge (and along it) when a section is open.
+pub fn dock_place(app: &AppHandle, size: Option<DockSize>) {
+    if let Some(sz) = size {
+        *DOCK_SIZE.lock().unwrap() = Some(sz);
+    }
+    let Some(sz) = *DOCK_SIZE.lock().unwrap() else { return };
+    let (Some(w), Some(m)) = (app.get_webview_window(DOCK), dock_monitor(app)) else { return };
+    let d = engine(app).settings().dock;
+    let sc = m.scale_factor();
+    let (p, s) = (*m.position(), *m.size());
+    let px = |v: f64| (v.max(0.0) * sc).round() as i32;
+    let (ww, wh, bar, off, gap) = (px(sz.w).max(1), px(sz.h).max(1), px(sz.bar), px(sz.off), px(12.0));
+    let horizontal = d.edge == "top" || d.edge == "bottom";
+    let (total, len) = if horizontal { (s.width as i32, ww) } else { (s.height as i32, wh) };
+    let bar_at = match d.align.as_str() {
+        "start" => gap,
+        "end" => total - bar - gap,
+        _ => (total - bar) / 2,
+    };
+    let along = (bar_at - off).clamp(0, (total - len).max(0));
+    let (x, y) = match d.edge.as_str() {
+        "left" => (p.x + gap, p.y + along),
+        "top" => (p.x + along, p.y + gap),
+        "bottom" => (p.x + along, p.y + s.height as i32 - wh - gap),
+        _ => (p.x + s.width as i32 - ww - gap, p.y + along),
+    };
+    let _ = w.set_size(tauri::PhysicalSize::new(ww as u32, wh as u32));
+    let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
+}
+
+/// Show or hide the ring dock. Async callers only (window creation).
+pub fn set_dock(app: &AppHandle, on: bool) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window(DOCK) {
+        if on {
+            let _ = w.show();
+            let _ = w.set_focusable(false);
+            dock_place(app, None);
+        } else {
+            let _ = w.hide();
+        }
+        let _ = app.emit("dock-changed", on);
+        return Ok(());
+    }
+    if !on {
+        return Ok(());
+    }
+    // Created hidden and small; the page reports its size, then calls `dock_ready`.
+    WebviewWindowBuilder::new(app, DOCK, WebviewUrl::App("dock.html".into()))
+        .title("Bastion – Ring dock")
+        .transparent(true)
+        .decorations(false)
+        .shadow(false)
+        .resizable(false)
+        .always_on_top(engine(app).settings().dock.on_top)
+        .skip_taskbar(true)
+        .focused(false)
+        .inner_size(80.0, 420.0)
+        .visible(false)
+        .build()
+        .map_err(|e| {
+            let m = format!("Couldn't open the ring dock: {e}");
+            pi_core::applog::error(&m);
+            m
+        })?;
+    if let Some(w) = app.get_webview_window(DOCK) {
+        let _ = w.set_focusable(false);
+    }
+    crate::icon::apply(app);
+    // Safety net: show it even if the page never reports in.
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio_sleep(3000).await;
+        if app.get_webview_window(DOCK).map(|w| !w.is_visible().unwrap_or(false)).unwrap_or(false) {
+            dock_ready(&app);
+        }
+    });
+    Ok(())
+}
+
+pub fn toggle_dock(app: &AppHandle) -> Result<(), String> {
+    set_dock(app, !dock_open(app))
+}
+
+/// Called by the dock page once it has drawn itself and said how big it is.
+pub fn dock_ready(app: &AppHandle) {
+    let Some(w) = app.get_webview_window(DOCK) else { return };
+    dock_place(app, None);
+    let _ = w.show();
+    let _ = w.set_focusable(false);
+    let _ = app.emit("dock-changed", true);
+}
+
+/// Let the dock take keyboard input (for its search box), or give it back to the game.
+pub fn set_dock_typing(app: &AppHandle, on: bool) {
+    if let Some(w) = app.get_webview_window(DOCK) {
+        let _ = w.set_focusable(on);
+        if on {
+            let _ = w.set_focus();
+        }
+    }
+}
+
+/// Open the ring dock at start-up if the player asked for that.
+pub fn dock_at_start(app: &AppHandle) {
+    if !engine(app).settings().dock.open_at_start {
+        return;
+    }
+    let h = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio_sleep(1500).await;
+        if let Err(e) = set_dock(&h, true) {
+            pi_core::applog::warn(&format!("Ring dock at start-up: {e}"));
+        }
+    });
+}
+
 fn same_key(setting: &str, shortcut: &tauri_plugin_global_shortcut::Shortcut) -> bool {
     setting.trim().parse::<tauri_plugin_global_shortcut::Shortcut>().map(|k| k.id() == shortcut.id()).unwrap_or(false)
 }
@@ -401,6 +552,18 @@ pub fn register_hotkey(app: &AppHandle) -> Result<(), String> {
     let s = engine(app).settings();
     *OVERLAY_HOTKEY_ERR.lock().unwrap() = None;
     register_overlay_hotkey(app, 0);
+    let mut problem = None;
+    let dk = s.dock.hotkey.trim().to_string();
+    if !dk.is_empty() && !dk.eq_ignore_ascii_case(s.touch.hotkey.trim()) {
+        match gs.register(dk.as_str()) {
+            Ok(_) => pi_core::applog::info(&format!("Ring dock hotkey: {dk}")),
+            Err(e) => {
+                let m = format!("Couldn't use the ring dock hotkey \"{dk}\": {e}");
+                pi_core::applog::warn(&m);
+                problem = Some(m);
+            }
+        }
+    }
     let tk = s.touch.hotkey.trim().to_string();
     if !tk.is_empty() {
         match gs.register(tk.as_str()) {
@@ -412,7 +575,7 @@ pub fn register_hotkey(app: &AppHandle) -> Result<(), String> {
             }
         }
     }
-    Ok(())
+    problem.map_or(Ok(()), Err)
 }
 
 /// Why the overlay hotkey couldn't be set up, if it couldn't (for Settings).
@@ -471,6 +634,11 @@ pub fn apply_settings(app: &AppHandle) -> Result<(), String> {
             place_touch(&w, &m);
         }
     }
+    if let Some(w) = app.get_webview_window(DOCK) {
+        let _ = w.set_always_on_top(engine(app).settings().dock.on_top);
+        dock_place(app, None);
+        let _ = app.emit_to(tauri::EventTarget::webview_window(DOCK), "dock-settings", ());
+    }
     register_hotkey(app)
 }
 
@@ -481,6 +649,14 @@ pub fn global_shortcut_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
             if same_key(&st.touch.hotkey, shortcut) {
                 if event.state == ShortcutState::Pressed {
                     if let Err(e) = toggle_touch(app) {
+                        pi_core::applog::warn(&e);
+                    }
+                }
+                return;
+            }
+            if same_key(&st.dock.hotkey, shortcut) {
+                if event.state == ShortcutState::Pressed {
+                    if let Err(e) = toggle_dock(app) {
                         pi_core::applog::warn(&e);
                     }
                 }
@@ -500,6 +676,7 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
     let menu = MenuBuilder::new(app)
         .text("show", "Open Bastion")
         .text("overlay", "Show / hide overlay")
+        .text("dock", "Show / hide ring dock")
         .text("touch", "Show / hide touch screen")
         .separator()
         .text("quit", "Quit")
@@ -511,6 +688,11 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id().as_ref() {
             "show" => show_main(app),
             "overlay" => toggle_overlay_hidden(app),
+            "dock" => {
+                if let Err(e) = toggle_dock(app) {
+                    pi_core::applog::warn(&e);
+                }
+            }
             "touch" => {
                 if let Err(e) = toggle_touch(app) {
                     pi_core::applog::warn(&e);
@@ -539,6 +721,12 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
         api.prevent_close();
         let _ = window.hide();
         emit_touch(app, false);
+        return;
+    }
+    if window.label() == DOCK {
+        api.prevent_close();
+        let _ = window.hide();
+        let _ = app.emit("dock-changed", false);
         return;
     }
     if window.label() != "main" {
@@ -880,6 +1068,7 @@ fn finish_start_up(app: &AppHandle) {
             let _ = w.close();
         }
         touch_at_start(&h);
+        dock_at_start(&h);
     });
 }
 

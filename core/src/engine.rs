@@ -461,6 +461,7 @@ impl Engine {
         // Fill in and upgrade overlay settings saved by older versions.
         let before = settings.overlay.upgraded;
         settings.overlay.tidy();
+        settings.dock.tidy();
         if settings.overlay.upgraded != before {
             let _ = store.save(SETTINGS, &settings);
         }
@@ -2875,6 +2876,7 @@ impl Engine {
 
     pub fn save_settings(self: &Arc<Self>, mut s: Settings) -> Result<()> {
         s.overlay.tidy();
+        s.dock.tidy();
         s.afk = s.afk.clone().fixed();
         s.sounds = s.sounds.clone().fixed();
         // Alts: tidy the list; an alt that's removed (or became the main) stops being shown.
