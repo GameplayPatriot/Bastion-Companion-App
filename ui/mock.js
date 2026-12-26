@@ -190,7 +190,8 @@ const mockShare = { presence: true, fleet: true, stats: true };
       "anvil arrow": { name: "Anvil Arrow", place: ["Stanton", "Hurston", "Lorville"], state: "destroyed", at: iso(26 * 3600e3) },
     },
   };
-  const settings = { touch: { monitor: "", monitor_size: "", auto_open: false, close_with_game: false, hotkey: "Alt+Shift+T" }, handle: mq.has("alts") ? "PatriotPilot" : "", alt_handles: mq.has("alts") ? ["PatriotHauler", "PatriotMiner"] : [], account: "",
+  const settings = { dock: { open_at_start: false, hotkey: "Alt+Shift+P", edge: mq.get("edge") || "right", align: mq.get("align") || "center", monitor: "", see_through: mq.has("seethrough"), opacity: 90, hints: true, keep_empty: false, auto_open: true, on_top: true },
+    touch: { monitor: "", monitor_size: "", auto_open: false, close_with_game: false, hotkey: "Alt+Shift+T" }, handle: mq.has("alts") ? "PatriotPilot" : "", alt_handles: mq.has("alts") ? ["PatriotHauler", "PatriotMiner"] : [], account: "",
     update_auto_download: true, update_install_on_close: true, update_channel: "stable",
     sounds: { on: true, volume: 60, style: "holo", idle: true, goal: true, pickup: true, friend: true, blueprint: true, ui: true },
     afk: { on: true, warn_min: 10, last_min: 15, alt_tabbed: true, stick: false, menus: true },
@@ -639,7 +640,12 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     },
     quit_for_update: () => null,
     finished_update: () => (window.MOCK_UPDATED ? { version: "0.1.27", freed: "1.2 GB", notes: ["New updater window", "Branded installer", "Start with Windows option in Settings"] } : null),
-    refinery_jobs: () => [],
+    // The ring dock: ?jobs adds two tracked refinery jobs (one ready).
+    refinery_jobs: () => (mq.has("jobs") ? [
+      { id: "j1", terminal: "CRU-L1", summary: "Agricium", minutes: 40, started_at: Date.now() / 1000 - 45 * 60 },
+      { id: "j2", terminal: "ARC-L1", summary: "Quantanium", minutes: 180, started_at: Date.now() / 1000 - 70 * 60 }] : []),
+    toggle_dock: () => null, dock_ready: () => null, dock_is_open: () => false, dock_layout: ({ size }) => { window.__dockSize = size; return null; },
+    dock_typing: () => null, dock_open_in_main: ({ target }) => { window.__dockOpened = target; return null; },
     refinery_quotes: () => mockQuotes.slice(),
     add_refinery_quote: ({ quote }) => { const q = { ...quote, id: "q" + Date.now(), saved_at: Date.now() / 1000 }; mockQuotes.unshift(q); return q; },
     remove_refinery_quote: ({ id }) => { const i = mockQuotes.findIndex((q) => q.id === id); if (i >= 0) mockQuotes.splice(i, 1); return null; },

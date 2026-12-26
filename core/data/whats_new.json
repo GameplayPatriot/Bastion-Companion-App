@@ -1,4 +1,10 @@
 {
+  "0.4.4-beta.2": [
+    "New: the ring dock, a slim bar of ring icons that sits on the edge of your screen over the game (Alt+Shift+P, the tray menu, or Settings › Window & touch screen). Each ring is a small gauge with its number underneath: quantum countdown, contract steps, refinery jobs and hydrogen. Click a ring and just that section opens beside the bar; click it again or ✕ to fold it away",
+    "Rings with nothing to show fold away, so the bar gets shorter: no contract, no refinery jobs, not in a ship. Search, Alerts and Settings always stay. Turn on Keep empty rings to keep them all in place, dimmed",
+    "The search ring is Bastion's own search: items, ships, prices, what you own and your keys, with filters. Clicking the box lets the dock take your keys for a moment; Esc or picking a result hands them straight back to the game, and the result opens in Bastion",
+    "Put the dock on any edge (left, right, top or bottom, which lays the rings out in a row) and at the start, middle or end of it, on any display. Make the bar see-through so only the rings show, set how solid it is, and hide the numbers if you like. Quantum and Alerts can open by themselves when they matter, then fold back after 10 seconds"
+  ],
   "0.4.4-beta.1": [
     "New: make Bastion bigger or smaller (Settings › Appearance › Size). Interface zoom scales everything (text, buttons, icons and spacing) from 70% to 160%; Ctrl +, Ctrl − and Ctrl 0 work too. Text size grows only the text, from 80% to 160%, with a sample to check it. Both apply to every Bastion window except the in-game overlay, which keeps its own Small, Medium and Large",
     "New: cockpit mode for the touch screen. Build your own cockpit on a 16 × 10 grid: action keys, info tiles and MFD screens, placed anywhere and any size. There's a cockpit layout for any ship (or one per ship) and an on-foot one, with Pilot, Miner, Hauler and On foot templates to start from",

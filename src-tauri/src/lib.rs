@@ -857,6 +857,41 @@ async fn touch_ready(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
+async fn toggle_dock(app: tauri::AppHandle) -> Res<()> {
+    windows::toggle_dock(&app)
+}
+
+#[tauri::command]
+async fn dock_ready(app: tauri::AppHandle) {
+    windows::dock_ready(&app)
+}
+
+#[tauri::command]
+async fn dock_is_open(app: tauri::AppHandle) -> bool {
+    windows::dock_open(&app)
+}
+
+/// The dock page says how big it is now (a section opened or closed).
+#[tauri::command]
+async fn dock_layout(app: tauri::AppHandle, size: windows::DockSize) {
+    windows::dock_place(&app, Some(size))
+}
+
+/// The dock's search box is being typed in (true), or is done (false).
+#[tauri::command]
+async fn dock_typing(app: tauri::AppHandle, on: bool) {
+    windows::set_dock_typing(&app, on)
+}
+
+/// A search result picked in the dock: open it in the main window.
+#[tauri::command]
+async fn dock_open_in_main(app: tauri::AppHandle, target: serde_json::Value) {
+    windows::set_dock_typing(&app, false);
+    windows::show_main(&app);
+    let _ = app.emit_to(tauri::EventTarget::webview_window("main"), "dock-open", target);
+}
+
+#[tauri::command]
 async fn touch_is_open(app: tauri::AppHandle) -> bool {
     windows::touch_open(&app)
 }
@@ -1300,6 +1335,12 @@ pub fn run() {
             set_touch_settings,
             set_touch,
             toggle_touch,
+            toggle_dock,
+            dock_ready,
+            dock_is_open,
+            dock_layout,
+            dock_typing,
+            dock_open_in_main,
             touch_ready,
             touch_is_open,
             set_overlay,

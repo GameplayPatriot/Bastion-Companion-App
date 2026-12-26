@@ -92,6 +92,8 @@ pub struct Settings {
     pub refinery_share: bool,
     /// The touch screen window (a full-screen dashboard on a second display).
     pub touch: Touch,
+    /// The ring dock: a slim always-on-top bar of ring icons over the game.
+    pub dock: Dock,
     /// Anonymous check-ins: a random install ID, the version, update channel
     /// and Windows version, so the developer can count active installs.
     pub checkins: bool,
@@ -149,6 +151,7 @@ impl Default for Settings {
             sounds: Sounds::default(),
             refinery_share: false,
             touch: Touch::default(),
+            dock: Dock::default(),
             checkins: true,
             checkin_note_seen: false,
         }
@@ -166,6 +169,63 @@ impl Settings {
 
     pub fn game_exe(&self) -> PathBuf {
         PathBuf::from(self.sc_path.trim()).join("Bin64").join("StarCitizen.exe")
+    }
+}
+
+/// The ring dock: a slim bar of ring icons that sits on the edge of a display,
+/// over the game (Borderless Windowed). Each ring is a small gauge (quantum,
+/// contract, refinery, fuel); clicking one opens that section beside the bar.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Dock {
+    /// Open it when Bastion starts.
+    pub open_at_start: bool,
+    /// Global hotkey that shows/hides it.
+    pub hotkey: String,
+    /// Which edge of the display: "right", "left", "top" or "bottom".
+    pub edge: String,
+    /// Where along that edge: "start" (top or left), "center" or "end".
+    pub align: String,
+    /// Which display: the name Windows gives it; empty for the main display.
+    pub monitor: String,
+    /// See-through bar: no background behind the rings.
+    pub see_through: bool,
+    /// How solid the bar and sections are, 30 to 100.
+    pub opacity: u8,
+    /// The small numbers under the rings.
+    pub hints: bool,
+    /// Keep rings that have nothing to show (dimmed) instead of hiding them.
+    pub keep_empty: bool,
+    /// Quantum and alerts open by themselves when they matter.
+    pub auto_open: bool,
+    /// Keep it above other windows.
+    pub on_top: bool,
+}
+
+impl Dock {
+    /// Keep values in range.
+    pub fn tidy(&mut self) {
+        if !["right", "left", "top", "bottom"].contains(&self.edge.as_str()) { self.edge = "right".into(); }
+        if !["start", "center", "end"].contains(&self.align.as_str()) { self.align = "center".into(); }
+        self.opacity = self.opacity.clamp(30, 100);
+    }
+}
+
+impl Default for Dock {
+    fn default() -> Self {
+        Self {
+            open_at_start: false,
+            hotkey: "Alt+Shift+P".into(),
+            edge: "right".into(),
+            align: "center".into(),
+            monitor: String::new(),
+            see_through: false,
+            opacity: 90,
+            hints: true,
+            keep_empty: false,
+            auto_open: true,
+            on_top: true,
+        }
     }
 }
 
@@ -482,5 +542,21 @@ mod overlay_tests {
         let bad = Afk { warn_min: 90, last_min: 1, ..Afk::default() }.fixed();
         assert_eq!((bad.warn_min, bad.last_min), (59, 60));
         assert!(NAV_STYLES.contains(&"classic") && NAV_STYLES.contains(&"wheel"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dock_settings_stay_in_range() {
+        let mut d = Dock { edge: "middle".into(), align: "nowhere".into(), opacity: 5, ..Dock::default() };
+        d.tidy();
+        assert_eq!((d.edge.as_str(), d.align.as_str(), d.opacity), ("right", "center", 30));
+        // Settings saved before the dock existed get its defaults.
+        let s: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(s.dock, Dock::default());
+        assert_eq!(s.dock.hotkey, "Alt+Shift+P");
     }
 }
