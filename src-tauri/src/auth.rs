@@ -883,23 +883,100 @@ mod store {
         keyring::Entry::new("Bastion Social Tools", "session").map_err(|e| e.to_string())
     }
 
+    // Credential Manager normally keeps it as an "enterprise" credential,
+    // which roams with a Microsoft or work account. Some PCs refuse those
+    // (Windows error 8, often a full roaming store or a policy), so Bastion
+    // then keeps it as a credential for this PC only, still in Credential
+    // Manager and still tied to your Windows account.
     #[cfg(windows)]
     pub fn save(s: &Saved) -> Result<(), String> {
         let json = serde_json::to_string(s).map_err(|e| e.to_string())?;
-        entry()?.set_password(&json).map_err(|e| format!("Couldn't save your sign-in in Windows Credential Manager: {e}"))
+        match entry().and_then(|e| e.set_password(&json).map_err(|e| e.to_string())) {
+            Ok(()) => {
+                this_pc::delete();
+                Ok(())
+            }
+            Err(first) => {
+                pi_core::applog::info(&format!("Credential Manager refused the roaming sign-in ({first}); keeping it for this PC only"));
+                this_pc::save(&json).map_err(|e| format!("Couldn't save your sign-in in Windows Credential Manager ({first}; for this PC only: {e}). You stay signed in until Bastion closes."))
+            }
+        }
     }
 
     #[cfg(windows)]
     pub fn load() -> Option<Saved> {
-        let json = entry().ok()?.get_password().ok()?;
+        let json = entry().ok().and_then(|e| e.get_password().ok()).or_else(this_pc::load)?;
         serde_json::from_str(&json).ok()
     }
 
     #[cfg(windows)]
     pub fn delete() -> Result<(), String> {
+        this_pc::delete();
         match entry()?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(e) => Err(e.to_string()),
+        }
+    }
+
+    /// A Credential Manager entry kept on this PC only (it doesn't roam).
+    #[cfg(windows)]
+    mod this_pc {
+        use windows_sys::Win32::Foundation::{GetLastError, FILETIME};
+        use windows_sys::Win32::Security::Credentials::{CredDeleteW, CredFree, CredReadW, CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC};
+
+        const TARGET: &str = "Bastion Social Tools (this PC)";
+
+        fn wide(s: &str) -> Vec<u16> {
+            s.encode_utf16().chain(std::iter::once(0)).collect()
+        }
+
+        pub fn save(secret: &str) -> Result<(), String> {
+            let mut target = wide(TARGET);
+            let mut user = wide("session");
+            let mut blob = secret.as_bytes().to_vec();
+            let cred = CREDENTIALW {
+                Flags: 0,
+                Type: CRED_TYPE_GENERIC,
+                TargetName: target.as_mut_ptr(),
+                Comment: std::ptr::null_mut(),
+                LastWritten: FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 },
+                CredentialBlobSize: blob.len() as u32,
+                CredentialBlob: blob.as_mut_ptr(),
+                Persist: CRED_PERSIST_LOCAL_MACHINE,
+                AttributeCount: 0,
+                Attributes: std::ptr::null_mut(),
+                TargetAlias: std::ptr::null_mut(),
+                UserName: user.as_mut_ptr(),
+            };
+            // SAFETY: every pointer refers to a buffer that lives until the call returns.
+            let ok = unsafe { CredWriteW(&cred, 0) };
+            if ok == 0 {
+                Err(format!("Windows error code {}", unsafe { GetLastError() }))
+            } else {
+                Ok(())
+            }
+        }
+
+        pub fn load() -> Option<String> {
+            let target = wide(TARGET);
+            let mut p: *mut CREDENTIALW = std::ptr::null_mut();
+            // SAFETY: CredReadW fills p with a buffer we free with CredFree.
+            let ok = unsafe { CredReadW(target.as_ptr(), CRED_TYPE_GENERIC, 0, &mut p) };
+            if ok == 0 || p.is_null() {
+                return None;
+            }
+            let bytes = unsafe {
+                let c = &*p;
+                if c.CredentialBlob.is_null() { Vec::new() } else { std::slice::from_raw_parts(c.CredentialBlob, c.CredentialBlobSize as usize).to_vec() }
+            };
+            unsafe { CredFree(p as *const core::ffi::c_void) };
+            String::from_utf8(bytes).ok().filter(|s| !s.is_empty())
+        }
+
+        pub fn delete() {
+            let target = wide(TARGET);
+            // SAFETY: a plain call with a null-terminated name; "not found" is fine.
+            unsafe { CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0) };
         }
     }
 

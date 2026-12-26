@@ -68,7 +68,6 @@ Bastion reads the game's telemetry with CIG's official telemetry schema from the
 - **Sounds** for the moments that matter, with your own sound files if you like, and quiet interface sounds (both can be turned off).
 - **Alt accounts**: each RSI account keeps its own history.
 - **Touch screen**: a dashboard for a second display, a tablet or a touch monitor.
-- **Pop-out**: a small always-on-top window with your location and wallet (Alt+Shift+P).
 - **Themes**: eleven of them, and the app icon follows the theme.
 - **Updates itself** from GitHub releases.
 
@@ -110,7 +109,7 @@ Bastion updates itself from this repo's releases (`tauri-plugin-updater`, `src-t
 
 How to publish a release is in [RELEASING.md](RELEASING.md). In short: push a `v*` tag and `.github/workflows/release.yml` builds and signs Setup.exe, publishes it with `latest.json` to this repo's Releases, and publishes `site/` (the download page) to GitHub Pages for stable versions. The **Build installer** workflow checks every change to main on Windows and keeps an unsigned installer on the run's page.
 
-**Start with Windows** (Settings › Window & pop-out) adds Bastion to your user's startup list (HKCU Run key, no admin rights needed) and starts it in the tray.
+**Start with Windows** (Settings › Window & touch screen) adds Bastion to your user's startup list (HKCU Run key, no admin rights needed) and starts it in the tray.
 
 ## Running from source (Windows)
 
@@ -181,7 +180,7 @@ Settings is one page you can scroll. The index on the left is grouped (Look & fe
 
 ## First-run tour
 
-New installs (`welcome_done` false) get a short tour (`startTour` in `ui/app.js`): a welcome, a setup check with a button to turn telemetry on, theme and start-up screen, then spotlights on the Dashboard, the page tabs, search, the Blueprint library and the pop-out, and a last step with shortcuts to try. Esc skips, the arrow keys move; spotlights whose part of the app isn't there are skipped. Replay it from Settings › Help & diagnostics › **Replay the tour**. In the browser demo, add `?welcome`.
+New installs (`welcome_done` false) get a short tour (`startTour` in `ui/app.js`): a welcome, a setup check with a button to turn telemetry on, theme and start-up screen, then spotlights on the Dashboard, the page tabs, search, the Blueprint library and the touch screen and overlay, and a last step with shortcuts to try. Esc skips, the arrow keys move; spotlights whose part of the app isn't there are skipped. Replay it from Settings › Help & diagnostics › **Replay the tour**. In the browser demo, add `?welcome`.
 
 ## Dashboard
 
@@ -339,9 +338,9 @@ A session is one Game.log. It's live ("Playing now") only while `StarCitizen.exe
 
 The main window starts hidden; a small start-up screen (`ui/splash.html`) plays in the chosen style (`shield`, `boot`, `checklist`, `preflight` or `off`) until the app is ready. It isn't shown when Bastion starts with Windows.
 
-Settings › Appearance › Theme switches between Bastion (default), Terminal, Teal Terminal, Industrial, MFD, Holo Glass, WatchTower, Midnight Violet, Crimson Night, Deep Space and Synthwave (`set_theme`, which also switches the pop-out). In `ui/styles.css` the default palette is `:root`; each theme is an `html[data-theme="…"]` block that swaps the variables. New colours should use the variables, not hex, so they follow the theme.
+Settings › Appearance › Theme switches between Bastion (default), Terminal, Teal Terminal, Industrial, MFD, Holo Glass, WatchTower, Midnight Violet, Crimson Night, Deep Space and Synthwave (`set_theme`). In `ui/styles.css` the default palette is `:root`; each theme is an `html[data-theme="…"]` block that swaps the variables. New colours should use the variables, not hex, so they follow the theme.
 
-The **app icon** follows the theme (`src-tauri/src/icon.rs`, setting `icon_follows_theme`, on by default; Settings › Appearance › App icon). The themed icons in `src-tauri/icons/themes/` are the standard icon recoloured to each theme's background and accent. Windows, the pop-out, the overlay, the start-up screen and the tray change at once. On Windows, Bastion's desktop and Start menu shortcuts (any `.lnk` whose target is Bastion's exe) get their icon pointed at a copy of the theme's `.ico` in the app data folder, or back at the exe for the red default. Bastion.exe's own icon is built in and stays red.
+The **app icon** follows the theme (`src-tauri/src/icon.rs`, setting `icon_follows_theme`, on by default; Settings › Appearance › App icon). The themed icons in `src-tauri/icons/themes/` are the standard icon recoloured to each theme's background and accent. Windows, the overlay, the start-up screen and the tray change at once. On Windows, Bastion's desktop and Start menu shortcuts (any `.lnk` whose target is Bastion's exe) get their icon pointed at a copy of the theme's `.ico` in the app data folder, or back at the exe for the red default. Bastion.exe's own icon is built in and stays red.
 
 ## Item names and pictures
 

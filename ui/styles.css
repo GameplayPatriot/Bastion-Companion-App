@@ -315,29 +315,6 @@ button.star:hover { color: var(--amber); }
 
 
 /* pop-out window */
-body.mini { display: block; background: #0b1426; }
-.mini-bar { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 10px; background: var(--bar); border-bottom: 1px solid var(--line); user-select: none; cursor: move; }
-.mini-mark { width: 18px; height: 18px; }
-.mini-brand { font-family: "Bastion Wordmark", "Bahnschrift", var(--font); font-weight: 700; font-size: calc(14px * var(--ts, 1)); letter-spacing: .06em; }
-.mini-btn { background: transparent; border: none; color: var(--muted); padding: 4px 8px; font-size: calc(14px * var(--ts, 1)); cursor: pointer; }
-.mini-btn:hover { color: var(--text); background: var(--panel-2); }
-main.mini-main { height: calc(100vh - 35px); padding: 4px 12px 12px; overflow-y: auto; }
-.mini-section { padding: 10px 0; border-bottom: 1px solid rgba(35, 58, 99, .6); }
-.mini-section .label { color: var(--faint); font-size: calc(10.5px * var(--ts, 1)); text-transform: uppercase; letter-spacing: .12em; margin-bottom: 3px; }
-.mini-row { display: flex; justify-content: space-between; gap: 10px; }
-.mini-loc { font-size: calc(16px * var(--ts, 1)); font-weight: 700; }
-.mini-money { font-size: calc(22px * var(--ts, 1)); font-weight: 700; font-variant-numeric: tabular-nums; }
-.mini-vital { display: grid; grid-template-columns: 58px 1fr 38px; align-items: center; gap: 8px; margin: 3px 0; }
-.mini-vital .label { margin: 0; }
-.mini-track { height: 6px; background: var(--bg-2); border-radius: 99px; overflow: hidden; }
-.mini-fill { height: 100%; border-radius: 99px; }
-.mini-fill.pos { background: var(--green); } .mini-fill.warn { background: var(--amber); } .mini-fill.neg { background: var(--red); }
-.mini-pct { font-size: calc(12px * var(--ts, 1)); text-align: right; font-variant-numeric: tabular-nums; }
-.mini-tx { display: flex; gap: 8px; font-size: calc(12.5px * var(--ts, 1)); padding: 2px 0; }
-.mini-ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.mini-search { width: 100%; }
-.mini-results { margin-top: 6px; }
-.mini-hit { display: flex; gap: 8px; align-items: center; padding: 5px 2px; border-bottom: 1px solid rgba(35, 58, 99, .4); font-size: calc(13px * var(--ts, 1)); }
 
 /* Equipped gear: picture in the middle, slot tiles around it */
 .gear-doll { display: grid; grid-template-columns: minmax(0, 1fr) 240px minmax(0, 1fr); gap: 14px; align-items: center; }
@@ -501,8 +478,6 @@ button.db-tab { padding: 9px 16px; font-weight: 600; }
 ::-webkit-scrollbar-thumb:active { background: #4c8df6; background-clip: padding-box; }
 ::-webkit-scrollbar-corner { background: transparent; }
 ::-webkit-scrollbar-button { display: none; height: 0; width: 0; }
-.mini ::-webkit-scrollbar { width: 9px; height: 9px; }
-.mini ::-webkit-scrollbar-thumb { border-width: 2px; }
 
 /* Tooltips in the app's colours (replace the plain Windows ones) */
 .tip {

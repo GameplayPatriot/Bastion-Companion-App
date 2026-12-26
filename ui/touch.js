@@ -330,7 +330,7 @@ function tvDrawer(L, page) {
       seg("Controls on", "Tabs and arrows by your stronger hand", "hand", ["Left", "Right"]),
       seg("Spacing", "", "density", ["Comfortable", "Compact"]),
       yes("Lock layout", "Stops stray taps from editing. Tap the lock twice to unlock", "lock"),
-      row("This screen", `${innerWidth} × ${innerHeight}. Bastion keeps a layout for each screen size. Pick the display in Bastion's Settings › Window & pop-out`, [
+      row("This screen", `${innerWidth} × ${innerHeight}. Bastion keeps a layout for each screen size. Pick the display in Bastion's Settings › Window & touch screen`, [
         el("button", { class: "tvb tvo", onclick: () => api.invoke("set_touch", { on: false }).catch(() => {}) }, "Close touch screen")], 1),
     ];
   } else if (U.drawer === "Pages") {

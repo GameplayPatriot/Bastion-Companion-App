@@ -905,10 +905,6 @@ fn overlay_hotkey_problem() -> Option<String> {
     windows::overlay_hotkey_problem()
 }
 
-#[tauri::command]
-async fn toggle_mini(app: tauri::AppHandle) -> Res<()> {
-    windows::toggle_mini(&app)
-}
 
 /// Report a bug opens in its own window (or comes to the front if it's open).
 /// Interface zoom for every Bastion window except the overlay and the
@@ -931,15 +927,7 @@ async fn open_report_window(app: tauri::AppHandle) -> Res<()> {
     windows::open_report(&app)
 }
 
-#[tauri::command]
-async fn mini_ready(app: tauri::AppHandle) {
-    windows::mini_ready(&app)
-}
 
-#[tauri::command]
-async fn mini_interactive(app: tauri::AppHandle, on: bool) {
-    windows::set_mini_interactive(&app, on)
-}
 
 #[tauri::command]
 async fn show_main(app: tauri::AppHandle) {
@@ -1220,12 +1208,6 @@ pub fn run() {
             if let Err(e) = windows::register_hotkey(app.handle()) {
                 eprintln!("{e}");
             }
-            if std::env::var_os("PI_OPEN_MINI").is_some() {
-                let h = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    let _ = windows::toggle_mini(&h);
-                });
-            }
             if let Err(e) = windows::create_tray(app.handle()) {
                 eprintln!("Tray icon unavailable: {e}");
             }
@@ -1312,7 +1294,6 @@ pub fn run() {
             bug_report_preview,
             export_bug_report,
             open_logs_folder,
-            toggle_mini,
             open_report_window,
             set_ui_zoom,
             list_monitors,
@@ -1328,8 +1309,6 @@ pub fn run() {
             overlay_ping,
             overlay_note,
             overlay_hotkey_problem,
-            mini_interactive,
-            mini_ready,
             show_main,
             get_inventory,
             keybinds,

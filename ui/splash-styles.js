@@ -66,7 +66,7 @@
   };
   const TIPS = [
     "Press Ctrl K anywhere to search ships, items, commodities and places.",
-    "The pop-out window keeps your location and wallet on top while you play.",
+    "The touch screen can be your own cockpit: action keys, info tiles and MFD screens.",
     "Cargo Grids shows how many boxes of each size fit in any ship.",
     "Pick a different theme any time in Settings › Theme.",
     "The refinery calculator learns from your real refinery quotes.",

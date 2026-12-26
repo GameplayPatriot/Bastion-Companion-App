@@ -1,4 +1,4 @@
-//! Pop-out window, tray icon, global hotkey and what the X button does.
+//! Tray icon, global hotkeys, the touch screen and overlay windows, and what the X button does.
 
 use pi_core::Engine;
 use std::sync::Arc;
@@ -7,7 +7,6 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
-pub const MINI: &str = "mini";
 pub const REPORT: &str = "report";
 pub const OVERLAY: &str = "overlay";
 pub const TOUCH: &str = "touch";
@@ -201,55 +200,6 @@ pub fn show_main(app: &AppHandle) {
     }
 }
 
-/// Show or hide the pop-out. It opens without taking focus from the game.
-/// Must not be called from a synchronous command (window creation would
-/// deadlock on Windows); the command wrappers are async.
-pub fn toggle_mini(app: &AppHandle) -> Result<(), String> {
-    if let Some(w) = app.get_webview_window(MINI) {
-        if w.is_visible().unwrap_or(false) {
-            let _ = w.hide();
-        } else {
-            let _ = w.show();
-            keep_on_screen(&w);
-            if engine(app).settings().mini_no_focus {
-                let _ = w.set_focusable(false);
-            }
-        }
-        return Ok(());
-    }
-    let on_top = engine(app).settings().mini_on_top;
-    // Created hidden so it doesn't flash; the page calls `mini_ready` once it
-    // has drawn, and only then is the window shown and made non-focusable.
-    WebviewWindowBuilder::new(app, MINI, WebviewUrl::App("mini.html".into()))
-        .title("Patriot Industries – Quick info")
-        .inner_size(340.0, 560.0)
-        .min_inner_size(280.0, 240.0)
-        .decorations(false)
-        .resizable(true)
-        .always_on_top(on_top)
-        .skip_taskbar(true)
-        .visible(false)
-        .build()
-        .map_err(|e| {
-            let m = format!("Couldn't open the pop-out: {e}");
-            pi_core::applog::error(&m);
-            m
-        })?;
-    crate::icon::apply(app);
-    // Safety net: show it even if the page never reports in.
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        tokio_sleep(3000).await;
-        if let Some(w) = app.get_webview_window(MINI) {
-            if !w.is_visible().unwrap_or(false) {
-                let _ = w.show();
-                keep_on_screen(&w);
-            }
-        }
-    });
-    Ok(())
-}
-
 // ---------------------------------------------------------------------------
 // Report a bug: its own window, so the player can click back to Bastion (or
 // the game) to check something without losing what they've typed.
@@ -365,7 +315,7 @@ pub fn set_touch(app: &AppHandle, on: bool) -> Result<(), String> {
         return Err(if engine(app).settings().touch.monitor.is_empty() {
             "Pick which display the touch screen goes on first.".into()
         } else {
-            "The display picked for the touch screen isn't connected. Pick another in Settings › Window & pop-out.".into()
+            "The display picked for the touch screen isn't connected. Pick another in Settings › Window & touch screen.".into()
         });
     };
     if let Some(w) = app.get_webview_window(TOUCH) {
@@ -444,46 +394,7 @@ async fn tokio_sleep(ms: u64) {
         .ok();
 }
 
-/// If a remembered position is off every monitor (e.g. a screen was
-/// unplugged), put the window back in the middle of the main screen.
-fn keep_on_screen(w: &tauri::WebviewWindow) {
-    let (Ok(pos), Ok(size), Ok(monitors)) = (w.outer_position(), w.outer_size(), w.available_monitors()) else { return };
-    let cx = pos.x + size.width as i32 / 2;
-    let cy = pos.y + size.height as i32 / 2;
-    let visible = monitors.iter().any(|m| {
-        let (mp, ms) = (m.position(), m.size());
-        cx >= mp.x && cx < mp.x + ms.width as i32 && cy >= mp.y && cy < mp.y + ms.height as i32
-    });
-    if !visible {
-        let _ = w.center();
-    }
-}
-
-/// Called by the pop-out page once it has drawn itself.
-pub fn mini_ready(app: &AppHandle) {
-    if let Some(w) = app.get_webview_window(MINI) {
-        if !w.is_visible().unwrap_or(false) {
-            let _ = w.show();
-        }
-        keep_on_screen(&w);
-        if engine(app).settings().mini_no_focus {
-            let _ = w.set_focusable(false);
-        }
-    }
-}
-
-/// Let the pop-out take keyboard input (for its search box), or give it back.
-pub fn set_mini_interactive(app: &AppHandle, on: bool) {
-    if let Some(w) = app.get_webview_window(MINI) {
-        let _ = w.set_focusable(on || !engine(app).settings().mini_no_focus);
-        if on {
-            let _ = w.set_focus();
-        }
-    }
-}
-
-/// (Re)register the pop-out hotkey from settings. Returns an error message
-/// if the hotkey isn't valid or is taken by another program.
+/// (Re)register the overlay and touch screen hotkeys from settings.
 pub fn register_hotkey(app: &AppHandle) -> Result<(), String> {
     let gs = app.global_shortcut();
     let _ = gs.unregister_all();
@@ -491,23 +402,17 @@ pub fn register_hotkey(app: &AppHandle) -> Result<(), String> {
     *OVERLAY_HOTKEY_ERR.lock().unwrap() = None;
     register_overlay_hotkey(app, 0);
     let tk = s.touch.hotkey.trim().to_string();
-    if !tk.is_empty() && !tk.eq_ignore_ascii_case(s.mini_hotkey.trim()) {
+    if !tk.is_empty() {
         match gs.register(tk.as_str()) {
             Ok(_) => pi_core::applog::info(&format!("Touch screen hotkey: {tk}")),
-            Err(e) => pi_core::applog::warn(&format!("Couldn't use the touch screen hotkey \"{tk}\": {e}")),
+            Err(e) => {
+                let m = format!("Couldn't use the touch screen hotkey \"{tk}\": {e}");
+                pi_core::applog::warn(&m);
+                return Err(m);
+            }
         }
     }
-    let key = s.mini_hotkey.trim().to_string();
-    if key.is_empty() {
-        return Ok(());
-    }
-    gs.register(key.as_str())
-        .map(|_| pi_core::applog::info(&format!("Pop-out hotkey: {key}")))
-        .map_err(|e| {
-            let m = format!("Couldn't use the hotkey \"{key}\": {e}");
-            pi_core::applog::warn(&m);
-            m
-        })
+    Ok(())
 }
 
 /// Why the overlay hotkey couldn't be set up, if it couldn't (for Settings).
@@ -566,11 +471,6 @@ pub fn apply_settings(app: &AppHandle) -> Result<(), String> {
             place_touch(&w, &m);
         }
     }
-    if let Some(w) = app.get_webview_window(MINI) {
-        let s = engine(app).settings();
-        let _ = w.set_always_on_top(s.mini_on_top);
-        let _ = w.set_focusable(!s.mini_no_focus);
-    }
     register_hotkey(app)
 }
 
@@ -578,7 +478,7 @@ pub fn global_shortcut_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri_plugin_global_shortcut::Builder::new()
         .with_handler(|app, shortcut, event| {
             let st = engine(app).settings();
-            if same_key(&st.touch.hotkey, shortcut) && !same_key(&st.mini_hotkey, shortcut) {
+            if same_key(&st.touch.hotkey, shortcut) {
                 if event.state == ShortcutState::Pressed {
                     if let Err(e) = toggle_touch(app) {
                         pi_core::applog::warn(&e);
@@ -591,12 +491,6 @@ pub fn global_shortcut_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
                 if event.state == ShortcutState::Pressed {
                     toggle_overlay_hidden(app);
                 }
-                return;
-            }
-            if event.state == ShortcutState::Pressed {
-                if let Err(e) = toggle_mini(app) {
-                    eprintln!("{e}");
-                }
             }
         })
         .build()
@@ -605,7 +499,6 @@ pub fn global_shortcut_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
     let menu = MenuBuilder::new(app)
         .text("show", "Open Bastion")
-        .text("mini", "Show / hide pop-out")
         .text("overlay", "Show / hide overlay")
         .text("touch", "Show / hide touch screen")
         .separator()
@@ -617,9 +510,6 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "show" => show_main(app),
-            "mini" => {
-                let _ = toggle_mini(app);
-            }
             "overlay" => toggle_overlay_hidden(app),
             "touch" => {
                 if let Err(e) = toggle_touch(app) {
@@ -645,11 +535,6 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
 pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
     let WindowEvent::CloseRequested { api, .. } = event else { return };
     let app = window.app_handle();
-    if window.label() == MINI {
-        api.prevent_close();
-        let _ = window.hide();
-        return;
-    }
     if window.label() == TOUCH {
         api.prevent_close();
         let _ = window.hide();

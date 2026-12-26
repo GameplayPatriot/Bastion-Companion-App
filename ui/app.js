@@ -102,13 +102,12 @@ const S = {
 };
 
 const me = () => S.state.handle || "You";
-const MINI = document.body.classList.contains("mini") || /mini\.html$/.test(location.pathname);
 // The touch screen window (touch.html, drawn by touch.js).
 const TOUCH = document.body.classList.contains("touch");
 // Either of the small side windows (not the main window).
 // The bug report window (report.html): only the report form, nothing else.
 const REPORT = document.body.classList.contains("report");
-const SIDE = MINI || TOUCH || REPORT;
+const SIDE = TOUCH || REPORT;
 
 // Re-render the current page, but never while someone is typing in it.
 let pendingRender = false;
@@ -169,7 +168,7 @@ function render() {
 function renderNow() {
   if (REPORT) return; // the report form draws itself
   if (holdWhileSliding(renderNow)) return;
-  const fn = TOUCH ? touchView : MINI ? miniView : PAGES[S.page] || PAGES.dashboard;
+  const fn = TOUCH ? touchView : PAGES[S.page] || PAGES.dashboard;
   const scroll = $("#main").scrollTop;
   const out = [SIDE ? null : accountBar(), fn()].filter(Boolean);
   // The touch screen's cockpit keeps one page and updates it in place, so its
@@ -6731,8 +6730,8 @@ function tourSteps() {
       text: "Items, ships, commodities, blueprints and pages, from anywhere in the app. Try a weapon you're after." },
     { kind: "spot", page: "blueprints", target: ".bpl-tabs, #nav a[data-page=blueprints]", title: "Blueprint library",
       text: "Every craftable blueprint, sorted into categories, with what you own. Star the ones you want and Bastion shows which contracts give the most of them." },
-    { kind: "spot", page: "dashboard", target: "#popout-btn", title: "Pop-out and overlay",
-      text: "The pop-out is a small always-on-top window with your location and wallet (Alt+Shift+P). The in-game overlay shows pop-ups over the game itself; turn it on in Settings when you're ready.",
+    { kind: "spot", page: "dashboard", target: "#touch-btn", title: "Touch screen and overlay",
+      text: "The touch screen puts a dashboard or your own cockpit on a second display. The in-game overlay shows pop-ups over the game itself; turn it on in Settings when you're ready.",
       extra: () => el("button", { class: "small", style: "margin-top:10px", onclick: () => { endTour(true); goSettings("overlay"); } }, "Overlay settings") },
     { kind: "modal", label: "Done", body: () => {
       const nxt = (icon, title, sub, label, fn) => el("div", { class: "tour-next" }, setIcon(icon, 19),
@@ -6742,7 +6741,7 @@ function tourSteps() {
           el("div", { class: "set-sub" }, "Start the game and Bastion fills in as you play. A few things worth trying:")),
         el("div", { class: "tour-nexts" },
           nxt("overlay", "Pop-ups over the game", "Blueprints, ships lost, aUEC and more, while you play", "Turn on", () => { endTour(true); goSettings("overlay"); }),
-          nxt("window", "Pop-out window", "A small always-on-top window: Alt+Shift+P", "Try it", () => api.invoke("toggle_mini").catch((e) => toast(String(e), "error"))),
+          nxt("window", "Touch screen", "A dashboard or your own cockpit on a second display", "Set up", () => { endTour(true); openTouchEditor(); }),
           nxt("data", "Blueprint library", "Star the ones you want; see which contracts give them", "Open", () => { endTour(true); go("blueprints"); })),
         el("div", { class: "set-sub", style: "text-align:center;margin-top:10px" }, "Replay this tour any time from Settings › Help & diagnostics."),
       ];
@@ -7204,7 +7203,7 @@ function settingsView(s) {
           THEMES.map((th) => el("button", { class: "theme-opt" + (th.id === cur ? " on" : ""), role: "radio", "aria-checked": String(th.id === cur),
             onclick: async () => { applyTheme(th.id); try { await call("set_theme", { theme: th.id }); } catch (e) { toast(String(e), "error"); } if (S.state) S.state.theme = th.id; render(); } },
             el("span", { class: "theme-sw", "aria-hidden": "true" }, th.sw.map((c) => el("i", { style: `background:${c}` }))), el("b", {}, th.name), el("small", {}, th.sub)))))],
-          "Switches straight away, the pop-out too"),
+          "Switches straight away"),
         sizeGroup(s, commit),
         sgroup("App icon", [
           srow("Match the theme", sw("icon_follows_theme", "App icon matches the theme", true),
@@ -7291,18 +7290,12 @@ function settingsView(s) {
         helmetGroup(s, save),
       ];
     } },
-    { id: "window", label: "Window & pop-out", draw: () => [
+    { id: "window", label: "Window & touch screen", draw: () => [
       sgroup("Window", [
         srow("When I click the X", el("select", { "aria-label": "When I click the X", onchange: (e) => { s.close_action = e.target.value; commit("When I click the X"); } },
           [["quit", "Quit the app"], ["minimize", "Minimize to the taskbar"], ["tray", "Keep running in the tray"]].map(([v, l]) => el("option", { value: v, selected: (s.close_action || "quit") === v }, l)))),
         srow("Start with Windows", autostartSwitch(), "Opens in the tray"),
       ]),
-      sgroup("Pop-out", [
-        srow("Pop-out hotkey", text("mini_hotkey", "Pop-out hotkey", "e.g. Alt+Shift+P, F9", { w: 180, def: "Alt+Shift+P" }), "Works while the game is in front. Pick one the game doesn't use"),
-        srow("Keep it on top", sw("mini_on_top", "Keep the pop-out on top", true)),
-        srow("Don't take focus from the game", sw("mini_no_focus", "Don't take focus", true), "Turn off if the pop-out shows up blank"),
-        srow("Try it", el("button", { onclick: () => api.invoke("toggle_mini").catch((e) => toast(String(e), "error")) }, "Show / hide pop-out")),
-      ], "Set Star Citizen to Borderless Windowed (Graphics › Window Mode) to see the pop-out over the game."),
       touchSettingsGroup(s, commit),
     ] },
     { id: "updates", label: "Updates", status: () => {
@@ -7356,7 +7349,7 @@ function settingsView(s) {
   for (const c of CATS) if (!ORDER.includes(c)) { ORDER.push(c); groupOf[c.id] = "More"; }
   // Which settings each section holds, to count what was changed from the defaults.
   const KEYS = { look: ["theme", "icon_follows_theme", "splash"], nav: ["nav_style", "nav_grid"], sounds: ["sounds"], overlay: ["overlay"], afk: ["afk"],
-    window: ["close_action", "mini_hotkey", "mini_on_top", "mini_no_focus", "touch"], data: ["handle", "alt_handles", "uex_token", "org_name"],
+    window: ["close_action", "touch"], data: ["handle", "alt_handles", "uex_token", "org_name"],
     updates: ["update_channel", "update_auto_download", "update_install_on_close"], setup: ["sc_path", "game_log_path", "telemetry_enabled", "gamelog_enabled"],
     advanced: ["grpc_addr", "schema_path", "channel_mode"] };
   const diffs = (a, b) => {
@@ -7643,7 +7636,7 @@ function aboutSection() {
 }
 
 // ---------------------------------------------------------------------------
-// Touch screen button (title bar, beside the pop-out). The first click asks
+// Touch screen button (title bar). The first click asks
 // which display; after that a click opens or closes it. Right-click: the menu.
 // ---------------------------------------------------------------------------
 function touchButton(on) {
@@ -7703,7 +7696,7 @@ async function touchMenu(btn, st) {
   setTimeout(() => document.addEventListener("mousedown", away, true), 0);
 }
 
-// Settings › Window & pop-out › Touch screen.
+// Settings › Window & touch screen › Touch screen.
 function touchSettingsGroup(s, commit) {
   s.touch = s.touch || {};
   const t = s.touch;
@@ -7729,77 +7722,6 @@ function touchSettingsGroup(s, commit) {
   ], "Cockpit layouts are edited here or on the touch screen (✎ Edit). The dashboard tabs' panels, theme, touch size and accessibility are set on the touch screen itself: tap ✎ Edit, then ⚙ Options.");
 }
 
-// ---------------------------------------------------------------------------
-// Pop-out (quick info window)
-// ---------------------------------------------------------------------------
-function miniSearchResults(q) {
-  q = q.trim().toLowerCase();
-  if (!q) return [];
-  const hits = [];
-  (S.inv?.inventories || []).forEach((i) => i.items.forEach((it) => {
-    if ((it.name + " " + (it.manufacturer || "")).toLowerCase().includes(q)) hits.push({ name: it.name, count: it.count, where: i.title });
-  }));
-  (S.state.gear || []).forEach((g) => g.items.forEach((it) => {
-    if (it.name.toLowerCase().includes(q)) hits.push({ name: it.name, count: it.count, where: "Wearing" });
-  }));
-  return hits.slice(0, 8);
-}
-
-function miniView() {
-  const s = S.state.snapshot || {};
-  const net = S.state.session_net;
-  const v = s.vitals || {};
-  const pct = (o) => (o && o.max ? Math.round((o.current / o.max) * 100) : null);
-  const tone = (p) => (p < 25 ? "neg" : p < 50 ? "warn" : "pos");
-  const bar = (label, p) => p == null ? null : el("div", { class: "mini-vital" },
-    el("span", { class: "label" }, label),
-    el("div", { class: "mini-track" }, el("div", { class: "mini-fill " + tone(p), style: `width:${p}%` })),
-    el("span", { class: "mini-pct " + tone(p) }, p + "%"));
-
-  const results = el("div", { class: "mini-results" });
-  const drawResults = (q) => {
-    const hits = miniSearchResults(q);
-    setKids(results, ...(q.trim() ? (hits.length ? hits.map((h) => el("div", { class: "mini-hit" },
-      el("div", { class: "grow", style: "min-width:0" }, el("div", { class: "mini-ellipsis" }, h.name), el("div", { class: "faint", style: "font-size:calc(11px * var(--ts, 1))" }, h.where)),
-      el("span", { class: "muted" }, "× " + h.count))) : [el("div", { class: "faint", style: "padding:6px 2px" }, "Not found")]) : []));
-  };
-  const search = el("input", { class: "mini-search", placeholder: "Find an item…", value: S.ui.miniSearch || "" });
-  search.addEventListener("mousedown", async (e) => {
-    if (document.activeElement === search) return;
-    e.preventDefault();
-    await api.invoke("mini_interactive", { on: true }).catch(() => {});
-    search.focus();
-  });
-  search.addEventListener("input", () => { S.ui.miniSearch = search.value; drawResults(search.value); });
-  search.addEventListener("keydown", (e) => { if (e.key === "Escape") { search.value = ""; S.ui.miniSearch = ""; drawResults(""); search.blur(); } });
-  search.addEventListener("blur", () => api.invoke("mini_interactive", { on: false }).catch(() => {}));
-  drawResults(search.value);
-
-  return el("div", { class: "mini-wrap" },
-    el("div", { class: "mini-section" },
-      el("div", { class: "label" }, "Location"),
-      el("div", { class: "mini-loc" }, s.location?.length ? s.location.slice(-2).join(" › ") : el("span", { class: "faint" }, "Unknown")),
-      el("div", { class: "badges", style: "margin-top:6px" },
-        s.armistice === true ? el("span", { class: "badge green" }, "Armistice") : null,
-        s.armistice === false ? el("span", { class: "badge red" }, "Weapons free") : null,
-        s.jurisdiction ? el("span", { class: "badge" }, s.jurisdiction) : null)),
-    el("div", { class: "mini-section mini-row" },
-      el("div", {},
-        el("div", { class: "label" }, "Wallet"),
-        el("div", { class: "mini-money" }, fmt(s.uec_balance), el("span", { class: "unit" }, "aUEC")),
-        net != null ? el("div", { class: cls(net), style: "font-size:calc(12px * var(--ts, 1))" }, `${signed(net)} this session`) : null),
-      el("div", { style: "text-align:right" },
-        el("div", { class: "label" }, "Ship"),
-        el("div", { style: "font-weight:600" }, s.vehicle || el("span", { class: "faint" }, s.locomotion || "On foot")))),
-    v.health || v.oxygen ? el("div", { class: "mini-section" },
-      bar("Health", pct(v.health)), bar("Oxygen", pct(v.oxygen)), bar("Hunger", pct(v.hunger)), bar("Thirst", pct(v.thirst))) : null,
-    el("div", { class: "mini-section" },
-      el("div", { class: "label" }, "Recent transactions"),
-      S.txs.length ? S.txs.slice(-3).reverse().map((t) => el("div", { class: "mini-tx" },
-        el("span", { class: "num " + cls(t.delta), style: "min-width:72px" }, signed(t.delta)),
-        el("span", { class: "mini-ellipsis muted" }, t.note || t.location || ""))) : el("div", { class: "faint" }, "None yet")),
-    el("div", { class: "mini-section", style: "border:none" }, search, results));
-}
 
 
 
@@ -8237,7 +8159,7 @@ function onCore(ev) {
       const { kind, ...snap } = ev;
       const prevBalance = S.state.snapshot?.uec_balance;
       S.state.snapshot = snap;
-      if (!MINI && snap) wkAfterPlace(snap.log_place);
+      if (snap) wkAfterPlace(snap.log_place);
       if (snap.player_name && !S.state.handle) S.state.handle = snap.player_name;
       if (S.state.session_start == null && snap.uec_balance != null) S.state.session_start = snap.uec_balance;
       if (S.state.session_start != null && snap.uec_balance != null) S.state.session_net = snap.uec_balance - S.state.session_start;
@@ -8268,12 +8190,8 @@ function onCore(ev) {
       break;
     }
     case "inventory_changed":
-      if (!MINI && ((WK.goals || S.state?.wikelo?.goals || []).length || S.page === "wikelo")) {
+      if (((WK.goals || S.state?.wikelo?.goals || []).length || S.page === "wikelo")) {
         call("get_inventory").then((inv) => { S.inv = inv; wkAfterInventory(inv); if (S.page === "wikelo") PAGES.wikelo.redraw?.(); }).catch(() => {});
-      }
-      if (MINI) {
-        call("get_inventory").then((inv) => { S.inv = inv; });
-        break;
       }
       if (S.page === "inventory" && !document.activeElement?.matches?.("#main input")) {
         call("get_inventory").then((inv) => { S.inv = inv; if (S.page === "inventory") refresh(["inventory"]); });
@@ -8327,9 +8245,9 @@ async function reloadAll() {
   if (state && state.theme) applyTheme(state.theme);
   if (state && state.nav && (state.nav.style !== NAVX.style || !!state.nav.grid !== NAVX.grid)) applyNav(state.nav.style, state.nav.grid);
   if (state) applyEdition(state.edition);
-  if (MINI || S.page === "inventory" || S.page === "wikelo" || state?.wikelo?.goals?.length) S.inv = await call("get_inventory").catch(() => S.inv);
+  if (S.page === "inventory" || S.page === "wikelo" || state?.wikelo?.goals?.length) S.inv = await call("get_inventory").catch(() => S.inv);
   // Heads-ups compare against this: what your Wikelo goals had at start-up.
-  if (!MINI && state?.wikelo?.goals?.length && S.inv) wkAfterInventory(S.inv);
+  if (state?.wikelo?.goals?.length && S.inv) wkAfterInventory(S.inv);
   updateStatus();
 }
 
@@ -10149,12 +10067,8 @@ addEventListener("keydown", (e) => {
   wireWindowButtons();
   wireTooltips();
   if ($("#sections")) showSection(SECTION_OF[S.page] || "pilot");
-  $("#popout-btn")?.addEventListener("click", () => api.invoke("toggle_mini").catch((e) => toast(String(e), "error")));
   $("#touch-btn")?.addEventListener("click", (e) => touchClick(e.currentTarget));
   $("#touch-btn")?.addEventListener("contextmenu", (e) => { e.preventDefault(); touchClick(e.currentTarget, true); });
-  $("#mini-open")?.addEventListener("click", () => api.invoke("show_main").catch(() => {}));
-  $("#mini-close")?.addEventListener("click", () => api.invoke("toggle_mini").catch(() => {}));
-  if (MINI) call("get_inventory").then((inv) => { S.inv = inv; }).catch(() => {});
   await api.listen("core", (e) => onCore(e.payload));
   await api.listen("auth-changed", (e) => authChanged(e.payload));
   if (!SIDE) {
@@ -10192,7 +10106,7 @@ addEventListener("keydown", (e) => {
     setTimeout(() => api.invoke("touch_ready").catch(() => {}), 50);
     return;
   }
-  if (!MINI) {
+  {
     // Plain timer (the window is still hidden): close the start-up screen and show us.
     setTimeout(() => api.invoke("app_ready").catch(() => {}), 50);
     if (S.welcomePending) startTour({ first: true, after: () => showWhatsNew() });
@@ -10210,11 +10124,6 @@ addEventListener("keydown", (e) => {
         });
       }).catch(() => {});
     }
-  }
-  if (MINI) {
-    // Plain timer: animation frames don't run while the window is still hidden.
-    setTimeout(() => api.invoke("mini_ready").catch(() => {}), 50);
-    return;
   }
   const recheck = async () => { const before = S.update?.available; await checkUpdate(); if (S.update?.available !== before) refresh(["dashboard"]); };
   recheck();
