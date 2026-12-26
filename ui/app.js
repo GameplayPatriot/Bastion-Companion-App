@@ -4714,6 +4714,10 @@ async function authRefresh() {
   AUTH.loading = true;
   try { AUTH.status = await api.invoke("auth_status"); } catch (e) { AUTH.status = { signed_in: false, waiting: false, user: null, level: null, factors: [], needs_code: false, error: String(e) }; }
   AUTH.loading = false;
+  // Your sharing settings, so your status is sent from the start (it used to
+  // wait until you opened a social page or signed in again).
+  const a = AUTH.status;
+  if (typeof LIVE !== "undefined" && a?.signed_in && !a.needs_code && !LIVE.share && !SIDE) shareLoad().then(() => shareTick());
   render();
 }
 function authChanged(s) {
@@ -5870,8 +5874,10 @@ async function socialWatch() {
         SW.chats.set(c.id, c.last_at);
       }
     }
-    // Friends and join requests: every third check (about 3 minutes).
-    if (SW.n++ % 3 === 0) {
+    // Friends every check (about a minute), so "came online" alerts are on
+    // time; join requests every third check.
+    const third = SW.n++ % 3 === 0;
+    {
       const fr = await sc("friends_list").catch(() => null);
       if (fr) {
         for (const r of fr.incoming || []) {
@@ -5883,8 +5889,9 @@ async function socialWatch() {
           if (!first && m.online && !SW.online.has(m.id)) ovSocial("friend_online", `${m.name} is ${m.online === "game" ? "in game" : "online"}`, m.online === "game" ? "Playing Star Citizen" : "Bastion is open", `${m.name} online`, "");
         }
         SW.online = now;
+        if (typeof LIVE !== "undefined") { LIVE.friends = fr; (LIVE.at = LIVE.at || {}).friends = Date.now(); }
       }
-      const mo = await sc("my_orgs").catch(() => null);
+      const mo = third ? await sc("my_orgs").catch(() => null) : null;
       for (const o of mo?.orgs || []) {
         const n = o.pending_joins || 0, was = SW.joins.get(o.sid) ?? n;
         if (!first && n > was) ovSocial("join_req", `${n - was} new join request${n - was === 1 ? "" : "s"}`, `${o.name}: answer on your org's page`, `Join request: ${o.name}`, "");
@@ -6191,12 +6198,20 @@ const socMainOrg = () => (ORGS.data?.orgs || []).find((o) => o.active && o.main)
 const LIVE = { org: (() => { try { return localStorage.getItem("bastion.liveOrg") || ""; } catch { return ""; } })(), crew: null, crewKey: "", fleet: null, stats: null, friends: null, dir: null, dirQ: "", dirSel: "", listing: null, share: null, prof: null, profId: "", loading: {}, err: "", fhandle: "" };
 const liveOrgs = () => (ORGS.data?.orgs || []).filter((o) => o.active);
 function liveOrg() { const os = liveOrgs(); return os.find((o) => o.sid === LIVE.org) || os.find((o) => o.main) || os[0] || null; }
+// How long a live list stays fresh before it's asked for again (while its
+// page is open). Who's online changes by the minute; fleets and stats slowly.
+const LIVE_TTL = { crew: 45e3, friends: 45e3, prof: 60e3, fleet: 5 * 60e3, stats: 5 * 60e3, dir: 5 * 60e3 };
 async function liveLoad(key, fn, force) {
-  if (LIVE.loading[key] || (!force && LIVE[key] !== null)) return;
+  LIVE.at = LIVE.at || {};
+  const stale = LIVE_TTL[key] && Date.now() - (LIVE.at[key] || 0) > LIVE_TTL[key];
+  if (LIVE.loading[key] || (!force && LIVE[key] !== null && !stale)) return;
   LIVE.loading[key] = true;
   try { LIVE[key] = await fn(); LIVE.err = ""; } catch (e) { LIVE.err = String(e); if (LIVE[key] === null) LIVE[key] = undefined; }
+  LIVE.at[key] = Date.now();
   LIVE.loading[key] = false; render();
 }
+// Open social pages redraw now and then, which asks again for lists gone stale.
+setInterval(() => { if (!document.hidden && ["home", "crew", "friends", "fleet", "stats", "member"].includes(S.page)) refresh([S.page]); }, 20e3);
 const liveReset = () => Object.assign(LIVE, { crew: null, fleet: null, stats: null, listing: null });
 
 // The gate for every live tab: signed in, two-step done, in an org that's live in Bastion.
@@ -6494,7 +6509,17 @@ async function shareTick() {
     if (LIVE.share.stats && Date.now() - SHARE_SYNC.statsAt > 30 * 60e3) { await sc("stats_update", { p: shareStats() }); SHARE_SYNC.statsAt = Date.now(); }
   } catch {}
 }
-setInterval(() => { if (!document.hidden || S.state?.session?.live) shareTick(); }, 60e3);
+// Your status every minute, also while Bastion is minimised or in the tray
+// (it used to stop then, so you looked offline with Bastion open), and at
+// once when you start or stop playing.
+setInterval(() => { if (!SIDE) shareTick(); }, 60e3);
+setInterval(() => {
+  const live = !!S.state?.session?.live;
+  if (SIDE || SHARE_SYNC.live === live) return;
+  const first = SHARE_SYNC.live === undefined;
+  SHARE_SYNC.live = live;
+  if (!first) shareTick();
+}, 5e3);
 
 PAGES.socialsettings = () => {
   const gate = liveGate(false); if (gate) return el("div", { class: "soc-page" }, el("h1", {}, "Sharing settings"), gate);

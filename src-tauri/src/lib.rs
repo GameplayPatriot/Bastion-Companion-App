@@ -1418,6 +1418,17 @@ pub fn run() {
             // A downloaded update installs when Bastion closes (if that's on),
             // without reopening it afterwards.
             if let tauri::RunEvent::Exit = event {
+                // Show friends and org members that you've gone at once,
+                // rather than "online" for the next 10 minutes. Sends no place;
+                // the server only stores it if you share your status.
+                if let Some(auth) = app.try_state::<Arc<auth::Auth>>() {
+                    let auth = auth.inner().clone();
+                    if auth.status().signed_in {
+                        let _ = tauri::async_runtime::block_on(async move {
+                            tokio::time::timeout(std::time::Duration::from_secs(2), server::social(&auth, "presence_update", serde_json::json!({ "p": { "status": "off" } }))).await
+                        });
+                    }
+                }
                 let on = app.try_state::<Arc<Engine>>().map(|e| e.settings().update_install_on_close).unwrap_or(false);
                 if on && releases::ready(app) {
                     let _ = releases::install(app, false);

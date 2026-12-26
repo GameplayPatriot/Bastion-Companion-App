@@ -6,7 +6,8 @@
     "New: MFD screens with ten pages (Ship, QT, Fuel, Keys, Check, Jobs, Refine, Session, Where, Timers), six looks (Phosphor, Amber CRT, Glass, Vector, Daylight, Night red), and corner arrows or buttons along the top and bottom to change pages. The QT page animates while you travel: Star streaks, Route map or Minimal",
     "New: the touch screen can switch layouts when you sit down or get up, with a Power cycle, Slide or Quick fade transition (or none). Only Bastion's screen changes: nothing is sent to the game. Reduce motion turns the animations off",
     "New: edit touch screen layouts with the mouse in the main window: right-click the touch screen button › Edit layouts, Settings › Window & pop-out › Touch screen, or Open full editor on the touch screen. Undo, Tidy up, arrow keys to nudge and Shift + arrows to resize",
-    "Touch screen layouts, MFD looks and pages are now saved in Bastion's data folder, so they come back every time Bastion starts (your existing dashboard tabs move over by themselves)"
+    "Touch screen layouts, MFD looks and pages are now saved in Bastion's data folder, so they come back every time Bastion starts (your existing dashboard tabs move over by themselves)",
+    "Fixed: who's online in Crew, Friends and Home is far more reliable. Your status is now sent from the moment Bastion starts (it used to wait until you opened a social page), keeps going while Bastion is minimised or in the tray, changes at once when you start or stop playing, and clears straight away when you close Bastion. Open social pages refresh by themselves, and friends coming online show within about a minute"
   ],
   "0.4.3": [
     "New navigation: sections sit along the bottom of the window and their pages pop up above them. Settings › Navigation has the side rail, a folding sidebar or one big menu instead, plus hover animations for the tabs",
