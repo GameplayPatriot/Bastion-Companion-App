@@ -39,12 +39,6 @@ pub struct Settings {
     pub project_path: String,
     /// What the window's X does: "quit", "minimize" or "tray".
     pub close_action: String,
-    /// Global hotkey that shows/hides the pop-out, e.g. "Alt+Shift+P".
-    pub mini_hotkey: String,
-    /// Keep the pop-out above other windows (including the game in Borderless mode).
-    pub mini_on_top: bool,
-    /// Keep the pop-out from taking focus away from the game.
-    pub mini_no_focus: bool,
     /// The look: one of THEMES (default, terminal, teal, industrial, mfd,
     /// holo, watchtower, violet, crimson, deepspace, synthwave).
     pub theme: String,
@@ -58,6 +52,11 @@ pub struct Settings {
     pub nav_style: String,
     /// Bottom tabs: the pop-up shows pages as a grid instead of a list.
     pub nav_grid: bool,
+    /// Interface zoom (Settings › Appearance › Size): everything bigger or
+    /// smaller, 0.7–1.6 (1 = 100%). Not the in-game overlay, which has its own.
+    pub ui_zoom: f64,
+    /// Text size on top of the zoom, 0.8–1.6 (1 = 100%).
+    pub text_scale: f64,
     /// Wikelo rewards you're working towards, by contract name (Database › Wikelo).
     pub wikelo_goals: Vec<String>,
     /// Wikelo heads-ups you want: "pickup" (you pick up an item a goal needs),
@@ -128,14 +127,13 @@ impl Default for Settings {
             game_version: String::new(),
             project_path: String::new(),
             close_action: "quit".into(),
-            mini_hotkey: "Alt+Shift+P".into(),
-            mini_on_top: true,
-            mini_no_focus: true,
             theme: "default".into(),
             icon_follows_theme: true,
             splash: "shield".into(),
             nav_style: "bottom".into(),
             nav_grid: false,
+            ui_zoom: 1.0,
+            text_scale: 1.0,
             wikelo_goals: Vec::new(),
             wikelo_alerts: vec!["ready".into()],
             welcome_done: false,

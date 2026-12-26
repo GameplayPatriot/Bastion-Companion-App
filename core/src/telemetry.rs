@@ -221,6 +221,48 @@ async fn stream_once(addr: &str, passphrase: Option<&str>, method: &MethodDescri
     Ok(())
 }
 
+/// One request, one answer (TriggerGameAction, ListTriggerableActions).
+pub async fn unary(addr: &str, passphrase: Option<&str>, method: &MethodDescriptor, request: DynamicMessage) -> Result<Value> {
+    let channel = Endpoint::from_shared(addr.to_string())?
+        .connect_timeout(Duration::from_secs(3))
+        .timeout(Duration::from_secs(5))
+        .connect()
+        .await
+        .context("tcp connect error")?;
+    let mut grpc = tonic::client::Grpc::new(channel);
+    grpc.ready().await.context("transport error")?;
+    let path = http::uri::PathAndQuery::from_maybe_shared(format!("/{}/{}", method.parent_service().full_name(), method.name()))?;
+    let mut request = tonic::Request::new(request);
+    if let Some(p) = passphrase {
+        match auth_header(p) {
+            Some(v) => {
+                request.metadata_mut().insert("authorization", v);
+            }
+            None => anyhow::bail!("passphrase can't be sent: use the one the game shows (letters, numbers and dashes)"),
+        }
+    }
+    let codec = DynCodec { response: method.output() };
+    let resp = grpc.unary(request, path, codec).await?;
+    Ok(message_to_json(&resp.into_inner()))
+}
+
+/// "TRIGGER_GAME_ACTION_STATUS_MAP_INACTIVE" -> "map_inactive"; missing means unspecified.
+pub fn action_status(v: &Value) -> String {
+    v.get("status").and_then(|s| s.as_str()).map(|s| s.trim_start_matches("TRIGGER_GAME_ACTION_STATUS_").to_lowercase()).unwrap_or_else(|| "unspecified".into())
+}
+
+/// The game's list of actions a device may trigger, as {name, category, holdable}.
+pub fn actions_list(v: &Value) -> Vec<Value> {
+    v.get("actions").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|x| {
+        let name = x.get("actionName").or_else(|| x.get("action_name")).and_then(|n| n.as_str())?.to_string();
+        Some(serde_json::json!({
+            "name": name,
+            "category": x.get("category").and_then(|c| c.as_str()).unwrap_or(""),
+            "holdable": x.get("holdable").and_then(|h| h.as_bool()).unwrap_or(false),
+        }))
+    }).collect()).unwrap_or_default()
+}
+
 /// Values where "zero" or "off" matters. Zero values are left out of the
 /// JSON (so frames that only carry changes don't wipe what we have), so when
 /// the block they live in is sent, a missing value here means zero/off.
@@ -511,6 +553,16 @@ mod tests {
 #[cfg(test)]
 mod passphrase_tests {
     use super::*;
+
+    #[test]
+    fn reads_game_action_answers() {
+        assert_eq!(action_status(&serde_json::json!({"status": "TRIGGER_GAME_ACTION_STATUS_MAP_INACTIVE"})), "map_inactive");
+        assert_eq!(action_status(&serde_json::json!({})), "unspecified");
+        let l = actions_list(&serde_json::json!({"actions": [{"actionName": "v_toggle_landing_system", "category": "Flight", "holdable": true}, {"actionName": "v_lights"}]}));
+        assert_eq!(l.len(), 2);
+        assert_eq!(l[0]["holdable"], true);
+        assert_eq!(l[1]["category"], "");
+    }
 
     #[test]
     fn sends_the_header_the_game_asks_for() {

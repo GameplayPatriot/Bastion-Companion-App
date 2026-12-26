@@ -208,6 +208,27 @@ async fn scan_death_logs(engine: Eng<'_>) -> Res<Value> {
 }
 
 #[tauri::command]
+fn touch_layouts(engine: Eng) -> Value {
+    engine.touch_layouts()
+}
+
+#[tauri::command]
+fn save_touch_layouts(layouts: Value, engine: Eng) -> Res<()> {
+    engine.save_touch_layouts(&layouts).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn game_actions(engine: Eng<'_>) -> Res<Value> {
+    engine.game_actions().await.map_err(|e| e.to_string())
+}
+
+/// One game action for one tap on an action key (never repeated or timed).
+#[tauri::command]
+async fn trigger_game_action(name: String, hold_ms: Option<u32>, engine: Eng<'_>) -> Res<Value> {
+    engine.trigger_game_action(&name, hold_ms).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn cargo_layouts(engine: Eng) -> Value {
     engine.cargo_layouts()
 }
@@ -884,26 +905,29 @@ fn overlay_hotkey_problem() -> Option<String> {
     windows::overlay_hotkey_problem()
 }
 
-#[tauri::command]
-async fn toggle_mini(app: tauri::AppHandle) -> Res<()> {
-    windows::toggle_mini(&app)
-}
 
 /// Report a bug opens in its own window (or comes to the front if it's open).
+/// Interface zoom for every Bastion window except the overlay and the
+/// start-up screen (Settings › Appearance › Size). 1.0 = 100%.
+#[tauri::command]
+async fn set_ui_zoom(app: tauri::AppHandle, zoom: f64) -> Res<()> {
+    use tauri::Manager;
+    let z = if zoom.is_finite() { zoom.clamp(0.7, 1.6) } else { 1.0 };
+    for (label, w) in app.webview_windows() {
+        if label == windows::OVERLAY || label == "splash" {
+            continue;
+        }
+        let _ = w.set_zoom(z);
+    }
+    Ok(())
+}
+
 #[tauri::command]
 async fn open_report_window(app: tauri::AppHandle) -> Res<()> {
     windows::open_report(&app)
 }
 
-#[tauri::command]
-async fn mini_ready(app: tauri::AppHandle) {
-    windows::mini_ready(&app)
-}
 
-#[tauri::command]
-async fn mini_interactive(app: tauri::AppHandle, on: bool) {
-    windows::set_mini_interactive(&app, on)
-}
 
 #[tauri::command]
 async fn show_main(app: tauri::AppHandle) {
@@ -1184,12 +1208,6 @@ pub fn run() {
             if let Err(e) = windows::register_hotkey(app.handle()) {
                 eprintln!("{e}");
             }
-            if std::env::var_os("PI_OPEN_MINI").is_some() {
-                let h = app.handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    let _ = windows::toggle_mini(&h);
-                });
-            }
             if let Err(e) = windows::create_tray(app.handle()) {
                 eprintln!("Tray icon unavailable: {e}");
             }
@@ -1255,6 +1273,10 @@ pub fn run() {
             scan_blueprint_logs,
             scan_death_logs,
             cargo_layouts,
+            touch_layouts,
+            save_touch_layouts,
+            game_actions,
+            trigger_game_action,
             cargo_ship,
             cargo_save_layout,
             cargo_delete_layout,
@@ -1272,8 +1294,8 @@ pub fn run() {
             bug_report_preview,
             export_bug_report,
             open_logs_folder,
-            toggle_mini,
             open_report_window,
+            set_ui_zoom,
             list_monitors,
             set_touch_settings,
             set_touch,
@@ -1287,8 +1309,6 @@ pub fn run() {
             overlay_ping,
             overlay_note,
             overlay_hotkey_problem,
-            mini_interactive,
-            mini_ready,
             show_main,
             get_inventory,
             keybinds,
@@ -1377,6 +1397,17 @@ pub fn run() {
             // A downloaded update installs when Bastion closes (if that's on),
             // without reopening it afterwards.
             if let tauri::RunEvent::Exit = event {
+                // Show friends and org members that you've gone at once,
+                // rather than "online" for the next few minutes. Sends no place;
+                // the server only stores it if you share your status.
+                if let Some(auth) = app.try_state::<Arc<auth::Auth>>() {
+                    let auth = auth.inner().clone();
+                    if auth.status().signed_in {
+                        let _ = tauri::async_runtime::block_on(async move {
+                            tokio::time::timeout(std::time::Duration::from_secs(2), server::social(&auth, "presence_update", serde_json::json!({ "p": { "status": "off" } }))).await
+                        });
+                    }
+                }
                 let on = app.try_state::<Arc<Engine>>().map(|e| e.settings().update_install_on_close).unwrap_or(false);
                 if on && releases::ready(app) {
                     let _ = releases::install(app, false);

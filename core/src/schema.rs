@@ -197,6 +197,16 @@ pub fn find_stream_method(pool: &DescriptorPool) -> Result<MethodDescriptor> {
         .ok_or_else(|| anyhow!("The schema has no streaming telemetry method"))
 }
 
+/// A unary method of the telemetry service by name (TriggerGameAction, ListTriggerableActions).
+/// Older schemas don't have them.
+pub fn find_method(pool: &DescriptorPool, name: &str) -> Result<MethodDescriptor> {
+    pool.services()
+        .filter(|s| s.name() == SERVICE_NAME || s.name().contains("Telemetry"))
+        .flat_map(|s| s.methods().collect::<Vec<_>>())
+        .find(|m| m.name() == name && !m.is_server_streaming() && !m.is_client_streaming())
+        .ok_or_else(|| anyhow!("This game's telemetry has no {name}"))
+}
+
 /// Scan an executable and write the telemetry `.protoset` to `out`.
 pub fn extract_from_exe(exe: &Path, out: &Path) -> Result<ExtractReport> {
     let file = std::fs::File::open(exe)

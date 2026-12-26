@@ -99,6 +99,21 @@ const DOWN_TO_RESPAWN_SECS: i64 = 600;
 
 /// Where an install's history is kept: the data folder for LIVE (as before),
 /// channels/<CHANNEL> for the others.
+const TOUCH_LAYOUTS: &str = "touch_layouts.json";
+
+fn game_action_error(e: &anyhow::Error) -> String {
+    let s = format!("{e:#}");
+    if s.contains("Unauthenticated") || s.contains("UNAUTHENTICATED") {
+        "The game didn't accept the telemetry passphrase: check it in Settings › Telemetry".into()
+    } else if s.contains("tcp connect") || s.contains("Unavailable") || s.contains("transport") {
+        "Can't reach the game: is Star Citizen running with telemetry on?".into()
+    } else if s.contains("Unimplemented") || s.contains("UNIMPLEMENTED") {
+        "This version of the game doesn't offer game actions yet".into()
+    } else {
+        s
+    }
+}
+
 fn history_store(store: &Store, channel: &str, alt: Option<&str>) -> Result<Store> {
     let base = if channel == "LIVE" { store.clone() } else { Store::new(store.dir().join("channels").join(channel))? };
     match alt {
@@ -3653,6 +3668,77 @@ impl Engine {
         }
     }
 
+    // ---- Touch screen layouts and game action keys ---------------------------
+
+    /// The touch screen's saved layouts (dashboard tabs, cockpit layouts, MFDs),
+    /// kept in Bastion's data folder so they survive restarts and reinstalls.
+    pub fn touch_layouts(&self) -> Value {
+        self.store.load::<Option<Value>>(TOUCH_LAYOUTS).unwrap_or(Value::Null)
+    }
+
+    pub fn save_touch_layouts(&self, v: &Value) -> Result<()> {
+        if !v.is_object() {
+            anyhow::bail!("Touch screen layouts must be an object");
+        }
+        let size = serde_json::to_vec(v)?.len();
+        if size > 4 * 1024 * 1024 {
+            anyhow::bail!("Touch screen layouts are too big to save");
+        }
+        self.store.save(TOUCH_LAYOUTS, v)
+    }
+
+    /// Address, passphrase and schema for a one-off call to the game. Game
+    /// actions use the same official telemetry connection as everything else.
+    fn action_target(&self, name: &str) -> Result<(String, Option<String>, prost_reflect::MethodDescriptor)> {
+        let s = self.settings();
+        if !s.telemetry_enabled || self.telemetry_paused() {
+            anyhow::bail!("Game actions need the game's telemetry: turn it on in Settings › Telemetry");
+        }
+        let passphrase = s.telemetry_passphrases.get(&self.channel()).map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
+        let picked = s.schema_path.trim().to_string();
+        let pool = if picked.is_empty() { schema::load_official() } else { schema::load_protoset(std::path::Path::new(&picked)) }?;
+        let method = schema::find_method(&pool, name)?;
+        Ok((s.grpc_addr.clone(), passphrase, method))
+    }
+
+    /// The actions the game lets a device trigger (its own list; it leaves combat out).
+    pub async fn game_actions(&self) -> Result<Value> {
+        let (addr, pass, method) = self.action_target("ListTriggerableActions")?;
+        let req = prost_reflect::DynamicMessage::new(method.input());
+        let v = telemetry::unary(&addr, pass.as_deref(), &method, req).await.map_err(|e| anyhow!(game_action_error(&e)))?;
+        Ok(json!({ "actions": telemetry::actions_list(&v) }))
+    }
+
+    /// One game action, because the player tapped a key. Bastion never repeats,
+    /// chains or times these: one tap sends one request. A key that is tapped
+    /// again within a moment is ignored here too, on top of the game's own limit.
+    pub async fn trigger_game_action(&self, name: &str, hold_ms: Option<u32>) -> Result<Value> {
+        let name = name.trim();
+        if name.is_empty() || name.len() > 128 || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.') {
+            anyhow::bail!("That isn't a game action");
+        }
+        {
+            static LAST: std::sync::OnceLock<Mutex<std::collections::HashMap<String, std::time::Instant>>> = std::sync::OnceLock::new();
+            let mut m = LAST.get_or_init(|| Mutex::new(Default::default())).lock().unwrap();
+            let now = std::time::Instant::now();
+            if let Some(t) = m.get(name) {
+                if now.duration_since(*t) < Duration::from_millis(250) {
+                    return Ok(json!({ "status": "rate_limited", "message": "Tapped again too quickly" }));
+                }
+            }
+            m.insert(name.to_string(), now);
+        }
+        let (addr, pass, method) = self.action_target("TriggerGameAction")?;
+        let mut req = prost_reflect::DynamicMessage::new(method.input());
+        req.set_field_by_name("action_name", prost_reflect::Value::String(name.to_string()));
+        if let Some(ms) = hold_ms.filter(|m| *m > 0) {
+            req.set_field_by_name("hold_ms", prost_reflect::Value::U32(ms.min(10_000)));
+        }
+        let v = telemetry::unary(&addr, pass.as_deref(), &method, req).await.map_err(|e| anyhow!(game_action_error(&e)))?;
+        applog::info(&format!("Game action {name}: {}", telemetry::action_status(&v)));
+        Ok(json!({ "status": telemetry::action_status(&v), "message": v.get("message").and_then(|m| m.as_str()).unwrap_or("") }))
+    }
+
     pub fn cargo_layouts(&self) -> Value {
         json!({ "admin": self.is_admin(), "layouts": self.cargo.layouts(self.is_admin()) })
     }
@@ -5215,6 +5301,36 @@ mod catchup_tests {
         assert_eq!(e.transactions().len(), 1);
         bal(81_000);
         assert_eq!(e.transactions().len(), 2);
+    }
+
+    #[test]
+    fn touch_layouts_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = Arc::new(Engine::new(dir.path(), |_| {}).unwrap());
+        assert!(e.touch_layouts().is_null());
+        assert!(e.save_touch_layouts(&json!([1, 2])).is_err());
+        let v = json!({ "v": 1, "mode": "cockpit", "cockpit": { "layouts": { "ship": { "tiles": [] } } } });
+        e.save_touch_layouts(&v).unwrap();
+        assert_eq!(e.touch_layouts(), v);
+    }
+
+    #[test]
+    fn game_actions_are_one_checked_request() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = Arc::new(Engine::new(dir.path(), |_| {}).unwrap());
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        // Not an action name: refused before anything is sent.
+        assert!(rt.block_on(e.trigger_game_action("rm -rf /", None)).is_err());
+        assert!(rt.block_on(e.trigger_game_action("", None)).is_err());
+        // Telemetry off: game actions are off too.
+        let mut s = e.settings();
+        s.telemetry_enabled = false;
+        *e.settings.write().unwrap() = s;
+        let err = rt.block_on(e.trigger_game_action("v_toggle_landing_system", None)).unwrap_err().to_string();
+        assert!(err.contains("telemetry"), "{err}");
+        // The same key twice in a moment: the second tap is dropped here.
+        let again = rt.block_on(e.trigger_game_action("v_toggle_landing_system", None)).unwrap();
+        assert_eq!(again["status"], "rate_limited");
     }
 
     #[test]

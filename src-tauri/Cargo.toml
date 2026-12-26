@@ -1,6 +1,6 @@
 [package]
 name = "pi-companion"
-version = "0.4.3"
+version = "0.4.4-beta.1"
 description = "Bastion: a Star Citizen companion"
 edition = "2021"
 
@@ -33,4 +33,4 @@ tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_SystemInformation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_SystemInformation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_Security_Credentials"] }

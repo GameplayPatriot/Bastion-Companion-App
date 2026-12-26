@@ -30,7 +30,10 @@ function tvDefault() {
 const TV = { store: null, key: "", u: { page: 0, sub: 0, edit: false, sel: null, drawer: null, unlockAt: 0 }, wired: false, wasLive: null, doing: null, cfg: null };
 function tvStore() {
   if (!TV.store) {
-    try { TV.store = JSON.parse(localStorage.getItem(TV_KEY) || "null"); } catch { TV.store = null; }
+    // Saved in Bastion's data folder (cockpit.js loads it); the window's own
+    // storage is only used until that has loaded, and as a spare copy.
+    if (typeof CK !== "undefined" && CK.loaded && CK.data?.dash && typeof CK.data.dash === "object") TV.store = CK.data.dash;
+    else try { TV.store = JSON.parse(localStorage.getItem(TV_KEY) || "null"); } catch { TV.store = null; }
     if (!TV.store || typeof TV.store !== "object") TV.store = { screens: {}, last: "" };
     TV.store.screens = TV.store.screens || {};
   }
@@ -49,6 +52,7 @@ function tvSave() {
   const st = tvStore();
   st.last = TV.key;
   try { localStorage.setItem(TV_KEY, JSON.stringify(st)); } catch {}
+  if (typeof CK !== "undefined" && CK.loaded) { CK.data.dash = st; ckSave(); }
   render();
 }
 
@@ -163,8 +167,9 @@ function tvWire() {
   let t = 0;
   addEventListener("resize", () => { clearTimeout(t); t = setTimeout(render, 120); });
   // Clocks and countdowns tick while nothing else changes.
-  setInterval(() => { if (!TV.u.drawer && !TV.u.edit) render(); }, 1000);
+  setInterval(() => { if (!TV.u.drawer && !TV.u.edit && !(typeof CKV !== "undefined" && (CKV.edit || CKV.picker))) render(); }, 1000);
   call("get_settings").then((s) => { TV.cfg = s.touch || {}; }).catch(() => {});
+  if (typeof ckLoad === "function") ckLoad();
   setInterval(() => call("get_settings").then((s) => { TV.cfg = s.touch || {}; }).catch(() => {}), 60e3);
 }
 
@@ -184,6 +189,12 @@ function tvFollowGame(L) {
 
 function touchView() {
   tvWire();
+  // Cockpit mode: free layouts with action keys and MFD screens (cockpit.js).
+  if (typeof CK !== "undefined" && CK.loaded && ckFile().mode === "cockpit") {
+    const appTheme0 = S.state?.theme || localStorage.getItem("bastion.theme") || "default";
+    document.documentElement.dataset.theme = appTheme0;
+    return ckView();
+  }
   const L = tvLayout(), U = TV.u;
   tvFollowGame(L);
   // Theme: the app's, unless this screen has its own.
@@ -256,11 +267,12 @@ function touchView() {
       el("span", { class: "tv-dots" }, Array.from({ length: subs }, (_, i) => el("i", { class: i === U.sub ? "on" : "" }))),
       el("button", { class: "tvb", "aria-label": "Next", onclick: () => { U.sub = (U.sub + 1) % subs; render(); } }, "›")),
     editing ? el("button", { class: "tv-tab tv-edit" + (U.drawer ? " on" : ""), onclick: () => { U.drawer = U.drawer ? null : "Look"; U.sel = null; render(); } }, "⚙ Options") : null,
+    !editing && typeof CK !== "undefined" && CK.loaded ? el("button", { class: "tv-tab tv-edit", title: "Your own cockpit: action keys and MFD screens", onclick: () => { ckFile().mode = "cockpit"; ckSave(); render(); } }, "◫ Cockpit") : null,
     editBtn);
 
   const flags = ["tv", rail ? "is-rail" : "is-bar", L.hand === "Left" ? "left" : "", L.hc ? "hc" : "", L.cb ? "cb" : "", L.corners === "Square" ? "square" : "",
     L.outlines ? "" : "nolines", L.bold ? "bold" : "", L.motion ? "still" : "", editing ? "editing" : ""].filter(Boolean).join(" ");
-  return el("div", { class: flags, style: `font-size:${em}px;--tm:${tm}` }, main, nav, editing && U.drawer ? tvDrawer(L, page) : null);
+  return el("div", { class: flags, style: `font-size:${em}px;--tm:${tm}` }, main, nav, editing && U.drawer ? tvDrawer(L, page) : null, !editing && typeof ckIntro === "function" ? ckIntro() : null);
 }
 
 // ---- Customising (on the touch screen itself; no typing needed) -------------
@@ -318,7 +330,7 @@ function tvDrawer(L, page) {
       seg("Controls on", "Tabs and arrows by your stronger hand", "hand", ["Left", "Right"]),
       seg("Spacing", "", "density", ["Comfortable", "Compact"]),
       yes("Lock layout", "Stops stray taps from editing. Tap the lock twice to unlock", "lock"),
-      row("This screen", `${innerWidth} × ${innerHeight}. Bastion keeps a layout for each screen size. Pick the display in Bastion's Settings › Window & pop-out`, [
+      row("This screen", `${innerWidth} × ${innerHeight}. Bastion keeps a layout for each screen size. Pick the display in Bastion's Settings › Window & touch screen`, [
         el("button", { class: "tvb tvo", onclick: () => api.invoke("set_touch", { on: false }).catch(() => {}) }, "Close touch screen")], 1),
     ];
   } else if (U.drawer === "Pages") {

@@ -102,13 +102,12 @@ const S = {
 };
 
 const me = () => S.state.handle || "You";
-const MINI = document.body.classList.contains("mini") || /mini\.html$/.test(location.pathname);
 // The touch screen window (touch.html, drawn by touch.js).
 const TOUCH = document.body.classList.contains("touch");
 // Either of the small side windows (not the main window).
 // The bug report window (report.html): only the report form, nothing else.
 const REPORT = document.body.classList.contains("report");
-const SIDE = MINI || TOUCH || REPORT;
+const SIDE = TOUCH || REPORT;
 
 // Re-render the current page, but never while someone is typing in it.
 let pendingRender = false;
@@ -169,9 +168,12 @@ function render() {
 function renderNow() {
   if (REPORT) return; // the report form draws itself
   if (holdWhileSliding(renderNow)) return;
-  const fn = TOUCH ? touchView : MINI ? miniView : PAGES[S.page] || PAGES.dashboard;
+  const fn = TOUCH ? touchView : PAGES[S.page] || PAGES.dashboard;
   const scroll = $("#main").scrollTop;
-  $("#main").replaceChildren(...[SIDE ? null : accountBar(), fn()].filter(Boolean));
+  const out = [SIDE ? null : accountBar(), fn()].filter(Boolean);
+  // The touch screen's cockpit keeps one page and updates it in place, so its
+  // animations keep running: putting the same page back would restart them.
+  if (!(out.length === 1 && $("#main").childNodes.length === 1 && $("#main").firstChild === out[0])) $("#main").replaceChildren(...out);
   $("#main").scrollTop = scroll;
   renderCorner();
   updateRail();
@@ -421,17 +423,17 @@ function shipLive(sh) {
   return el("div", { class: "ship-new" },
     sh.mode ? el("div", { class: "row", style: "gap:6px;justify-content:flex-start;margin:6px 0 2px" },
       ["NAV", "SCM", "Stealth"].map((m) => el("span", { class: "mode-pill" + (m === sh.mode ? " on " + m.toLowerCase() : "") }, m)),
-      sh.spooled === false && sh.mode !== "SCM" ? el("span", { class: "faint", style: "font-size:12px" }, "spooling…") : null) : null,
+      sh.spooled === false && sh.mode !== "SCM" ? el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, "spooling…") : null) : null,
     nbar("Shields", sh.shields, "var(--blue)"),
     faces.length ? el("div", { class: "faces", title: "Each shield face" }, faces.map((f, i) => el("span", { class: "face" + (f <= 0.02 ? " down" : f < 0.35 ? " low" : ""), title: `Face ${i + 1}: ${pctTxt(f)}` }, el("i", { style: `height:${Math.round(f * 100)}%` })))) : null,
     nbar("Hull", sh.hull, "var(--green)", 0.25),
     qLive ? el("div", { class: "qt-mini" },
       el("div", { class: "row", style: "justify-content:space-between" }, el("b", {}, q.state === "Traveling" ? "In quantum" : q.state), el("span", { class: "mono" }, q.eta_s > 0 ? mmss(q.eta_s) : "")),
-      el("div", { class: "faint", style: "font-size:12.5px" }, [q.destination ? "To " + q.destination : "", q.left_m > 0 ? (q.left_m / 1e9).toFixed(1) + " Gm left" : ""].filter(Boolean).join(" · ")),
+      el("div", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, [q.destination ? "To " + q.destination : "", q.left_m > 0 ? (q.left_m / 1e9).toFixed(1) + " Gm left" : ""].filter(Boolean).join(" · ")),
       el("div", { class: "ses-track" }, el("i", { style: `width:${Math.round(100 * (q.state === "Aligning" ? q.calibration || 0 : q.state === "Spooling" ? q.spool || 0 : 1))}%;background:#c58bf2` }))) : null,
     sh.hydrogen != null || sh.quantum_fuel != null ? el("div", { class: "row", style: "gap:10px;align-items:flex-start" },
       el("div", { class: "grow" }, nbar("Hydrogen", sh.hydrogen, "var(--blue)", 0.15)), el("div", { class: "grow" }, nbar("Quantum fuel", sh.quantum_fuel, "#c58bf2", 0.15))) : null,
-    sh.speed != null || sh.landed != null ? el("div", { class: "faint", style: "font-size:12.5px" }, [sh.landed ? "Landed" : sh.speed != null ? `${Math.round(sh.speed)} m/s` : ""].filter(Boolean).join(" · ")) : null);
+    sh.speed != null || sh.landed != null ? el("div", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, [sh.landed ? "Landed" : sh.speed != null ? `${Math.round(sh.speed)} m/s` : ""].filter(Boolean).join(" · ")) : null);
 }
 function crimeSec(s) {
   if (s.crime_stat == null && !s.doing) return null;
@@ -439,7 +441,7 @@ function crimeSec(s) {
   return el("div", { class: "now-sec" },
     cs != null ? el("div", {}, el("div", { class: "now-h" }, "CrimeStat"),
       el("div", { class: "row", style: "gap:10px;justify-content:flex-start" },
-        el("b", { class: cs ? (cs > 2 ? "neg" : "warn") : "pos", style: "font-size:20px" }, cs ? String(cs) : "Clean"),
+        el("b", { class: cs ? (cs > 2 ? "neg" : "warn") : "pos", style: "font-size:calc(20px * var(--ts, 1))" }, cs ? String(cs) : "Clean"),
         el("span", { class: "cs-pips" }, [1, 2, 3, 4, 5].map((i) => el("i", { class: i <= cs ? (cs > 2 ? "hi" : "on") : "" }))))) : null,
     s.doing ? el("div", { style: cs != null ? "margin-top:10px" : "" }, el("div", { class: "now-h" }, "Doing"), el("span", { class: "badge" }, s.doing)) : null);
 }
@@ -465,14 +467,14 @@ function contractSec(c, onPage) {
       el("b", { class: "grow", style: "display:block;line-height:1.3" }, c.title),
       el("button", { class: "icon-x", title: "Hide this contract (only in Bastion)", "aria-label": "Hide contract " + c.title,
         onclick: async () => { try { await call("hide_contract", { id: String(c.id || ""), title: c.title || "" }); toast("Contract hidden. Take it again to bring it back.", "good"); if (S.page === "contracts") loadContracts(); } catch (e) { toast(String(e), "bad"); } } }, "✕")),
-    c.giver ? el("div", { class: "faint", style: "font-size:12.5px" }, "From " + c.giver) : null,
+    c.giver ? el("div", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, "From " + c.giver) : null,
     list ? el("div", { class: "obj-list" }, list.map((o) => el("div", { class: o.done ? "done" : "" }, el("span", { class: "obj-tick", "aria-hidden": "true" }, o.done ? "✓" : ""), el("span", {}, o.text)))) :
-    c.objective ? el("div", { class: "obj-box" }, el("span", { class: "faint", style: "font-size:11px;letter-spacing:.08em" }, c.total > 1 ? `OBJECTIVE ${Math.min(c.done + 1, c.total)} OF ${c.total}` : "NOW"), el("div", {}, c.objective)) : null,
+    c.objective ? el("div", { class: "obj-box" }, el("span", { class: "faint", style: "font-size:calc(11px * var(--ts, 1));letter-spacing:.08em" }, c.total > 1 ? `OBJECTIVE ${Math.min(c.done + 1, c.total)} OF ${c.total}` : "NOW"), el("div", {}, c.objective)) : null,
     c.total > 1 ? el("div", { class: "obj-dots" }, Array.from({ length: c.total }, (_, i) => el("i", { class: i < c.done ? "done" : i === c.done ? "now" : "" }))) : null,
     el("div", { class: "row", style: "gap:8px;justify-content:flex-start;margin-top:6px;flex-wrap:wrap" },
-      left != null ? el("span", { class: "faint", style: "font-size:12.5px" }, left > 0 ? "Ends in " + fmtMins(left) : "Time's up") : null,
+      left != null ? el("span", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, left > 0 ? "Ends in " + fmtMins(left) : "Time's up") : null,
       el("button", { class: "small", onclick: toRoute, title: legs.length ? "Starts a Route Planner mission with these deliveries" : "Starts a Route Planner mission with this title and timer" }, "Add to Route Planner")),
-    c.source === "gamelog" && !onPage ? el("div", { class: "faint", style: "font-size:11.5px;margin-top:4px" }, "From Game.log: contracts taken this game session.") : null);
+    c.source === "gamelog" && !onPage ? el("div", { class: "faint", style: "font-size:calc(11.5px * var(--ts, 1));margin-top:4px" }, "From Game.log: contracts taken this game session.") : null);
 }
 
 function updateRail() {
@@ -490,12 +492,12 @@ function updateRail() {
   const netEl = (cls2) => telePaused() ? el("div", { class: "ss-v faint " + cls2, title: PAUSE_LINE }, "Paused") : el("div", { class: "ss-v " + cls2 + (net == null ? "" : net >= 0 ? " pos" : " neg") }, net == null ? "—" : signed(net));
   setKids(box,
     el("div", { class: "ss-top" }, el("span", { class: "ss-dot" + (live ? " on" : "") }), el("b", { class: "grow" }, live ? "In game" : "Not in game"),
-      mins != null ? el("span", { class: "mono faint", style: "font-size:11px" }, (live ? "" : "last ") + fmtDur(mins)) : null),
+      mins != null ? el("span", { class: "mono faint", style: "font-size:calc(11px * var(--ts, 1))" }, (live ? "" : "last ") + fmtDur(mins)) : null),
     live ? el("div", { class: "ss-ship" + (telePaused() ? " faint" : "") }, telePaused() ? "Ship: paused" : s.vehicle || s.locomotion || "On foot") : null,
     live ? el("div", { class: "ss-where" }, [place || "Location not known yet", s.armistice === true ? "Armistice" : s.armistice === false ? "Weapons free" : null].filter(Boolean).join(" · ")) : el("div", { class: "ss-where" }, se.started_at ? "Last session's totals" : "Start Star Citizen to see your session here"),
     el("div", { class: "ss-nums" }, el("div", {}, el("div", { class: "ss-k" }, "SESSION"), netEl("")), el("div", {}, el("div", { class: "ss-k" }, "KILLS"), el("div", { class: "ss-v" }, `${kills} / ${deaths}`))));
   const mini = $("#rail-mini");
-  if (mini) { setKids(mini, el("span", { class: "ss-dot" + (live ? " on" : "") }), netEl(""), el("span", { class: "ss-v faint", style: "font-size:10px" }, `${kills} / ${deaths}`)); mini.title = live ? `In game · ${s.vehicle || s.locomotion || "On foot"}${place ? " · " + place : ""}` : "Not in game"; }
+  if (mini) { setKids(mini, el("span", { class: "ss-dot" + (live ? " on" : "") }), netEl(""), el("span", { class: "ss-v faint", style: "font-size:calc(10px * var(--ts, 1))" }, `${kills} / ${deaths}`)); mini.title = live ? `In game · ${s.vehicle || s.locomotion || "On foot"}${place ? " · " + place : ""}` : "Not in game"; }
   // Badges: new kills since you last opened the Kill Feed, unread trade chats.
   const newKills = (S.kills || []).filter((k) => k.kind === "kill" && k.at > KILLS_SEEN).length;
   const unread = typeof TR !== "undefined" && socialOpen() ? (TR.chats || []).filter((c) => c.unread).length : 0;
@@ -566,7 +568,7 @@ const NAV_ICON = {
   codex: "M12 3l7 6-7 12-7-12zM5 9h14M12 3v18", reftimers: "M12 4a8 8 0 1 1 0 16a8 8 0 1 1 0-16M12 8v4l3 2M9 2h6",
 };
 const NAV_COG = "M17.29 4.62 L19.68 2.84 L21.16 4.32 L19.38 6.71 A7.6 7.6 0 0 1 20.43 9.27 L23.38 9.70 L23.38 11.79 L20.43 12.22 A7.6 7.6 0 0 1 19.38 14.79 L21.16 17.17 L19.68 18.66 L17.29 16.88 A7.6 7.6 0 0 1 14.73 17.94 L14.30 20.89 L12.21 20.89 L11.78 17.94 A7.6 7.6 0 0 1 9.22 16.88 L6.83 18.66 L5.35 17.17 L7.13 14.79 A7.6 7.6 0 0 1 6.07 12.22 L3.12 11.79 L3.12 9.70 L6.07 9.27 A7.6 7.6 0 0 1 7.13 6.71 L5.35 4.32 L6.83 2.84 L9.22 4.62 A7.6 7.6 0 0 1 11.78 3.56 L12.21 .61 L14.30 .61 L14.73 3.56 A7.6 7.6 0 0 1 17.29 4.62Z";
-const navLabel = (p) => p === "settings" ? "Settings" : (document.querySelector(`.pagenav a[data-page="${p}"] .pn-label`)?.textContent || p);
+const navLabel = (p) => p === "settings" ? "Settings" : p === "touchedit" ? "Touch screen layouts" : (document.querySelector(`.pagenav a[data-page="${p}"] .pn-label`)?.textContent || p);
 function navSvg(d, size = 18, extra) {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   s.setAttribute("width", size); s.setAttribute("height", size); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("fill", "none");
@@ -1173,7 +1175,7 @@ function txAddForm(done) {
 const locParts = (r) => {
   const parts = [r.space_station_name || r.city_name || r.outpost_name, r.moon_name || r.planet_name || r.orbit_name, r.star_system_name]
     .filter((x, i, a) => x && a.indexOf(x) === i && x !== r.terminal_name);
-  return el("div", {}, el("div", {}, r.terminal_name || "Unknown terminal"), el("div", { class: "faint", style: "font-size:12px" }, parts.join(" · ")));
+  return el("div", {}, el("div", {}, r.terminal_name || "Unknown terminal"), el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, parts.join(" · ")));
 };
 
 async function uexCached(resource, params) {
@@ -1216,7 +1218,7 @@ async function openPlayTime(channel = "LIVE") {
     if (!editing) return el("div", { class: "pt-est" },
       el("div", { class: "grow" },
         el("b", {}, "Played before your oldest saved log?"),
-        el("div", { class: "sub", style: "margin:0;font-size:12px" }, p.estimate_minutes
+        el("div", { class: "sub", style: "margin:0;font-size:calc(12px * var(--ts, 1))" }, p.estimate_minutes
           ? `You added about ${fmtMins(p.estimate_minutes, true)}${p.playing_since ? ` (playing since ${p.playing_since})` : ""}. It's added to your total, not to the stats below.`
           : "The game's logs only go back so far. Add a rough estimate and it's added to your total.")),
       el("button", { class: "small", onclick: () => { editing = true; draw(p); } }, p.estimate_minutes ? "Change" : "Add an estimate"));
@@ -1241,7 +1243,7 @@ async function openPlayTime(channel = "LIVE") {
         el("div", { class: "row", style: "gap:10px;flex-wrap:wrap" },
           el("label", { class: "field", style: "width:150px" }, "Hours (rough is fine)", hours),
           el("label", { class: "field", style: "width:150px" }, "Playing since (optional)", since)),
-        el("div", { class: "sub", style: "margin:0;font-size:12px" }, oldest ? `Your saved logs start on ${oldest}. Only count time before that, or it'll be counted twice.` : "Only count time before your oldest saved log, or it'll be counted twice.")),
+        el("div", { class: "sub", style: "margin:0;font-size:calc(12px * var(--ts, 1))" }, oldest ? `Your saved logs start on ${oldest}. Only count time before that, or it'll be counted twice.` : "Only count time before your oldest saved log, or it'll be counted twice.")),
       el("div", { class: "row", style: "gap:6px;align-self:end" },
         p.estimate_minutes ? el("button", { type: "button", class: "small ghost", onclick: () => save(0, "") }, "Remove") : null,
         el("button", { type: "button", class: "small ghost", onclick: () => { editing = false; draw(p); } }, "Cancel"),
@@ -1282,7 +1284,7 @@ async function openPlayTime(channel = "LIVE") {
             isLive ? el("span", { class: "badge green" }, "Now") : el("span"));
         }))],
       el("div", { class: "pt-foot" },
-        el("div", { class: "sub", style: "margin:0;font-size:12px" }, "Counted from Star Citizen's saved game logs on this PC (the logbackups folder) plus every session Bastion sees. Time from before your oldest saved log, or played on another PC, isn't included. Idle time with the game open counts."),
+        el("div", { class: "sub", style: "margin:0;font-size:calc(12px * var(--ts, 1))" }, "Counted from Star Citizen's saved game logs on this PC (the logbackups folder) plus every session Bastion sees. Time from before your oldest saved log, or played on another PC, isn't included. Idle time with the game open counts."),
         el("button", { class: "small", disabled: busy, onclick: async () => { busy = true; draw(p); try { p = await call("rescan_play_time", { channel }); } catch (e) { toast(String(e), "error"); } busy = false; draw(p); } }, busy ? "Reading…" : "Read the game logs again")));
   };
   const load = async () => { draw(null); try { draw(await call("play_time", { channel })); } catch (e) { toast(String(e), "error"); draw({ channels: [channel] }); } };
@@ -1292,6 +1294,8 @@ async function openPlayTime(channel = "LIVE") {
 
 // ---------------------------------------------------------------------------
 const PAGES = {};
+// The touch screen layout editor (cockpit.js): opened from the touch screen menu, Settings or the touch screen itself.
+if (typeof ckEditorPage === "function") PAGES.touchedit = ckEditorPage;
 
 // Opening the Dashboard also looks for a new version (at most every 5 minutes).
 // The answer arrives as a "release" event, which shows the update banner.
@@ -1345,7 +1349,7 @@ PAGES.dashboard = () => {
       s.qt_destination ? el("span", { class: "badge blue" }, "QT → " + s.qt_destination) : null,
       s.jurisdiction ? el("span", { class: "badge" }, s.jurisdiction) : null),
     s.location_source === "gamelog"
-      ? el("div", { class: "faint", style: "font-size:11px;margin-top:8px" }, `From Game.log${s.location_at ? ", " + hhmm(s.location_at) : ""}. Updates when you arrive somewhere or open your inventory.`)
+      ? el("div", { class: "faint", style: "font-size:calc(11px * var(--ts, 1));margin-top:8px" }, `From Game.log${s.location_at ? ", " + hhmm(s.location_at) : ""}. Updates when you arrive somewhere or open your inventory.`)
       : null);
 
   // Balance through the session, from your transactions.
@@ -1390,7 +1394,7 @@ PAGES.dashboard = () => {
     el("div", { class: "now-h" }, "Vitals"),
     bar("Health", pct(v?.health), "var(--green)"), bar("Oxygen", pct(v?.oxygen), "var(--blue)"),
     bar("Hunger", pct(v?.hunger), "var(--amber)"), bar("Thirst", pct(v?.thirst), "var(--blue)"),
-    extras.length ? el("div", { class: "faint", style: "font-size:12px;display:flex;flex-wrap:wrap;gap:4px 12px" }, extras.map((x) => el("span", {}, x))) : null) : null;
+    extras.length ? el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));display:flex;flex-wrap:wrap;gap:4px 12px" }, extras.map((x) => el("span", {}, x))) : null) : null;
 
   // ---- Quick actions ----
   // Fixed icon drawings (our own strings, never data).
@@ -1450,7 +1454,7 @@ PAGES.dashboard = () => {
           el("div", { class: "card" },
             el("h2", {}, "Combat · last 24h"),
             el("div", { class: "row", style: "gap:26px;align-items:flex-end" }, stat("Kills", k, "pos"), stat("Deaths", d, "neg"), stat("K/D", d ? (k / d).toFixed(2) : k ? "∞" : "—"), chart),
-            bsCount ? el("div", { class: "sub", style: "margin-top:6px;font-size:12px" }, `${bsCount} backspace${bsCount === 1 ? "" : "s"}${kdIncludesBackspace() ? " (counted as deaths)" : " (not counted)"}`) : null),
+            bsCount ? el("div", { class: "sub", style: "margin-top:6px;font-size:calc(12px * var(--ts, 1))" }, `${bsCount} backspace${bsCount === 1 ? "" : "s"}${kdIncludesBackspace() ? " (counted as deaths)" : " (not counted)"}`) : null),
           el("div", { class: "card" },
             el("div", { class: "row", style: "justify-content:space-between;align-items:baseline" },
               el("h2", {}, started && !live ? "Last session" : "This session"),
@@ -1460,10 +1464,10 @@ PAGES.dashboard = () => {
               telePaused() ? stat("Earned / hr", "Paused", "faint") : stat("Earned / hr", perHour == null ? "—" : (perHour >= 0 ? "+" : "−") + short(Math.abs(perHour)), perHour == null ? "" : cls(perHour)),
               el("button", { class: "stat stat-btn", title: "Your total play time", onclick: () => openPlayTime() },
                 el("span", { class: "label" }, "All time"), el("span", { class: "value", title: S.state.play_estimated ? "Includes your estimate of time before the saved game logs" : "" }, S.state.play_total_minutes ? (S.state.play_estimated ? "~" : "") + fmtMins(S.state.play_total_minutes, true) : "—"))),
-            started ? el("div", { class: "sub", style: "margin-top:6px;font-size:12px" },
+            started ? el("div", { class: "sub", style: "margin-top:6px;font-size:calc(12px * var(--ts, 1))" },
               live ? `Since ${when(se.started_at)}` : `${when(se.started_at)} to ${when(se.last_at || se.started_at)}`,
               se.places && se.places.length ? el("span", { title: se.places.join(", ") }, " · " + se.places.slice(-3).join(" · ")) : null)
-              : el("div", { class: "sub", style: "margin-top:6px;font-size:12px" }, "Starts when Star Citizen does.")),
+              : el("div", { class: "sub", style: "margin-top:6px;font-size:calc(12px * var(--ts, 1))" }, "Starts when Star Citizen does.")),
           el("div", { class: "card flush" },
             el("h2", {}, "Recent transactions"),
             S.txs.length
@@ -1615,7 +1619,7 @@ function gearCard(gear) {
       el("h2", { class: "grow", style: "margin:0" }, "Equipped gear"),
       helmetBadge(),
       set ? el("span", { class: "badge " + (set.good ? "green" : "") }, set.text) : null,
-      el("span", { class: "faint", style: "font-size:12px" }, "Click a piece to see it · double-click a name to rename it")),
+      el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, "Click a piece to see it · double-click a name to rename it")),
     el("div", { class: "gear-doll" },
       el("div", { class: "gear-col" }, GEAR_LEFT.map((k) => tile(k, "left"))),
       el("div", { class: "gear-center" }, photo, caption),
@@ -1623,7 +1627,7 @@ function gearCard(gear) {
     GEAR_BOTTOM.some((k) => bySlot[k])
       ? el("div", { class: "gear-bottom" }, GEAR_BOTTOM.filter((k) => bySlot[k]).map((k) => tile(k, "bottom")))
       : null,
-    anyPic ? el("div", { class: "faint", style: "font-size:11.5px;text-align:right;margin-top:8px" }, "Pictures: Star Citizen Wiki (api.star-citizen.wiki)") : null);
+    anyPic ? el("div", { class: "faint", style: "font-size:calc(11.5px * var(--ts, 1));text-align:right;margin-top:8px" }, "Pictures: Star Citizen Wiki (api.star-citizen.wiki)") : null);
   showPhoto(pick);
   return card;
 }
@@ -1651,7 +1655,7 @@ function gearItem(item) {
     });
     input.addEventListener("blur", () => setTimeout(show, 150));
     setKids(wrap, input,
-      el("div", { class: "faint", style: "font-size:11px;margin-top:3px" },
+      el("div", { class: "faint", style: "font-size:calc(11px * var(--ts, 1));margin-top:3px" },
         "Enter to save · Esc to cancel",
         item.source === "renamed" ? [" · ", el("a", { class: "link", onmousedown: (e) => { e.preventDefault(); save(null); } }, "reset to default")] : null));
     setTimeout(() => input.focus(), 0);
@@ -1666,7 +1670,7 @@ function vitalsCard(s) {
   const pct = (o) => (o && o.max ? Math.round((o.current / o.max) * 100) : null);
   const tone = (p) => (p == null ? "" : p < 25 ? "neg" : p < 50 ? "warn" : "pos");
   const item = (label, value, cls = "") => value == null || value === "" ? null :
-    el("div", { class: "stat" }, el("span", { class: "label" }, label), el("span", { class: "value " + cls, style: "font-size:20px" }, value));
+    el("div", { class: "stat" }, el("span", { class: "label" }, label), el("span", { class: "value " + cls, style: "font-size:calc(20px * var(--ts, 1))" }, value));
   const num = (x, d = 0) => (typeof x === "number" ? x.toFixed(d) : null);
   const health = pct(v?.health), oxy = pct(v?.oxygen), hunger = pct(v?.hunger), thirst = pct(v?.thirst);
   return el("div", { class: "card span3" },
@@ -1769,8 +1773,8 @@ function txChart(list, nowBal) {
   for (const p of pts) if (dot[p[2]]) wrap.append(el("i", { class: "tx-dot", style: `left:${X(p[0]) / 10}%;top:${(Y(p[1]) / 150) * 100}%;background:${dot[p[2]]}` }));
   const d = (x) => new Date(x).toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " " + hhmm(new Date(x).toISOString());
   return el("div", {}, wrap,
-    el("div", { class: "row mono faint", style: "justify-content:space-between;font-size:11.5px;margin-top:4px" }, el("span", {}, d(x0)), el("span", {}, d(x1))),
-    el("div", { class: "row", style: "gap:16px;font-size:12.5px;margin-top:8px", "aria-hidden": "true" },
+    el("div", { class: "row mono faint", style: "justify-content:space-between;font-size:calc(11.5px * var(--ts, 1));margin-top:4px" }, el("span", {}, d(x0)), el("span", {}, d(x1))),
+    el("div", { class: "row", style: "gap:16px;font-size:calc(12.5px * var(--ts, 1));margin-top:8px", "aria-hidden": "true" },
       pts.some((p) => p[2] === "in" || p[2] === "mission") ? el("span", { class: "row", style: "gap:6px" }, el("i", { class: "tx-key", style: "background:var(--green)" }), "Money in") : null,
       pts.some((p) => p[2] === "claim") ? el("span", { class: "row", style: "gap:6px" }, el("i", { class: "tx-key", style: "background:#d4b0ff" }), "Insurance claim") : null));
 }
@@ -1853,7 +1857,7 @@ PAGES.transactions = () => {
     const cards = TX_CATS.filter(([k]) => k === "all" || counts[k]).map(([k, label, c]) => {
       const n = k === "all" ? inRange.length : counts[k].n, sum = k === "all" ? net : counts[k].sum;
       return el("button", { class: "tx-cat" + (kindF === k ? " on" : ""), "aria-pressed": String(kindF === k), onclick: () => { S.ui.txKind = k; render(); } },
-        el("span", { class: "row", style: "justify-content:space-between;width:100%;flex-wrap:nowrap;gap:8px" }, el("span", { class: "tx-tag " + c }, label), el("span", { class: "faint", style: "font-size:12px" }, `${n} item${n === 1 ? "" : "s"}`)),
+        el("span", { class: "row", style: "justify-content:space-between;width:100%;flex-wrap:nowrap;gap:8px" }, el("span", { class: "tx-tag " + c }, label), el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, `${n} item${n === 1 ? "" : "s"}`)),
         el("span", { class: "mono tx-cat-sum " + (k === "all" ? "" : cls(sum)) }, (k === "all" ? "Net " : "") + signed(sum)));
     });
     return el("div", {},
@@ -2015,9 +2019,9 @@ PAGES.kills = () => {
         : el("div", { class: "faint" }, "No deaths yet.")),
     Object.keys(players).length ? el("div", { class: "card" }, el("div", { class: "label", style: "margin-bottom:8px" }, "Players you've met"),
       Object.entries(players).sort((a, b) => (a[1].last < b[1].last ? 1 : -1)).slice(0, 6).map(([n, r]) => el("div", { class: "tx-kv" },
-        el("div", {}, el("div", { style: "font-weight:600" }, n), el("div", { class: "faint", style: "font-size:12px" }, "Last met " + when(r.last))),
+        el("div", {}, el("div", { style: "font-weight:600" }, n), el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, "Last met " + when(r.last))),
         el("span", { class: "mono" }, el("span", { class: "pos" }, r.you), " – ", el("span", { class: "neg" }, r.them)))),
-      el("div", { class: "faint", style: "font-size:12px;margin-top:6px" }, "Your kills – their kills on you")) : null,
+      el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:6px" }, "Your kills – their kills on you")) : null,
     topW.length ? el("div", { class: "card" }, el("div", { class: "label", style: "margin-bottom:8px" }, "Weapons that killed you"),
       topW.map(([w, n]) => el("div", {}, el("div", { class: "tx-kv" }, el("span", {}, w), el("span", { class: "mono" }, n)),
         el("div", { class: "kf-bar" }, el("i", { style: `width:${(n / topW[0][1]) * 100}%` }))))) : null) : null;
@@ -2037,7 +2041,7 @@ PAGES.kills = () => {
       return el("div", { class: "card kf-fight" + (i === 0 ? " now" : "") },
         el("button", { class: "tx-visit-head", "aria-expanded": String(!!isOpen), onclick: () => { open[key] = !isOpen; render(); } },
           el("div", { class: "row", style: "gap:10px" }, el("span", { class: "tx-tag " + g.outcome[1] }, g.outcome[0]), el("b", {}, when(a.at)), el("span", { class: "faint" }, g.items.length === 1 ? "one event" : mins < 1 ? "under a minute" : `${mins} min`)),
-          el("span", { class: "mono", style: "font-size:13px" }, score)),
+          el("span", { class: "mono", style: "font-size:calc(13px * var(--ts, 1))" }, score)),
         el("div", { class: "kf-track", "aria-hidden": "true" }, g.items.map((k, j) => el("i", { class: (KF_KIND[k.kind] || KF_KIND.other)[1], style: `left:${g.items.length === 1 ? 50 : (j / (g.items.length - 1)) * 100}%` }))),
         isOpen ? el("div", { class: "feed", style: "margin:8px -16px -12px" }, g.items.slice().sort(byNewest).map(row)) : null);
     }));
@@ -2064,11 +2068,11 @@ PAGES.kills = () => {
       el("div", {}, el("div", { class: "label" }, "Entries"), check("guessed", "Guessed deaths and backspaces (from telemetry)"), check("other", "Other people's deaths the log mentions"),
         el("label", { class: "row", style: "gap:8px" }, el("input", { type: "checkbox", checked: withBs, onchange: (e) => { store.set("pi.kdBackspace", e.target.checked); render(); } }), "Count backspaces as deaths"))) : null,
     o.stats ? el("div", { class: "kf-stats" },
-      el("div", { class: "card stat" }, el("span", { class: "label" }, "Deaths"), el("span", { class: "value neg" }, deaths.length), el("span", { class: "faint", style: "font-size:12px" }, `${revived} revive${revived === 1 ? "" : "s"}`)),
-      el("div", { class: "card stat" }, el("span", { class: "label" }, "Backspaces"), el("span", { class: "value warn" }, backspaces.length), el("span", { class: "faint", style: "font-size:12px" }, withBs ? "counted as deaths" : "not counted as deaths")),
+      el("div", { class: "card stat" }, el("span", { class: "label" }, "Deaths"), el("span", { class: "value neg" }, deaths.length), el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, `${revived} revive${revived === 1 ? "" : "s"}`)),
+      el("div", { class: "card stat" }, el("span", { class: "label" }, "Backspaces"), el("span", { class: "value warn" }, backspaces.length), el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, withBs ? "counted as deaths" : "not counted as deaths")),
       el("div", { class: "card stat" }, el("span", { class: "label" }, "Ships destroyed"), el("span", { class: "value pos" }, shipKills)),
       el("div", { class: "card stat" }, el("span", { class: "label" }, "Ships lost"), el("span", { class: "value neg" }, lost)),
-      kills.length ? el("div", { class: "card stat" }, el("span", { class: "label" }, "K/D"), el("span", { class: "value" }, denom ? (kills.length / denom).toFixed(2) : "∞"), el("span", { class: "faint", style: "font-size:12px" }, `${kills.length} kills`)) : null) : null,
+      kills.length ? el("div", { class: "card stat" }, el("span", { class: "label" }, "K/D"), el("span", { class: "value" }, denom ? (kills.length / denom).toFixed(2) : "∞"), el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, `${kills.length} kills`)) : null) : null,
     o.note ? el("div", { class: "banner" },
       "Since patch 4.4 the game doesn't log who killed whom, so kills of people and NPCs can't be counted, and on-foot deaths have no killer. Bastion still finds your deaths, ships you lose and destroy (with who did it), and revives. Deaths seen only by telemetry are guesses (marked ?): open one to fix it. You can hide this note in Customize.") : null,
     el("div", { class: "tx-tl-wrap" },
@@ -2346,9 +2350,9 @@ PAGES.market = () => {
         el("div", { class: "card row", style: "align-items:center;gap:16px;flex-wrap:nowrap" },
           img ? el("div", { class: "item-pic" }, el("img", { src: img, alt: x.name, draggable: "false" })) : null,
           el("div", { class: "grow" },
-            el("div", { style: "font-size:20px;font-weight:600" }, x.name),
+            el("div", { style: "font-size:calc(20px * var(--ts, 1));font-weight:600" }, x.name),
             el("div", { class: "sub" }, tab === "commodities" ? "Prices per SCU · data from UEX Corp" : "Prices per unit · data from UEX Corp"),
-            img ? el("div", { class: "faint", style: "font-size:11px;margin-top:4px" }, "Picture: Star Citizen Wiki") : null)),
+            img ? el("div", { class: "faint", style: "font-size:calc(11px * var(--ts, 1));margin-top:4px" }, "Picture: Star Citizen Wiki") : null)),
         tab === "commodities"
           ? priceTable("Where to buy (cheapest first)", rows, "price_buy", "scu_buy", "Stock", true)
           : priceTable("Where to buy (cheapest first)", rows, "price_buy", null, null, true),
@@ -2467,12 +2471,12 @@ function cargoEstimate() {
     setKids(results,
       el("div", { class: "est-sum" },
         el("div", { class: "card stat" }, el("span", { class: "label" }, "Your cargo"), el("span", { class: "value" }, fmt(totalScu) + " SCU"),
-          el("span", { class: "faint", style: "font-size:12px" }, `${lines.length} commodit${lines.length === 1 ? "y" : "ies"}`)),
+          el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, `${lines.length} commodit${lines.length === 1 ? "y" : "ies"}`)),
         el("div", { class: "card stat" }, el("span", { class: "label" }, "Best place for each"), el("span", { class: "value pos" }, fmt(eachTotal) + " aUEC"),
-          el("span", { class: "faint", style: "font-size:12px" }, ((n) => n === 1 ? "1 stop" : n + " stops")(new Set(each.filter((x) => x.best).map((x) => termKey(x.best))).size))),
+          el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, ((n) => n === 1 ? "1 stop" : n + " stops")(new Set(each.filter((x) => x.best).map((x) => termKey(x.best))).size))),
         el("div", { class: "card stat" }, el("span", { class: "label" }, "Best single stop"),
           el("span", { class: "value" + (top ? " pos" : "") }, top ? fmt(top.total) + " aUEC" : "—"),
-          el("span", { class: "faint", style: "font-size:12px" }, top ? (top.lines.length < lines.length ? `Takes ${top.lines.length} of ${lines.length}` : top.r.terminal_name) : "No terminal buys this"))),
+          el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, top ? (top.lines.length < lines.length ? `Takes ${top.lines.length} of ${lines.length}` : top.r.terminal_name) : "No terminal buys this"))),
       el("div", { class: "card flush" },
         el("h2", {}, "Best place for each"),
         el("div", { class: "table-wrap" }, el("table", {},
@@ -2491,7 +2495,7 @@ function cargoEstimate() {
             el("td", {}, locParts(s.r)),
             el("td", {}, el("div", { class: "est-chips" }, s.lines.map((x) => el("span", { class: "est-chip", title: `${fmt(x.price)} per SCU` + (x.demand ? ` · demand ${fmt(x.demand)} SCU` : "") },
               `${x.l.c.name} ${fmt(x.price)}/SCU`, x.demand && x.l.n > x.demand ? el("b", { class: "warn" }, " · demand " + fmt(x.demand)) : null))),
-              s.lines.length < lines.length ? el("div", { class: "faint", style: "font-size:12px;margin-top:4px" },
+              s.lines.length < lines.length ? el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:4px" },
                 "Doesn't buy: " + lines.filter((l) => !s.lines.some((x) => x.l === l)).map((l) => l.c.name).join(", ")) : null),
             el("td", { class: "num pos" }, fmt(s.total)))))))
           : el("div", { class: "empty" }, "No terminal reports buying these.")),
@@ -2520,7 +2524,7 @@ function cargoEstimate() {
       el("div", { class: "row", style: "margin-top:10px;gap:10px" },
         el("button", { class: "small", onclick: () => { E.lines.push({ name: "", scu: "" }); drawLines(); linesBox.querySelector(".est-line:last-child input")?.focus(); } }, "+ Add commodity"),
         el("span", { class: "grow" }),
-        el("label", { class: "row", style: "gap:8px;font-size:13px" }, "Sell in", sysSel))),
+        el("label", { class: "row", style: "gap:8px;font-size:calc(13px * var(--ts, 1))" }, "Sell in", sysSel))),
     results);
   drawLines();
   uexCached("commodities").then((c) => {
@@ -2558,7 +2562,7 @@ function shipWhereCell(name) {
     : w.state === "claimed" ? `Ready at ${where}`
     : w.state === "left" ? `Left near ${where}` : `At ${where}`;
   return el("div", { title: tip }, el("span", { class: "badge " + color }, label), " ", el("span", {}, text),
-    el("div", { class: "faint", style: "font-size:12px" }, "Last seen " + when(w.at)));
+    el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, "Last seen " + when(w.at)));
 }
 
 // Hangar options, kept between starts (Customize).
@@ -2632,20 +2636,20 @@ function fleetView() {
     el("div", { class: "hg-body" },
       el("div", { class: "row", style: "justify-content:space-between;align-items:flex-start;flex-wrap:nowrap;gap:8px" },
         el("div", { style: "min-width:0" }, el("div", { class: "hg-name" }, r.ship.name),
-          el("div", { class: "faint", style: "font-size:12.5px" }, [r.ship.manufacturer, r.ship.ownership === "in-game" ? "Bought in game" : r.ship.ownership ? r.ship.ownership[0].toUpperCase() + r.ship.ownership.slice(1) : ""].filter(Boolean).join(" · "))),
-        o.pics ? (r.v?.scu ? el("span", { class: "mono faint", style: "font-size:12px;white-space:nowrap" }, fmt(r.v.scu) + " SCU") : null) : el("span", { class: "badge " + r.stt[2] }, r.stt[1])),
+          el("div", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, [r.ship.manufacturer, r.ship.ownership === "in-game" ? "Bought in game" : r.ship.ownership ? r.ship.ownership[0].toUpperCase() + r.ship.ownership.slice(1) : ""].filter(Boolean).join(" · "))),
+        o.pics ? (r.v?.scu ? el("span", { class: "mono faint", style: "font-size:calc(12px * var(--ts, 1));white-space:nowrap" }, fmt(r.v.scu) + " SCU") : null) : el("span", { class: "badge " + r.stt[2] }, r.stt[1])),
       el("div", { class: "row hg-where", title: (r.w?.place || []).join(" › ") },
         el("span", { class: "hg-pin" }, pinIcon()), el("span", { class: "grow" }, where(r)),
-        r.seenAt ? el("span", { class: "faint", style: "font-size:12px;white-space:nowrap" }, when(r.seenAt)) : null),
-      r.ship.note ? el("div", { class: "muted", style: "font-size:12.5px" }, r.ship.note) : null,
+        r.seenAt ? el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));white-space:nowrap" }, when(r.seenAt)) : null),
+      r.ship.note ? el("div", { class: "muted", style: "font-size:calc(12.5px * var(--ts, 1))" }, r.ship.note) : null,
       el("div", { class: "row hg-actions" },
         el("button", { class: "small ghost grow", onclick: () => openShipInDatabase(r.ship.name) }, "Open in Database"),
         el("button", { class: "small ghost", "aria-label": `Remove ${r.ship.name}`, title: "Remove from your hangar", onclick: () => remove(r.ship) }, "Remove"))));
 
   const placeRow = (r) => el("div", { class: "hg-row" },
-    el("div", { style: "min-width:0" }, el("b", {}, r.ship.name), el("div", { class: "faint", style: "font-size:12.5px" }, [r.ship.manufacturer, r.v?.scu ? fmt(r.v.scu) + " SCU" : ""].filter(Boolean).join(" · "))),
+    el("div", { style: "min-width:0" }, el("b", {}, r.ship.name), el("div", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, [r.ship.manufacturer, r.v?.scu ? fmt(r.v.scu) + " SCU" : ""].filter(Boolean).join(" · "))),
     el("span", { class: "badge " + r.stt[2] }, r.stt[1]),
-    el("span", { class: "faint", style: "font-size:12px;text-align:right" }, r.seenAt ? when(r.seenAt) : ""),
+    el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));text-align:right" }, r.seenAt ? when(r.seenAt) : ""),
     el("button", { class: "small ghost", onclick: () => openShipInDatabase(r.ship.name) }, "Open"));
 
   const byPlace = () => {
@@ -2665,7 +2669,7 @@ function fleetView() {
       return el("div", { class: "card flush hg-place" + (isHere ? " here" : "") + (g.key === "~claim" ? " claim" : "") },
         el("div", { class: "hg-place-h" },
           el("div", {}, el("b", {}, title), sub ? el("span", { class: "faint" }, " · " + sub) : null),
-          el("span", { class: "muted", style: "font-size:13px" }, g.rows.length === 1 ? "1 ship" : `${g.rows.length} ships`)),
+          el("span", { class: "muted", style: "font-size:calc(13px * var(--ts, 1))" }, g.rows.length === 1 ? "1 ship" : `${g.rows.length} ships`)),
         g.rows.map(placeRow));
     }));
   };
@@ -2676,10 +2680,10 @@ function fleetView() {
   const scu = rows.reduce((a, r) => a + (Number(r.v?.scu) || 0), 0);
   const pledged = owned.filter((x) => x.ownership === "pledge").length;
   const summary = o.summary && owned.length ? el("div", { class: "kf-stats" },
-    el("div", { class: "card stat" }, el("span", { class: "label" }, "Ships"), el("span", { class: "value" }, owned.length), el("span", { class: "faint", style: "font-size:12px" }, `${pledged} pledged · ${owned.length - pledged} other`)),
-    el("div", { class: "card stat" }, el("span", { class: "label" }, "With you"), el("span", { class: "value pos", style: "font-size:20px" }, withYou ? withYou.ship.name : "—"), el("span", { class: "faint", style: "font-size:12px" }, withYou ? (hgPlace(withYou.w) || "flying") : "On foot or not in game")),
-    el("div", { class: "card stat" }, el("span", { class: "label" }, "Needs a claim"), el("span", { class: "value " + (lost.length ? "neg" : "") }, lost.length), el("span", { class: "faint", style: "font-size:12px" }, lost.map((r) => r.ship.name).join(", ") || "None")),
-    el("div", { class: "card stat" }, el("span", { class: "label" }, "Total cargo"), el("span", { class: "value" }, fmt(scu), el("span", { class: "faint", style: "font-size:13px" }, " SCU")), el("span", { class: "faint", style: "font-size:12px" }, "across ships you own"))) : null;
+    el("div", { class: "card stat" }, el("span", { class: "label" }, "Ships"), el("span", { class: "value" }, owned.length), el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, `${pledged} pledged · ${owned.length - pledged} other`)),
+    el("div", { class: "card stat" }, el("span", { class: "label" }, "With you"), el("span", { class: "value pos", style: "font-size:calc(20px * var(--ts, 1))" }, withYou ? withYou.ship.name : "—"), el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, withYou ? (hgPlace(withYou.w) || "flying") : "On foot or not in game")),
+    el("div", { class: "card stat" }, el("span", { class: "label" }, "Needs a claim"), el("span", { class: "value " + (lost.length ? "neg" : "") }, lost.length), el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, lost.map((r) => r.ship.name).join(", ") || "None")),
+    el("div", { class: "card stat" }, el("span", { class: "label" }, "Total cargo"), el("span", { class: "value" }, fmt(scu), el("span", { class: "faint", style: "font-size:calc(13px * var(--ts, 1))" }, " SCU")), el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, "across ships you own"))) : null;
 
   // ---- ships flown but not in your list ----
   const ownedNames = new Set(owned.map((x) => normName(x.name)));
@@ -2691,7 +2695,7 @@ function fleetView() {
   const flownStrip = o.flown && flown.length ? el("div", { class: "card hg-flown" },
     el("span", { class: "label" }, "Flown, not in your list"),
     flown.map((x) => el("div", { class: "row", style: "gap:10px;flex-wrap:nowrap" },
-      el("div", {}, el("b", {}, x.name), el("div", { class: "faint", style: "font-size:12px" }, x.w ? `${hgStatus(x.w)[1]} · ${hgPlace(x.w) || "somewhere"} · ${when(x.at)}` : "Last flown " + when(x.at))),
+      el("div", {}, el("b", {}, x.name), el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, x.w ? `${hgStatus(x.w)[1]} · ${hgPlace(x.w) || "somewhere"} · ${when(x.at)}` : "Last flown " + when(x.at))),
       el("button", { class: "small ghost", onclick: () => add(x.name, "in-game", "") }, "+ Add")))) : null;
 
   // ---- add a ship ----
@@ -2795,13 +2799,13 @@ function shipDetail(v) {
               owned ? el("span", { class: "badge green" }, "In your hangar") : null,
               v.bastion_extra ? el("span", { class: "badge", title: "UEX doesn't list this yet, so Bastion adds it. Crew, cargo and prices fill in once UEX has it." }, "New: details to come") : null),
             facts.length ? el("div", { class: "db-stats" }, facts.map(([v2, lbl]) => el("div", { class: "db-stat" }, el("div", { class: "v" }, v2), el("div", { class: "label" }, lbl)))) : null)),
-        img ? el("div", { class: "faint", style: "font-size:11px;margin-top:8px" }, "Picture: Star Citizen Wiki") : null),
+        img ? el("div", { class: "faint", style: "font-size:calc(11px * var(--ts, 1));margin-top:8px" }, "Picture: Star Citizen Wiki") : null),
       wik.length ? el("div", { class: "card flush" },
         el("h2", {}, "Earn it from Wikelo"),
         el("table", {},
           el("thead", {}, el("tr", {}, el("th", {}, "Contract"), el("th", {}, "Reward"), el("th", {}))),
           el("tbody", {}, wik.map((r) => el("tr", {}, el("td", {}, el("b", {}, r.contract)), el("td", {}, r.reward), el("td", { class: "muted" }, r.needs || ""))))),
-        el("div", { class: "sub", style: "padding:10px 16px 14px;margin:0;font-size:12px" },
+        el("div", { class: "sub", style: "padding:10px 16px 14px;margin:0;font-size:calc(12px * var(--ts, 1))" },
           "Turn in the contract's items at a Wikelo Emporium. ", S.wikelo.note || "", " List: ", S.wikelo.source || "Star Citizen Wiki", ".")) : null,
       el("div", { class: "db-cols" },
         el("div", { class: "card flush" },
@@ -3024,7 +3028,7 @@ function dbPage() {
             el("span", { class: "db-name" }, g.base),
             el("span", { class: "db-maker" }, g.maker)),
           n > 1 ? el("span", { class: "badge", title: g.editions.map((e) => e.label).join(", ") }, `${n} editions`) : null,
-          isOpen ? el("span", { class: "faint", style: "font-size:12px" }, "Open") : null,
+          isOpen ? el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, "Open") : null,
           el("span", { class: "faint" }, "›"));
       }));
     };
@@ -3062,7 +3066,7 @@ function dbPage() {
       el("div", { class: "card flush db-items" },
         el("div", { class: "row", style: "padding:14px 16px;border-bottom:1px solid var(--line)" }, el("div", { class: "grow" }, listHead), search),
         list,
-        el("div", { class: "faint", style: "font-size:11.5px;padding:8px 16px;border-top:1px solid var(--line)" },
+        el("div", { class: "faint", style: "font-size:calc(11.5px * var(--ts, 1));padding:8px 16px;border-top:1px solid var(--line)" },
           "Pictures and stats: Star Citizen Wiki · Prices: UEX Corp · Click an item to open it in its own tab")));
   };
 
@@ -3122,7 +3126,7 @@ function dbPage() {
       el("div", { class: "card flush db-items" },
         el("div", { class: "row", style: "padding:14px 16px;border-bottom:1px solid var(--line)" }, el("div", { class: "grow" }, listHead), search),
         list,
-        el("div", { class: "faint", style: "font-size:11.5px;padding:8px 16px;border-top:1px solid var(--line)" },
+        el("div", { class: "faint", style: "font-size:calc(11.5px * var(--ts, 1));padding:8px 16px;border-top:1px solid var(--line)" },
           "Pictures: Star Citizen Wiki · Prices: UEX Corp · Wikelo list: Star Citizen Wiki · Click a ship to open it in its own tab")));
   };
 
@@ -3156,7 +3160,7 @@ function dbPage() {
         (inf.chips || []).map((g) => el("div", {}, el("h2", {}, g.title), el("div", { class: "db-chips" }, g.items.map((c) => el("span", { class: "db-chip" }, c))))),
         (inf.details || []).length ? el("div", {}, el("h2", {}, "Details"),
           el("div", { class: "db-details" }, inf.details.map((d) => [el("span", { class: "muted" }, d.k), el("span", {}, d.v)]))) : null,
-        el("div", { class: "faint", style: "font-size:11.5px" }, "Stats and picture: Star Citizen Wiki" + (inf.version ? " · " + inf.version : "")));
+        el("div", { class: "faint", style: "font-size:calc(11.5px * var(--ts, 1))" }, "Stats and picture: Star Citizen Wiki" + (inf.version ? " · " + inf.version : "")));
     });
     uexCached("items_prices", { id_item: String(x.id) }).then((rows) => {
       setKids(prices, dbPriceTable("Where to buy (cheapest first)", rows, "price_buy", true), dbPriceTable("Where to sell (best first)", rows, "price_sell", false));
@@ -3435,7 +3439,7 @@ function rtVehicle(name) {
 function rtForm() {
   const F = RT.form, places = RT.places || [];
   const leg = (l, i) => el("div", { class: "rt-fleg" },
-    el("div", { class: "row", style: "gap:8px" }, el("span", { class: "faint grow", style: "font-size:12.5px" }, F.legs.length > 1 ? `Cargo ${i + 1}` : "Cargo"),
+    el("div", { class: "row", style: "gap:8px" }, el("span", { class: "faint grow", style: "font-size:calc(12.5px * var(--ts, 1))" }, F.legs.length > 1 ? `Cargo ${i + 1}` : "Cargo"),
       el("button", { class: "ghost small", "aria-label": "Remove this cargo line", title: "Remove this cargo line", disabled: F.legs.length === 1, onclick: () => { F.legs.splice(i, 1); render(); } }, "×")),
     el("input", { list: "rt-places", placeholder: "Pick up at", "aria-label": "Pick up at", value: l.from, oninput: (e) => { l.from = e.target.value; } }),
     el("input", { list: "rt-places", placeholder: "Deliver to", "aria-label": "Deliver to", value: l.to, oninput: (e) => { l.to = e.target.value; } }),
@@ -3467,7 +3471,7 @@ function rtForm() {
     !places.length ? el("div", { class: "faint" }, RT.loadingPlaces ? "Loading places from UEX…" : "No places loaded from UEX yet.") : null,
     F.legs.map(leg),
     el("button", { class: "ghost small", style: "align-self:flex-start", onclick: () => { F.legs.push({ from: F.legs[F.legs.length - 1]?.from || "", to: "", cargo: "", scu: "" }); render(); } }, "+ Another pickup or drop-off"),
-    RT.formErr ? el("div", { class: "warn", style: "font-size:13px" }, RT.formErr) : null,
+    RT.formErr ? el("div", { class: "warn", style: "font-size:calc(13px * var(--ts, 1))" }, RT.formErr) : null,
     el("div", { class: "row", style: "gap:8px;justify-content:flex-start" },
       el("button", { class: "primary", onclick: save }, F.id ? "Save mission" : "Add mission"),
       el("button", { onclick: () => { RT.form = null; RT.formErr = ""; render(); } }, "Cancel")),
@@ -3548,7 +3552,7 @@ PAGES.routes = () => {
         rtLegDone(m, li, "drop") ? "✓ " : rtLegDone(m, li, "load") ? "▸ " : "", l.from, " → ", l.to, el("span", { class: "faint" }, ` · ${fmt(l.scu)} SCU ${l.cargo}`))));
   };
   const missionsCol = el("div", { class: "card rt-col" },
-    el("div", { class: "row" }, el("span", { class: "rt-k grow" }, "Missions"), el("span", { class: "faint", style: "font-size:12.5px" }, RT.missions.length ? `${active.length} in the route` : "")),
+    el("div", { class: "row" }, el("span", { class: "rt-k grow" }, "Missions"), el("span", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, RT.missions.length ? `${active.length} in the route` : "")),
     RT.form ? rtForm() : [
       RT.missions.length ? null : el("div", { class: "faint", style: "line-height:1.5" }, "Add the hauling contracts you've accepted: where each load is picked up, where it goes, and how many SCU."),
       el("div", { class: "rt-mlist" }, RT.missions.map(mission)),
@@ -3567,17 +3571,17 @@ PAGES.routes = () => {
     el("div", { class: "rt-body" },
       el("div", { class: "rt-stop-top" },
         el("b", { class: "rt-place" }, s.at.label),
-        el("span", { class: "mono faint", style: "font-size:12px", title: s.known ? "" : "UEX has no distance for this pair yet, so this is a guess" }, s.first ? "start" : s.gm < 1 ? "same area" : (s.known ? "" : "~") + s.gm.toFixed(1) + " Gm"),
+        el("span", { class: "mono faint", style: "font-size:calc(12px * var(--ts, 1))", title: s.known ? "" : "UEX has no distance for this pair yet, so this is a guess" }, s.first ? "start" : s.gm < 1 ? "same area" : (s.known ? "" : "~") + s.gm.toFixed(1) + " Gm"),
         el("span", { class: "grow" }),
-        el("span", { class: "faint", style: "font-size:12.5px" }, "about " + fmtMins(s.t) + " in"),
+        el("span", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, "about " + fmtMins(s.t) + " in"),
         i === 0 ? el("button", { class: "small", onclick: () => tick(s), title: "Mark everything at this stop as done" }, "✓ Done here") : null),
       el("div", { class: "rt-acts" }, s.acts.map((a) => { const c = rtColor(a.leg.m); return el("span", { class: "rt-act", style: `background:${c}22;border-color:${c}55` }, el("b", { style: `color:${c}` }, a.act === "load" ? "Load" : "Drop"), ` ${fmt(a.leg.scu)} SCU ${a.leg.cargo}`); })),
       el("div", { class: "rt-holdrow" },
         el("div", { class: "rt-hold" }, s.hold.map((l) => el("span", { style: `width:${(l.scu / cap) * 100}%;background:${rtColor(l.m)}` }))),
-        el("span", { class: "mono faint", style: "font-size:11.5px;min-width:96px;text-align:right" }, `${fmt(s.hold.reduce((a, l) => a + l.scu, 0))} / ${fmt(cap)} SCU`))));
+        el("span", { class: "mono faint", style: "font-size:calc(11.5px * var(--ts, 1));min-width:96px;text-align:right" }, `${fmt(s.hold.reduce((a, l) => a + l.scu, 0))} / ${fmt(cap)} SCU`))));
   const routeCol = el("div", { class: "card rt-col" },
     el("div", { class: "row" }, el("span", { class: "rt-k grow" }, "Best route"),
-      el("span", { class: "faint", style: "font-size:12.5px" }, waiting ? `Getting distances from UEX… ${waiting} left` : stops.length ? `${stops.length} stop${stops.length === 1 ? "" : "s"} · ${fmt(cap)} SCU hold` : "")),
+      el("span", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, waiting ? `Getting distances from UEX… ${waiting} left` : stops.length ? `${stops.length} stop${stops.length === 1 ? "" : "s"} · ${fmt(cap)} SCU hold` : "")),
     RT.placesErr ? el("div", { class: "banner" }, "Couldn't load places from UEX: ", RT.placesErr, " ", el("button", { class: "small", onclick: () => { RT.placesErr = ""; delete S.uex["terminals{}"]; rtLoadPlaces(); } }, "Try again")) : null,
     !places.length && !RT.placesErr ? el("div", { class: "faint" }, "Loading places from UEX…") : null,
     missing.size ? el("div", { class: "banner" }, `Not in UEX's list any more: ${[...missing].join(", ")}. Edit those missions.`) : null,
@@ -3604,15 +3608,15 @@ PAGES.routes = () => {
     timers.length ? el("div", { class: "card rt-col" }, el("span", { class: "rt-k" }, "Timers"),
       timers.map((m) => {
         const left = rtLeft(m), t = R.finish.get(m), late = left != null && t > left;
-        return el("div", { class: "row", style: "gap:8px" }, el("span", { class: "rt-dot", style: `background:${rtColor(m)}` }), el("span", { class: "grow rt-ell", style: "font-size:13.5px" }, m.name),
-          el("span", { class: late ? "warn" : "pos", style: "font-size:12.5px;white-space:nowrap" }, left == null ? "no timer" : late ? `late by ~${fmtMins(t - left)}` : `~${fmtMins(left - t)} spare`));
+        return el("div", { class: "row", style: "gap:8px" }, el("span", { class: "rt-dot", style: `background:${rtColor(m)}` }), el("span", { class: "grow rt-ell", style: "font-size:calc(13.5px * var(--ts, 1))" }, m.name),
+          el("span", { class: late ? "warn" : "pos", style: "font-size:calc(12.5px * var(--ts, 1));white-space:nowrap" }, left == null ? "no timer" : late ? `late by ~${fmtMins(t - left)}` : `~${fmtMins(left - t)} spare`));
       })) : null,
     packs.length ? el("div", { class: "card rt-col" }, el("span", { class: "rt-k" }, "Packing order"),
-      el("div", { class: "faint", style: "font-size:12.5px" }, "Load the deepest first, so the first drop-off sits by the door."),
-      packs.map((s) => el("div", { style: "font-size:13px" }, el("b", {}, s.at.label),
+      el("div", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, "Load the deepest first, so the first drop-off sits by the door."),
+      packs.map((s) => el("div", { style: "font-size:calc(13px * var(--ts, 1))" }, el("b", {}, s.at.label),
         el("div", { class: "faint", style: "color:var(--text-2)" }, s.packing.length === 1 ? `${fmt(s.packing[0].scu)} SCU ${s.packing[0].cargo}`
           : s.packing.map((l, i) => `${i === 0 ? "Deep: " : i === s.packing.length - 1 ? "By the door: " : ""}${fmt(l.scu)} ${l.cargo}`).join(" → "))))) : null,
-    el("div", { class: "faint", style: "font-size:11.5px;line-height:1.5" }, "Places and distances: UEX Corp (uexcorp.space). Times are rough: about 6 minutes a stop plus quantum travel. Saved on this PC only."));
+    el("div", { class: "faint", style: "font-size:calc(11.5px * var(--ts, 1));line-height:1.5" }, "Places and distances: UEX Corp (uexcorp.space). Times are rough: about 6 minutes a stop plus quantum travel. Saved on this PC only."));
 
   return el("div", { class: "rt" },
     el("div", { class: "row", style: "gap:12px;flex-wrap:wrap;align-items:flex-end" },
@@ -3718,12 +3722,12 @@ function kbDetail(r, all) {
     el("h2", { class: "kb-detail-t" }, r.label),
     el("div", { class: "kb-detail-grid" },
       el("span", { class: "muted" }, r.device === "joystick" ? "Stick" : r.device === "gamepad" ? "Gamepad" : "Key"),
-      el("span", {}, kbKeys(r, true), dn.long ? el("div", { class: "faint", style: "font-size:12px;margin-top:4px" }, dn.long) : null),
+      el("span", {}, kbKeys(r, true), dn.long ? el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:4px" }, dn.long) : null),
       r.how ? el("span", { class: "muted" }, "How") : null, r.how ? el("span", {}, r.how) : null,
       r.defaultKeys ? el("span", { class: "muted" }, "Default") : null,
       r.defaultKeys ? el("span", {}, r.defaultKeys.length ? kbKeys({ keys: r.defaultKeys, src: "default" }) : el("span", { class: "faint" }, "Not bound")) : null,
       el("span", { class: "muted" }, "Where from"),
-      el("span", {}, r.src === "yours" ? ["You changed this in the game", el("div", { class: "faint mono", style: "font-size:11.5px;margin-top:3px" }, r.map + " › " + r.action)]
+      el("span", {}, r.src === "yours" ? ["You changed this in the game", el("div", { class: "faint mono", style: "font-size:calc(11.5px * var(--ts, 1));margin-top:3px" }, r.map + " › " + r.action)]
         : "Game default (Star Citizen Wiki)")),
     same.length ? el("div", { class: "kb-also" + (same.length ? " warn-box" : "") },
       el("b", {}, `${r.keys.join(" + ")} also does this in ${r.mode}:`),
@@ -3753,11 +3757,11 @@ function kbWhere(r) {
     el("div", { class: "kb-where-h" }, kbIcon('<path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0113 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>', 14), "Find it in the game"),
     el("ol", { class: "kb-steps" },
       el("li", {}, el("span", { class: "kb-crumbs" }, crumbs.map((c, i) => [i ? el("span", { class: "faint" }, " › ") : null, el("b", {}, c)])),
-        r.menu && !r.menu_sure ? el("div", { class: "faint", style: "font-size:12px;margin-top:3px" }, "Probably this section; the game renames sections now and then.") : null,
-        !r.menu ? el("div", { class: "faint", style: "font-size:12px;margin-top:3px" }, "Bastion doesn't know the section for this one; use the search below.") : null),
+        r.menu && !r.menu_sure ? el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:3px" }, "Probably this section; the game renames sections now and then.") : null,
+        !r.menu ? el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:3px" }, "Bastion doesn't know the section for this one; use the search below.") : null),
       el("li", {}, "Or type its name into the keybindings search at the top: ",
         el("span", { class: "kb-searchname" }, el("kbd", { class: "kb-key" }, r.label), name),
-        kbKeyword(r.label) ? el("div", { class: "faint", style: "font-size:12px;margin-top:4px" }, `The game words some names differently; if nothing comes up, search just “${kbKeyword(r.label)}”.`) : null),
+        kbKeyword(r.label) ? el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:4px" }, `The game words some names differently; if nothing comes up, search just “${kbKeyword(r.label)}”.`) : null),
       r.device === "joystick" ? el("li", {}, "Set the device switch in the game to Joystick / HOTAS first.") : r.device === "gamepad" ? el("li", {}, "Set the device switch in the game to Gamepad first.") : null));
 }
 
@@ -4123,7 +4127,7 @@ PAGES.refinery = () => {
         el("td", {}, x.t.label),
         el("td", { class: "num " + (x.g > 0 ? "pos" : x.g < 0 ? "neg" : "faint"), style: "white-space:nowrap" }, (x.g >= 0 ? "+" : "") + fmtScu(x.g) + " SCU"),
         el("td", { class: "num faint", style: "white-space:nowrap", title: "UEX's workload reading for this refinery (UEX doesn't say exactly what it measures)" }, x.load != null ? "load " + fmt(x.load) : ""))))),
-      el("div", { class: "faint", style: "font-size:11.5px;margin-top:6px" }, "Extra SCU from each refinery's bonus for your materials. Click one to use it."));
+      el("div", { class: "faint", style: "font-size:calc(11.5px * var(--ts, 1));margin-top:6px" }, "Extra SCU from each refinery's bonus for your materials. Click one to use it."));
   };
 
   const drawResults = () => {
@@ -4144,21 +4148,21 @@ PAGES.refinery = () => {
     if (!R.sel || !quotes.some((q) => q.fit.key === R.sel)) R.sel = (bal || quotes[0]).fit.key;
     setKids(methodsBox,
       el("div", { class: "row", style: "padding:14px 16px" }, el("h2", { class: "grow", style: "margin:0" }, "Compare methods · click one", el("span", { class: "badge tiny", title: "Rough estimates. Check the refinery terminal before you confirm." }, "Estimates")),
-        el("span", { class: "faint", style: "font-size:12px" }, "Sorted by SCU out")),
+        el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, "Sorted by SCU out")),
       el("div", { style: "overflow-x:auto" }, el("table", { class: "ref-table" },
         el("thead", {}, el("tr", {}, el("th", {}, "Method"), el("th", {}, "Time"), el("th", { class: "num" }, "Fee"), el("th", { class: "num" }, "Yield"), el("th", { class: "num" }, "SCU out"), el("th", {}))),
         el("tbody", {}, quotes.map((q) => el("tr", { class: "ref-row" + (q.fit.key === R.sel ? " on" : ""), onclick: () => { R.sel = q.fit.key; drawResults(); } },
           el("td", {}, el("b", {}, q.fit.name),
-            el("div", { class: "faint", style: "font-size:12px" }, `${TIER_NAME[q.fit.tr.y]} yield · ${TIER_NAME[q.fit.tr.c]} cost · ${q.fit.tr.speed}`)),
+            el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, `${TIER_NAME[q.fit.tr.y]} yield · ${TIER_NAME[q.fit.tr.c]} cost · ${q.fit.tr.speed}`)),
           el("td", {}, fmtDur(q.minutes)),
           el("td", { class: "num" }, q.cost == null ? "—" : fmt(q.cost) + " aUEC"),
           el("td", { class: "num" }, (q.y * 100).toFixed(1) + "%", el("div", { class: "ref-src " + q.src }, SRC_LABEL[q.src])),
-          el("td", { class: "num", style: "font-size:15px;font-weight:700" }, fmtScu(q.out)),
+          el("td", { class: "num", style: "font-size:calc(15px * var(--ts, 1));font-weight:700" }, fmtScu(q.out)),
           el("td", {}, el("div", { class: "row", style: "gap:6px;flex-wrap:wrap" },
             q.out === best ? el("span", { class: "badge green" }, "Most SCU") : null,
             fast != null && q.minutes === fast ? el("span", { class: "badge blue" }, "Fastest") : null,
             bal && q === bal ? el("span", { class: "badge amber" }, "Best per hour") : null))))))),
-      el("div", { class: "faint", style: "font-size:11.5px;padding:8px 16px 12px" },
+      el("div", { class: "faint", style: "font-size:calc(11.5px * var(--ts, 1));padding:8px 16px 12px" },
         `Yield: every commodity keeps 45% (High), 38.25% (Moderate) or 31.5% (Low yield methods), times this station's bonus for it. ` +
         (Object.entries(model.C).filter(([, c]) => c.f !== 1).length
           ? `Your quotes show these keep a different share: ${Object.entries(model.C).filter(([, c]) => c.f !== 1).map(([m, c]) => `${(S.refQuotes.find((q) => matKey(q.material) === m) || {}).material || m} ${(c.f * 100).toFixed(0)}% of that`).join(", ")}. `
@@ -4171,7 +4175,7 @@ PAGES.refinery = () => {
     const stat = (v, l, cls) => el("div", { class: "db-stat" + (cls ? " " + cls : "") }, el("div", { class: "v" }, v), el("div", { class: "label" }, l));
     setKids(selBox,
       el("div", { class: "row", style: "align-items:flex-start;flex-wrap:wrap" },
-        el("div", { class: "grow" }, el("div", { class: "label" }, "Selected"), el("div", { class: "db-title", style: "font-size:22px" }, q.fit.name), el("div", { class: "sub", style: "margin:0" }, "at " + terminalName())),
+        el("div", { class: "grow" }, el("div", { class: "label" }, "Selected"), el("div", { class: "db-title", style: "font-size:calc(22px * var(--ts, 1))" }, q.fit.name), el("div", { class: "sub", style: "margin:0" }, "at " + terminalName())),
         el("button", { class: "primary", disabled: q.minutes == null, title: q.minutes == null ? "Needs time data for this method" : "", onclick: () => trackJob(q) }, "I started this job · track it")),
       el("div", { class: "db-stats" },
         stat(fmtScu(q.out) + " SCU", "SCU out", "good"),
@@ -4185,7 +4189,7 @@ PAGES.refinery = () => {
           el("td", { class: "num" }, fmtScu(r.scu)), el("td", { class: "num" }, (r.y * 100).toFixed(1) + "%"),
           el("td", { class: "num " + (r.bonus > 0 ? "pos" : r.bonus < 0 ? "neg" : "faint") }, (r.bonus > 0 ? "+" : "") + r.bonus + "%"),
           el("td", { class: "num", style: "font-weight:700" }, fmtScu(r.out)))))),
-      el("div", { class: "faint", style: "font-size:12px;margin-top:10px" },
+      el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:10px" },
         model.mode === "add"
           ? "Kept = this method's yield for the material + the refinery's bonus (it offsets attrition). Estimates; the refinery terminal's quote is the final word. Save it below and Bastion gets more exact."
           : "Kept = this method's yield for the material × (1 + the refinery's bonus). Estimates; the refinery terminal's quote is the final word. Save it below and Bastion gets more exact."));
@@ -4223,7 +4227,7 @@ PAGES.refinery = () => {
       S.refQuotes.length ? el("table", { style: "margin-top:14px" },
         el("thead", {}, el("tr", {}, el("th", {}, "Saved quotes"), el("th", { class: "num" }, "In → out"), el("th", { class: "num" }, "Kept"), el("th", { class: "num" }, "Cost"), el("th", { class: "num" }, "Time"), el("th"))),
         el("tbody", {}, S.refQuotes.map((qq) => el("tr", {},
-          el("td", {}, el("b", {}, qq.method), el("div", { class: "faint", style: "font-size:12px" }, [qq.material, qq.terminal || "", qq.bonus != null && qq.bonus !== "" ? (qq.bonus > 0 ? "+" : "") + qq.bonus + "%" : "", qq.note || ""].filter(Boolean).join(" · "))),
+          el("td", {}, el("b", {}, qq.method), el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, [qq.material, qq.terminal || "", qq.bonus != null && qq.bonus !== "" ? (qq.bonus > 0 ? "+" : "") + qq.bonus + "%" : "", qq.note || ""].filter(Boolean).join(" · "))),
           el("td", { class: "num", style: "white-space:nowrap" }, `${fmtScu(qq.quantity / REF_UNITS_PER_SCU)} → ${fmtScu(qq.yield / REF_UNITS_PER_SCU)} SCU`),
           el("td", { class: "num" }, (100 * qq.yield / qq.quantity).toFixed(1) + "%"),
           el("td", { class: "num" }, qq.cost ? fmt(qq.cost) : "—"),
@@ -4247,7 +4251,7 @@ PAGES.refinery = () => {
     setKids(jobsBox, el("button", { class: "card ref-timerlink", onclick: () => go("reftimers") },
       el("span", { class: "ref-timerlink-ic", "aria-hidden": "true" }, setIcon("clock", 18)),
       el("span", { class: "grow" }, el("b", {}, n ? `${n} refinery order${n === 1 ? "" : "s"} running${ready ? ` · ${ready} ready` : ""}` : "Refinery timers"),
-        el("div", { class: "faint", style: "font-size:12px" }, "Log the real order from the terminal and Bastion times it, and learns from it.")),
+        el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, "Log the real order from the terminal and Bastion times it, and learns from it.")),
       el("span", { class: "faint" }, "Open ›")));
   };
   const drawAll = () => { drawBest(); drawResults(); };
@@ -4281,7 +4285,7 @@ PAGES.refinery = () => {
         el("button", { onclick: () => { R.rows.push({ id_commodity: commodities[0]?.id, scu: 0 }); drawOrder(); } }, "+ Add material"),
         R.rows.length ? el("button", { class: "ghost", onclick: () => { R.rows = []; drawOrder(); drawAll(); } }, "Clear") : null),
       totals,
-      el("div", { class: "faint", style: "font-size:12px" }, "Enter each material and amount (in SCU) as the refinery terminal lists them. Inert material isn't refined, so leave it out."));
+      el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, "Enter each material and amount (in SCU) as the refinery terminal lists them. Inert material isn't refined, so leave it out."));
   };
 
   Promise.all([uexCached("refineries_methods"), uexCached("refineries_yields"), uexCached("refineries_audits").catch(() => []),
@@ -4368,7 +4372,7 @@ PAGES.codex = () => {
     setKids(detail,
       el("div", { class: "row", style: "gap:14px;align-items:center" },
         el("span", { class: "cx-ic", style: `background:${m.color}`, "aria-hidden": "true" }),
-        el("div", { class: "grow" }, el("div", { class: "label" }, m.kind), el("h2", { style: "margin:0;font-size:26px" }, m.name)),
+        el("div", { class: "grow" }, el("div", { class: "label" }, m.kind), el("h2", { style: "margin:0;font-size:calc(26px * var(--ts, 1))" }, m.name)),
         m.volatile ? el("span", { class: "badge amber" }, "Volatile · sell or refine it fast") : null),
       el("div", { class: "cx-cards" },
         el("div", { class: "card" }, el("h3", {}, "About it"), kv([
@@ -4383,16 +4387,16 @@ PAGES.codex = () => {
           el("div", {}, el("div", { class: "faint" }, "Wikelo goals that need it"), el("b", { class: "mono cx-big" }, String(goals.length)), el("div", { class: "faint" }, goals[0] ? goals[0].reward : "No goal needs it")))),
       el("div", { class: "card" },
         el("div", { class: "row", style: "justify-content:space-between;align-items:baseline" }, el("h3", { style: "margin:0" }, "Blueprints that use it"),
-          el("span", { class: "faint", style: "font-size:13px" }, CX.bps == null ? "Loading…" : bps.length ? `${bps.length} blueprint${bps.length === 1 ? "" : "s"} · ${bps.filter(bpCanCraft).length} you can craft now` : "")),
+          el("span", { class: "faint", style: "font-size:calc(13px * var(--ts, 1))" }, CX.bps == null ? "Loading…" : bps.length ? `${bps.length} blueprint${bps.length === 1 ? "" : "s"} · ${bps.filter(bpCanCraft).length} you can craft now` : "")),
         CX.bps != null && !bps.length ? el("div", { class: "faint", style: "margin-top:8px" }, "No blueprint uses it yet. When the Wiki adds one, it shows here.") : null,
         bps.length ? el("table", { style: "margin-top:6px" }, el("tbody", {}, bps.slice(0, 40).map((b) => {
           const ing = b.ingredients.find((i) => cxMatch(i.name, m.name)), st = status(b);
-          return el("tr", {}, el("td", {}, el("b", {}, b.name), el("div", { class: "faint", style: "font-size:12px" }, b.type || "")),
+          return el("tr", {}, el("td", {}, el("b", {}, b.name), el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, b.type || "")),
             el("td", { class: "num mono" }, ing && ing.quantity_scu != null ? `${fmtScu(ing.quantity_scu)} SCU` : ""),
             el("td", { class: "num" }, el("span", { class: st[1] }, st[0])));
         }))) : null,
         bps.length ? el("button", { class: "link", style: "margin-top:8px", onclick: () => { BP.query = m.name; go("blueprints"); } }, "Open these in Blueprints ›") : null),
-      el("div", { class: "faint", style: "font-size:12px" }, "Prices come from UEX and blueprint recipes from the Star Citizen Wiki. Your numbers come from Game.log and your inventory."));
+      el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, "Prices come from UEX and blueprint recipes from the Star Citizen Wiki. Your numbers come from Game.log and your inventory."));
     if (pr === undefined) loadPrices(m);
   };
   const loadPrices = async (m) => {
@@ -4487,7 +4491,7 @@ PAGES.reftimers = () => {
         el("label", { class: "field" }, "Refinery bonus (%) · optional", num("bonus", "e.g. 3", RTF, "-100"))),
       el("div", { class: "row", style: "margin-top:12px;gap:12px;align-items:center" },
         el("button", { class: "primary", onclick: submit }, "Start timer"),
-        el("span", { class: "faint", style: "font-size:12px" }, sharing() && signedIn() ? "This order will be shared anonymously (Sharing is on)." : "Stays on this PC.")));
+        el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, sharing() && signedIn() ? "This order will be shared anonymously (Sharing is on)." : "Stays on this PC.")));
   };
 
   const drawCheck = () => {
@@ -4516,12 +4520,12 @@ PAGES.reftimers = () => {
     };
     setKids(shareBox,
       el("div", { class: "row", style: "align-items:center;gap:12px" },
-        el("div", { class: "grow" }, el("h2", { style: "margin:0" }, "Help everyone's calculator"), el("div", { class: "faint", style: "font-size:13px" }, "Off unless you turn it on")),
+        el("div", { class: "grow" }, el("h2", { style: "margin:0" }, "Help everyone's calculator"), el("div", { class: "faint", style: "font-size:calc(13px * var(--ts, 1))" }, "Off unless you turn it on")),
         el("button", { class: "switch" + (on ? " on" : ""), role: "switch", "aria-checked": String(on), "aria-label": "Share my refinery orders anonymously", disabled: !signedIn() && !on, onclick: toggle }, el("i"))),
       el("div", { class: "rt-share-what" },
         el("div", {}, el("b", {}, "Shared"), el("div", { class: "faint" }, "Refinery, method, material, QTY, YIELD, cost, time, bonus and the date")),
         el("div", {}, el("b", {}, "Never shared"), el("div", { class: "faint" }, "Your name, handle or org, the exact time, your location, ship or anything from the game's telemetry"))),
-      !signedIn() ? el("div", { class: "faint", style: "font-size:12px;margin-top:8px" }, "Sign in to Social Tools to share, so you can remove what you shared later. Shared orders from others still help your calculator without signing in.") : null,
+      !signedIn() ? el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:8px" }, "Sign in to Social Tools to share, so you can remove what you shared later. Shared orders from others still help your calculator without signing in.") : null,
       signedIn() ? el("button", { class: "small ghost", style: "margin-top:10px", onclick: unshare }, "Remove everything I shared") : null);
   };
 
@@ -4548,15 +4552,15 @@ function refineryJobsCard(redraw) {
   if (!jobs.length) return null;
   const now = Date.now() / 1000;
   return el("div", { class: "card flush" },
-    el("h2", {}, "Your refinery jobs", el("span", { class: "faint", style: "font-size:12px;font-weight:400;margin-left:8px" }, "times are estimates unless you entered the terminal's")),
+    el("h2", {}, "Your refinery jobs", el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));font-weight:400;margin-left:8px" }, "times are estimates unless you entered the terminal's")),
     el("table", {}, el("tbody", {}, jobs.map((j) => {
       const end = j.started_at + j.minutes * 60, left = end - now, done = left <= 0;
       const pct = Math.min(100, Math.max(0, 100 * (now - j.started_at) / Math.max(60, j.minutes * 60)));
       return el("tr", {},
-        el("td", {}, el("b", {}, j.method), el("div", { class: "faint", style: "font-size:12px" }, `${j.terminal} · ${fmtScu(j.out_scu)} SCU`)),
+        el("td", {}, el("b", {}, j.method), el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, `${j.terminal} · ${fmtScu(j.out_scu)} SCU`)),
         el("td", { style: "width:40%" },
           el("div", { class: "upd-track" }, el("div", { class: "upd-fill", style: `width:${pct}%;background:${done ? "var(--green)" : "var(--blue)"}` })),
-          el("div", { class: "faint", style: "font-size:12px;margin-top:4px" }, done ? "Ready to collect" : `${fmtDur(left / 60)} left · ready ${new Date(end * 1000).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}`)),
+          el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:4px" }, done ? "Ready to collect" : `${fmtDur(left / 60)} left · ready ${new Date(end * 1000).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}`)),
         el("td", { class: "num" }, el("button", { class: "small ghost", onclick: async () => {
           await call("remove_refinery_job", { id: j.id }); S.refJobs = S.refJobs.filter((x) => x.id !== j.id); redraw();
         } }, done ? "Collected" : "Remove")));
@@ -4709,6 +4713,10 @@ async function authRefresh() {
   AUTH.loading = true;
   try { AUTH.status = await api.invoke("auth_status"); } catch (e) { AUTH.status = { signed_in: false, waiting: false, user: null, level: null, factors: [], needs_code: false, error: String(e) }; }
   AUTH.loading = false;
+  // Your sharing settings, so your status is sent from the start (it used to
+  // wait until you opened a social page or signed in again).
+  const a = AUTH.status;
+  if (typeof LIVE !== "undefined" && a?.signed_in && !a.needs_code && !LIVE.share && !SIDE) shareLoad().then(() => shareTick());
   render();
 }
 function authChanged(s) {
@@ -4859,7 +4867,7 @@ function codeCard() {
         oninput: (e) => { S.ui.codeDraft = e.target.value; }, onkeydown: (e) => { if (e.key === "Enter") send(); } }),
       el("button", { class: "primary", disabled: PROF.mfaBusy, onclick: send }, PROF.mfaBusy ? "Checking…" : "Continue"),
       el("button", { class: "ghost", onclick: authSignOut }, "Sign out")),
-    el("div", { class: "faint", style: "font-size:12px;margin-top:10px" }, "Lost your phone? Use your backup authenticator if you added one, or contact the Bastion team."));
+    el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:10px" }, "Lost your phone? Use your backup authenticator if you added one, or contact the Bastion team."));
 }
 
 function rsiCard() {
@@ -4870,7 +4878,7 @@ function rsiCard() {
       el("div", { class: "row", style: "gap:10px;justify-content:flex-start" }, el("span", { class: "badge green" }, "Verified"), el("b", {}, v),
         el("small", { class: "faint", style: "flex:1" }, "since " + new Date(d.rsi_verified_at).toLocaleDateString()),
         el("button", { class: "small ghost", onclick: () => { S.ui.rsiChange = true; render(); } }, "Change")),
-      el("div", { class: "faint", style: "font-size:12px;margin-top:8px" }, "You can remove the code from your RSI bio now."));
+      el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:8px" }, "You can remove the code from your RSI bio now."));
   }
   const c = PROF.rsi;
   // Not filled in from the game: on a second Discord account (an alt), the
@@ -4904,8 +4912,8 @@ function rsiCard() {
           onkeydown: (e) => { if (e.key === "Enter") start(); } }),
         el("button", { class: "primary", disabled: PROF.rsiBusy, onclick: start }, PROF.rsiBusy ? "…" : "Get my code"),
         S.ui.rsiChange ? el("button", { class: "ghost", onclick: () => { S.ui.rsiChange = false; render(); } }, "Cancel") : null),
-      el("div", { id: "rsi-hint", class: problem ? "warn" : "faint", style: "font-size:12.5px;margin-top:6px;min-height:18px" }, problem || (clean && clean !== draft.trim() ? `Bastion will check: ${clean}` : "")),
-      el("div", { class: "faint", style: "font-size:12.5px;line-height:1.5" }, "Your handle is the last part of your RSI profile link (robertsspaceindustries.com/citizens/", el("b", {}, "Handle"), "), not your display name. You can paste the whole link.",
+      el("div", { id: "rsi-hint", class: problem ? "warn" : "faint", style: "font-size:calc(12.5px * var(--ts, 1));margin-top:6px;min-height:18px" }, problem || (clean && clean !== draft.trim() ? `Bastion will check: ${clean}` : "")),
+      el("div", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1));line-height:1.5" }, "Your handle is the last part of your RSI profile link (robertsspaceindustries.com/citizens/", el("b", {}, "Handle"), "), not your display name. You can paste the whole link.",
         gameHandle && !draft ? el("span", {}, " ", el("button", { class: "small", onclick: () => { S.ui.rsiDraft = gameHandle; render(); } }, `Use ${gameHandle} (from your game)`)) : null))
     : el("div", {},
       el("ol", { class: "rsi-steps" },
@@ -4918,7 +4926,7 @@ function rsiCard() {
         el("button", { class: "primary", disabled: PROF.rsiBusy, onclick: check }, PROF.rsiBusy ? "Checking…" : "Check my RSI profile"),
         el("button", { class: "ghost", onclick: () => { PROF.rsi = null; PROF.rsiMsg = ""; render(); } }, "Use a different handle")),
       PROF.rsiMsg ? el("div", { class: "faint", style: "margin-top:10px;color:var(--amber, #f0b341)" }, PROF.rsiMsg) : null,
-      el("div", { class: "faint", style: "font-size:12px;margin-top:10px" }, "Bastion's server reads only your public RSI profile page.")));
+      el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:10px" }, "Bastion's server reads only your public RSI profile page.")));
 }
 
 function twoStepCard() {
@@ -4961,7 +4969,7 @@ function twoStepCard() {
     : el("div", { class: "row", style: "gap:8px;justify-content:flex-start;margin-top:8px" },
       el("input", { "aria-label": "Name for this authenticator", placeholder: on.length ? "Backup authenticator" : "e.g. Authy on my phone", value: S.ui.mfaName || "", oninput: (e) => { S.ui.mfaName = e.target.value; } }),
       el("button", { class: on.length ? "" : "primary", disabled: PROF.mfaBusy, onclick: begin }, on.length ? "Add a backup authenticator" : "Turn on two-step sign-in")),
-    on.length === 1 && !en ? el("div", { class: "faint", style: "font-size:12px;margin-top:10px" }, "Tip: add a second authenticator (another phone or a password manager) in case you lose this one.") : null);
+    on.length === 1 && !en ? el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:10px" }, "Tip: add a second authenticator (another phone or a password manager) in case you lose this one.") : null);
 }
 
 function profileEditor() {
@@ -4978,7 +4986,7 @@ function profileEditor() {
     el("div", { class: "soc-sub" }, "About you"),
     el("textarea", { rows: 2, maxlength: "200", placeholder: "A line about you: what you fly, when you play", value: p.bio || "", "aria-label": "About you",
       onchange: (e) => setProfile("bio", e.target.value.slice(0, 200)) }),
-    el("div", { class: "faint", style: "font-size:12px;margin-top:8px" }, PROF.data ? "Saved to your Social Tools profile." : "Saved on this PC until Bastion's server can be reached."));
+    el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:8px" }, PROF.data ? "Saved to your Social Tools profile." : "Saved on this PC until Bastion's server can be reached."));
 }
 
 PAGES.profile = () => {
@@ -5003,7 +5011,7 @@ PAGES.profile = () => {
     PROF.error ? el("div", { class: "banner" }, el("span", { class: "tag" }, "Server"), "Couldn't load your profile from Bastion's server: " + PROF.error + " ",
       el("button", { class: "small", onclick: () => { PROF.error = ""; profileLoad(true); } }, "Try again")) : null,
     el("div", { class: "prof-grid" }, rsiCard() || el("div", { class: "card" }, el("div", { class: "faint" }, PROF.loading ? "Loading your profile…" : "Your RSI check appears once your profile loads.")), twoStepCard(), orgsCard()),
-    el("div", { class: "faint", style: "font-size:12px" }, "Only you can see this page for now. When Social Tools goes live, your org sees your picture, name, RSI badge and the line about you."));
+    el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, "Only you can see this page for now. When Social Tools goes live, your org sees your picture, name, RSI badge and the line about you."));
 };
 
 // The Account card in Social Tools settings points to your profile.
@@ -5081,7 +5089,7 @@ function admSwitchCard() {
     el("div", { class: "row", style: "gap:12px;align-items:flex-start;flex-wrap:wrap" },
       el("div", { class: "grow", style: "min-width:260px" },
         el("div", { class: "soc-h", style: "margin:0 0 4px" }, "Telemetry-off mode"),
-        el("div", { class: "faint", style: "font-size:13px;line-height:1.5" }, on
+        el("div", { class: "faint", style: "font-size:calc(13px * var(--ts, 1));line-height:1.5" }, on
           ? `On for every player${f.at ? " since " + new Date(f.at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : ""}. Telemetry-only features are greyed out; Transactions uses Game.log and manual entries.`
           : "For when Star Citizen ships without telemetry. Every Bastion picks it up within 15 minutes; turning it off undoes it the same way.")),
       switchEl(on, "Telemetry-off mode for everyone", (v) => set(v))),
@@ -5193,7 +5201,7 @@ function admAccountPanel(a) {
     } catch (e) { toast(String(e), "error"); }
   };
   return el("div", { class: "card adm-panel" },
-    el("div", { class: "row" }, el("b", { class: "grow", style: "font-size:16px" }, a.rsi_handle || a.discord_name || "Account"), close),
+    el("div", { class: "row" }, el("b", { class: "grow", style: "font-size:calc(16px * var(--ts, 1))" }, a.rsi_handle || a.discord_name || "Account"), close),
     line("Discord name", a.discord_name), line("RSI handle", a.rsi_handle ? `${a.rsi_handle} · verified ${when(a.rsi_verified_at)}` : "Not verified"),
     line("Bastion version", a.app_version), line("Last seen", a.last_seen ? `${ago(a.last_seen)} (${when(a.last_seen)})` : null),
     line("Joined", a.created_at ? when(a.created_at) : null), line("Authenticators", String(a.authenticators ?? 0)),
@@ -5205,7 +5213,7 @@ function admAccountPanel(a) {
     a.staff ? el("div", { class: "faint", style: "margin-top:14px" }, "Staff accounts can't be suspended here.") : el("div", { style: "margin-top:14px" },
       suspended ? null : el("input", { type: "text", placeholder: "Reason (kept in the staff log)", "aria-label": "Reason for suspending", value: ADM.reason, maxlength: "200", style: "width:100%;margin-bottom:8px", oninput: (e) => (ADM.reason = e.target.value) }),
       el("button", { class: suspended ? "" : "danger", onclick: act }, suspended ? "Lift suspension" : "Suspend account"),
-      el("div", { class: "faint", style: "font-size:12px;margin-top:6px" }, "A suspended account can't change its profile or use Social Tools.")));
+      el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:6px" }, "A suspended account can't change its profile or use Social Tools.")));
 }
 
 function admReports() {
@@ -5253,8 +5261,8 @@ function admReportPanel(r) {
     save.disabled = false;
   } }, "Save");
   return el("div", { class: "card adm-panel" },
-    el("div", { class: "faint", style: "font-size:12px;letter-spacing:.1em" }, `REPORT #${r.id}`),
-    el("b", { style: "display:block;font-size:17px;margin:2px 0 10px" }, r.title),
+    el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));letter-spacing:.1em" }, `REPORT #${r.id}`),
+    el("b", { style: "display:block;font-size:calc(17px * var(--ts, 1));margin:2px 0 10px" }, r.title),
     r.details ? el("div", { class: "adm-details" }, r.details) : el("div", { class: "faint" }, "No details."),
     el("div", { style: "margin-top:12px" }, line("From", r.handle || "Anonymous"), line("Sent", when(r.created_at)),
       line("Bastion", [r.app_version, r.channel].filter(Boolean).join(" · ")), line("Windows", r.windows)),
@@ -5264,7 +5272,7 @@ function admReportPanel(r) {
       REPORT_STATUS.map(([k, l]) => el("option", { value: k, selected: k === d.status }, l))),
     el("textarea", { rows: "3", maxlength: "500", placeholder: "Note to the player (optional), e.g. Fixed in 0.4.0-beta.6", "aria-label": "Note to the player", style: "width:100%;margin-top:8px",
       oninput: (e) => { d.note = e.target.value; ADM.repDraft = d; } }, d.note),
-    el("div", { class: "row", style: "justify-content:space-between;margin-top:8px" }, el("span", { class: "faint", style: "font-size:12px" }, "The player sees the status and note in Bastion, even if they sent it anonymously."), save));
+    el("div", { class: "row", style: "justify-content:space-between;margin-top:8px" }, el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, "The player sees the status and note in Bastion, even if they sent it anonymously."), save));
 }
 
 function admLog() {
@@ -5438,12 +5446,12 @@ function orgsCard() {
 
   const recent = d.requests.filter((r) => r.status !== "pending" || r.kind === "join");
   return el("div", { class: "card org-card" }, head(check),
-    el("div", { class: "faint", style: "font-size:12px;margin:2px 0 10px" },
+    el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin:2px 0 10px" },
       d.checked_at ? `From your RSI profile, checked ${ago(d.checked_at)}.` : "Read from your public RSI profile. Nothing is posted to RSI."),
     ORGS.err ? el("div", { class: "neg", style: "margin-bottom:8px" }, ORGS.err) : null,
     d.orgs.length ? d.orgs.map(row) : el("div", { class: "faint" }, ORGS.loading ? "Loading…" : d.checked_at ? "No visible orgs on your RSI profile." : "Press Check my orgs."),
     ORGS.hidden ? el("div", { class: "faint", style: "margin-top:8px" }, `${ORGS.hidden} org${ORGS.hidden === 1 ? " is" : "s are"} hidden on your RSI profile, so Bastion can't see ${ORGS.hidden === 1 ? "it" : "them"}.`) : null,
-    recent.length ? el("div", { class: "org-reqs" }, recent.map((r) => el("div", { class: "faint", style: "font-size:12.5px" },
+    recent.length ? el("div", { class: "org-reqs" }, recent.map((r) => el("div", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" },
       `${r.kind === "admin" ? "Set up" : "Join"} ${r.name || r.sid}: `,
       el("b", { class: r.status === "approved" ? "pos" : r.status === "declined" ? "neg" : "" }, r.status === "pending" ? "waiting for an org admin" : r.status),
       r.reply ? ` · "${r.reply}"` : "",
@@ -5478,7 +5486,7 @@ function orgRosterPanel() {
       m.role === "admin" ? el("span", { class: "badge green" }, "Admin") : null,
       el("button", { class: "small ghost", onclick: () => orgDo("org_set_role", { p_sid: r.sid, p_user: m.id, p_role: m.role === "admin" ? "member" : "admin" }, m.role === "admin" ? `${m.name} is a member now` : `${m.name} is an admin now`) }, m.role === "admin" ? "Make member" : "Make admin"),
       m.source === "approved" && !m.me ? el("button", { class: "small ghost", onclick: () => orgDo("org_remove", { p_sid: r.sid, p_user: m.id }, `${m.name} removed`) }, "Remove") : null)),
-    el("div", { class: "faint", style: "font-size:12px;margin-top:8px" }, "Members on RSI follow RSI: if they leave the org there, they leave here at their next check."));
+    el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:8px" }, "Members on RSI follow RSI: if they leave the org there, they leave here at their next check."));
 }
 
 // The developer's side: approve orgs (admin dashboard tab).
@@ -5495,8 +5503,8 @@ function admOrgs() {
       d.requests.length ? d.requests.map((r) => el("div", { class: "adm-org" },
         el("div", { class: "grow" },
           el("b", {}, r.name || r.sid), " ", el("span", { class: "mono faint" }, r.sid),
-          el("div", { class: "faint", style: "font-size:13px" }, `${r.who} · ${r.rank || "no rank shown"}${r.main ? " · main org" : " · affiliate"} · ${fmt(r.members_seen)} Bastion player${r.members_seen === 1 ? "" : "s"} in it · asked ${ago(r.created_at)}`),
-          r.note ? el("div", { style: "font-size:13px;margin-top:4px" }, `"${r.note}"`) : null),
+          el("div", { class: "faint", style: "font-size:calc(13px * var(--ts, 1))" }, `${r.who} · ${r.rank || "no rank shown"}${r.main ? " · main org" : " · affiliate"} · ${fmt(r.members_seen)} Bastion player${r.members_seen === 1 ? "" : "s"} in it · asked ${ago(r.created_at)}`),
+          r.note ? el("div", { style: "font-size:calc(13px * var(--ts, 1));margin-top:4px" }, `"${r.note}"`) : null),
         el("input", { type: "text", maxlength: "300", placeholder: "Reply (optional)", "aria-label": "Reply", style: "width:200px", value: ADM.orgReply[r.id] || "", oninput: (e) => (ADM.orgReply[r.id] = e.target.value) }),
         el("button", { class: "small ghost", onclick: () => admDecideOrg(r.id, false, ADM.orgReply[r.id]) }, "Decline"),
         el("button", { class: "small primary", onclick: () => admDecideOrg(r.id, true, ADM.orgReply[r.id]) }, "Approve")))
@@ -5642,7 +5650,7 @@ PAGES.calendar = () => {
       el("div", { class: "cal-num" + (k === today ? " today" : "") }, String(d.getDate())),
       evs.slice(0, 3).map((e) => el("button", { class: "cal-ev" + (CAL.sel === e.id ? " on" : "") + (e.status === "moved" ? " moved" : "") + (e.status === "cancelled" ? " cancelled" : ""),
         style: `--c:${evColor(e)}`, title: `${e.title} · ${eventWhen(e)}`, onclick: () => { CAL.sel = e.id; CAL.edit = null; render(); } }, e.title)),
-      evs.length > 3 ? el("div", { class: "faint", style: "font-size:11.5px;padding-left:4px" }, `+${evs.length - 3} more`) : null));
+      evs.length > 3 ? el("div", { class: "faint", style: "font-size:calc(11.5px * var(--ts, 1));padding-left:4px" }, `+${evs.length - 3} more`) : null));
   }
   const mk = dayKey(CAL.month).slice(0, 7);
   const tba = list.filter((e) => e.month_only && e.starts_at.slice(0, 7) === mk);
@@ -5652,7 +5660,7 @@ PAGES.calendar = () => {
 
   return el("div", { class: "cal" },
     el("div", { class: "row", style: "gap:14px;flex-wrap:wrap" },
-      el("div", { class: "grow" }, el("div", { class: "faint", style: "font-size:12px;letter-spacing:.1em" }, "SOCIAL TOOLS › CALENDAR"),
+      el("div", { class: "grow" }, el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));letter-spacing:.1em" }, "SOCIAL TOOLS › CALENDAR"),
         el("h1", { style: "margin:2px 0 0" }, CAL.month.toLocaleDateString([], { month: "long", year: "numeric" }))),
       el("div", { class: "row", style: "gap:6px" },
         el("button", { "aria-label": "Previous month", onclick: () => calMove(-1) }, "‹"),
@@ -5677,7 +5685,7 @@ PAGES.calendar = () => {
             el("i", { style: `background:${evColor(e)}` }),
             el("span", { class: "grow" }, el("b", {}, e.title), el("small", { class: "faint" }, (e.starts_at <= now && !e.month_only ? "On now · " : "") + eventWhen(e))),
             e.status !== "confirmed" ? statusChip(e.status) : null)) : el("div", { class: "faint" }, "Nothing coming up.")),
-        el("div", { class: "faint", style: "font-size:12px;line-height:1.5" }, `Times are in your time zone (${TZ_NAME}). Star Citizen dates are kept up to date by the Bastion team and can move; moved ones get a Moved tag. Org events come from your org's admins.`))));
+        el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));line-height:1.5" }, `Times are in your time zone (${TZ_NAME}). Star Citizen dates are kept up to date by the Bastion team and can move; moved ones get a Moved tag. Org events come from your org's admins.`))));
 };
 PAGES.ops = PAGES.calendar;
 
@@ -5689,7 +5697,7 @@ function calDetail(e) {
     el("div", { class: "row", style: "gap:8px;flex-wrap:wrap;justify-content:flex-start" },
       el("span", { class: "ev-kind", style: `--c:${evColor(e)}` }, (isOrg ? (e.org || e.sid) : "Star Citizen") + (e.kind ? " · " + e.kind : "")), statusChip(e.status)),
     el("div", { class: "ev-title" }, e.title),
-    el("div", {}, el("b", {}, eventWhen(e)), el("div", { class: "faint", style: "font-size:12.5px" }, e.month_only ? "The exact date isn't announced yet" : e.all_day ? "Same dates for everyone" : "Your time (" + TZ_NAME + ")")),
+    el("div", {}, el("b", {}, eventWhen(e)), el("div", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, e.month_only ? "The exact date isn't announced yet" : e.all_day ? "Same dates for everyone" : "Your time (" + TZ_NAME + ")")),
     was ? el("div", { class: "cal-moved" }, was) : null,
     e.note ? el("div", { class: "cal-moved info" }, e.note) : null,
     e.about ? el("p", { style: "margin:0;line-height:1.5" }, e.about) : null,
@@ -5702,7 +5710,7 @@ function calDetail(e) {
       e.link ? el("button", { onclick: () => api.invoke("open_event_link", { url: e.link }).catch((x) => toast(String(x), "error")) }, "Official post ↗") : null,
       isOrg && e.can_edit ? el("button", { onclick: () => { CAL.edit = calDraft(e); render(); } }, "Edit") : null,
       isOrg && !e.can_edit ? el("button", { class: "ghost small", onclick: () => flagAsk("event", e.id, null, e.title) }, "Report") : null),
-    el("div", { class: "faint", style: "font-size:11.5px" }, e.updated_by ? `Updated by ${e.updated_by} ${ago(e.updated_at)}` : ""));
+    el("div", { class: "faint", style: "font-size:calc(11.5px * var(--ts, 1))" }, e.updated_by ? `Updated by ${e.updated_by} ${ago(e.updated_at)}` : ""));
 }
 
 // The org event editor (org admins). Times are typed in your own time zone.
@@ -5760,7 +5768,7 @@ function calEditor(adminOf) {
     f("title", "Title", { maxlength: "100", placeholder: "e.g. Mining night" }),
     el("label", { class: "fl" }, "Type", el("select", { onchange: (e) => (d.kind = e.target.value) }, ["Org op", "Org meeting", "Training", "Social", "Other"].map((k) => el("option", { selected: k === d.kind }, k)))),
     evWhenFields(d, f, render),
-    el("div", { class: "faint", style: "font-size:12px" }, d.month_only ? "Members see \"Sometime in\" that month until you edit it and set the date." : d.all_day ? "Same dates for every member." : `In your time (${TZ_NAME}). Members see it in theirs.`),
+    el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, d.month_only ? "Members see \"Sometime in\" that month until you edit it and set the date." : d.all_day ? "Same dates for every member." : `In your time (${TZ_NAME}). Members see it in theirs.`),
     d.id ? el("label", { class: "fl" }, "Status", el("select", { onchange: (e) => (d.status = e.target.value) }, Object.entries(STATUS_NAME).map(([k, l]) => el("option", { value: k, selected: k === d.status }, l)))) : null,
     f("rally", "Meet at", { maxlength: "80", placeholder: "e.g. Lorville, Teasa Spaceport" }),
     el("label", { class: "fl" }, "About", el("textarea", { rows: "3", maxlength: "600", oninput: (e) => (d.about = e.target.value) }, d.about || "")),
@@ -5865,8 +5873,10 @@ async function socialWatch() {
         SW.chats.set(c.id, c.last_at);
       }
     }
-    // Friends and join requests: every third check (about 3 minutes).
-    if (SW.n++ % 3 === 0) {
+    // Friends every check (about a minute), so "came online" alerts are on
+    // time; join requests every third check.
+    const third = SW.n++ % 3 === 0;
+    {
       const fr = await sc("friends_list").catch(() => null);
       if (fr) {
         for (const r of fr.incoming || []) {
@@ -5878,8 +5888,9 @@ async function socialWatch() {
           if (!first && m.online && !SW.online.has(m.id)) ovSocial("friend_online", `${m.name} is ${m.online === "game" ? "in game" : "online"}`, m.online === "game" ? "Playing Star Citizen" : "Bastion is open", `${m.name} online`, "");
         }
         SW.online = now;
+        if (typeof LIVE !== "undefined") { LIVE.friends = fr; (LIVE.at = LIVE.at || {}).friends = Date.now(); }
       }
-      const mo = await sc("my_orgs").catch(() => null);
+      const mo = third ? await sc("my_orgs").catch(() => null) : null;
       for (const o of mo?.orgs || []) {
         const n = o.pending_joins || 0, was = SW.joins.get(o.sid) ?? n;
         if (!first && n > was) ovSocial("join_req", `${n - was} new join request${n - was === 1 ? "" : "s"}`, `${o.name}: answer on your org's page`, `Join request: ${o.name}`, "");
@@ -5972,7 +5983,7 @@ PAGES.trade = () => {
       el("div", { class: "card tr-list", style: "padding:0" }, list),
       el("div", { class: "tr-col" }, col2),
       el("div", { class: "tr-col" }, col3)),
-    el("div", { class: "faint", style: "font-size:12px;line-height:1.5" }, "Never share your password or pay before you see the goods. Posts close after 7 days; chats are deleted 7 days after a post closes. Report anything shady."));
+    el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));line-height:1.5" }, "Never share your password or pay before you see the goods. Posts close after 7 days; chats are deleted 7 days after a post closes. Report anything shady."));
 };
 
 // Pick a post. Your own post opens its newest (or unread) chat; someone
@@ -6005,7 +6016,7 @@ function trDetail(p) {
         socAvatar(c.with, 28, c),
         el("span", { class: "tr-main" }, el("b", {}, c.with, c.sold_here ? el("span", { class: "pos" }, " · bought it") : null), el("small", { class: "faint tr-ell" }, c.last || "No messages yet")),
         el("small", { class: "faint" }, ago(c.last_at)), c.unread ? el("span", { class: "tr-dot", "aria-label": "Unread" }) : null))
-        : el("div", { class: "faint", style: "font-size:13px" }, "Nobody yet. Each person who messages you gets their own private chat.")) : null,
+        : el("div", { class: "faint", style: "font-size:calc(13px * var(--ts, 1))" }, "Nobody yet. Each person who messages you gets their own private chat.")) : null,
     p.mine
       ? el("div", { class: "row", style: "gap:8px;justify-content:flex-start;margin-top:8px" }, p.status === "open" ? el("button", { class: "danger", onclick: close }, "Close post") : el("span", { class: "faint" }, "Closed"))
       : el("div", { class: "row", style: "gap:8px;justify-content:flex-start;margin-top:8px;flex-wrap:wrap" },
@@ -6038,7 +6049,7 @@ function trChat() {
       socAvatar(c.with, 20, c), c.with.split(/[_\s-]/)[0], c.unread && c.id !== TR.chat ? el("span", { class: "tr-dot" }) : null))) : null,
     el("div", { class: "row", style: "gap:10px" },
       socAvatar(m.with, 32, m),
-      el("div", { class: "grow", style: "min-width:0" }, el("b", {}, m.with), el("div", { class: "faint", style: "font-size:12px" }, `${iSell ? "About your post" : m.post.kind === "wts" ? "Selling" : "Buying"}: ${m.post.item}${m.post.status === "closed" ? (m.sold_here ? " · sold here" : " · closed") : ""}`)),
+      el("div", { class: "grow", style: "min-width:0" }, el("b", {}, m.with), el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, `${iSell ? "About your post" : m.post.kind === "wts" ? "Selling" : "Buying"}: ${m.post.item}${m.post.status === "closed" ? (m.sold_here ? " · sold here" : " · closed") : ""}`)),
       iSell && m.post.status === "open" ? el("button", { class: "primary small", onclick: sold, title: "Close the post and tell the others" }, "Sold to " + m.with.split(/[_\s-]/)[0]) : null,
       el("button", { class: "ghost small", "aria-label": "Close chat", onclick: () => { TR.chat = null; TR.msgs = null; render(); } }, "✕")),
     el("div", { class: "tr-msgs", tabindex: "0", "aria-label": "Messages" }, m.messages.length ? m.messages.map((x) => x.system
@@ -6075,7 +6086,7 @@ function trForm(myOrgs) {
     el("label", { class: "fl" }, "Note", el("textarea", { rows: "2", maxlength: "300", oninput: (e) => (f.note = e.target.value) }, f.note)),
     el("label", { class: "fl" }, "Who sees it", el("select", { onchange: (e) => (f.org_sid = e.target.value) },
       el("option", { value: "" }, "Everyone on Bastion"), myOrgs.map((o) => el("option", { value: o.sid, selected: o.sid === f.org_sid }, o.name + " only")))),
-    el("div", { class: "faint", style: "font-size:12px" }, "Keep exact pickup spots for the chat. Up to 5 posts a day; posts close after 7 days."),
+    el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, "Keep exact pickup spots for the chat. Up to 5 posts a day; posts close after 7 days."),
     el("button", { class: "primary", onclick: submit }, "Post"));
 }
 
@@ -6124,8 +6135,8 @@ function admEvents() {
       el("div", { class: "card", style: "padding:0" }, el("div", { class: "table-wrap" }, el("table", {},
         el("thead", {}, el("tr", {}, ["Event", "Status", "Starts (in your time)", "Updated"].map((h) => el("th", {}, h)))),
         el("tbody", {}, AEV.list.length ? AEV.list.map((e) => el("tr", { class: "adm-row" + (d?.id === e.id ? " on" : ""), tabindex: "0", onclick: () => { AEV.d = aevDraft(e); render(); }, onkeydown: (x) => { if (x.key === "Enter") { AEV.d = aevDraft(e); render(); } } },
-          el("td", {}, el("b", {}, e.title), el("div", { class: "faint", style: "font-size:12px" }, e.kind)), el("td", {}, statusChip(e.status)),
-          el("td", { style: "font-size:13px" }, eventWhen(e)), el("td", { class: "faint" }, e.updated_by ? `${ago(e.updated_at)} · ${e.updated_by}` : ago(e.updated_at))))
+          el("td", {}, el("b", {}, e.title), el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, e.kind)), el("td", {}, statusChip(e.status)),
+          el("td", { style: "font-size:calc(13px * var(--ts, 1))" }, eventWhen(e)), el("td", { class: "faint" }, e.updated_by ? `${ago(e.updated_at)} · ${e.updated_by}` : ago(e.updated_at))))
           : el("tr", {}, el("td", { colspan: "4", class: "faint" }, "No events. Add the next patch, Free Fly or in-game event.")))))),
       el("div", { class: "faint adm-note" }, "Star Citizen events everyone sees, with or without an account. Org events are added by each org's admins, not here. Every change goes in the staff log.")),
     d ? el("div", { class: "card adm-panel cal-edit" },
@@ -6141,7 +6152,7 @@ function admEvents() {
       f("note", "Note to players", { maxlength: "300", placeholder: "e.g. Date from the latest Inside Star Citizen" }),
       el("label", { class: "fl" }, "About", el("textarea", { rows: "2", maxlength: "600", oninput: (e) => (d.about = e.target.value) }, d.about || "")),
       moved ? el("div", { class: "cal-moved" + (narrowing ? " info" : "") }, moved, " ", d.status !== "moved" && !narrowing ? el("button", { class: "small", onclick: () => { d.status = "moved"; render(); } }, "Mark as Moved") : null) : null,
-      el("div", { class: "tr-prev" }, el("div", { class: "faint", style: "font-size:11px;letter-spacing:.1em" }, "YOU'LL SEE"), el("b", {}, d.title || "Untitled"), " ", statusChip(d.status), el("div", { class: "faint" }, preview + (d.all_day ? "" : ". Everyone sees their own time."))),
+      el("div", { class: "tr-prev" }, el("div", { class: "faint", style: "font-size:calc(11px * var(--ts, 1));letter-spacing:.1em" }, "YOU'LL SEE"), el("b", {}, d.title || "Untitled"), " ", statusChip(d.status), el("div", { class: "faint" }, preview + (d.all_day ? "" : ". Everyone sees their own time."))),
       el("div", { class: "row", style: "gap:8px;justify-content:flex-start" }, el("button", { class: "primary", onclick: save }, "Save"),
         d.id ? el("button", { onclick: () => { AEV.d = { ...d, id: undefined, orig: null, title: d.title + " (copy)" }; render(); } }, "Duplicate") : null,
         el("span", { class: "grow" }), d.id ? el("button", { class: "danger", onclick: del }, AEV.sure ? "Sure? Delete" : "Delete") : null))
@@ -6186,12 +6197,20 @@ const socMainOrg = () => (ORGS.data?.orgs || []).find((o) => o.active && o.main)
 const LIVE = { org: (() => { try { return localStorage.getItem("bastion.liveOrg") || ""; } catch { return ""; } })(), crew: null, crewKey: "", fleet: null, stats: null, friends: null, dir: null, dirQ: "", dirSel: "", listing: null, share: null, prof: null, profId: "", loading: {}, err: "", fhandle: "" };
 const liveOrgs = () => (ORGS.data?.orgs || []).filter((o) => o.active);
 function liveOrg() { const os = liveOrgs(); return os.find((o) => o.sid === LIVE.org) || os.find((o) => o.main) || os[0] || null; }
+// How long a live list stays fresh before it's asked for again (while its
+// page is open). Who's online changes by the minute; fleets and stats slowly.
+const LIVE_TTL = { crew: 45e3, friends: 45e3, prof: 60e3, fleet: 5 * 60e3, stats: 5 * 60e3, dir: 5 * 60e3 };
 async function liveLoad(key, fn, force) {
-  if (LIVE.loading[key] || (!force && LIVE[key] !== null)) return;
+  LIVE.at = LIVE.at || {};
+  const stale = LIVE_TTL[key] && Date.now() - (LIVE.at[key] || 0) > LIVE_TTL[key];
+  if (LIVE.loading[key] || (!force && LIVE[key] !== null && !stale)) return;
   LIVE.loading[key] = true;
   try { LIVE[key] = await fn(); LIVE.err = ""; } catch (e) { LIVE.err = String(e); if (LIVE[key] === null) LIVE[key] = undefined; }
+  LIVE.at[key] = Date.now();
   LIVE.loading[key] = false; render();
 }
+// Open social pages redraw now and then, which asks again for lists gone stale.
+setInterval(() => { if (!document.hidden && ["home", "crew", "friends", "fleet", "stats", "member"].includes(S.page)) refresh([S.page]); }, 20e3);
 const liveReset = () => Object.assign(LIVE, { crew: null, fleet: null, stats: null, listing: null });
 
 // The gate for every live tab: signed in, two-step done, in an org that's live in Bastion.
@@ -6289,12 +6308,12 @@ PAGES.crew = () => {
       el("span", { class: "row", style: "gap:8px" }, el("span", { class: "faint" }, "Group by"), seg([["status", "Status"], ["role", "Rank"]], v.group, (x) => crewSet("group", x))),
       el("label", { class: "row", style: "gap:6px" }, el("input", { type: "checkbox", checked: v.offline, onchange: (e) => crewSet("offline", e.target.checked) }), "Show offline members"),
       el("label", { class: "row", style: "gap:6px" }, el("input", { type: "checkbox", checked: v.ships, onchange: (e) => crewSet("ships", e.target.checked) }), "Show what they're flying"),
-      el("span", { class: "faint", style: "font-size:12px" }, "Remembered on this PC.")) : null,
+      el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, "Remembered on this PC.")) : null,
     !LIVE.crew ? el("div", { class: "faint" }, LIVE.err || "Loading…") : null,
     groups.filter(([, ms]) => ms.length).map(([g, ms]) => el("section", {}, el("div", { class: "soc-h" }, `${g} · ${ms.length}`),
       v.as === "cards" ? el("div", { class: "crew-grid" }, ms.map(card))
         : el("div", { class: "card", style: "padding:0" }, el("table", {}, el("thead", {}, el("tr", {}, ["Name", "Rank", "Where", "Doing"].map((h) => el("th", {}, h)))), el("tbody", {}, ms.map(row)))))),
-    el("div", { class: "faint", style: "font-size:12px" }, "Place and ship come from each member's own Game.log or telemetry, about once a minute, and only while they share it."));
+    el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, "Place and ship come from each member's own Game.log or telemetry, about once a minute, and only while they share it."));
 };
 
 // ---------- Member profile ----------
@@ -6354,7 +6373,7 @@ PAGES.fleet = () => {
       el("tbody", {}, rows.length ? rows.map((r) => el("tr", {}, el("td", {}, el("b", {}, r.name)), el("td", {}, r.role), el("td", { class: "num" }, String(r.owners.length)),
         el("td", {}, r.owners.slice(0, 3).join(", ") + (r.owners.length > 3 ? ` +${r.owners.length - 3}` : "")), el("td", { class: r.out ? "pos" : "faint" }, r.out ? `${r.out} out` : "Stored")))
         : el("tr", {}, el("td", { colspan: "5", class: "faint" }, LIVE.fleet ? "Nobody shares their ships yet." : "Loading…")))))),
-    el("div", { class: "faint", style: "font-size:12px" }, "Each list comes from that member's own Hangar page. Nothing here changes anything in game."));
+    el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, "Each list comes from that member's own Hangar page. Nothing here changes anything in game."));
 };
 
 // ---------- Stats ----------
@@ -6384,7 +6403,7 @@ PAGES.stats = () => {
           : el("div", { class: "faint" }, LIVE.stats ? "Nobody shares stats yet." : "Loading…")),
       el("div", { class: "card" }, el("div", { class: "soc-h" }, "Your sharing"),
         toggle("stats", "Count me in org stats and leaderboards"),
-        el("div", { class: "faint", style: "font-size:12px;margin-top:6px" }, "Missions, kills and hours come from Game.log, sent every 30 minutes while you share. Nothing about your aUEC is shared: it comes from the game's telemetry, which stays on your PC."))));
+        el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:6px" }, "Missions, kills and hours come from Game.log, sent every 30 minutes while you share. Nothing about your aUEC is shared: it comes from the game's telemetry, which stays on your PC."))));
 };
 
 // ---------- Friends ----------
@@ -6404,7 +6423,7 @@ PAGES.friends = () => {
           el("span", { class: "grow" }, el("b", {}, r.name), el("small", { class: "faint" }, "asked " + ago(r.at))), el("button", { class: "small primary", onclick: () => answer(r.id, true) }, "Accept"), el("button", { class: "small ghost", onclick: () => answer(r.id, false) }, "Ignore")))) : null,
         el("div", { class: "card" }, el("div", { class: "soc-h" }, `Friends · ${d.friends.length}`),
           d.friends.length ? d.friends.map((m) => el("div", { class: "soc-who" }, el("span", { class: "soc-avwrap" }, socAvatar(m.name, 30, m), el("i", { class: "soc-dot", style: `background:${STATUS_TXT[statusOf(m)][1]}` })),
-            el("button", { class: "grow tr-rep", style: "text-align:left;color:inherit;font-size:14px;padding:0", onclick: () => openMember(m.id) }, el("b", {}, m.name), el("small", { class: "faint", style: "display:block" }, statusOf(m) !== "off" ? STATUS_TXT[statusOf(m)][0] : m.seen_at ? "Last seen " + ago(m.seen_at) : "Doesn't share status")),
+            el("button", { class: "grow tr-rep", style: "text-align:left;color:inherit;font-size:calc(14px * var(--ts, 1));padding:0", onclick: () => openMember(m.id) }, el("b", {}, m.name), el("small", { class: "faint", style: "display:block" }, statusOf(m) !== "off" ? STATUS_TXT[statusOf(m)][0] : m.seen_at ? "Last seen " + ago(m.seen_at) : "Doesn't share status")),
             el("button", { class: "small ghost", onclick: () => answer(m.id, false) }, "Remove")))
             : el("div", { class: "faint" }, LIVE.friends ? "No friends yet. Add someone by their RSI handle." : "Loading…")),
         d.outgoing.length ? el("div", { class: "card" }, el("div", { class: "soc-h" }, "Waiting for them"), d.outgoing.map((r) => el("div", { class: "soc-who" }, socAvatar(r.name, 26, r), el("span", { class: "grow" }, r.name), el("button", { class: "small ghost", onclick: () => answer(r.id, false) }, "Cancel")))) : null),
@@ -6426,7 +6445,7 @@ PAGES.orgdir = () => {
     adminOf.length ? orgListingCard(adminOf) : null,
     el("div", { class: "adm-split" },
       el("div", { class: "card", style: "padding:0" }, list.length ? list.map((o) => el("button", { class: "tr-post" + (o.sid === sel?.sid ? " on" : ""), onclick: () => { LIVE.dirSel = o.sid; render(); } },
-        el("span", { class: "mono faint", style: "font-size:12px" }, o.sid), el("span", { class: "tr-main" }, el("b", {}, o.name), el("small", { class: "faint" }, [`${o.members} in Bastion`, o.focus, o.playtimes].filter(Boolean).join(" · "))),
+        el("span", { class: "mono faint", style: "font-size:calc(12px * var(--ts, 1))" }, o.sid), el("span", { class: "tr-main" }, el("b", {}, o.name), el("small", { class: "faint" }, [`${o.members} in Bastion`, o.focus, o.playtimes].filter(Boolean).join(" · "))),
         el("span", { class: "badge " + (o.recruiting ? "green" : "") }, o.recruiting ? "Recruiting" : "Closed"), el("span", {})))
         : el("div", { class: "faint", style: "padding:16px" }, LIVE.dir ? "No orgs listed yet. Org admins can list theirs here." : "Loading…")),
       sel ? el("div", { class: "card cal-detail" }, el("span", { class: "mono faint" }, sel.sid), el("div", { class: "ev-title" }, sel.name), el("span", { class: "badge " + (sel.recruiting ? "green" : ""), style: "align-self:flex-start" }, sel.recruiting ? "Recruiting" : "Not recruiting"),
@@ -6438,14 +6457,14 @@ PAGES.orgdir = () => {
           : sel.asked ? el("span", { class: "badge amber", style: "align-self:flex-start" }, "Asked to join · waiting for its admins")
           : sel.recruiting ? el("div", { class: "adm-stack" }, el("input", { placeholder: "A line about you (optional)", maxlength: "300", value: LIVE.applyNote || "", oninput: (e) => (LIVE.applyNote = e.target.value) }),
               el("button", { class: "primary", style: "align-self:flex-start", onclick: () => apply(sel) }, "Apply to join"),
-              el("div", { class: "faint", style: "font-size:12px" }, "Its admins see your name, RSI badge and note, and let you in from their org page.")) : null) : el("div", {})));
+              el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, "Its admins see your name, RSI badge and note, and let you in from their org page.")) : null) : el("div", {})));
 };
 function orgListingCard(adminOf) {
   const sid = LIVE.listSid && adminOf.some((o) => o.sid === LIVE.listSid) ? LIVE.listSid : adminOf[0].sid;
   if (!LIVE.listing || LIVE.listing.sid !== sid) { if (!LIVE.loading.listing) liveLoad("listing", () => sc("org_listing", { p_sid: sid }), true); return el("div", { class: "card faint" }, "Loading your org's listing…"); }
   const l = LIVE.listing, open = !!LIVE.listOpen;
   const save = async () => { try { LIVE.listing = await sc("org_listing_set", { p_sid: sid, p: l }); LIVE.dir = null; toast(l.listed ? "Listing saved. Players can find your org now." : "Saved. Your org isn't listed.", "good"); } catch (x) { toast(String(x), "error"); } };
-  return el("div", { class: "card" }, el("div", { class: "row" }, el("div", { class: "grow" }, el("b", {}, `Your listing · ${l.name}`), el("div", { class: "faint", style: "font-size:12.5px" }, l.listed ? (l.recruiting ? "Listed and recruiting" : "Listed, not recruiting") : "Not listed")),
+  return el("div", { class: "card" }, el("div", { class: "row" }, el("div", { class: "grow" }, el("b", {}, `Your listing · ${l.name}`), el("div", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, l.listed ? (l.recruiting ? "Listed and recruiting" : "Listed, not recruiting") : "Not listed")),
       adminOf.length > 1 ? el("select", { onchange: (e) => { LIVE.listSid = e.target.value; LIVE.listing = null; render(); } }, adminOf.map((o) => el("option", { value: o.sid, selected: o.sid === sid }, o.name))) : null,
       el("button", { class: "small", onclick: () => { LIVE.listOpen = !open; render(); } }, open ? "Close" : "Edit")),
     open ? el("div", { class: "adm-stack", style: "margin-top:10px" },
@@ -6489,7 +6508,17 @@ async function shareTick() {
     if (LIVE.share.stats && Date.now() - SHARE_SYNC.statsAt > 30 * 60e3) { await sc("stats_update", { p: shareStats() }); SHARE_SYNC.statsAt = Date.now(); }
   } catch {}
 }
-setInterval(() => { if (!document.hidden || S.state?.session?.live) shareTick(); }, 60e3);
+// Your status every minute, also while Bastion is minimised or in the tray
+// (it used to stop then, so you looked offline with Bastion open), and at
+// once when you start or stop playing.
+setInterval(() => { if (!SIDE) shareTick(); }, 60e3);
+setInterval(() => {
+  const live = !!S.state?.session?.live;
+  if (SIDE || SHARE_SYNC.live === live) return;
+  const first = SHARE_SYNC.live === undefined;
+  SHARE_SYNC.live = live;
+  if (!first) shareTick();
+}, 5e3);
 
 PAGES.socialsettings = () => {
   const gate = liveGate(false); if (gate) return el("div", { class: "soc-page" }, el("h1", {}, "Sharing settings"), gate);
@@ -6652,7 +6681,7 @@ function tourSteps() {
       el("div", { class: "tour-bullets" },
         bullet("setup", "It reads, it never touches", "Bastion reads the game's own log and telemetry. No injection, nothing in the game's memory."),
         bullet("data", "Stays on your PC", "Your history and settings live on this computer. The game's telemetry never leaves it. Social Tools are optional and only share what you turn on."),
-        el("div", { class: "faint", style: "font-size:12px;margin-top:8px;line-height:1.45" }, "Bastion is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games. Questions or privacy requests: Report a bug, or an issue on Bastion's GitHub page."),
+        el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:8px;line-height:1.45" }, "Bastion is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games. Questions or privacy requests: Report a bug, or an issue on Bastion's GitHub page."),
         bullet("help", "About two minutes", "A quick check of your setup, then a short look around.")),
     ], next: "Start the tour", skip: "Skip, I'll explore" },
     { kind: "modal", label: "Setup", body: () => {
@@ -6701,8 +6730,8 @@ function tourSteps() {
       text: "Items, ships, commodities, blueprints and pages, from anywhere in the app. Try a weapon you're after." },
     { kind: "spot", page: "blueprints", target: ".bpl-tabs, #nav a[data-page=blueprints]", title: "Blueprint library",
       text: "Every craftable blueprint, sorted into categories, with what you own. Star the ones you want and Bastion shows which contracts give the most of them." },
-    { kind: "spot", page: "dashboard", target: "#popout-btn", title: "Pop-out and overlay",
-      text: "The pop-out is a small always-on-top window with your location and wallet (Alt+Shift+P). The in-game overlay shows pop-ups over the game itself; turn it on in Settings when you're ready.",
+    { kind: "spot", page: "dashboard", target: "#touch-btn", title: "Touch screen and overlay",
+      text: "The touch screen puts a dashboard or your own cockpit on a second display. The in-game overlay shows pop-ups over the game itself; turn it on in Settings when you're ready.",
       extra: () => el("button", { class: "small", style: "margin-top:10px", onclick: () => { endTour(true); goSettings("overlay"); } }, "Overlay settings") },
     { kind: "modal", label: "Done", body: () => {
       const nxt = (icon, title, sub, label, fn) => el("div", { class: "tour-next" }, setIcon(icon, 19),
@@ -6712,7 +6741,7 @@ function tourSteps() {
           el("div", { class: "set-sub" }, "Start the game and Bastion fills in as you play. A few things worth trying:")),
         el("div", { class: "tour-nexts" },
           nxt("overlay", "Pop-ups over the game", "Blueprints, ships lost, aUEC and more, while you play", "Turn on", () => { endTour(true); goSettings("overlay"); }),
-          nxt("window", "Pop-out window", "A small always-on-top window: Alt+Shift+P", "Try it", () => api.invoke("toggle_mini").catch((e) => toast(String(e), "error"))),
+          nxt("window", "Touch screen", "A dashboard or your own cockpit on a second display", "Set up", () => { endTour(true); openTouchEditor(); }),
           nxt("data", "Blueprint library", "Star the ones you want; see which contracts give them", "Open", () => { endTour(true); go("blueprints"); })),
         el("div", { class: "set-sub", style: "text-align:center;margin-top:10px" }, "Replay this tour any time from Settings › Help & diagnostics."),
       ];
@@ -7071,6 +7100,27 @@ function switchEl(on, label, onchange, disabled) {
   return b;
 }
 
+// Settings › Appearance › Size: two sliders, with a live sample.
+function sizeGroup(s, commit) {
+  const pct = (v) => `${Math.round(v * 100)}%`;
+  const row = (key, label, r, step, hint, live) => {
+    const val = el("b", { class: "mono size-val" }, pct(clampTo(s[key], r)));
+    const input = el("input", { type: "range", min: r.min, max: r.max, step, value: clampTo(s[key], r), "aria-label": label, class: "size-range",
+      oninput: (e) => { val.textContent = pct(+e.target.value); if (live) live(+e.target.value); },
+      onchange: (e) => { s[key] = +e.target.value; applyUiSize(s, true); commit(label); } });
+    const reset = el("button", { class: "small ghost", onclick: () => { s[key] = 1; input.value = 1; val.textContent = "100%"; applyUiSize(s, true); commit(label); } }, "100%");
+    return srow(label, el("div", { class: "size-ctl" }, el("span", { class: "faint", "aria-hidden": "true" }, pct(r.min)), input, el("span", { class: "faint", "aria-hidden": "true" }, pct(r.max)), val, reset), hint);
+  };
+  return sgroup("Size", [
+    row("ui_zoom", "Interface zoom", UI_ZOOM, 0.05, "Everything bigger or smaller: text, buttons, icons and spacing. Ctrl + and Ctrl − change it too, Ctrl 0 resets", null),
+    row("text_scale", "Text size", TEXT_SCALE, 0.05, "Only the text, on top of the zoom", (v) => applyTextScale(v)),
+    el("div", { class: "set-pad size-sample" },
+      el("div", { class: "faint", style: "font-size:calc(11px * var(--ts, 1));letter-spacing:.12em" }, "SAMPLE"),
+      el("div", { style: "font-size:calc(15px * var(--ts, 1));font-weight:600" }, "Laranite · 9.4 SCU ready at ARC-L1"),
+      el("div", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, "Small print like this is what gets hard to read from across the room.")),
+  ], "For every Bastion window except the in-game overlay, which has its own Small, Medium and Large under In-game overlay");
+}
+
 function settingsView(s) {
   const out = el("ul", { class: "steps" });
   // Saves are queued so quick changes don't overlap; services restart once.
@@ -7153,7 +7203,8 @@ function settingsView(s) {
           THEMES.map((th) => el("button", { class: "theme-opt" + (th.id === cur ? " on" : ""), role: "radio", "aria-checked": String(th.id === cur),
             onclick: async () => { applyTheme(th.id); try { await call("set_theme", { theme: th.id }); } catch (e) { toast(String(e), "error"); } if (S.state) S.state.theme = th.id; render(); } },
             el("span", { class: "theme-sw", "aria-hidden": "true" }, th.sw.map((c) => el("i", { style: `background:${c}` }))), el("b", {}, th.name), el("small", {}, th.sub)))))],
-          "Switches straight away, the pop-out too"),
+          "Switches straight away"),
+        sizeGroup(s, commit),
         sgroup("App icon", [
           srow("Match the theme", sw("icon_follows_theme", "App icon matches the theme", true),
             "The taskbar, tray and window icon take the theme's colours. Desktop and Start menu shortcuts follow; Windows can take a while to show it. Off keeps the red shield"),
@@ -7239,24 +7290,18 @@ function settingsView(s) {
         helmetGroup(s, save),
       ];
     } },
-    { id: "window", label: "Window & pop-out", draw: () => [
+    { id: "window", label: "Window & touch screen", draw: () => [
       sgroup("Window", [
         srow("When I click the X", el("select", { "aria-label": "When I click the X", onchange: (e) => { s.close_action = e.target.value; commit("When I click the X"); } },
           [["quit", "Quit the app"], ["minimize", "Minimize to the taskbar"], ["tray", "Keep running in the tray"]].map(([v, l]) => el("option", { value: v, selected: (s.close_action || "quit") === v }, l)))),
         srow("Start with Windows", autostartSwitch(), "Opens in the tray"),
       ]),
-      sgroup("Pop-out", [
-        srow("Pop-out hotkey", text("mini_hotkey", "Pop-out hotkey", "e.g. Alt+Shift+P, F9", { w: 180, def: "Alt+Shift+P" }), "Works while the game is in front. Pick one the game doesn't use"),
-        srow("Keep it on top", sw("mini_on_top", "Keep the pop-out on top", true)),
-        srow("Don't take focus from the game", sw("mini_no_focus", "Don't take focus", true), "Turn off if the pop-out shows up blank"),
-        srow("Try it", el("button", { onclick: () => api.invoke("toggle_mini").catch((e) => toast(String(e), "error")) }, "Show / hide pop-out")),
-      ], "Set Star Citizen to Borderless Windowed (Graphics › Window Mode) to see the pop-out over the game."),
       touchSettingsGroup(s, commit),
     ] },
     { id: "updates", label: "Updates", status: () => {
       const st = S.release?.status;
       return st === "ready" ? ["Ready", "pos"] : st === "available" ? ["New version", "warn"] : st === "current" ? ["Up to date", "muted"] : null;
-    }, draw: () => [releaseSection(s, commit), sgroup("About Bastion", [el("div", { class: "set-pad", style: "line-height:1.55;font-size:13px" },
+    }, draw: () => [releaseSection(s, commit), sgroup("About Bastion", [el("div", { class: "set-pad", style: "line-height:1.55;font-size:calc(13px * var(--ts, 1))" },
       el("p", { style: "margin:0 0 8px" }, "Bastion is a free, fan-made companion app for Star Citizen. It reads the game's Game.log, keybindings and telemetry, and never changes the game."),
       el("p", { style: "margin:0 0 8px" }, el("b", {}, "Your data: "), "everything Bastion reads from the game stays on this PC; the game's telemetry never leaves it. Social Tools are optional: if you sign in, Bastion's server keeps your profile, org, trade posts, messages and calendar events, and your org sees your in-game status and Game.log place only if you turn status sharing on. Bug reports are sent only when you choose, with your tokens, passphrases and personal details removed, to Bastion's server (kept 90 days) and the developer's private Discord channel."),
       el("p", { style: "margin:0 0 8px" }, el("b", {}, "Contact: "), "Report a bug in the sidebar, or an issue on Bastion's GitHub page, for support and privacy questions. To delete your Social Tools account and its data yourself: Social Tools › Sharing settings › Delete account."),
@@ -7304,7 +7349,7 @@ function settingsView(s) {
   for (const c of CATS) if (!ORDER.includes(c)) { ORDER.push(c); groupOf[c.id] = "More"; }
   // Which settings each section holds, to count what was changed from the defaults.
   const KEYS = { look: ["theme", "icon_follows_theme", "splash"], nav: ["nav_style", "nav_grid"], sounds: ["sounds"], overlay: ["overlay"], afk: ["afk"],
-    window: ["close_action", "mini_hotkey", "mini_on_top", "mini_no_focus", "touch"], data: ["handle", "alt_handles", "uex_token", "org_name"],
+    window: ["close_action", "touch"], data: ["handle", "alt_handles", "uex_token", "org_name"],
     updates: ["update_channel", "update_auto_download", "update_install_on_close"], setup: ["sc_path", "game_log_path", "telemetry_enabled", "gamelog_enabled"],
     advanced: ["grpc_addr", "schema_path", "channel_mode"] };
   const diffs = (a, b) => {
@@ -7569,7 +7614,7 @@ function openBugReport(opts = {}) {
         pre,
         el("div", { class: "sub", style: "margin:0" }, "This is the end of Game.log as it will be sent. Have a scroll first."))),
     el("div", { class: "row", style: "justify-content:flex-end;gap:8px;margin-top:14px" },
-      el("span", { class: "faint grow", style: "font-size:12px" }, "Up to 5 reports an hour. Stored privately and deleted after 90 days."),
+      el("span", { class: "faint grow", style: "font-size:calc(12px * var(--ts, 1))" }, "Up to 5 reports an hour. Stored privately and deleted after 90 days."),
       el("button", { class: "ghost", onclick: cancel }, "Cancel"), save, send));
   title.focus();
   call("bug_report_preview").then((p) => {
@@ -7591,7 +7636,7 @@ function aboutSection() {
 }
 
 // ---------------------------------------------------------------------------
-// Touch screen button (title bar, beside the pop-out). The first click asks
+// Touch screen button (title bar). The first click asks
 // which display; after that a click opens or closes it. Right-click: the menu.
 // ---------------------------------------------------------------------------
 function touchButton(on) {
@@ -7630,7 +7675,7 @@ async function touchMenu(btn, st) {
           style: `left:${Math.round((m.x - minX) * k)}px;top:${Math.round((m.y - minY) * k)}px;width:${Math.max(18, Math.round(m.width * k) - 3)}px;height:${Math.max(14, Math.round(m.height * k) - 3)}px`,
           onclick: () => { pick = m; draw(); } }, String(i + 1)))),
         mons.map((m) => el("button", { class: "tp-row" + (m === pick ? " on" : ""), onclick: () => { pick = m; draw(); } }, el("span", { class: "tp-radio" }),
-          el("span", { class: "grow" }, el("b", {}, monLabel(m)), monNote(m) ? el("div", { class: "faint", style: "font-size:12px" }, monNote(m)) : null))),
+          el("span", { class: "grow" }, el("b", {}, monLabel(m)), monNote(m) ? el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, monNote(m)) : null))),
         el("div", { class: "row", style: "justify-content:space-between;margin-top:4px" }, el("span", {}, "Open when Bastion starts"),
           switchEl(!!t.auto_open, "Open when Bastion starts", (v) => { t.auto_open = v; })),
         el("div", { class: "row", style: "gap:8px;margin-top:6px" },
@@ -7639,7 +7684,8 @@ async function touchMenu(btn, st) {
             try { await call("set_touch_settings", { touch: t }); await api.invoke("set_touch", { on: true }); close(); } catch (e) { toast(String(e), "error"); }
           } }, `Open on ${pick.label}`),
           st.touch?.monitor ? el("button", { onclick: () => { api.invoke("set_touch", { on: false }).catch(() => {}); close(); } }, "Close it") : null),
-        el("div", { class: "faint", style: "font-size:12px;line-height:1.45" }, "Opens full screen there, with no title bar, and never takes the keyboard from the game. Bastion keeps a layout for each screen: tap ✎ Edit on it to choose panels, tabs, theme, touch size and more. Hotkey: " + (t.hotkey || "Alt+Shift+T") + "."),
+        el("button", { class: "tp-edit", onclick: () => openTouchEditor() }, "Edit layouts…"),
+        el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));line-height:1.45" }, "Opens full screen there, with no title bar, and never takes the keyboard from the game. Bastion keeps a layout for each screen: tap ✎ Edit on it to choose panels, tabs, theme, touch size and more. Hotkey: " + (t.hotkey || "Alt+Shift+T") + "."),
       ] : el("div", { class: "faint" }, "Couldn't list your displays."));
   };
   draw();
@@ -7650,7 +7696,7 @@ async function touchMenu(btn, st) {
   setTimeout(() => document.addEventListener("mousedown", away, true), 0);
 }
 
-// Settings › Window & pop-out › Touch screen.
+// Settings › Window & touch screen › Touch screen.
 function touchSettingsGroup(s, commit) {
   s.touch = s.touch || {};
   const t = s.touch;
@@ -7671,81 +7717,11 @@ function touchSettingsGroup(s, commit) {
     srow("Close when the game closes", swT("close_with_game", "Close the touch screen when the game closes")),
     srow("Touch screen hotkey", el("input", { type: "text", value: t.hotkey ?? "Alt+Shift+T", placeholder: "e.g. Alt+Shift+T", "aria-label": "Touch screen hotkey", style: "width:180px",
       onchange: (e) => { t.hotkey = e.target.value; commit("Touch screen hotkey"); } }), "Shows or hides it, also while the game is in front"),
+    srow("Layouts", el("button", { class: "primary", onclick: () => openTouchEditor() }, "Edit layouts"), "Build your own cockpit: action keys, info tiles and MFD screens, with the mouse"),
     srow("Try it", el("button", { onclick: () => api.invoke("toggle_touch").catch((e) => toast(String(e), "error")) }, "Show / hide touch screen")),
-  ], "Panels, tabs, theme, touch size and accessibility are set on the touch screen itself: tap ✎ Edit, then ⚙ Options.");
+  ], "Cockpit layouts are edited here or on the touch screen (✎ Edit). The dashboard tabs' panels, theme, touch size and accessibility are set on the touch screen itself: tap ✎ Edit, then ⚙ Options.");
 }
 
-// ---------------------------------------------------------------------------
-// Pop-out (quick info window)
-// ---------------------------------------------------------------------------
-function miniSearchResults(q) {
-  q = q.trim().toLowerCase();
-  if (!q) return [];
-  const hits = [];
-  (S.inv?.inventories || []).forEach((i) => i.items.forEach((it) => {
-    if ((it.name + " " + (it.manufacturer || "")).toLowerCase().includes(q)) hits.push({ name: it.name, count: it.count, where: i.title });
-  }));
-  (S.state.gear || []).forEach((g) => g.items.forEach((it) => {
-    if (it.name.toLowerCase().includes(q)) hits.push({ name: it.name, count: it.count, where: "Wearing" });
-  }));
-  return hits.slice(0, 8);
-}
-
-function miniView() {
-  const s = S.state.snapshot || {};
-  const net = S.state.session_net;
-  const v = s.vitals || {};
-  const pct = (o) => (o && o.max ? Math.round((o.current / o.max) * 100) : null);
-  const tone = (p) => (p < 25 ? "neg" : p < 50 ? "warn" : "pos");
-  const bar = (label, p) => p == null ? null : el("div", { class: "mini-vital" },
-    el("span", { class: "label" }, label),
-    el("div", { class: "mini-track" }, el("div", { class: "mini-fill " + tone(p), style: `width:${p}%` })),
-    el("span", { class: "mini-pct " + tone(p) }, p + "%"));
-
-  const results = el("div", { class: "mini-results" });
-  const drawResults = (q) => {
-    const hits = miniSearchResults(q);
-    setKids(results, ...(q.trim() ? (hits.length ? hits.map((h) => el("div", { class: "mini-hit" },
-      el("div", { class: "grow", style: "min-width:0" }, el("div", { class: "mini-ellipsis" }, h.name), el("div", { class: "faint", style: "font-size:11px" }, h.where)),
-      el("span", { class: "muted" }, "× " + h.count))) : [el("div", { class: "faint", style: "padding:6px 2px" }, "Not found")]) : []));
-  };
-  const search = el("input", { class: "mini-search", placeholder: "Find an item…", value: S.ui.miniSearch || "" });
-  search.addEventListener("mousedown", async (e) => {
-    if (document.activeElement === search) return;
-    e.preventDefault();
-    await api.invoke("mini_interactive", { on: true }).catch(() => {});
-    search.focus();
-  });
-  search.addEventListener("input", () => { S.ui.miniSearch = search.value; drawResults(search.value); });
-  search.addEventListener("keydown", (e) => { if (e.key === "Escape") { search.value = ""; S.ui.miniSearch = ""; drawResults(""); search.blur(); } });
-  search.addEventListener("blur", () => api.invoke("mini_interactive", { on: false }).catch(() => {}));
-  drawResults(search.value);
-
-  return el("div", { class: "mini-wrap" },
-    el("div", { class: "mini-section" },
-      el("div", { class: "label" }, "Location"),
-      el("div", { class: "mini-loc" }, s.location?.length ? s.location.slice(-2).join(" › ") : el("span", { class: "faint" }, "Unknown")),
-      el("div", { class: "badges", style: "margin-top:6px" },
-        s.armistice === true ? el("span", { class: "badge green" }, "Armistice") : null,
-        s.armistice === false ? el("span", { class: "badge red" }, "Weapons free") : null,
-        s.jurisdiction ? el("span", { class: "badge" }, s.jurisdiction) : null)),
-    el("div", { class: "mini-section mini-row" },
-      el("div", {},
-        el("div", { class: "label" }, "Wallet"),
-        el("div", { class: "mini-money" }, fmt(s.uec_balance), el("span", { class: "unit" }, "aUEC")),
-        net != null ? el("div", { class: cls(net), style: "font-size:12px" }, `${signed(net)} this session`) : null),
-      el("div", { style: "text-align:right" },
-        el("div", { class: "label" }, "Ship"),
-        el("div", { style: "font-weight:600" }, s.vehicle || el("span", { class: "faint" }, s.locomotion || "On foot")))),
-    v.health || v.oxygen ? el("div", { class: "mini-section" },
-      bar("Health", pct(v.health)), bar("Oxygen", pct(v.oxygen)), bar("Hunger", pct(v.hunger)), bar("Thirst", pct(v.thirst))) : null,
-    el("div", { class: "mini-section" },
-      el("div", { class: "label" }, "Recent transactions"),
-      S.txs.length ? S.txs.slice(-3).reverse().map((t) => el("div", { class: "mini-tx" },
-        el("span", { class: "num " + cls(t.delta), style: "min-width:72px" }, signed(t.delta)),
-        el("span", { class: "mini-ellipsis muted" }, t.note || t.location || ""))) : el("div", { class: "faint" }, "None yet")),
-    el("div", { class: "mini-section", style: "border:none" }, search, results));
-}
 
 
 
@@ -7980,7 +7956,7 @@ function releaseSection(s, commit) {
   return el("div", { id: "release-card" },
     sgroup("", [
       el("div", { class: "set-row" },
-        el("div", { class: "set-l" }, el("div", { style: "font-size:18px;font-weight:700" }, `Version ${r.current || S.version || "?"}`),
+        el("div", { class: "set-l" }, el("div", { style: "font-size:calc(18px * var(--ts, 1));font-weight:700" }, `Version ${r.current || S.version || "?"}`),
           el("div", { class: "set-sub " + (r.status === "error" ? "neg" : r.status === "ready" ? "pos" : "") }, line),
           r.status === "downloading" ? el("div", { class: "vbar-track", style: "margin-top:8px" }, el("i", { style: `width:${r.progress || 0}%;background:var(--accent-main)` })) : null),
         el("div", { class: "set-c" }, action)),
@@ -8183,7 +8159,7 @@ function onCore(ev) {
       const { kind, ...snap } = ev;
       const prevBalance = S.state.snapshot?.uec_balance;
       S.state.snapshot = snap;
-      if (!MINI && snap) wkAfterPlace(snap.log_place);
+      if (snap) wkAfterPlace(snap.log_place);
       if (snap.player_name && !S.state.handle) S.state.handle = snap.player_name;
       if (S.state.session_start == null && snap.uec_balance != null) S.state.session_start = snap.uec_balance;
       if (S.state.session_start != null && snap.uec_balance != null) S.state.session_net = snap.uec_balance - S.state.session_start;
@@ -8214,12 +8190,8 @@ function onCore(ev) {
       break;
     }
     case "inventory_changed":
-      if (!MINI && ((WK.goals || S.state?.wikelo?.goals || []).length || S.page === "wikelo")) {
+      if (((WK.goals || S.state?.wikelo?.goals || []).length || S.page === "wikelo")) {
         call("get_inventory").then((inv) => { S.inv = inv; wkAfterInventory(inv); if (S.page === "wikelo") PAGES.wikelo.redraw?.(); }).catch(() => {});
-      }
-      if (MINI) {
-        call("get_inventory").then((inv) => { S.inv = inv; });
-        break;
       }
       if (S.page === "inventory" && !document.activeElement?.matches?.("#main input")) {
         call("get_inventory").then((inv) => { S.inv = inv; if (S.page === "inventory") refresh(["inventory"]); });
@@ -8273,9 +8245,9 @@ async function reloadAll() {
   if (state && state.theme) applyTheme(state.theme);
   if (state && state.nav && (state.nav.style !== NAVX.style || !!state.nav.grid !== NAVX.grid)) applyNav(state.nav.style, state.nav.grid);
   if (state) applyEdition(state.edition);
-  if (MINI || S.page === "inventory" || S.page === "wikelo" || state?.wikelo?.goals?.length) S.inv = await call("get_inventory").catch(() => S.inv);
+  if (S.page === "inventory" || S.page === "wikelo" || state?.wikelo?.goals?.length) S.inv = await call("get_inventory").catch(() => S.inv);
   // Heads-ups compare against this: what your Wikelo goals had at start-up.
-  if (!MINI && state?.wikelo?.goals?.length && S.inv) wkAfterInventory(S.inv);
+  if (state?.wikelo?.goals?.length && S.inv) wkAfterInventory(S.inv);
   updateStatus();
 }
 
@@ -8556,7 +8528,7 @@ function bpBehindNotice(data) {
   const n = data.pending || 0;
   return el("div", { class: "bpl-catch bpl-behind", role: "status" },
     el("div", { class: "grow" }, el("b", {}, `The Star Citizen Wiki's blueprint list is from ${short(data.wiki_version)}; you're playing ${short(data.game_version)}`),
-      el("div", { class: "muted", style: "font-size:12.5px" },
+      el("div", { class: "muted", style: "font-size:calc(12.5px * var(--ts, 1))" },
         "New blueprints, their recipes and the contracts that give them appear here once the Wiki adds them. Bastion checks once a day and each time you start the game." +
         (n ? ` Meanwhile ${n} you've received ${n === 1 ? "is" : "are"} kept as owned, marked "Not in the Wiki yet".` : ""))));
 }
@@ -8717,7 +8689,7 @@ async function openBlueprintHistory(list) {
     setKids(card,
       el("div", { class: "row", style: "gap:10px" }, el("h2", { id: "bph-title", class: "grow", style: "margin:0" }, "Blueprint history"), el("button", { class: "ghost small", "aria-label": "Close", onclick: close }, "✕")),
       (h.unmatched || []).length ? el("div", { class: "bpl-imp" }, el("div", { class: "bpl-imp-h warn" }, `Couldn't match · ${h.unmatched.length}`),
-        el("div", { class: "sub", style: "margin:0 0 6px;font-size:12.5px" }, "The game said you received these, but no blueprint in the list has that name. Tell Bastion which one it is and it'll remember."),
+        el("div", { class: "sub", style: "margin:0 0 6px;font-size:calc(12.5px * var(--ts, 1))" }, "The game said you received these, but no blueprint in the list has that name. Tell Bastion which one it is and it'll remember."),
         h.unmatched.map((u) => {
           const pick = el("select", { "aria-label": `Which blueprint is “${u.name}”?` }, el("option", { value: "" }, "Pick a blueprint…"), missing.map((b) => el("option", { value: b.uuid }, b.name)));
           return el("div", { class: "bpl-imp-row" }, el("span", { class: "grow" }, el("b", {}, u.name), u.at ? el("small", { class: "faint" }, " · " + when(u.at)) : null), pick,
@@ -8729,7 +8701,7 @@ async function openBlueprintHistory(list) {
         el("span", { class: "grow" }, el("b", {}, e.name), el("small", { class: "faint" }, " · " + (src[e.source] || e.source))),
         e.source === "import" ? el("button", { class: "ghost small", onclick: async () => { const n = await call("blueprint_import_undo", { id: e.batch }).catch((x) => toast(String(x), "error")); if (n != null) toast(`Took back ${n}.`); draw(); } }, "Undo") : null))
         : el("div", { class: "faint", style: "padding:12px" }, "Nothing yet. Blueprints you get in the game show up here.")),
-      h.logs_since ? el("div", { class: "faint", style: "font-size:12px" }, `Bastion reads your saved game logs, which start ${new Date(h.logs_since).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" })}.`) : null);
+      h.logs_since ? el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, `Bastion reads your saved game logs, which start ${new Date(h.logs_since).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" })}.`) : null);
   }
   setKids(card, el("div", { class: "faint" }, "Loading…"));
   draw();
@@ -8834,7 +8806,7 @@ PAGES.blueprints = () => {
           el("span", { class: "fab-ic" + (owned(b) ? "" : " dim") }, bpIcon(bpIconKey(b.type, b.name), 18)),
           el("span", { class: "grow fab-name" }, el("b", {}, b.name.toUpperCase()), el("small", {}, [b.type, ownedNote(b)].filter(Boolean).join(" · ")))))
         : el("div", { class: "faint", style: "padding:14px" }, list.length ? "No blueprints match." : data.running ? "Downloading…" : "No blueprints yet."),
-        hits.length > shown.length ? el("div", { class: "faint", style: "padding:8px 10px;font-size:12px" }, `Showing ${shown.length} of ${hits.length}. Search to narrow it down.`) : null);
+        hits.length > shown.length ? el("div", { class: "faint", style: "padding:8px 10px;font-size:calc(12px * var(--ts, 1))" }, `Showing ${shown.length} of ${hits.length}. Search to narrow it down.`) : null);
     }
     drawChips(); drawList();
     const lib = el("section", { class: "fab-panel" }, sec("BLUEPRINT LIBRARY", "01"),
@@ -8881,13 +8853,13 @@ PAGES.blueprints = () => {
       return el("div", { class: "fab-mat" },
         el("div", { class: "row", style: "gap:10px" }, el("b", { class: "grow ell" }, r.slot ? el("span", { class: "faint" }, r.slot.toUpperCase() + " · ") : null, bpShort(r.name).toUpperCase()),
           el("span", { class: "mono faint" }, r.scu != null ? `${fmtScu(r.scu)} SCU` : r.qty != null ? `×${r.qty}` : ""),
-          el("span", { class: h.count ? "pos" : "neg", style: "font-size:12px", title: h.places.join(", ") }, h.count ? `HAVE ${h.count}` : "NONE STORED")),
-        r.group ? el("div", { class: "faint", style: "font-size:12px" }, `One of ${r.group.of} options for ${r.group.name || "this slot"} (choose ${r.group.need})`) : null,
-        r.mods.length ? el("div", { class: "faint", style: "font-size:11.5px" }, "Changes " + r.mods.map((m) => m.label || m.property_key).join(", ")) : null,
+          el("span", { class: h.count ? "pos" : "neg", style: "font-size:calc(12px * var(--ts, 1))", title: h.places.join(", ") }, h.count ? `HAVE ${h.count}` : "NONE STORED")),
+        r.group ? el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, `One of ${r.group.of} options for ${r.group.name || "this slot"} (choose ${r.group.need})`) : null,
+        r.mods.length ? el("div", { class: "faint", style: "font-size:calc(11.5px * var(--ts, 1))" }, "Changes " + r.mods.map((m) => m.label || m.property_key).join(", ")) : null,
         el("div", { class: "row", style: "gap:8px;margin-top:4px" }, slider, val,
           el("button", { class: "fab-mini", title: "Lowest quality this blueprint accepts", onclick: jump(r.min || 0) }, `MIN ${r.min || 0}`),
           el("button", { class: "fab-mini", onclick: jump(r.max || 1000) }, "MAX")),
-        r.min > 1 ? el("div", { class: "faint", style: "font-size:11.5px" }, `Needs quality ${r.min} or better`) : null);
+        r.min > 1 ? el("div", { class: "faint", style: "font-size:calc(11.5px * var(--ts, 1))" }, `Needs quality ${r.min} or better`) : null);
     });
     const allSlider = el("input", { type: "range", min: "0", max: "1000", step: "1", value: "500", "aria-label": "Set every material's quality",
       oninput: (e) => { const v = Number(e.target.value); rows.forEach((r) => { BP.q[qKey(b, r)] = Math.min(r.max || 1000, Math.max(r.min || 0, v)); }); drawRight(); } });
@@ -8899,7 +8871,7 @@ PAGES.blueprints = () => {
       setKids(right, sec("MATERIALS AND QUALITY", "03"),
         rows.length ? el("div", { class: "fab-all" }, el("span", { class: "faint" }, "SET ALL"), allSlider) : null,
         el("div", { class: "fab-mats" }, rows.length ? rowEls : el("div", { class: "faint" }, d ? "No materials listed." : "Loading materials…")),
-        el("div", { class: "faint", style: "padding:6px 14px;font-size:12px" }, "Average quality ", avgEl, ". Each slot's material quality sets that slot's stat effect."),
+        el("div", { class: "faint", style: "padding:6px 14px;font-size:calc(12px * var(--ts, 1))" }, "Average quality ", avgEl, ". Each slot's material quality sets that slot's stat effect."),
         el("div", { class: "grow" }),
         sec("PROCESSING", "04"),
         el("div", { class: "fab-kv" }, el("span", { class: "faint" }, "GET THE BLUEPRINT FROM"),
@@ -9022,7 +8994,7 @@ PAGES.blueprints = () => {
       el("div", { class: "fab-mats" }, b && (b.returns || []).length ? b.returns.map((r) => el("div", { class: "fab-mat row", style: "gap:10px" },
         el("b", { class: "grow ell" }, bpShort(r.name).toUpperCase()), el("span", { class: "mono faint" }, r.quantity_scu != null ? `${fmtScu(r.quantity_scu * qty)} SCU` : "—")))
         : el("div", { class: "faint" }, b ? "No returns listed." : "")),
-      el("div", { class: "faint", style: "padding:8px 14px;font-size:12px" }, "Returned materials go to the inventory you dismantle from."),
+      el("div", { class: "faint", style: "padding:8px 14px;font-size:calc(12px * var(--ts, 1))" }, "Returned materials go to the inventory you dismantle from."),
       el("div", { class: "grow" }), sec("PROCESSING", "05"),
       el("div", { class: "fab-kv" }, el("span", { class: "faint" }, "DISMANTLE TIME"), el("b", { class: "fab-big" }, b && b.dismantle ? (b.dismantle.time_label || bpFmtTime(b.dismantle.time_seconds)) : "—")),
       b && b.dismantle && b.dismantle.efficiency != null ? el("div", { class: "fab-kv" }, el("span", { class: "faint" }, "EFFICIENCY"), el("b", {}, `${Math.round(b.dismantle.efficiency * (b.dismantle.efficiency <= 1 ? 100 : 1))}%`)) : null,
@@ -9127,7 +9099,7 @@ PAGES.blueprints = () => {
         kids.push(wanted.length ? cards(wanted.slice(0, 8)) : el("div", { class: "bpl-empty" }, "Star a blueprint you're after and it shows up here, with the contracts that can give it."));
         kids.push(head(`Can craft now · ${craft.length}`, craft.length > 8 ? el("button", { class: "link", onclick: () => { BP.lf = "craft"; drawGrid(); } }, `See all ${craft.length}`) : null));
         kids.push(craft.length ? cards(craft.slice(0, 8)) : el("div", { class: "bpl-empty" }, S.inv ? "None of your owned blueprints have every material in your stored inventory." : "Open your inventory in the game so Bastion can see your materials."));
-        kids.push(head(`All blueprints · ${list.length}`, el("span", { class: "faint", style: "font-size:12.5px" }, `${list.filter((b) => b.owned).length} owned`)));
+        kids.push(head(`All blueprints · ${list.length}`, el("span", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, `${list.filter((b) => b.owned).length} owned`)));
         kids.push(list.length ? pagedCards(list.slice().sort((a, b) => a.name.localeCompare(b.name))) : el("div", { class: "bpl-empty" }, data.running ? "Downloading blueprints…" : "No blueprints yet. Press Refresh."));
       } else {
         const hits = list.filter((b) => inCat(b) && passes(b) && matches(b));
@@ -9139,7 +9111,7 @@ PAGES.blueprints = () => {
             bpRing(own, all.length, 44, 4), el("span", { class: "muted" }, el("b", { style: "color:var(--text)" }, String(own)), ` of ${all.length} owned · ${all.filter((b) => b.wanted).length} wanted`,
               BP.cat === "armor" || BP.cat === "clothing" ? ` · ${done} set${done === 1 ? "" : "s"} complete` : ""),
             el("span", { class: "grow" }),
-            BP.cat === "armor" || BP.cat === "clothing" ? el("label", { class: "row muted", style: "gap:6px;font-size:13px" }, "Group by",
+            BP.cat === "armor" || BP.cat === "clothing" ? el("label", { class: "row muted", style: "gap:6px;font-size:calc(13px * var(--ts, 1))" }, "Group by",
               el("select", { onchange: (e) => { BP.groupBy = e.target.value; drawGrid(); } }, [["set", "Set"], ["none", "Nothing"]].map(([v, l]) => el("option", { value: v, selected: BP.groupBy === v }, l)))) : null));
         }
         if (!hits.length) kids.push(el("div", { class: "bpl-empty" }, list.length ? "No blueprints match." : data.running ? "Downloading blueprints…" : "No blueprints yet. Press Refresh."));
@@ -9190,13 +9162,13 @@ PAGES.blueprints = () => {
       setKids(side,
         el("section", { class: "bpl-box bpl-sum" }, bpRing(own, list.length),
           el("div", {}, el("div", { class: "bpl-sum-n" }, String(own), el("small", {}, ` of ${list.length}`)),
-            el("div", { class: "muted", style: "font-size:12.5px;margin-top:4px" }, `${wanted.length} wanted · ${craft} you can craft now`))),
+            el("div", { class: "muted", style: "font-size:calc(12.5px * var(--ts, 1));margin-top:4px" }, `${wanted.length} wanted · ${craft} you can craft now`))),
         wanted.length ? el("section", { class: "bpl-box" }, el("div", { class: "fab-sec" }, el("span", {}, "// BEST CONTRACTS FOR YOUR WANTED"), el("span", { class: "faint" }, String(wanted.length))),
           el("div", { class: "bpl-box-in" }, top.length ? top.map((m) => el("div", { class: "bpl-li" },
             el("span", { class: "grow" }, el("b", {}, m.title), el("small", { class: "muted", title: m.items.join(", ") }, [m.where, m.items.length > 1 ? `${m.items.length} you want` : m.items[0]].filter(Boolean).join(" · "))),
             el("span", { class: "mono " + (m.items.length > 1 ? "pos" : "muted") }, "×" + m.items.length)))
             : el("div", { class: "faint", style: "padding:6px 0" }, pending.length ? `Looking up contracts for ${pending.length}…` : "The Wiki lists no contracts for these."),
-            el("div", { class: "faint", style: "font-size:11.5px;padding-top:6px" }, "Mission data from the Star Citizen Wiki."))) : null,
+            el("div", { class: "faint", style: "font-size:calc(11.5px * var(--ts, 1));padding-top:6px" }, "Mission data from the Star Citizen Wiki."))) : null,
         close.length ? el("section", { class: "bpl-box" }, el("div", { class: "fab-sec" }, el("span", {}, "// CLOSEST SETS"), el("span", {})),
           el("div", { class: "bpl-box-in" }, close.map(({ s, miss }) => el("button", { class: "bpl-li btn", onclick: () => { BP.cat = bpGroup(s.items[0].type, s.items[0].name); BP.lsel = miss[0].uuid; BP.lf = "all"; BP.query = ""; draw(); } },
             el("span", { class: "grow" }, el("b", {}, s.name), el("small", { class: "muted" }, "Missing " + miss.map((x) => (bpSlotOf(x.name) || {}).slot || x.name).join(", "))),
@@ -9218,22 +9190,22 @@ PAGES.blueprints = () => {
         el("div", { class: "fab-sec" }, el("span", {}, "// SELECTED"), el("button", { class: "link", "aria-label": "Close", onclick: () => { BP.lsel = null; draw(); } }, "✕")),
         el("div", { class: "bpl-box-in", style: "display:grid;gap:12px" },
           el("div", { class: "row", style: "gap:12px" }, bpThumb(b, 72),
-            el("div", {}, el("div", { class: "bpl-d-name" }, b.name), el("div", { class: "muted", style: "font-size:12px" },
+            el("div", {}, el("div", { class: "bpl-d-name" }, b.name), el("div", { class: "muted", style: "font-size:calc(12px * var(--ts, 1))" },
               [b.type, b.grade ? "Grade " + b.grade : "", (b.craft_time_label || "") && b.craft_time_label + " to craft"].filter(Boolean).join(" · ")))),
           el("div", { class: "row", style: "gap:6px;flex-wrap:wrap" },
             el("span", { class: "bpl-pill " + (b.owned ? "pos" : "") }, b.owned ? "Owned" : "Missing"),
-            b.owned ? el("span", { class: "faint", style: "font-size:12px" }, bpSource(b))
+            b.owned ? el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, bpSource(b))
               : el("button", { class: "bpl-pill btn" + (b.wanted ? " wanted" : ""), "aria-pressed": String(!!b.wanted), onclick: () => setWanted(b, !b.wanted) }, bpStar(!!b.wanted, 11), b.wanted ? "Wanted" : "Want it")),
           s && !b.owned && s.items.length - sOwn === 1 ? el("div", { class: "bpl-note" }, "The last piece of your ", el("b", {}, s.name), ` set (${sOwn} of ${s.items.length}).`)
-            : s ? el("div", { class: "muted", style: "font-size:12.5px" }, `Part of the ${s.name} set: you have ${sOwn} of ${s.items.length}.`) : null,
+            : s ? el("div", { class: "muted", style: "font-size:calc(12.5px * var(--ts, 1))" }, `Part of the ${s.name} set: you have ${sOwn} of ${s.items.length}.`) : null,
           can ? el("div", { class: "bpl-note" }, "Everything it needs is in your stored inventory.") : null,
           el("div", {}, el("div", { class: "bpl-d-h" }, "MATERIALS"),
             (b.ingredients || []).length ? b.ingredients.map((i) => { const h = bpHave(i.name); return el("div", { class: "bpl-li" },
               el("b", { class: "grow" }, bpShort(i.name)), el("span", { class: "mono" }, i.quantity_scu != null ? `${fmtScu(i.quantity_scu)} SCU` : i.quantity != null ? `×${i.quantity}` : ""),
-              el("span", { class: h.count ? "pos" : "warn", style: "font-size:12px;min-width:84px;text-align:right", title: h.places.join(", ") }, h.count ? `${h.count} stored` : "none stored")); })
+              el("span", { class: h.count ? "pos" : "warn", style: "font-size:calc(12px * var(--ts, 1));min-width:84px;text-align:right", title: h.places.join(", ") }, h.count ? `${h.count} stored` : "none stored")); })
               : el("div", { class: "faint" }, b.pending ? "Not known yet: the Star Citizen Wiki doesn't list this blueprint." : "None listed.")),
-          b.pending ? el("div", { class: "muted", style: "font-size:12.5px" }, "Game.log shows you received this. Its recipe, quality bonuses and contracts appear once the Wiki adds it, and Bastion links it up by name.")
-          : b.default ? el("div", { class: "muted", style: "font-size:12.5px" }, "Every player starts with this blueprint.")
+          b.pending ? el("div", { class: "muted", style: "font-size:calc(12.5px * var(--ts, 1))" }, "Game.log shows you received this. Its recipe, quality bonuses and contracts appear once the Wiki adds it, and Bastion links it up by name.")
+          : b.default ? el("div", { class: "muted", style: "font-size:calc(12.5px * var(--ts, 1))" }, "Every player starts with this blueprint.")
             : el("div", {}, el("div", { class: "bpl-d-h" }, ms.length ? `GET IT FROM · ${ms.length} CONTRACT${ms.length === 1 ? "" : "S"}` : "GET IT FROM"),
               ms.length ? ms.slice(0, 5).map((m) => el("div", { class: "bpl-li" }, el("span", { class: "grow" }, el("b", {}, m.title),
                 el("small", { class: "muted" }, [m.where, m.kind].filter(Boolean).join(" · "))), m.chance != null ? el("span", { class: "mono muted", title: "Chance this contract gives it" }, bpPct(m.chance)) : null))
@@ -9247,7 +9219,7 @@ PAGES.blueprints = () => {
     const caught = bpLocalGet("bpl-caught") === "1";
     const notice = !caught && data.logs_since ? el("div", { class: "bpl-catch" },
       el("div", { class: "grow" }, el("b", {}, "Got blueprints before " + new Date(data.logs_since).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" }) + "?"),
-        el("div", { class: "muted", style: "font-size:12.5px" }, "Bastion finds blueprints in your saved game logs, and those start then. Add older ones yourself: import a list, or switch on Quick mark and click the ones you have.")),
+        el("div", { class: "muted", style: "font-size:calc(12.5px * var(--ts, 1))" }, "Bastion finds blueprints in your saved game logs, and those start then. Add older ones yourself: import a list, or switch on Quick mark and click the ones you have.")),
       el("button", { class: "small", onclick: () => openBlueprintImport(() => PAGES.blueprints.redraw()) }, "Import a list"),
       el("button", { class: "small", onclick: () => { BP.quick = true; BP.lf = "missing"; draw(); } }, "Quick mark"),
       el("button", { class: "ghost small", onclick: () => { bpLocalSet("bpl-caught", "1"); draw(); } }, "I'm caught up")) : null;
@@ -9530,9 +9502,9 @@ PAGES.wikelo = () => {
           const p = wkProgress(c, stock);
           const missing = p.lines.filter((l) => !l.done);
           return el("div", { class: "card wk-gcard" },
-            el("div", { class: "row" }, el("div", { class: "grow", style: "min-width:0" }, el("b", { class: "ell", style: "display:block;font-size:17px" }, c.reward),
+            el("div", { class: "row" }, el("div", { class: "grow", style: "min-width:0" }, el("b", { class: "ell", style: "display:block;font-size:calc(17px * var(--ts, 1))" }, c.reward),
               el("small", { class: "faint" }, `Contract “${c.contract}” · turn in at any Wikelo Emporium`)),
-              el("div", { style: "text-align:right" }, el("b", { class: "mono", style: "font-size:20px" }, p.want ? p.pct + "%" : "—"), el("br"),
+              el("div", { style: "text-align:right" }, el("b", { class: "mono", style: "font-size:calc(20px * var(--ts, 1))" }, p.want ? p.pct + "%" : "—"), el("br"),
                 el("small", { class: "faint" }, p.ready ? "Ready to turn in" : `${p.got} of ${p.want} items`))),
             el("div", { class: "fab-bar wk-bar" }, el("span", { style: `width:${p.pct}%;background:${p.ready ? "var(--green)" : "var(--amber)"}` })),
             el("div", { class: "wk-tags" }, p.ready ? el("span", { class: "badge green" }, "✓ Everything is in your inventory")
@@ -9551,7 +9523,7 @@ PAGES.wikelo = () => {
             : el("div", { class: "faint" }, goals.length ? "Nothing left: every goal has what it needs." : "Add a goal to see one shopping list for all of them.")),
         el("div", { class: "card" }, el("h2", {}, "Heads-ups"),
           alert("pickup", "When I pick up an item on my list"), alert("ready", "When a goal is ready to turn in"), alert("land", "When I reach a Wikelo Emporium"),
-          el("div", { class: "faint", style: "font-size:12px;margin-top:6px" }, "From your inventory and Game.log, shown as a message in Bastion.")))));
+          el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:6px" }, "From your inventory and Game.log, shown as a message in Bastion.")))));
   }
   function draw() {
     if (S.page !== "wikelo") return;
@@ -9884,23 +9856,23 @@ PAGES.cargo = () => {
       el("label", { for: "cg-yaw" }, "TURN"), el("input", { id: "cg-yaw", type: "range", min: "0", max: "359", value: String(Math.round(CG.yaw)), oninput: (e) => { CG.yaw = Number(e.target.value); turn(); } }),
       el("label", { for: "cg-tilt" }, "TILT"), el("input", { id: "cg-tilt", type: "range", min: "15", max: "85", value: String(Math.round(CG.tilt)), oninput: (e) => { CG.tilt = Number(e.target.value); turn(); } }),
       el("button", { class: "fab-mini", title: "Reset turn, tilt and zoom (scroll in the view to zoom)", onclick: () => { CG.yaw = 35; CG.tilt = 58; CG.zoom = 1; drawMid(); } }, "RESET"));
-    const boxRows = CG.edit ? [el("div", { class: "cg-sizes faint", style: "font-size:12px" },
+    const boxRows = CG.edit ? [el("div", { class: "cg-sizes faint", style: "font-size:calc(12px * var(--ts, 1))" },
       "Click the floor or a cell's face to place · right-click or Shift-click to erase · drag to turn · scroll to zoom · Ctrl Z undoes")] : [
       el("div", { class: "cg-sizes" },
         el("button", { class: "fab-chip" + (CG.boxes ? " on" : ""), role: "switch", "aria-checked": String(CG.boxes), onclick: () => { CG.boxes = !CG.boxes; drawMid(); drawRight(); } }, "SHOW BOXES"),
         el("button", { class: "fab-chip" + (CG.tags ? " on" : ""), role: "switch", "aria-checked": String(CG.tags), title: "A tag over each grid with its letter and SCU",
           onclick: () => { CG.tags = !CG.tags; try { localStorage.setItem("bastion.cgTags", CG.tags ? "on" : "off"); } catch {} drawMid(); } }, "GRID SCU"),
-        el("span", { class: "faint", style: "font-size:12px;letter-spacing:.08em;margin-left:6px" }, "BOX SIZE"),
+        el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));letter-spacing:.08em;margin-left:6px" }, "BOX SIZE"),
         [1, 2, 4, 8, 16, 24, 32].map((n) => el("button", { class: "fab-chip mono" + (n === size && CG.boxes ? " on" : ""), disabled: !(mb && n <= mb), title: mb && n <= mb ? `${n} SCU box` : "Too big for this ship's grids",
           onclick: () => { CG.size = n; CG.boxes = true; drawMid(); drawRight(); } }, String(n)))),
       size && CG.boxes ? el("div", { class: "cg-sizes cg-max" },
-        el("span", { class: "faint", style: "font-size:12px;letter-spacing:.08em" }, "MAX BOXES"),
+        el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));letter-spacing:.08em" }, "MAX BOXES"),
         CG_SIZES.filter((n) => n <= size).map((n) => el("label", { class: "cg-lim", title: `Most ${n} SCU boxes to use. Blank = as many as fit.` },
           el("span", { class: "mono", style: `color:${CG_SHADE[n][1]}` }, String(n)),
           el("input", { type: "number", min: "0", max: "999", class: "cg-num", placeholder: "∞", "aria-label": `Most ${n} SCU boxes`, value: cgLimits()[n] ?? "",
             onchange: (e) => { const v = e.target.value.trim(); if (v === "") delete cgLimits()[n]; else cgLimits()[n] = Math.max(0, Math.min(999, Math.floor(Number(v) || 0))); drawScene(); drawRight(); } }))),
         el("button", { class: "fab-mini", onclick: () => { CG.limits[cgKey(CG.ship)] = {}; drawMid(); drawRight(); } }, "CLEAR"),
-        el("span", { class: "faint", style: "font-size:11px" }, "Blank = as many as fit. Set any max to mix sizes, biggest first.")) : null];
+        el("span", { class: "faint", style: "font-size:calc(11px * var(--ts, 1))" }, "Blank = as many as fit. Set any max to mix sizes, biggest first.")) : null];
     setKids(mid, sec(CG.edit ? title + " · BUILDING" : title, "02"), view, controls, ...boxRows);
     if (!loading) requestAnimationFrame(drawScene); else { setKids(stage); empty.hidden = false; setKids(empty, el("div", { class: "faint" }, "Loading the ship…")); }
   }
@@ -9971,11 +9943,11 @@ PAGES.cargo = () => {
     const sel = CG.draft[CG.agrid];
     setKids(right, sec("BUILDING GRIDS", "03"),
       el("div", { class: "cg-tiles" }, tile("BUILT", `${total} SCU`, d.ship.scu && total > d.ship.scu ? "neg" : ""), tile("SHIP", `${fmt(d.ship.scu || 0)} SCU`), tile("GRIDS", CG.draft.length || "—")),
-      ref ? el("div", { class: "faint", style: "padding:0 12px 8px;font-size:12px" }, `Wiki grid sizes (cells): ${ref}`) : null,
+      ref ? el("div", { class: "faint", style: "padding:0 12px 8px;font-size:calc(12px * var(--ts, 1))" }, `Wiki grid sizes (cells): ${ref}`) : null,
       el("div", { class: "cg-admin", style: "margin-top:0" },
         el("div", { class: "cg-btns", style: "margin-top:0" }, tool("add", "PLACE"), tool("erase", "ERASE (E)")),
-        el("div", { class: "cg-btns" }, el("span", { class: "faint", style: "font-size:12px" }, "BRUSH W × L × H"), bnum(0, "width"), el("span", { class: "faint" }, "×"), bnum(1, "length"), el("span", { class: "faint" }, "×"), bnum(2, "height")),
-        el("div", { class: "faint", style: "font-size:11px;margin-top:4px" }, "Brush 1 × 1 × 1 places a single SCU cell. Bigger brushes fill a block in one click.")),
+        el("div", { class: "cg-btns" }, el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, "BRUSH W × L × H"), bnum(0, "width"), el("span", { class: "faint" }, "×"), bnum(1, "length"), el("span", { class: "faint" }, "×"), bnum(2, "height")),
+        el("div", { class: "faint", style: "font-size:calc(11px * var(--ts, 1));margin-top:4px" }, "Brush 1 × 1 × 1 places a single SCU cell. Bigger brushes fill a block in one click.")),
       el("div", { class: "fab-mats", style: "flex:1" }, rows.length ? rows : el("div", { class: "faint" }, "No grids yet. Click the floor to place your first cell."),
         el("button", { class: "fab-mini", style: "margin-top:6px", onclick: () => { snapshot(); CG.draft.push({ name: "", cells: [] }); CG.agrid = CG.draft.length - 1; drawRight(); view.focus(); } }, "+ NEW GRID")),
       el("div", { class: "cg-admin" },
@@ -9984,7 +9956,7 @@ PAGES.cargo = () => {
           ["X−", "X+", "Y−", "Y+", "Z−", "Z+"].map((t, k) => el("button", { class: "fab-mini", onclick: () => move(...[[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]][k]) }, t)),
           el("button", { class: "fab-mini", onclick: rotate }, "TURN 90°"),
           el("button", { class: "fab-mini", onclick: () => { snapshot(); CG.draft.splice(CG.agrid, 1); CG.agrid = Math.max(0, Math.min(CG.agrid, CG.draft.length - 1)); drawScene(); drawRight(); } }, "DELETE GRID")) : null,
-        el("div", { class: "cg-btns" }, el("span", { class: "faint", style: "font-size:12px" }, "LARGEST BOX"), mbSel,
+        el("div", { class: "cg-btns" }, el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, "LARGEST BOX"), mbSel,
           el("button", { class: "fab-mini", onclick: undo }, "UNDO")),
         el("div", { class: "fab-btns", style: "padding:8px 0 0" },
           el("button", { onclick: () => { if (CG.undo.length && !confirmCancel()) return; CG.edit = false; CG.draft = null; CG.undo = []; drawMid(); drawRight(); } }, "CANCEL"),
@@ -10017,9 +9989,45 @@ PAGES.cargo = () => {
 };
 
 // ---------------------------------------------------------------------------
+// Size (Settings › Appearance › Size): interface zoom for the whole window and
+// text size on top of it. Every font size in Bastion is written as
+// calc(Npx * var(--ts, 1)), so text grows without changing the layout's grid.
+// ---------------------------------------------------------------------------
+const UI_ZOOM = { min: 0.7, max: 1.6 }, TEXT_SCALE = { min: 0.8, max: 1.6 };
+const clampTo = (v, r, d = 1) => { const n = +v; return Number.isFinite(n) && n > 0 ? Math.min(r.max, Math.max(r.min, n)) : d; };
+function applyTextScale(v) { document.documentElement.style.setProperty("--ts", String(clampTo(v, TEXT_SCALE))); }
+function applyUiZoom(v) { if (T) call("set_ui_zoom", { zoom: clampTo(v, UI_ZOOM) }).catch(() => {}); }
+function applyUiSize(s, tell) {
+  applyTextScale(s?.text_scale);
+  applyUiZoom(s?.ui_zoom);
+  if (tell && T) Promise.resolve(api.emit("bastion-ui-size", { text_scale: s?.text_scale })).catch(() => {});
+}
+// Ctrl + / Ctrl - / Ctrl 0: interface zoom, like a browser. Saved straight away.
+async function stepUiZoom(dir) {
+  try {
+    const s = await call("get_settings");
+    const cur = clampTo(s.ui_zoom, UI_ZOOM);
+    s.ui_zoom = dir === 0 ? 1 : Math.round(clampTo(cur + dir * 0.1, UI_ZOOM) * 100) / 100;
+    if (s.ui_zoom === cur && dir !== 0) return;
+    await call("save_settings", { settings: s }); S.settings = s;
+    applyUiZoom(s.ui_zoom);
+    toast(`Interface zoom ${Math.round(s.ui_zoom * 100)}%`, "good");
+    if (S.page === "settings") render();
+  } catch (e) { toast(String(e), "error"); }
+}
+addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  if (e.key === "=" || e.key === "+") { e.preventDefault(); stepUiZoom(1); }
+  else if (e.key === "-" || e.key === "_") { e.preventDefault(); stepUiZoom(-1); }
+  else if (e.key === "0") { e.preventDefault(); stepUiZoom(0); }
+});
+
+// ---------------------------------------------------------------------------
 // Boot
 // ---------------------------------------------------------------------------
 (async function boot() {
+  call("get_settings").then((st) => { S.settings = S.settings || st; applyUiSize(st); }).catch(() => {});
+  api.listen?.("bastion-ui-size", (e) => applyTextScale(e?.payload?.text_scale));
   if (REPORT) {
     // The bug report window: sign-in status (for "include my name"), then the form.
     await authRefresh().catch(() => {});
@@ -10059,12 +10067,8 @@ PAGES.cargo = () => {
   wireWindowButtons();
   wireTooltips();
   if ($("#sections")) showSection(SECTION_OF[S.page] || "pilot");
-  $("#popout-btn")?.addEventListener("click", () => api.invoke("toggle_mini").catch((e) => toast(String(e), "error")));
   $("#touch-btn")?.addEventListener("click", (e) => touchClick(e.currentTarget));
   $("#touch-btn")?.addEventListener("contextmenu", (e) => { e.preventDefault(); touchClick(e.currentTarget, true); });
-  $("#mini-open")?.addEventListener("click", () => api.invoke("show_main").catch(() => {}));
-  $("#mini-close")?.addEventListener("click", () => api.invoke("toggle_mini").catch(() => {}));
-  if (MINI) call("get_inventory").then((inv) => { S.inv = inv; }).catch(() => {});
   await api.listen("core", (e) => onCore(e.payload));
   await api.listen("auth-changed", (e) => authChanged(e.payload));
   if (!SIDE) {
@@ -10102,7 +10106,7 @@ PAGES.cargo = () => {
     setTimeout(() => api.invoke("touch_ready").catch(() => {}), 50);
     return;
   }
-  if (!MINI) {
+  {
     // Plain timer (the window is still hidden): close the start-up screen and show us.
     setTimeout(() => api.invoke("app_ready").catch(() => {}), 50);
     if (S.welcomePending) startTour({ first: true, after: () => showWhatsNew() });
@@ -10120,11 +10124,6 @@ PAGES.cargo = () => {
         });
       }).catch(() => {});
     }
-  }
-  if (MINI) {
-    // Plain timer: animation frames don't run while the window is still hidden.
-    setTimeout(() => api.invoke("mini_ready").catch(() => {}), 50);
-    return;
   }
   const recheck = async () => { const before = S.update?.available; await checkUpdate(); if (S.update?.available !== before) refresh(["dashboard"]); };
   recheck();
@@ -10170,13 +10169,13 @@ PAGES.session = () => {
       el("div", { class: "ses-stack" }, acts.map(([k, v]) => el("i", { title: `${k}: ${hm(v)}`, style: `width:${(v / total) * 100}%;background:${ACT_COLORS[k] || "var(--muted)"}` }))),
       acts.map(([k, v]) => el("div", { class: "ses-row" }, el("span", { class: "rt-dot", style: `background:${ACT_COLORS[k] || "var(--muted)"}` }), el("span", { class: "grow" }, k), el("b", { class: "mono" }, hm(v)), el("span", { class: "faint", style: "width:44px;text-align:right" }, Math.round((v / total) * 100) + "%"))),
     ] : el("div", { class: "faint", style: "line-height:1.5" }, se.live ? "Nothing yet. Bastion notes what you're doing every few seconds while you play." : "Start Star Citizen. Bastion notes what you're doing (flying, mining, salvage…) while you play."),
-    !newer ? el("div", { class: "faint", style: "font-size:12.5px" }, "Needs a newer game version (the PTU now). Live doesn't send this yet.") : null);
+    !newer ? el("div", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, "Needs a newer game version (the PTU now). Live doesn't send this yet.") : null);
   const P = SESS.perf, fpsMax = Math.max(60, ...P.map((x) => x.fps || 0));
   const avg = (k) => (P.length ? P.reduce((a, x) => a + (x[k] || 0), 0) / P.length : null);
   const low = P.length ? [...P].sort((a, b) => a.fps - b.fps)[Math.floor(P.length * 0.05)].fps : null;
   const fr = d ? [["Whole frame", d.frame_ms], ["Main thread", d.main_ms], ["Render thread", d.render_ms], ["GPU", d.gpu_ms]].filter(([, v]) => v > 0) : [];
   const slow = fr.filter(([k]) => k !== "Whole frame").sort((a, b) => b[1] - a[1])[0];
-  const tile = (k, v, sub, cls2) => el("div", {}, el("div", { class: "rt-k" }, k), el("div", { class: "rt-big " + (cls2 || "") }, v), sub ? el("div", { class: "faint", style: "font-size:12px" }, sub) : null);
+  const tile = (k, v, sub, cls2) => el("div", {}, el("div", { class: "rt-k" }, k), el("div", { class: "rt-big " + (cls2 || "") }, v), sub ? el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, sub) : null);
   const perfCard = el("div", { class: "card ses-col ses-perf" },
     el("div", { class: "row" }, el("span", { class: "rt-k grow" }, "Performance · last 10 minutes")),
     !d ? el("div", { class: "faint", style: "line-height:1.5" }, "Turn on ", el("b", {}, "Game Telemetry Debug Info"), " in Star Citizen (Options › Comms, FOIP, VR & Head Tracking) to see FPS, frame times, video memory, ping and the server here.") : [
@@ -10195,11 +10194,11 @@ PAGES.session = () => {
   const serverCard = el("div", { class: "card ses-col" },
     el("div", { class: "rt-k" }, "Server"),
     !d ? el("div", { class: "faint" }, "Also needs Game Telemetry Debug Info.") : [
-      el("b", { style: "font-size:17px" }, d.shard || "—"),
+      el("b", { style: "font-size:calc(17px * var(--ts, 1))" }, d.shard || "—"),
       el("div", { class: "ses-tiles two" },
         tile("Server FPS", d.server_fps ? Math.round(d.server_fps) : "—", d.server_fps && d.server_fps < 15 ? "slow server, not your PC" : "", d.server_fps && d.server_fps < 15 ? "warn" : ""),
         tile("Hitches", d.hitches != null ? Math.round(d.hitches) : "—", "")),
-      el("div", { class: "faint", style: "font-size:12.5px" }, "Only you see this. The game's telemetry stays on your PC.")]);
+      el("div", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, "Only you see this. The game's telemetry stays on your PC.")]);
   return el("div", { class: "rt" },
     el("div", {}, el("h1", { style: "margin:0" }, "Session"), el("div", { class: "faint" }, se.live ? "This session: " + fmtMins((Date.now() - new Date(se.started_at)) / 60e3) : "Not playing right now")),
     el("div", { class: "ses-grid" }, perfCard, actCard, serverCard));
@@ -10235,7 +10234,7 @@ PAGES.contracts = () => {
   const card = (c) => el("div", { class: "card ct-card" + (tracked && same(c.title, tracked.title) ? " tracked" : "") },
     el("div", { class: "row", style: "gap:6px;margin-bottom:2px" },
       tracked && same(c.title, tracked.title) ? el("span", { class: "badge blue" }, "Tracked in game") : null,
-      c.accepted_at ? el("span", { class: "faint", style: "font-size:12px" }, "Taken " + when(c.accepted_at)) : null),
+      c.accepted_at ? el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, "Taken " + when(c.accepted_at)) : null),
     contractSec(c, true));
   return el("div", { class: "rt" },
     el("div", {}, el("h1", { style: "margin:0" }, "Contracts"),
@@ -10250,7 +10249,7 @@ PAGES.contracts = () => {
         (d.finished || []).length ? el("div", { class: "card flush" }, (d.finished || []).map((f) => {
           const r = /complete/i.test(f.how) ? reward(f.title) : null;
           return el("div", { class: "ct-done" },
-            el("div", { class: "grow" }, el("b", {}, f.title), el("div", { class: "faint", style: "font-size:12px" }, when(f.at))),
+            el("div", { class: "grow" }, el("b", {}, f.title), el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, when(f.at))),
             r != null ? el("span", { class: "mono", style: "color:var(--green)" }, "+" + fmt(r)) : null,
             el("span", { class: "badge " + howCls(f.how) }, f.how));
         })) : el("div", { class: "card faint" }, "Completed, failed and abandoned contracts show here."))));
@@ -10293,7 +10292,7 @@ function openAccountMenu(anchor) {
   if (!a) return;
   const r = anchor.getBoundingClientRect();
   const pop = el("div", { class: "acc-pop card", role: "menu", style: `left:${Math.max(8, r.left)}px;bottom:${window.innerHeight - r.top + 6}px` },
-    el("div", { class: "faint", style: "font-size:11px;letter-spacing:.08em;padding:2px 8px 6px" }, "RSI ACCOUNT"),
+    el("div", { class: "faint", style: "font-size:calc(11px * var(--ts, 1));letter-spacing:.08em;padding:2px 8px 6px" }, "RSI ACCOUNT"),
     accList(a).map((h) => {
       const on = (a.showing || "").toLowerCase() === h.toLowerCase();
       const inGame = (a.in_game || "").toLowerCase() === h.toLowerCase();
