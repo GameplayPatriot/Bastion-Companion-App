@@ -1419,7 +1419,7 @@ pub fn run() {
             // without reopening it afterwards.
             if let tauri::RunEvent::Exit = event {
                 // Show friends and org members that you've gone at once,
-                // rather than "online" for the next 10 minutes. Sends no place;
+                // rather than "online" for the next few minutes. Sends no place;
                 // the server only stores it if you share your status.
                 if let Some(auth) = app.try_state::<Arc<auth::Auth>>() {
                     let auth = auth.inner().clone();
