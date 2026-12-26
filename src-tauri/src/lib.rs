@@ -890,6 +890,21 @@ async fn toggle_mini(app: tauri::AppHandle) -> Res<()> {
 }
 
 /// Report a bug opens in its own window (or comes to the front if it's open).
+/// Interface zoom for every Bastion window except the overlay and the
+/// start-up screen (Settings › Appearance › Size). 1.0 = 100%.
+#[tauri::command]
+async fn set_ui_zoom(app: tauri::AppHandle, zoom: f64) -> Res<()> {
+    use tauri::Manager;
+    let z = if zoom.is_finite() { zoom.clamp(0.7, 1.6) } else { 1.0 };
+    for (label, w) in app.webview_windows() {
+        if label == windows::OVERLAY || label == "splash" {
+            continue;
+        }
+        let _ = w.set_zoom(z);
+    }
+    Ok(())
+}
+
 #[tauri::command]
 async fn open_report_window(app: tauri::AppHandle) -> Res<()> {
     windows::open_report(&app)
@@ -1274,6 +1289,7 @@ pub fn run() {
             open_logs_folder,
             toggle_mini,
             open_report_window,
+            set_ui_zoom,
             list_monitors,
             set_touch_settings,
             set_touch,
