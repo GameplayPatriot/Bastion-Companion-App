@@ -424,9 +424,15 @@ pub fn dock_place(app: &AppHandle, size: Option<DockSize>) {
     if let Some(sz) = size {
         *DOCK_SIZE.lock().unwrap() = Some(sz);
     }
-    let Some(sz) = *DOCK_SIZE.lock().unwrap() else { return };
-    let (Some(w), Some(m)) = (app.get_webview_window(DOCK), dock_monitor(app)) else { return };
     let d = engine(app).settings().dock;
+    // Before the page has said how big it is, place a bar of three rings, so
+    // the window is never shown where Windows puts it (the top-left corner).
+    let sz = DOCK_SIZE.lock().unwrap().unwrap_or(if d.edge == "top" || d.edge == "bottom" {
+        DockSize { w: 230.0, h: 76.0, bar: 222.0, off: 4.0 }
+    } else {
+        DockSize { w: 70.0, h: 232.0, bar: 222.0, off: 4.0 }
+    });
+    let (Some(w), Some(m)) = (app.get_webview_window(DOCK), dock_monitor(app)) else { return };
     let sc = m.scale_factor();
     let (p, s) = (*m.position(), *m.size());
     let px = |v: f64| (v.max(0.0) * sc).round() as i32;
@@ -485,7 +491,9 @@ pub fn set_dock(app: &AppHandle, on: bool) -> Result<(), String> {
         })?;
     if let Some(w) = app.get_webview_window(DOCK) {
         let _ = w.set_focusable(false);
+        let _ = w.set_zoom(1.0);
     }
+    dock_place(app, None);
     crate::icon::apply(app);
     // Safety net: show it even if the page never reports in.
     let app = app.clone();
@@ -509,6 +517,33 @@ pub fn dock_ready(app: &AppHandle) {
     let _ = w.show();
     let _ = w.set_focusable(false);
     let _ = app.emit("dock-changed", true);
+}
+
+/// Runs every second. Games can end up above other always-on-top windows when
+/// they start, load or come back from alt-tab, so while Star Citizen is in front
+/// the dock takes the top spot again (as the overlay does when it shows).
+pub fn dock_tick(app: &AppHandle) {
+    let Some(w) = app.get_webview_window(DOCK) else { return };
+    if !w.is_visible().unwrap_or(false) || !engine(app).settings().dock.on_top || !game_in_front() {
+        return;
+    }
+    raise_topmost(&w);
+}
+
+#[cfg(windows)]
+fn raise_topmost(w: &tauri::WebviewWindow) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE};
+    if let Ok(h) = w.hwnd() {
+        // Only the stacking order changes: no move, no resize, no focus.
+        unsafe {
+            SetWindowPos(h.0 as _, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn raise_topmost(w: &tauri::WebviewWindow) {
+    let _ = w.set_always_on_top(true);
 }
 
 /// Let the dock take keyboard input (for its search box), or give it back to the game.

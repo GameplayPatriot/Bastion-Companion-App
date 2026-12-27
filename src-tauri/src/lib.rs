@@ -942,14 +942,15 @@ fn overlay_hotkey_problem() -> Option<String> {
 
 
 /// Report a bug opens in its own window (or comes to the front if it's open).
-/// Interface zoom for every Bastion window except the overlay and the
-/// start-up screen (Settings › Appearance › Size). 1.0 = 100%.
+/// Interface zoom for every Bastion window except the overlay, the ring dock
+/// and the start-up screen (Settings › Appearance › Size). 1.0 = 100%. The
+/// dock sizes its window from its own page; zooming it would clip it.
 #[tauri::command]
 async fn set_ui_zoom(app: tauri::AppHandle, zoom: f64) -> Res<()> {
     use tauri::Manager;
     let z = if zoom.is_finite() { zoom.clamp(0.7, 1.6) } else { 1.0 };
     for (label, w) in app.webview_windows() {
-        if label == windows::OVERLAY || label == "splash" {
+        if label == windows::OVERLAY || label == windows::DOCK || label == "splash" {
             continue;
         }
         let _ = w.set_zoom(z);
@@ -1258,6 +1259,7 @@ pub fn run() {
                     let mut n: u64 = 0;
                     loop {
                         windows::overlay_tick(&h);
+                        windows::dock_tick(&h);
                         // The AFK warning checks every 5 seconds.
                         if n % 5 == 0 {
                             windows::afk_tick(&h);

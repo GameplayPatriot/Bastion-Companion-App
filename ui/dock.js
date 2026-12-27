@@ -361,8 +361,10 @@ function dkPaint(force) {
 }
 
 // Tell the window how big to be, and where the bar sits in it.
+// (A timer, not requestAnimationFrame: a hidden window draws no frames, and
+// the dock is still hidden when it first needs to say its size.)
 function dkReportSize() {
-  requestAnimationFrame(() => {
+  setTimeout(() => {
     const root = DK.root, bar = root?.querySelector(".dk-bar-wrap");
     if (!root || !bar) return;
     const horiz = DK.set?.edge === "top" || DK.set?.edge === "bottom";
@@ -371,7 +373,7 @@ function dkReportSize() {
     if (key === DK.lastSize) return;
     DK.lastSize = key;
     api.invoke("dock_layout", { size }).catch(() => {});
-  });
+  }, 0);
 }
 
 function dockView() {

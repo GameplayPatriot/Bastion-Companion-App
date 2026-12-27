@@ -93,7 +93,10 @@ body.preview { background: #04060b radial-gradient(circle at 22% 118%, #1b2a3a 0
 .ov-perf { position: fixed; left: 12px; top: 12px; display: flex; gap: 12px; padding: 5px 10px; border-radius: 7px; background: var(--panel); border: 1px solid var(--edge);
   font: 600 calc(12px * var(--s)) var(--mono); color: var(--muted); }
 .ov-perf .bad { color: var(--amber); }
-.ov-qt[hidden], .ov-perf[hidden] { display: none; }
+/* Anything hidden stays hidden. The session bar's class gives it display:flex,
+   which beat the hidden attribute: with the bar off it sat empty, with no
+   corner class, as a small pill in the top-left corner of the screen. */
+[hidden], .ov-bar[hidden], .ov-qt[hidden], .ov-perf[hidden] { display: none !important; }
 .ov-qlive { animation: none; }
 .ov-qtrack { height: 4px; margin-top: 6px; border-radius: 2px; background: rgba(255,255,255,.1); overflow: hidden; }
 .ov-qtrack > div { height: 100%; background: #c58bf2; transition: width .4s linear; }
