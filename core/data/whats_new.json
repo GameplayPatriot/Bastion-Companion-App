@@ -1,4 +1,9 @@
 {
+  "0.4.4-beta.3": [
+    "Fixed: the small empty box in the top-left corner of the screen from the in-game overlay. With the session bar off (or nothing on it yet), the bar was meant to be hidden but still drew as an empty pill in the corner",
+    "Fixed: the ring dock could end up hidden behind Star Citizen when the game started, loaded or came back from alt-tab. While the game is in front, the dock now takes the top spot again every second, without taking focus",
+    "The ring dock is now placed on its edge before it appears, and interface zoom (Settings › Appearance › Size) no longer changes it: above 100% it could cut off the rings"
+  ],
   "0.4.4-beta.2": [
     "New: the ring dock, a slim bar of ring icons that sits on the edge of your screen over the game (Alt+Shift+P, the tray menu, or Settings › Window & touch screen). Each ring is a small gauge with its number underneath: quantum countdown, contract steps, refinery jobs and hydrogen. Click a ring and just that section opens beside the bar; click it again or ✕ to fold it away",
     "Rings with nothing to show fold away, so the bar gets shorter: no contract, no refinery jobs, not in a ship. Search, Alerts and Settings always stay. Turn on Keep empty rings to keep them all in place, dimmed",
