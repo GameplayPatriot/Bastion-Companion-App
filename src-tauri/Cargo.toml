@@ -1,6 +1,6 @@
 [package]
 name = "pi-companion"
-version = "0.4.4-beta.3"
+version = "0.4.4-beta.4"
 description = "Bastion: a Star Citizen companion"
 edition = "2021"
 
@@ -23,6 +23,7 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 tokio = { version = "1", features = ["net", "io-util", "time", "sync", "macros", "rt-multi-thread"] }
 sha2 = "0.11"
 base64 = "0.22"
+png = "0.18"
 getrandom = "0.3"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 tauri-plugin-notification = "2"
@@ -33,4 +34,6 @@ tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_SystemInformation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_Security_Credentials"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_SystemInformation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_Security_Credentials", "Win32_Graphics_Gdi", "Win32_System_Com"] }
+# RS scanning: Windows' built-in text recognition reads the scan window.
+windows = { version = "0.62", features = ["Foundation", "Graphics_Imaging", "Media_Ocr", "Security_Cryptography", "Storage_Streams"] }

@@ -1,0 +1,323 @@
+//! RS scanning: the scan window.
+//!
+//! The player puts a frame over the HUD's signature readout once (per screen
+//! size). While their seat is in Scanning and the ship is in NAV or SCM,
+//! Bastion copies just that small rectangle of the screen a couple of times a
+//! second and reads the digits with Windows' built-in text recognition
+//! (Windows.Media.Ocr). Nothing else on screen is captured, nothing touches
+//! the game's process or memory, and nothing is sent anywhere: the number goes
+//! to `Engine::rs_scan`. Windows only; elsewhere these calls say so.
+
+use pi_core::engine::Engine;
+use pi_core::settings::ScanRegion;
+use std::sync::{Arc, Mutex};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+
+pub const PICK: &str = "rspick";
+
+/// A still of one display, for picking the scan window. Only kept while the
+/// picker is open.
+struct Still {
+    key: String,
+    w: u32,
+    h: u32,
+    /// Top-down BGRA.
+    bgra: Vec<u8>,
+}
+
+static STILL: Mutex<Option<Still>> = Mutex::new(None);
+
+fn engine(app: &AppHandle) -> Arc<Engine> {
+    app.state::<Arc<Engine>>().inner().clone()
+}
+
+/// "<display id>@<width>x<height>": a scan window belongs to one display at one size.
+pub fn monitor_key(m: &tauri::Monitor) -> String {
+    format!("{}@{}x{}", crate::windows::monitor_id(m), m.size().width, m.size().height)
+}
+
+// ---------------------------------------------------------------------------
+// Screen copy and text recognition (Windows)
+// ---------------------------------------------------------------------------
+
+#[cfg(windows)]
+mod win {
+    use windows_sys::Win32::Graphics::Gdi::*;
+
+    /// Copy a rectangle of the screen (virtual-screen pixels) as top-down BGRA.
+    pub fn capture(x: i32, y: i32, w: u32, h: u32) -> Result<Vec<u8>, String> {
+        if w == 0 || h == 0 || w > 10000 || h > 10000 {
+            return Err("Bad size".into());
+        }
+        unsafe {
+            let screen = GetDC(std::ptr::null_mut());
+            if screen.is_null() {
+                return Err("Couldn't read the screen".into());
+            }
+            let mem = CreateCompatibleDC(screen);
+            let bmp = CreateCompatibleBitmap(screen, w as i32, h as i32);
+            let old = SelectObject(mem, bmp as _);
+            let ok = BitBlt(mem, 0, 0, w as i32, h as i32, screen, x, y, SRCCOPY | CAPTUREBLT) != 0;
+            let mut out = vec![0u8; (w * h * 4) as usize];
+            let mut info: BITMAPINFO = std::mem::zeroed();
+            info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+            info.bmiHeader.biWidth = w as i32;
+            info.bmiHeader.biHeight = -(h as i32); // top-down
+            info.bmiHeader.biPlanes = 1;
+            info.bmiHeader.biBitCount = 32;
+            info.bmiHeader.biCompression = BI_RGB;
+            let lines = if ok { GetDIBits(mem, bmp, 0, h, out.as_mut_ptr() as _, &mut info, DIB_RGB_COLORS) } else { 0 };
+            SelectObject(mem, old);
+            DeleteObject(bmp as _);
+            DeleteDC(mem);
+            ReleaseDC(std::ptr::null_mut(), screen);
+            if lines == 0 {
+                return Err("Couldn't read the screen".into());
+            }
+            Ok(out)
+        }
+    }
+
+    /// Read the text in a BGRA picture with Windows' own OCR.
+    pub fn ocr(w: u32, h: u32, bgra: &[u8]) -> Result<String, String> {
+        use ::windows::Graphics::Imaging::{BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap};
+        use ::windows::Media::Ocr::OcrEngine;
+        use ::windows::Security::Cryptography::CryptographicBuffer;
+        let e = |x: ::windows::core::Error| x.message().to_string();
+        // WinRT needs COM on this thread (already set up is fine).
+        unsafe {
+            windows_sys::Win32::System::Com::CoInitializeEx(std::ptr::null(), windows_sys::Win32::System::Com::COINIT_MULTITHREADED as u32);
+        }
+        let buf = CryptographicBuffer::CreateFromByteArray(bgra).map_err(e)?;
+        let bmp = SoftwareBitmap::CreateCopyWithAlphaFromBuffer(&buf, BitmapPixelFormat::Bgra8, w as i32, h as i32, BitmapAlphaMode::Ignore).map_err(e)?;
+        let engine = OcrEngine::TryCreateFromUserProfileLanguages().map_err(|_| "Windows text recognition isn't available. Add a language with text recognition in Windows Settings › Time & language › Language.".to_string())?;
+        let res = engine.RecognizeAsync(&bmp).map_err(e)?.join().map_err(e)?;
+        Ok(res.Text().map_err(e)?.to_string())
+    }
+}
+
+/// Make small HUD digits easier to read: grey, dark text on light, 3× bigger.
+fn prepare(w: u32, h: u32, bgra: &[u8]) -> (u32, u32, Vec<u8>) {
+    let k = 3u32;
+    let (nw, nh) = (w * k, h * k);
+    let mut out = vec![255u8; (nw * nh * 4) as usize];
+    for y in 0..nh {
+        for x in 0..nw {
+            let i = (((y / k) * w + (x / k)) * 4) as usize;
+            let (b, g, r) = (bgra[i] as u32, bgra[i + 1] as u32, bgra[i + 2] as u32);
+            let lum = (r * 3 + g * 6 + b) / 10;
+            let v = 255 - lum.min(255) as u8;
+            let o = ((y * nw + x) * 4) as usize;
+            out[o] = v;
+            out[o + 1] = v;
+            out[o + 2] = v;
+            out[o + 3] = 255;
+        }
+    }
+    (nw, nh, out)
+}
+
+#[cfg(windows)]
+fn read_pixels(w: u32, h: u32, bgra: &[u8]) -> Result<String, String> {
+    let (nw, nh, p) = prepare(w, h, bgra);
+    win::ocr(nw, nh, &p)
+}
+
+#[cfg(not(windows))]
+fn read_pixels(w: u32, h: u32, bgra: &[u8]) -> Result<String, String> {
+    let _ = prepare(w, h, bgra);
+    Err("The scan window works on Windows only".into())
+}
+
+#[cfg(windows)]
+fn capture(x: i32, y: i32, w: u32, h: u32) -> Result<Vec<u8>, String> {
+    win::capture(x, y, w, h)
+}
+
+#[cfg(not(windows))]
+fn capture(_x: i32, _y: i32, _w: u32, _h: u32) -> Result<Vec<u8>, String> {
+    Err("The scan window works on Windows only".into())
+}
+
+// ---------------------------------------------------------------------------
+// Picking the scan window
+// ---------------------------------------------------------------------------
+
+fn pick_monitor(app: &AppHandle, id: &str) -> Option<tauri::Monitor> {
+    let all = app.available_monitors().ok()?;
+    if !id.is_empty() {
+        if let Some(m) = all.iter().find(|m| crate::windows::monitor_id(m) == id) {
+            return Some(m.clone());
+        }
+    }
+    app.primary_monitor().ok().flatten().or_else(|| all.into_iter().next())
+}
+
+/// Take a still of a display and open the picker over it.
+pub fn pick_start(app: &AppHandle, monitor: &str) -> Result<(), String> {
+    let m = pick_monitor(app, monitor).ok_or("No display found")?;
+    let (p, s) = (*m.position(), *m.size());
+    let bgra = capture(p.x, p.y, s.width, s.height)?;
+    *STILL.lock().unwrap() = Some(Still { key: monitor_key(&m), w: s.width, h: s.height, bgra });
+    if let Some(w) = app.get_webview_window(PICK) {
+        let _ = w.close();
+    }
+    let sc = m.scale_factor();
+    WebviewWindowBuilder::new(app, PICK, WebviewUrl::App("rspick.html".into()))
+        .title("Bastion – Pick the scan window")
+        .decorations(false)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .position(p.x as f64 / sc, p.y as f64 / sc)
+        .inner_size(s.width as f64 / sc, s.height as f64 / sc)
+        .focused(true)
+        .build()
+        .map_err(|e| format!("Couldn't open the picker: {e}"))?;
+    Ok(())
+}
+
+/// The still as a PNG data URL, its size, and the scan window saved for it.
+pub fn pick_image(app: &AppHandle) -> Result<serde_json::Value, String> {
+    let g = STILL.lock().unwrap();
+    let st = g.as_ref().ok_or("The picture is gone: open the picker again")?;
+    let mut rgba = st.bgra.clone();
+    for px in rgba.chunks_exact_mut(4) {
+        px.swap(0, 2);
+        px[3] = 255;
+    }
+    let mut png_bytes = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut png_bytes, st.w, st.h);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.set_compression(png::Compression::Fast);
+        let mut wr = enc.write_header().map_err(|e| e.to_string())?;
+        wr.write_image_data(&rgba).map_err(|e| e.to_string())?;
+    }
+    use base64::Engine as _;
+    let url = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&png_bytes));
+    let saved = engine(app).settings().rs_scan.regions.get(&st.key).copied();
+    Ok(serde_json::json!({ "url": url, "w": st.w, "h": st.h, "region": saved }))
+}
+
+fn crop(st: &Still, r: &ScanRegion) -> Option<(u32, u32, Vec<u8>)> {
+    let (x, y) = (r.x.max(0) as u32, r.y.max(0) as u32);
+    if x >= st.w || y >= st.h {
+        return None;
+    }
+    let (w, h) = (r.w.min(st.w - x), r.h.min(st.h - y));
+    let mut out = Vec::with_capacity((w * h * 4) as usize);
+    for row in y..y + h {
+        let a = ((row * st.w + x) * 4) as usize;
+        out.extend_from_slice(&st.bgra[a..a + (w * 4) as usize]);
+    }
+    Some((w, h, out))
+}
+
+/// What Bastion reads in a frame on the still (the picker's live preview).
+pub fn pick_read(region: ScanRegion) -> serde_json::Value {
+    let g = STILL.lock().unwrap();
+    let Some(st) = g.as_ref() else { return serde_json::json!({ "error": "No picture" }) };
+    let Some((w, h, px)) = crop(st, &region) else { return serde_json::json!({ "error": "The frame is off the screen" }) };
+    drop(g);
+    match read_pixels(w, h, &px) {
+        Ok(text) => serde_json::json!({ "text": text.trim(), "value": pi_core::rs::digits(&text) }),
+        Err(e) => serde_json::json!({ "error": e }),
+    }
+}
+
+/// Save the frame for this display and size, and close the picker.
+pub fn pick_save(app: &AppHandle, region: ScanRegion) -> Result<(), String> {
+    let key = STILL.lock().unwrap().take().map(|s| s.key).ok_or("The picture is gone: open the picker again")?;
+    let e = engine(app);
+    let mut s = e.settings();
+    s.rs_scan.regions.insert(key, region);
+    s.rs_scan.read_screen = true;
+    e.save_settings(s).map_err(|e| e.to_string())?;
+    let _ = app.emit("rs-region-saved", ());
+    if let Some(w) = app.get_webview_window(PICK) {
+        let _ = w.close();
+    }
+    Ok(())
+}
+
+pub fn pick_cancel(app: &AppHandle) {
+    *STILL.lock().unwrap() = None;
+    if let Some(w) = app.get_webview_window(PICK) {
+        let _ = w.close();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Reading while you scan
+// ---------------------------------------------------------------------------
+
+/// Runs for the life of the app: twice a second, and only while scanning in
+/// NAV or SCM with the scan window on, read the saved frame.
+pub fn start(app: AppHandle) {
+    std::thread::Builder::new()
+        .name("rs-scan".into())
+        .spawn(move || {
+            let (mut last_seen, mut last_sent, mut sent_at) = (None::<u32>, None::<u32>, std::time::Instant::now());
+            let (mut scanning_since, mut read_any, mut warned) = (None::<std::time::Instant>, false, false);
+            loop {
+                std::thread::sleep(std::time::Duration::from_millis(500));
+                let e = engine(&app);
+                let rs = e.settings().rs_scan;
+                if !rs.read_screen || rs.regions.is_empty() || !e.rs_scanning() {
+                    scanning_since = None;
+                    last_seen = None;
+                    continue;
+                }
+                let since = *scanning_since.get_or_insert_with(|| {
+                    read_any = false;
+                    warned = false;
+                    std::time::Instant::now()
+                });
+                // The display whose size has a saved frame.
+                let Ok(mons) = app.available_monitors() else { continue };
+                let Some((m, r)) = mons.iter().find_map(|m| rs.regions.get(&monitor_key(m)).map(|r| (m.clone(), *r))) else {
+                    if !warned && since.elapsed().as_secs() > 20 {
+                        warned = true;
+                        e.rs_unreadable();
+                    }
+                    continue;
+                };
+                let p = *m.position();
+                let value = capture(p.x + r.x, p.y + r.y, r.w, r.h).and_then(|px| read_pixels(r.w, r.h, &px)).ok().and_then(|t| pi_core::rs::digits(&t));
+                match value {
+                    Some(v) => {
+                        read_any = true;
+                        // The same number twice in a row, and new (or a while since): a scan.
+                        if last_seen == Some(v) && (last_sent != Some(v) || sent_at.elapsed().as_secs() > 30) {
+                            last_sent = Some(v);
+                            sent_at = std::time::Instant::now();
+                            e.rs_scan(v, "screen");
+                        }
+                        last_seen = Some(v);
+                    }
+                    None => {
+                        last_seen = None;
+                        if !read_any && !warned && since.elapsed().as_secs() > 45 {
+                            warned = true;
+                            e.rs_unreadable();
+                        }
+                    }
+                }
+            }
+        })
+        .ok();
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn makes_text_dark_on_light_and_bigger() {
+        let px = [255u8, 255, 255, 255, 0, 0, 0, 255]; // a white and a black pixel
+        let (w, h, out) = super::prepare(2, 1, &px);
+        assert_eq!((w, h), (6, 3));
+        assert_eq!(out[0], 0, "white text turns black");
+        assert_eq!(out[3 * 4], 255, "black background turns white");
+    }
+}

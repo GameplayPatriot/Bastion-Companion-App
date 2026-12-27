@@ -146,7 +146,7 @@ const mockShare = { presence: true, fleet: true, stats: true };
   }
   // Newer telemetry (PTU): add ?newer to the demo address to see it.
   if (mq.has("newer")) Object.assign(snapshot, {
-    location_source: "telemetry", crime_stat: 1, doing: "Mining",
+    location_source: "telemetry", crime_stat: 1, doing: mq.has("scanning") ? "Scanning" : "Mining",
     contract: { id: "c1", title: "Covalex: Hurston to ArcCorp", giver: "Covalex Shipping", objective: "Deliver Agricium to Baijini Point", done: 2, total: 4, ends_at: now + 102 * 60e3 },
     ship: { shields: 0.82, faces: [1, 0.9, 0.35, 0.95], hull: 0.64, mode: "SCM", spooled: true,
       quantum: { state: "Traveling", spool: 1, calibration: 1, destination: "ARC-L1 Wide Forest Station", eta_s: 42, left_m: 9.8e9 }, hydrogen: 0.72, quantum_fuel: 0.58, speed: 0, landed: false },
@@ -190,7 +190,28 @@ const mockShare = { presence: true, fleet: true, stats: true };
       "anvil arrow": { name: "Anvil Arrow", place: ["Stanton", "Hurston", "Lorville"], state: "destroyed", at: iso(26 * 3600e3) },
     },
   };
-  const settings = { dock: { open_at_start: false, hotkey: "Alt+Shift+P", edge: mq.get("edge") || "right", align: mq.get("align") || "center", monitor: "", see_through: mq.has("seethrough"), opacity: 90, hints: true, keep_empty: false, auto_open: true, on_top: true },
+  const mockSigs = [["Aluminum (Ore)", 4285], ["Aslarite (Raw)", 3840], ["Beryl (Raw)", 3540], ["Copper (Ore)", 4240], ["Iron (Ore)", 4270], ["Quantainium (Raw)", 3170], ["Raw Ice", 4300], ["Raw Silicon", 4255], ["Titanium (Ore)", 3855]]
+    .map(([name, signature]) => ({ name, signature, kind: "ship", min: 2, max: 6 })).concat([["Debris (C2)", 2400], ["Debris (890)", 3000]].map(([name, signature]) => ({ name, signature, kind: "salvage", min: null, max: null })));
+  const mockShort = (n) => { const x = n.split(" (")[0]; return x.startsWith("Raw ") ? x.slice(4) : x; };
+  const mockRs = (value) => {
+    const tol = settings.rs_scan.tolerance || 0, c = [];
+    mockSigs.forEach((s) => { const n = Math.max(1, Math.min(40, Math.round(value / s.signature))); [n - 1, n, n + 1].filter((k) => k >= 1).forEach((k) => c.push({ d: Math.abs(s.signature * k - value), s, k })); });
+    c.sort((a, b) => a.d - b.d || a.k - b.k);
+    const item = ({ d, s, k }) => ({ name: s.name, short: mockShort(s.name), kind: s.kind, rocks: k, each: s.signature, total: s.signature * k, off: s.signature * k - value, exact: d === 0 });
+    const best = c[0] && c[0].d <= Math.round(value * Math.min(tol, 0.02)) ? item(c[0]) : null;
+    return { value, best, others: c.slice(best ? 1 : 0, (best ? 1 : 0) + 3).map(item), known: mockSigs.length };
+  };
+  const mockRsLog = [];
+  const mockRsScan = (value, source) => {
+    const result = mockRs(value), at = Math.floor(Date.now() / 1000), r = settings.rs_scan;
+    mockRsLog.unshift({ at, value, source, place: "Stanton IV", best: result.best });
+    emit({ kind: "rs_scan", value, source, result, show: { overlay: r.to_overlay, dock: r.to_dock, touch: r.to_touch, app: r.to_app, hold_s: r.hold_s }, at });
+    return result;
+  };
+  window.__mockScan = (v) => mockRsScan(v, "screen");
+  if (mq.has("scanning")) setTimeout(() => window.__mockScan(17080), 2500);
+  const settings = { rs_scan: { read_screen: false, regions: {}, tolerance: 0, to_overlay: true, to_dock: true, to_touch: true, to_app: true, hold_s: 10 },
+    dock: { open_at_start: false, hotkey: "Alt+Shift+P", edge: mq.get("edge") || "right", align: mq.get("align") || "center", monitor: "", see_through: mq.has("seethrough"), opacity: 90, hints: true, keep_empty: false, auto_open: true, on_top: true },
     touch: { monitor: "", monitor_size: "", auto_open: false, close_with_game: false, hotkey: "Alt+Shift+T" }, handle: mq.has("alts") ? "PatriotPilot" : "", alt_handles: mq.has("alts") ? ["PatriotHauler", "PatriotMiner"] : [], account: "",
     update_auto_download: true, update_install_on_close: true, update_channel: "stable",
     sounds: { on: true, volume: 60, style: "holo", idle: true, goal: true, pickup: true, friend: true, blueprint: true, ui: true },
@@ -644,6 +665,24 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     refinery_jobs: () => (mq.has("jobs") ? [
       { id: "j1", terminal: "CRU-L1", summary: "Agricium", minutes: 40, started_at: Date.now() / 1000 - 45 * 60 },
       { id: "j2", terminal: "ARC-L1", summary: "Quantanium", minutes: 180, started_at: Date.now() / 1000 - 70 * 60 }] : []),
+    // RS scanning: signature values like the Star Citizen Wiki's, and a scan log.
+    // ?scanning puts your seat in Scanning; window.__mockScan(17080) sends a scan.
+    rs_table: () => ({ sigs: mockSigs, sources: { "mining-base-x92-iva": Math.floor(now / 1000) }, credit: "Signature values: Star Citizen Wiki (api.star-citizen.wiki)" }),
+    rs_refresh: () => ({ sigs: mockSigs, sources: { "mining-base-x92-iva": Math.floor(now / 1000) }, credit: "Signature values: Star Citizen Wiki (api.star-citizen.wiki)" }),
+    rs_match: ({ value }) => mockRs(value),
+    rs_typed: ({ value }) => mockRsScan(value, "typed"),
+    rs_log: () => mockRsLog,
+    rs_clear_log: () => { mockRsLog.length = 0; return null; },
+    rs_scanning: () => mq.has("scanning"),
+    rs_pick_start: () => { window.open("rspick.html", "_blank"); return null; },
+    rs_pick_image: () => { const c = document.createElement("canvas"); c.width = 1920; c.height = 1080; const g = c.getContext("2d");
+      const grd = g.createRadialGradient(1100, 400, 50, 1100, 400, 1200); grd.addColorStop(0, "#2a2030"); grd.addColorStop(1, "#06050a"); g.fillStyle = grd; g.fillRect(0, 0, 1920, 1080);
+      g.fillStyle = "#4b3d38"; [[900, 480, 160], [1220, 560, 100], [1500, 420, 70]].forEach(([x, y, r]) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); });
+      g.strokeStyle = "#6fd6c8"; g.lineWidth = 2; g.strokeRect(880, 840, 200, 66); g.fillStyle = "#6fd6c8"; g.font = "bold 14px monospace"; g.fillText("SIGNATURE", 896, 864); g.fillStyle = "#9ff0e2"; g.font = "bold 28px monospace"; g.fillText("17,080", 896, 896);
+      return { url: c.toDataURL("image/png"), w: 1920, h: 1080, region: null }; },
+    rs_pick_read: ({ region }) => (region.x < 1000 && region.x + region.w > 960 && region.y < 900 && region.y + region.h > 870 ? { text: "17,080", value: 17080 } : { text: "", value: null }),
+    rs_pick_save: ({ region }) => { settings.rs_scan.regions["DISPLAY1@1920x1080"] = region; settings.rs_scan.read_screen = true; emitNamed("rs-region-saved", null); window.close(); return null; },
+    rs_pick_cancel: () => { window.close(); return null; },
     toggle_dock: () => null, dock_ready: () => null, dock_is_open: () => false, dock_layout: ({ size }) => { window.__dockSize = size; return null; },
     dock_typing: () => null, dock_open_in_main: ({ target }) => { window.__dockOpened = target; return null; },
     refinery_quotes: () => mockQuotes.slice(),
@@ -793,7 +832,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       const h = handlers[cmd];
       setTimeout(() => (h ? res(h(args || {})) : rej("Unknown command " + cmd)), 60);
     }),
-    listen: async (name, cb) => { (name === "release" ? releaseListeners : name.startsWith("touch") || name === "auth-changed" ? (named[name] = named[name] || []) : listeners).push(cb); },
+    listen: async (name, cb) => { (name === "release" ? releaseListeners : name.startsWith("touch") || name.startsWith("rs-") || name.startsWith("dock-") || name === "auth-changed" ? (named[name] = named[name] || []) : listeners).push(cb); },
     emit: (name, payload) => emitNamed(name, payload),
   };
 

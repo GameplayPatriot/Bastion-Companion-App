@@ -32,6 +32,12 @@ pub enum CoreEvent {
     /// A Social Tools alert from the main window (reminder, trade message,
     /// friend request, …). `alert` is its overlay setting's name.
     OverlaySocial { alert: String, title: String, sub: String, pill: String, pill_sub: String },
+    /// A radar signature was read (from the scan window) or typed in, and what
+    /// it most likely is (see `rs::match_value`). `source`: "screen" or "typed";
+    /// `show`: where the player wants it shown (overlay, dock, touch, app).
+    RsScan { value: u32, source: String, result: serde_json::Value, show: serde_json::Value, at: i64 },
+    /// The scan window couldn't read a number for a while during a scan.
+    RsUnreadable,
     /// The theme changed (so the pop-out switches too).
     ThemeChanged { theme: String },
     /// AFK warning: "off", "active", "warn" or "last"; minutes since your last

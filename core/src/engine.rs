@@ -200,6 +200,9 @@ type Sink = Box<dyn Fn(CoreEvent) + Send + Sync>;
 const CATALOG: &str = "wiki_catalog.json";
 const UPDATE_STATUS: &str = "update_status.json";
 const REFINERY_JOBS: &str = "refinery_jobs.json";
+/// RS scanning: signatures from the wiki, and the scans you made.
+const RS_TABLE: &str = "rs_signatures.json";
+const RS_LOG: &str = "rs_scans.json";
 const REFINERY_QUOTES: &str = "refinery_quotes.json";
 
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
@@ -462,6 +465,7 @@ impl Engine {
         let before = settings.overlay.upgraded;
         settings.overlay.tidy();
         settings.dock.tidy();
+        settings.rs_scan.tidy();
         if settings.overlay.upgraded != before {
             let _ = store.save(SETTINGS, &settings);
         }
@@ -2877,6 +2881,7 @@ impl Engine {
     pub fn save_settings(self: &Arc<Self>, mut s: Settings) -> Result<()> {
         s.overlay.tidy();
         s.dock.tidy();
+        s.rs_scan.tidy();
         s.afk = s.afk.clone().fixed();
         s.sounds = s.sounds.clone().fixed();
         // Alts: tidy the list; an alt that's removed (or became the main) stops being shown.
@@ -4030,6 +4035,112 @@ impl Engine {
     }
 
     /// Refinery jobs you're tracking (newest first).
+    // -----------------------------------------------------------------------
+    // RS scanning
+    // -----------------------------------------------------------------------
+
+    /// The telemetry snapshot as it is now.
+    pub fn snapshot_now(&self) -> Snapshot {
+        self.snapshot.lock().unwrap().clone()
+    }
+
+    /// Scanning in NAV or SCM: the only time the scan window is read.
+    pub fn rs_scanning(&self) -> bool {
+        let s = self.snapshot.lock().unwrap();
+        let mode = s.ship.as_ref().and_then(|v| v.get("mode")).and_then(|m| m.as_str()).unwrap_or("");
+        s.doing.as_deref() == Some("Scanning") && (mode == "NAV" || mode == "SCM")
+    }
+
+    /// The signature values Bastion knows (from the Star Citizen Wiki).
+    pub fn rs_table(&self) -> Value {
+        let t: crate::rs::Table = self.store.load(RS_TABLE);
+        json!({ "sigs": t.sigs, "sources": t.sources, "credit": "Signature values: Star Citizen Wiki (api.star-citizen.wiki)" })
+    }
+
+    /// Look up signature values on the wiki: the starting places, plus where
+    /// you are now and the places above it. Each place at most once a week
+    /// (`force`: again now). Returns the table.
+    pub async fn rs_refresh(&self, force: bool) -> Result<Value> {
+        let mut t: crate::rs::Table = self.store.load(RS_TABLE);
+        let now = chrono::Utc::now().timestamp();
+        let mut slugs: Vec<String> = crate::rs::SEED_LOCATIONS.iter().map(|s| s.to_string()).collect();
+        for p in self.snapshot.lock().unwrap().location.iter().rev().take(3) {
+            let s = crate::rs::slug(p);
+            if !s.is_empty() && !slugs.contains(&s) {
+                slugs.push(s);
+            }
+        }
+        let http = reqwest::Client::builder().user_agent("Bastion (Star Citizen companion app)").timeout(Duration::from_secs(30)).build()?;
+        let (mut got, mut errors) = (0, Vec::new());
+        for slug in slugs {
+            if !force && t.sources.get(&slug).map(|at| now - at < 7 * 86400).unwrap_or(false) {
+                continue;
+            }
+            let url = format!("{}/{}?include=resources", crate::rs::LOCATION_URL, slug);
+            match http.get(&url).send().await.and_then(|r| r.error_for_status()) {
+                Ok(r) => match r.json::<Value>().await {
+                    Ok(v) => {
+                        let sigs = crate::rs::parse_location(&v);
+                        got += sigs.len();
+                        t.merge(&slug, sigs, now);
+                    }
+                    Err(e) => errors.push(format!("{slug}: {e}")),
+                },
+                // A place the wiki doesn't know (or has no page for) is normal.
+                Err(e) if e.status().map(|s| s.as_u16() == 404).unwrap_or(false) => t.merge(&slug, vec![], now),
+                Err(e) => errors.push(format!("{slug}: {e}")),
+            }
+        }
+        self.store.save(RS_TABLE, &t)?;
+        if !errors.is_empty() {
+            applog::warn(&format!("RS signatures: {}", errors.join("; ")));
+        }
+        if got > 0 {
+            applog::info(&format!("RS signatures: {} known after this look-up", t.sigs.len()));
+        }
+        if t.sigs.is_empty() && !errors.is_empty() {
+            return Err(anyhow!("Couldn't get signature values from the Star Citizen Wiki. Check your internet connection and try again."));
+        }
+        Ok(self.rs_table())
+    }
+
+    /// What a signature is, without keeping it (the codex calculator as you type).
+    pub fn rs_match(&self, value: u32) -> Value {
+        let t: crate::rs::Table = self.store.load(RS_TABLE);
+        crate::rs::match_value(&t, value, self.settings().rs_scan.tolerance)
+    }
+
+    /// A signature was read or typed in: match it, keep it in the Scan log and
+    /// tell every window. `source` is "screen" or "typed".
+    pub fn rs_scan(&self, value: u32, source: &str) -> Value {
+        let result = self.rs_match(value);
+        let rs = self.settings().rs_scan;
+        let at = chrono::Utc::now().timestamp();
+        let place = self.snapshot.lock().unwrap().location.last().cloned();
+        let mut log: Vec<Value> = self.store.load(RS_LOG);
+        log.insert(0, json!({ "at": at, "value": value, "source": source, "place": place, "best": result["best"] }));
+        log.truncate(500);
+        if let Err(e) = self.store.save(RS_LOG, &log) {
+            applog::warn(&format!("Couldn't save the scan log: {e}"));
+        }
+        let show = json!({ "overlay": rs.to_overlay, "dock": rs.to_dock, "touch": rs.to_touch, "app": rs.to_app, "hold_s": rs.hold_s });
+        self.emit(CoreEvent::RsScan { value, source: if source == "screen" { "screen" } else { "typed" }.into(), result: result.clone(), show, at });
+        result
+    }
+
+    /// The scan window stopped reading numbers (shown once per scanning stretch).
+    pub fn rs_unreadable(&self) {
+        self.emit(CoreEvent::RsUnreadable);
+    }
+
+    pub fn rs_log(&self) -> Value {
+        Value::Array(self.store.load::<Vec<Value>>(RS_LOG))
+    }
+
+    pub fn rs_clear_log(&self) -> Result<()> {
+        self.store.save(RS_LOG, &Vec::<Value>::new())
+    }
+
     pub fn refinery_jobs(&self) -> Value {
         let jobs: Vec<Value> = self.store.load(REFINERY_JOBS);
         Value::Array(jobs)

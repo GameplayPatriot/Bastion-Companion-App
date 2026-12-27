@@ -778,7 +778,7 @@ function afkChip() {
 // ---------------------------------------------------------------------------
 const PAL = { open: false, items: [], sel: 0, seq: 0, timer: null };
 const PAGE_WORDS = { kills: "kill feed deaths combat", transactions: "money wallet auec", hangar: "ships fleet", contracts: "contracts missions objectives hauling bounty delivery accepted completed failed", session: "session performance fps frame time gpu vram ping packet loss server shard activity mining", routes: "route planner hauling haul contracts missions delivery cargo stops pickup drop off", inventory: "items stash",
-  market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", wikelo: "wikelo banu emporium favors favor contracts trade special ships rewards goals dasi selo kinga", refinery: "refine ore yield calculator", codex: "mining codex minerals ores gems mine quantanium laranite agricium hadanite rock", reftimers: "refinery timer timers orders jobs ready collect", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "navigation menu bottom tabs sidebar wheel rail layout touch screen touchscreen xeneon edge tablet second display options setup theme colours colors look terminal teal industrial mfd holo glass watchtower violet purple crimson red deep space black oled synthwave neon start-up startup splash loading screen ptu live eptu version channel", home: "org home social", crew: "members location social org", trade: "board buy sell listings wts wtb chat pickup social", calendar: "calendar events ops operations free fly patch ptu schedule rsvp social", fleet: "org fleet ships social", stats: "org stats leaderboard social", orgdir: "orgs org directory recruiting social", friends: "friends social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
+  market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", wikelo: "wikelo banu emporium favors favor contracts trade special ships rewards goals dasi selo kinga", refinery: "refine ore yield calculator", codex: "mining codex minerals ores gems mine quantanium laranite agricium hadanite rock rs radar signature scan scanning calculator scan log", reftimers: "refinery timer timers orders jobs ready collect", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "navigation menu bottom tabs sidebar wheel rail layout touch screen touchscreen xeneon edge tablet second display options setup theme colours colors look terminal teal industrial mfd holo glass watchtower violet purple crimson red deep space black oled synthwave neon start-up startup splash loading screen ptu live eptu version channel", home: "org home social", crew: "members location social org", trade: "board buy sell listings wts wtb chat pickup social", calendar: "calendar events ops operations free fly patch ptu schedule rsvp social", fleet: "org fleet ships social", stats: "org stats leaderboard social", orgdir: "orgs org directory recruiting social", friends: "friends social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
 
 function openPalette(text = "") {
   const back = $("#palette");
@@ -4340,7 +4340,7 @@ const CODEX = [
   ["Hadanite", CODEX_ROC, "#ff8fb8"], ["Aphorite", CODEX_ROC, "#a99cff"], ["Dolivine", CODEX_ROC, "#8fe0a0"], ["Janalite", CODEX_ROC, "#ffd08f"],
   ["Beradom", CODEX_HAND, "#9fd6ff"], ["Feynmaline", CODEX_HAND, "#ffb38a"], ["Glacosite", CODEX_HAND, "#bfe8ff"],
 ].map(([name, kind, color, volatile]) => ({ name, kind, color, volatile: !!volatile }));
-const CX = { q: "", kind: "all", pick: "Laranite", bps: null, prices: {} };
+const CX = { q: "", kind: "all", pick: "Laranite", bps: null, prices: {}, view: "materials" };
 const cxKey = (s) => normName(String(s || "").replace(/\((raw|ore)\)/i, ""));
 const cxMatch = (s, m) => cxKey(s).includes(normName(m));
 
@@ -4417,8 +4417,13 @@ PAGES.codex = () => {
   if (CX.bps == null) call("blueprints").then((d) => { CX.bps = (d && d.items) || []; if (S.page === "codex") drawDetail(); }).catch(() => { CX.bps = []; });
   if (!WK.data) wkLoad().then(() => { if (S.page === "codex") drawDetail(); }).catch(() => {});
   if (!S.inv) call("get_inventory").then((inv) => { if (inv) { S.inv = inv; if (S.page === "codex") drawDetail(); } }).catch(() => {});
+  // Materials, the RS calculator (type a signature) and the Scan log.
+  const tabs = el("div", { class: "row cx-tabs", role: "tablist", "aria-label": "Mining codex", style: "gap:6px;margin-bottom:12px;flex-wrap:wrap" },
+    [["materials", "Materials"], ["rs", "RS calculator"], ["log", "Scan log"]].map(([id, l]) => el("button", { role: "tab", "aria-selected": String(CX.view === id), class: "small" + (CX.view === id ? " primary" : " ghost"), onclick: () => { CX.view = id; render(); } }, l)));
+  if (CX.view === "rs") return el("div", {}, head("Mining codex", "Type a radar signature (RS) from your HUD and see what the rocks are"), tabs, rsCalcView());
+  if (CX.view === "log") return el("div", {}, head("Mining codex", "Every signature you scanned or typed in"), tabs, rsLogView());
   drawKinds(); drawList(); drawDetail();
-  return el("div", {}, head("Mining codex", "Every mineable material, what it's worth and what you hold"),
+  return el("div", {}, head("Mining codex", "Every mineable material, what it's worth and what you hold"), tabs,
     el("div", { class: "cx-grid" }, el("div", { class: "card cx-side" }, el("label", { class: "set-search", style: "margin:0" }, setIcon("search", 15), search), kinds, listBox), detail));
 };
 
@@ -7047,6 +7052,7 @@ const SET_ICONS = {
   overlay: '<rect x="3" y="4" width="18" height="13" rx="2"/><rect x="12" y="6.5" width="7" height="3.5" rx="1"/><path d="M8 21h8M12 17v4"/>',
   sounds: '<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
   afk: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5"/>',
+  mining: '<path d="M12 12l6-6M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5"/><circle cx="12" cy="12" r="1.2"/>',
   window: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18"/><rect x="12" y="11" width="6" height="6" rx="1"/>',
   updates: '<path d="M20 12a8 8 0 01-14.3 4.9M4 12A8 8 0 0118.3 7.1"/><path d="M18.5 3v4.2h-4.2M5.5 21v-4.2h4.2"/>',
   data: '<ellipse cx="12" cy="6" rx="7" ry="2.8"/><path d="M5 6v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V6M5 12v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-6"/>',
@@ -7291,6 +7297,7 @@ function settingsView(s) {
         helmetGroup(s, save),
       ];
     } },
+    { id: "mining", label: "Mining", status: () => s.rs_scan?.read_screen ? ["Scan window on", "pos"] : null, draw: () => [rsSettingsGroup(s, commit)] },
     { id: "window", label: "Window & touch screen", draw: () => [
       sgroup("Window", [
         srow("When I click the X", el("select", { "aria-label": "When I click the X", onchange: (e) => { s.close_action = e.target.value; commit("When I click the X"); } },
@@ -7343,7 +7350,7 @@ function settingsView(s) {
 
   // One scrolling page: every section in order, a live index on the left,
   // filters for "Changed from default" and "Needs you", and a filter box.
-  const GROUPS = [["Look & feel", ["look", "nav", "sounds"]], ["In the game", ["overlay", "afk", "window"]],
+  const GROUPS = [["Look & feel", ["look", "nav", "sounds"]], ["In the game", ["overlay", "afk", "mining", "window"]],
     ["Data & accounts", ["data", "updates"]], ["Help", ["setup", "help", "advanced"]], ["Only you", ["admin"]]];
   const groupOf = {};
   for (const [g, ids] of GROUPS) for (const id of ids) groupOf[id] = g;
@@ -7351,7 +7358,7 @@ function settingsView(s) {
   for (const c of CATS) if (!ORDER.includes(c)) { ORDER.push(c); groupOf[c.id] = "More"; }
   // Which settings each section holds, to count what was changed from the defaults.
   const KEYS = { look: ["theme", "icon_follows_theme", "splash"], nav: ["nav_style", "nav_grid"], sounds: ["sounds"], overlay: ["overlay"], afk: ["afk"],
-    window: ["close_action", "dock", "touch"], data: ["handle", "alt_handles", "uex_token", "org_name"],
+    mining: ["rs_scan"], window: ["close_action", "dock", "touch"], data: ["handle", "alt_handles", "uex_token", "org_name"],
     updates: ["update_channel", "update_auto_download", "update_install_on_close"], setup: ["sc_path", "game_log_path", "telemetry_enabled", "gamelog_enabled"],
     advanced: ["grpc_addr", "schema_path", "channel_mode"] };
   const diffs = (a, b) => {
@@ -8031,6 +8038,7 @@ const OVERLAY_KINDS = [
   ["hourly", "Every hour played", ""],
   ["update", "A Bastion update is ready", ""],
   ["helmet", "Helmet reminder (no helmet on, or it's on your hip)", ""],
+  ["rs_scan", "RS scan result (set up in Settings › Mining)", ""],
 ];
 function overlayCard(s) {
   const o = s.overlay = { events: {}, ...(s.overlay || {}) };
@@ -8250,6 +8258,16 @@ function onCore(ev) {
       break;
     case "blueprints_changed":
       PAGES.blueprints?.redraw?.();
+      break;
+    case "rs_scan":
+      // A signature was read or typed in: the dock and touch screen draw it
+      // themselves; the Scan log reloads next time it's shown.
+      rsOnScan(ev);
+      if (!SIDE && S.page === "codex" && CX.view === "log") render();
+      break;
+    case "rs_unreadable":
+      RS.unreadable = true;
+      if (!SIDE) toast("Can't read the scan window. If your resolution or HUD changed, set it up again: Settings › Mining › Pick the area…", "warn");
       break;
     case "blueprint_received":
       if (!SIDE) {
@@ -10116,6 +10134,13 @@ addEventListener("keydown", (e) => {
     await api.listen("touch-changed", (e) => touchButton(!!e.payload));
     await api.listen("touch-go", (e) => { if (PAGES[e.payload]) go(e.payload); });
     await api.listen("dock-open", (e) => dockOpenInMain(e.payload));
+    // The scan window picker saved a frame: take it into the settings shown here.
+    await api.listen("rs-region-saved", async () => {
+      const fresh = await call("get_settings").catch(() => null);
+      if (fresh && S.settings) S.settings.rs_scan = fresh.rs_scan;
+      toast("Scan window saved. Bastion reads it while you scan in NAV or SCM.", "good");
+      if (S.page === "settings") render();
+    });
     api.invoke("touch_is_open").then((on) => touchButton(!!on)).catch(() => {});
     await api.listen("release", (e) => {
       const before = S.release?.status;

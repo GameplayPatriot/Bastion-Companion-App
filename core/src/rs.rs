@@ -1,0 +1,225 @@
+//! RS scanning: what a radar signature (RS) number means.
+//!
+//! When you scan in Star Citizen, a group of rocks (or salvage) shows one
+//! signature: one rock's value times the number of rocks. 17,080 is Iron
+//! (4,270 each) × 4. The values per material come from the Star Citizen Wiki
+//! API (`/api/locations/{slug}?include=resources`, credited in the app), kept
+//! in the app's data folder and refreshed weekly. Nothing here is shipped with
+//! the app or read from the game's files.
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+pub const LOCATION_URL: &str = "https://api.star-citizen.wiki/api/locations";
+/// Locations always looked up, so the table isn't empty before you've been
+/// anywhere with resources. More are added as you play (where you are).
+pub const SEED_LOCATIONS: [&str; 1] = ["mining-base-x92-iva"];
+/// The most rocks one signature is read as.
+const MAX_ROCKS: u32 = 40;
+
+/// One kind of rock or salvage and its signature per piece.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Sig {
+    /// As the wiki names it: "Iron (Ore)", "Raw Ice", "Debris (C2)".
+    pub name: String,
+    pub signature: u32,
+    /// "ship", "roc", "hand" or "salvage".
+    pub kind: String,
+    /// How many usually come together, when the wiki says.
+    #[serde(default)]
+    pub min: Option<u32>,
+    #[serde(default)]
+    pub max: Option<u32>,
+}
+
+/// The signatures Bastion knows, and where they came from.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Table {
+    #[serde(default)]
+    pub sigs: Vec<Sig>,
+    /// Wiki location slugs already looked up, with when (unix seconds).
+    #[serde(default)]
+    pub sources: std::collections::BTreeMap<String, i64>,
+}
+
+impl Table {
+    /// Add what a location has, keeping one entry per name and signature.
+    pub fn merge(&mut self, slug: &str, sigs: Vec<Sig>, now: i64) {
+        for s in sigs {
+            match self.sigs.iter_mut().find(|o| o.name == s.name && o.signature == s.signature) {
+                Some(o) => {
+                    o.min = match (o.min, s.min) { (Some(a), Some(b)) => Some(a.min(b)), (a, b) => a.or(b) };
+                    o.max = match (o.max, s.max) { (Some(a), Some(b)) => Some(a.max(b)), (a, b) => a.or(b) };
+                }
+                None => self.sigs.push(s),
+            }
+        }
+        self.sigs.sort_by(|a, b| a.kind.cmp(&b.kind).then(a.name.cmp(&b.name)));
+        self.sources.insert(slug.to_string(), now);
+    }
+}
+
+fn kind_of(mining_type: &str, resource_kind: &str, group: &str) -> &'static str {
+    let t = format!("{mining_type} {resource_kind} {group}").to_ascii_lowercase();
+    if t.contains("salvage") {
+        "salvage"
+    } else if t.contains("ground") || t.contains("vehicle") || t.contains("roc") {
+        "roc"
+    } else if t.contains("fps") || t.contains("hand") {
+        "hand"
+    } else {
+        "ship"
+    }
+}
+
+/// The signatures in a wiki location answer (`include=resources`).
+pub fn parse_location(v: &Value) -> Vec<Sig> {
+    let mut out = Vec::new();
+    let groups = v.pointer("/data/resources").and_then(|g| g.as_array()).cloned().unwrap_or_default();
+    for g in groups {
+        let gs = |k: &str| g.get(k).and_then(|x| x.as_str()).unwrap_or("").to_string();
+        let kind = kind_of(&gs("mining_type"), &gs("resource_kind"), &gs("group_name"));
+        for r in g.get("resources").and_then(|x| x.as_array()).cloned().unwrap_or_default() {
+            let Some(sig) = r.get("signature").and_then(|x| x.as_f64()).filter(|x| *x > 0.0 && *x < 1e7) else { continue };
+            let name = r.get("name").or_else(|| r.get("label")).and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+            if name.is_empty() {
+                continue;
+            }
+            let c = r.get("clustering");
+            let n = |k: &str| c.and_then(|c| c.get(k)).and_then(|x| x.as_u64()).map(|x| x as u32).filter(|x| *x > 0);
+            out.push(Sig { name, signature: sig.round() as u32, kind: kind.into(), min: n("min_size"), max: n("max_size") });
+        }
+    }
+    out
+}
+
+/// The wiki's slug for a place name: "Mining Base #X92-IVA" → "mining-base-x92-iva".
+pub fn slug(name: &str) -> String {
+    let mut s = String::new();
+    for c in name.trim().chars() {
+        if c.is_ascii_alphanumeric() {
+            s.push(c.to_ascii_lowercase());
+        } else if !s.ends_with('-') && !s.is_empty() && (c == ' ' || c == '-' || c == '_' || c == '\'' || c == '.') {
+            if c != '\'' && c != '.' {
+                s.push('-');
+            }
+        }
+    }
+    s.trim_matches('-').to_string()
+}
+
+/// A short name for show: "Iron (Ore)" → "Iron", "Raw Ice" → "Ice".
+pub fn short(name: &str) -> String {
+    let n = name.split(" (").next().unwrap_or(name).trim();
+    n.strip_prefix("Raw ").unwrap_or(n).to_string()
+}
+
+/// What a signature most likely is. `tolerance` is a fraction (0.0 = exact,
+/// 0.01 = within 1%). The best is marked exact when it matches to the unit;
+/// a near one only counts within the tolerance (and never further than 2%).
+pub fn match_value(table: &Table, value: u32, tolerance: f64) -> Value {
+    let v = value as i64;
+    let mut c: Vec<(i64, &Sig, u32)> = Vec::new();
+    for s in &table.sigs {
+        if s.signature == 0 {
+            continue;
+        }
+        let top = s.max.map(|m| (m * 3).max(MAX_ROCKS / 4)).unwrap_or(MAX_ROCKS).min(MAX_ROCKS);
+        let n = ((value as f64) / (s.signature as f64)).round().clamp(1.0, top as f64) as u32;
+        for k in [n.saturating_sub(1).max(1), n, (n + 1).min(top)] {
+            let d = (s.signature as i64 * k as i64 - v).abs();
+            if !c.iter().any(|(_, o, ok)| std::ptr::eq(*o, s) && *ok == k) {
+                c.push((d, s, k));
+            }
+        }
+    }
+    c.sort_by(|a, b| a.0.cmp(&b.0).then(a.2.cmp(&b.2)));
+    let item = |(d, s, k): &(i64, &Sig, u32)| {
+        json!({
+            "name": s.name, "short": short(&s.name), "kind": s.kind, "rocks": k, "each": s.signature,
+            "total": s.signature as u64 * *k as u64, "off": (s.signature as i64 * *k as i64) - v, "exact": *d == 0,
+        })
+    };
+    let allowed = ((value as f64) * tolerance.clamp(0.0, 0.02)).round() as i64;
+    let best = c.first().filter(|(d, _, _)| *d <= allowed).map(item);
+    let others: Vec<Value> = c.iter().skip(if best.is_some() { 1 } else { 0 }).take(3).map(item).collect();
+    json!({ "value": value, "best": best, "others": others, "known": table.sigs.len() })
+}
+
+/// Digits in a line of text read from the screen: "17,080" or "RS 17080" → 17080.
+/// Only a run of 3 to 7 digits (with thousands separators) counts.
+pub fn digits(text: &str) -> Option<u32> {
+    let mut best: Option<String> = None;
+    let mut cur = String::new();
+    let flush = |cur: &mut String, best: &mut Option<String>| {
+        if cur.len() >= 3 && cur.len() <= 7 && best.as_ref().map(|b| cur.len() > b.len()).unwrap_or(true) {
+            *best = Some(cur.clone());
+        }
+        cur.clear();
+    };
+    let chars: Vec<char> = text.chars().collect();
+    for (i, ch) in chars.iter().enumerate() {
+        if ch.is_ascii_digit() {
+            cur.push(*ch);
+        } else if (*ch == ',' || *ch == '.' || *ch == ' ' || *ch == '\u{a0}') && !cur.is_empty() && chars.get(i + 1).map(|n| n.is_ascii_digit()).unwrap_or(false) {
+            // thousands separator: keep going
+        } else {
+            flush(&mut cur, &mut best);
+        }
+    }
+    flush(&mut cur, &mut best);
+    best.and_then(|b| b.parse().ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn table() -> Table {
+        let mut t = Table::default();
+        let s = |n: &str, v: u32| Sig { name: n.into(), signature: v, kind: "ship".into(), min: Some(4), max: Some(6) };
+        t.merge("x", vec![s("Iron (Ore)", 4270), s("Copper (Ore)", 4240), s("Aluminum (Ore)", 4285), s("Raw Ice", 4300), s("Raw Silicon", 4255)], 1);
+        t
+    }
+
+    #[test]
+    fn reads_multiples() {
+        let m = match_value(&table(), 17080, 0.0);
+        assert_eq!(m["best"]["short"], "Iron");
+        assert_eq!(m["best"]["rocks"], 4);
+        assert_eq!(m["best"]["exact"], true);
+        assert_eq!(m["others"].as_array().unwrap().len(), 3);
+        // 12,840 is no exact match: nothing counts at "exact", Aluminum ×3 within 1%.
+        assert!(match_value(&table(), 12840, 0.0)["best"].is_null());
+        let near = match_value(&table(), 12840, 0.01);
+        assert_eq!(near["best"]["short"], "Aluminum");
+        assert_eq!(near["best"]["off"], 15);
+        assert_eq!(match_value(&table(), 12900, 0.0)["best"]["short"], "Ice");
+    }
+
+    #[test]
+    fn reads_wiki_answers() {
+        let v = json!({"data": {"resources": [
+            {"group_name": "SpaceShip_Mineables", "mining_type": "ship", "resource_kind": "mineable", "resources": [
+                {"name": "Iron (Ore)", "signature": 4270, "clustering": {"min_size": 4, "max_size": 6}},
+                {"name": "", "signature": 1}]},
+            {"group_name": "Salvage_BrokenShips_Normal", "resource_kind": "salvage", "resources": [
+                {"name": "Debris (C2)", "signature": 2400, "clustering": null}]}]}});
+        let s = parse_location(&v);
+        assert_eq!(s.len(), 2);
+        assert_eq!((s[0].signature, s[0].kind.as_str(), s[0].max), (4270, "ship", Some(6)));
+        assert_eq!((s[1].kind.as_str(), s[1].min), ("salvage", None));
+        assert_eq!(slug("Mining Base #X92-IVA"), "mining-base-x92-iva");
+        assert_eq!(slug("Adair's Retreat"), "adairs-retreat");
+        assert_eq!(short("Raw Ice"), "Ice");
+    }
+
+    #[test]
+    fn finds_the_number() {
+        assert_eq!(digits("17,080"), Some(17080));
+        assert_eq!(digits("SIGNATURE 17080"), Some(17080));
+        assert_eq!(digits("RS: 8 600"), Some(8600));
+        assert_eq!(digits("12"), None);
+        assert_eq!(digits(""), None);
+    }
+}
