@@ -1,5 +1,6 @@
 {
   "0.4.4-beta.4": [
+    "Fixed: the ring dock's Quantum section flickered when a jump started. It now stays put and only its countdown updates, and it opens by itself once per jump",
     "New: RS scanning. Bastion tells you what a radar signature is: 17,080 is Iron ×4 (4 rocks at 4,270 each). Signature values come from the Star Citizen Wiki and are looked up for where you play",
     "The scan window: set it once in Settings › Mining › Pick the area…, by dragging a frame over the HUD's signature number on a still of your screen. While your seat is in Scanning and the ship is in NAV or SCM, Bastion reads just that frame with Windows' own text recognition. Nothing else on screen is read, nothing touches the game and nothing is sent anywhere",
     "Results show in the overlay, in a new Scan ring on the ring dock (where you can also type a signature), on a new SCAN page on the touch screen MFDs, and in the Mining codex's new Scan log. Choose where in Settings › Mining",

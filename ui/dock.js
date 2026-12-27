@@ -52,7 +52,12 @@ function dkQt() {
   const pct = traveling && DK.qt.start ? Math.max(0, Math.min(100, Math.round((1 - (q.left_m || 0) / DK.qt.start) * 100))) : 0;
   const dest = q.destination || s.qt_destination || "";
   const busy = traveling || /spool|calibrat/i.test(q.state || "");
-  return { traveling, busy, pct, eta: q.eta_s, left: q.left_m, dest, state: q.state || "", fuel: dkPct01(s.ship?.quantum_fuel), show: busy || !!s.qt_destination };
+  // Entering quantum, the game's state can blink between frames (spooling,
+  // traveling, a frame with nothing). Keep the ring for 3 seconds after it last
+  // had something to show, so the bar doesn't jump.
+  const now = Date.now(), on = busy || !!s.qt_destination;
+  if (on) DK.qt.seenAt = now;
+  return { traveling, busy, pct, eta: q.eta_s, left: q.left_m, dest, state: q.state || "", fuel: dkPct01(s.ship?.quantum_fuel), show: on || now - (DK.qt.seenAt || 0) < 3000 };
 }
 function dkJobs() {
   const now = Date.now() / 1000;
@@ -362,7 +367,12 @@ function dkPaint(force) {
   const rings = dkRings(), keep = !!DK.set?.keep_empty;
   // Quantum and new alerts open by themselves.
   const qt = dkQt();
-  if (qt.traveling && !DK.qt.was) dkAutoOpen("qt");
+  // Open by itself once per jump: a blink out of "traveling" and back (within
+  // 5 seconds) is still the same jump.
+  if (qt.traveling) {
+    if (!DK.qt.was && Date.now() - (DK.qt.travelAt || 0) > 5000) dkAutoOpen("qt");
+    DK.qt.travelAt = Date.now();
+  }
   DK.qt.was = qt.traveling;
   if (RS.lastAt && RS.lastAt !== DK.scanSeen) {
     DK.scanSeen = RS.lastAt;
@@ -390,10 +400,17 @@ function dkPaint(force) {
     if (cur && DK.panelFor === DK.open && (typing || DK.open === "find" || (DK.open === "scan" && !force) || (DK.open === "gear" && !force))) {
       panel = cur;
     } else {
-      DK.panelFor = DK.open;
-      panel = el("section", { class: "dk-panel", "aria-label": DK_NAMES[DK.open] },
-        el("div", { class: "dk-ph" }, dkIcon(DK.open, 14), el("span", {}, DK_NAMES[DK.open].toUpperCase()), el("button", { class: "dk-x", "aria-label": "Close", onclick: () => dkToggle(DK.open) }, "✕")),
-        dkPanelBody(DK.open));
+      const head = el("div", { class: "dk-ph" }, dkIcon(DK.open, 14), el("span", {}, DK_NAMES[DK.open].toUpperCase()), el("button", { class: "dk-x", "aria-label": "Close", onclick: () => dkToggle(DK.open) }, "✕"));
+      if (cur && DK.panelFor === DK.open) {
+        // Same section, new numbers (a quantum countdown ticks every second):
+        // refill it in place. A new panel would replay its slide-in each time,
+        // which flickered while quantum was open.
+        panel = cur;
+        setKids(cur, head, dkPanelBody(DK.open));
+      } else {
+        DK.panelFor = DK.open;
+        panel = el("section", { class: "dk-panel", "aria-label": DK_NAMES[DK.open] }, head, dkPanelBody(DK.open));
+      }
     }
   }
   // Swap only what changed: moving a focused search box would drop the focus.
