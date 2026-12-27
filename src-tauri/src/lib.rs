@@ -11,6 +11,7 @@ mod server;
 mod releases;
 mod icon;
 mod windows;
+mod rsscan;
 
 type Eng<'a> = State<'a, Arc<Engine>>;
 type Res<T> = Result<T, String>;
@@ -891,6 +892,71 @@ async fn dock_open_in_main(app: tauri::AppHandle, target: serde_json::Value) {
     let _ = app.emit_to(tauri::EventTarget::webview_window("main"), "dock-open", target);
 }
 
+// RS scanning -------------------------------------------------------------
+
+#[tauri::command]
+fn rs_table(engine: Eng) -> serde_json::Value {
+    engine.rs_table()
+}
+
+#[tauri::command]
+async fn rs_refresh(engine: Eng<'_>, force: Option<bool>) -> Res<serde_json::Value> {
+    engine.rs_refresh(force.unwrap_or(false)).await.map_err(|e| e.to_string())
+}
+
+/// What a signature is, as you type (nothing kept).
+#[tauri::command]
+fn rs_match(engine: Eng, value: u32) -> serde_json::Value {
+    engine.rs_match(value)
+}
+
+/// A signature typed in (codex calculator, ring dock): match, log and show it.
+#[tauri::command]
+fn rs_typed(engine: Eng, value: u32) -> serde_json::Value {
+    engine.rs_scan(value, "typed")
+}
+
+#[tauri::command]
+fn rs_log(engine: Eng) -> serde_json::Value {
+    engine.rs_log()
+}
+
+#[tauri::command]
+fn rs_clear_log(engine: Eng) -> Res<()> {
+    engine.rs_clear_log().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn rs_scanning(engine: Eng) -> bool {
+    engine.rs_scanning()
+}
+
+/// Open the scan window picker over a display (empty: the main one).
+#[tauri::command]
+async fn rs_pick_start(app: tauri::AppHandle, monitor: Option<String>) -> Res<()> {
+    rsscan::pick_start(&app, monitor.as_deref().unwrap_or(""))
+}
+
+#[tauri::command]
+async fn rs_pick_image(app: tauri::AppHandle) -> Res<serde_json::Value> {
+    rsscan::pick_image(&app)
+}
+
+#[tauri::command]
+async fn rs_pick_read(region: pi_core::settings::ScanRegion) -> serde_json::Value {
+    tauri::async_runtime::spawn_blocking(move || rsscan::pick_read(region)).await.unwrap_or_else(|e| serde_json::json!({ "error": e.to_string() }))
+}
+
+#[tauri::command]
+async fn rs_pick_save(app: tauri::AppHandle, region: pi_core::settings::ScanRegion) -> Res<()> {
+    rsscan::pick_save(&app, region)
+}
+
+#[tauri::command]
+async fn rs_pick_cancel(app: tauri::AppHandle) {
+    rsscan::pick_cancel(&app)
+}
+
 #[tauri::command]
 async fn touch_is_open(app: tauri::AppHandle) -> bool {
     windows::touch_open(&app)
@@ -950,7 +1016,7 @@ async fn set_ui_zoom(app: tauri::AppHandle, zoom: f64) -> Res<()> {
     use tauri::Manager;
     let z = if zoom.is_finite() { zoom.clamp(0.7, 1.6) } else { 1.0 };
     for (label, w) in app.webview_windows() {
-        if label == windows::OVERLAY || label == windows::DOCK || label == "splash" {
+        if label == windows::OVERLAY || label == windows::DOCK || label == rsscan::PICK || label == "splash" {
             continue;
         }
         let _ = w.set_zoom(z);
@@ -1249,6 +1315,8 @@ pub fn run() {
             }
             // The app icon in the theme's colours (shortcuts in the background).
             icon::apply_everywhere(app.handle());
+            // RS scanning: reads the scan window only while you scan (and it's on).
+            rsscan::start(app.handle().clone());
             // The overlay: opened if it's on, and shown or hidden every second
             // depending on which window is in front.
             {
@@ -1338,6 +1406,18 @@ pub fn run() {
             set_touch,
             toggle_touch,
             toggle_dock,
+            rs_table,
+            rs_refresh,
+            rs_match,
+            rs_typed,
+            rs_log,
+            rs_clear_log,
+            rs_scanning,
+            rs_pick_start,
+            rs_pick_image,
+            rs_pick_read,
+            rs_pick_save,
+            rs_pick_cancel,
             dock_ready,
             dock_is_open,
             dock_layout,

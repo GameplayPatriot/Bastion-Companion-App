@@ -22,6 +22,7 @@ pub mod json;
 pub mod ledger;
 pub mod names;
 pub mod places;
+pub mod rs;
 pub mod schema;
 pub mod settings;
 pub mod ships;

@@ -21,6 +21,7 @@ function el(tag, props, ...kids) {
 }
 // Fixed line drawings (no outside text goes into these).
 const ICONS = {
+  scan: '<path d="M12 12l6-6M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5"/><circle cx="12" cy="12" r="1.2"/>',
   check: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/>',
   hull: '<path d="M4 15l2-6h12l2 6"/><path d="M3 15h18l-2 4H5z"/><path d="M12 9V5"/>',
   calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
@@ -194,6 +195,19 @@ function onCore(ev) {
     case "overlay_test": test(ev.style); break;
     case "overlay_social": onSocial(ev); break;
     case "blueprint_received": onBlueprint(ev); break;
+    case "rs_scan": {
+      // RS scanning: what the signature in the scan window (or typed in) is.
+      if (ev.show && ev.show.overlay === false) break;
+      const b = ev.result && ev.result.best, n = (v) => Number(v || 0).toLocaleString("en-US");
+      const name = b ? `${b.short} ×${b.rocks}${b.exact ? "" : "?"}` : `No match for ${n(ev.value)}`;
+      popup("rs_scan", { icon: "scan", color: b ? (b.exact ? "green" : "amber") : "amber", kicker: `RS scan · ${n(ev.value)}`, title: name,
+        sub: b ? `${b.rocks} ${b.kind === "salvage" ? "piece" : "rock"}${b.rocks === 1 ? "" : "s"} · ${n(b.each)} each · ${b.exact ? "Exact" : "Off by " + n(Math.abs(b.off))}` : "Check the number, or it may be a material Bastion doesn't know yet",
+        pill: name, pillSub: `RS ${n(ev.value)}` });
+      break;
+    }
+    case "rs_unreadable":
+      popup("rs_scan", { icon: "scan", color: "amber", kicker: "RS scanning", title: "Can't read the scan window", sub: "Set it up again in Bastion: Settings › Mining › Pick the area…", pill: "Can't read the scan window", pillSub: "Settings › Mining" });
+      break;
     case "transaction": {
       if (seenTx.has(ev.id)) break;
       seenTx.add(ev.id);

@@ -248,7 +248,7 @@ pub struct MonitorInfo {
     pub main_here: bool,
 }
 
-fn monitor_id(m: &tauri::Monitor) -> String {
+pub(crate) fn monitor_id(m: &tauri::Monitor) -> String {
     let (p, s) = (m.position(), m.size());
     m.name().cloned().unwrap_or_else(|| format!("{}x{}@{},{}", s.width, s.height, p.x, p.y))
 }

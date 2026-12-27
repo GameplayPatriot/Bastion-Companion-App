@@ -319,6 +319,14 @@ Search is the same as Ctrl K in the app (commodities and prices, ships, items) p
 
 Edge (left, right, top, bottom), place along the edge (start, middle, end), display, see-through bar, how solid, numbers under the rings, keep empty rings, open by itself, keep on top and open at start are in Settings, and the first few in the dock's own Settings ring. The page tells the app its size and where the bar sits inside it (`dock_layout`), and `windows::dock_place` keeps the bar in the same spot when a section opens.
 
+## RS scanning
+
+Bastion says what a radar signature (RS) is: one rock's value times the number of rocks, so 17,080 is Iron (4,270) × 4. `core/src/rs.rs` matches a number against the signature values Bastion knows, which come from the Star Citizen Wiki API (`/api/locations/{slug}?include=resources`): a starting place plus where you are now and the places above it, each looked up at most once a week and kept in `rs_signatures.json` in the app's data folder (never shipped with the app, credited wherever they show).
+
+The **scan window** (Settings › Mining › RS scanning) is a frame over the HUD's signature readout, set once per screen size with **Pick the area…** (`ui/rspick.html`): Bastion takes a still of the chosen display, you drag the frame over the number, and it shows what it reads before you save. While your seat is in Scanning and the ship is in NAV or SCM (both from telemetry), `src-tauri/src/rsscan.rs` copies just that rectangle twice a second (GDI) and reads the digits with Windows' built-in text recognition (Windows.Media.Ocr). The same number twice in a row is a scan. Nothing else on screen is read, the game's process is never touched, and nothing is sent anywhere. If nothing could be read for 45 seconds of scanning, Bastion says so once. Windows only.
+
+A scan (read, or typed in the Mining codex's **RS calculator** or the ring dock's Scan ring) goes to `Engine::rs_scan`, which keeps it in the **Scan log** (`rs_scans.json`, last 500) and sends an `rs_scan` event: the overlay shows a card (its own pop-up type, `rs_scan`), the ring dock a Scan ring, and the touch screen MFDs a SCAN page, each as chosen in Settings › Mining.
+
 ## In-game overlay
 
 Settings › In-game overlay (off by default). It's a second window (`ui/overlay.html`): transparent, always on top, no taskbar button, never focused, and it ignores the mouse, so clicks go to the game. It covers the main screen and only shows while StarCitizen.exe is the window in front. Ctrl+Shift+O (changeable) or the tray menu hides and shows it. It only works with the game in Borderless Windowed. It reads nothing from the game itself: pop-ups come from the same events as the app (blueprint unlocks, transactions, deaths and ships, Armistice and quantum arrivals, refinery jobs, play time).

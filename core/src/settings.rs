@@ -94,6 +94,8 @@ pub struct Settings {
     pub touch: Touch,
     /// The ring dock: a slim always-on-top bar of ring icons over the game.
     pub dock: Dock,
+    /// RS scanning: read the signature number while you scan, and say what it is.
+    pub rs_scan: RsScan,
     /// Anonymous check-ins: a random install ID, the version, update channel
     /// and Windows version, so the developer can count active installs.
     pub checkins: bool,
@@ -152,6 +154,7 @@ impl Default for Settings {
             refinery_share: false,
             touch: Touch::default(),
             dock: Dock::default(),
+            rs_scan: RsScan::default(),
             checkins: true,
             checkin_note_seen: false,
         }
@@ -169,6 +172,55 @@ impl Settings {
 
     pub fn game_exe(&self) -> PathBuf {
         PathBuf::from(self.sc_path.trim()).join("Bin64").join("StarCitizen.exe")
+    }
+}
+
+/// One scan window: where the signature readout is, in screen pixels of the
+/// display it was picked on (left, top, width, height from its top-left).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct ScanRegion {
+    pub x: i32,
+    pub y: i32,
+    pub w: u32,
+    pub h: u32,
+}
+
+/// RS scanning (Settings › Mining › RS scanning). The scan window is set once
+/// per screen size; Bastion only looks there while your seat is in Scanning
+/// and the ship is in NAV or SCM.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct RsScan {
+    /// Read the scan window at all. Off: only typed-in signatures.
+    pub read_screen: bool,
+    /// Scan windows by display, keyed "<display id>@<width>x<height>".
+    pub regions: std::collections::BTreeMap<String, ScanRegion>,
+    /// 0.0 = exact match only; 0.01 = within 1%.
+    pub tolerance: f64,
+    /// Where results show.
+    pub to_overlay: bool,
+    pub to_dock: bool,
+    pub to_touch: bool,
+    pub to_app: bool,
+    /// How long the result stays up in the overlay and dock, in seconds (0 = until the next scan).
+    pub hold_s: u32,
+}
+
+impl Default for RsScan {
+    fn default() -> Self {
+        Self { read_screen: false, regions: Default::default(), tolerance: 0.0, to_overlay: true, to_dock: true, to_touch: false, to_app: true, hold_s: 10 }
+    }
+}
+
+impl RsScan {
+    pub fn tidy(&mut self) {
+        self.tolerance = if self.tolerance > 0.0 { 0.01 } else { 0.0 };
+        self.hold_s = self.hold_s.min(600);
+        self.regions.retain(|k, r| k.len() <= 300 && r.w >= 8 && r.h >= 8 && r.w <= 2000 && r.h <= 600);
+        while self.regions.len() > 16 {
+            let k = self.regions.keys().next().cloned().unwrap();
+            self.regions.remove(&k);
+        }
     }
 }
 
@@ -397,7 +449,7 @@ pub struct Overlay {
     pub upgraded: u32,
 }
 
-pub const OVERLAY_EVENTS: [(&str, &str); 23] = [
+pub const OVERLAY_EVENTS: [(&str, &str); 24] = [
     // Contracts (Game.log, and the newer telemetry)
     ("contract_new", "card"),
     ("objective", "card"),
@@ -424,6 +476,8 @@ pub const OVERLAY_EVENTS: [(&str, &str); 23] = [
     ("hourly", "off"),
     ("update", "card"),
     ("helmet", "banner"),
+    // RS scanning (the scan window, or a signature typed in)
+    ("rs_scan", "card"),
 ];
 
 impl Default for Overlay {

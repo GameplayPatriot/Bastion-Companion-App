@@ -25,12 +25,13 @@ const DK_ICONS = {
   job: '<path d="M8 3h8v3H8zM6 5H5v16h14V5h-1M9 11h6M9 15h4"/>',
   ref: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>',
   fuel: '<path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h14M15 9h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V8l-3-3"/>',
+  scan: '<path d="M12 12l6-6M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5"/><circle cx="12" cy="12" r="1.2"/>',
   find: '<path d="M11 4a7 7 0 1 1 0 14a7 7 0 1 1 0-14M20 20l-4-4"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/>',
   gear: '<path d="M12 9a3 3 0 1 1 0 6a3 3 0 1 1 0-6M19 12l2-1-1-3-2 .3-1.5-1.5L17 5l-3-1-1 2h-2l-1-2-3 1 .5 2L6 8.5 4 8 3 11l2 1-2 1 1 3 2-.3 1.5 1.5L7 19l3 1 1-2h2l1 2 3-1-.5-2 1.5-1.5 2 .3 1-3z"/>',
 };
-const DK_NAMES = { qt: "Quantum", job: "Contract", ref: "Refinery", fuel: "Fuel", find: "Search Bastion", bell: "Alerts", gear: "Dock settings" };
-const DK_COLORS = { qt: "#c58bf2", job: "#7fb0ff", ref: "#3ccf8e", fuel: "#f0b341", find: "var(--dk-ink)", bell: "var(--dk-mut)", gear: "var(--dk-mut)" };
+const DK_NAMES = { scan: "RS scan", qt: "Quantum", job: "Contract", ref: "Refinery", fuel: "Fuel", find: "Search Bastion", bell: "Alerts", gear: "Dock settings" };
+const DK_COLORS = { scan: "#5fc8ff", qt: "#c58bf2", job: "#7fb0ff", ref: "#3ccf8e", fuel: "#f0b341", find: "var(--dk-ink)", bell: "var(--dk-mut)", gear: "var(--dk-mut)" };
 
 function dkIcon(k, size = 17) {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -51,7 +52,12 @@ function dkQt() {
   const pct = traveling && DK.qt.start ? Math.max(0, Math.min(100, Math.round((1 - (q.left_m || 0) / DK.qt.start) * 100))) : 0;
   const dest = q.destination || s.qt_destination || "";
   const busy = traveling || /spool|calibrat/i.test(q.state || "");
-  return { traveling, busy, pct, eta: q.eta_s, left: q.left_m, dest, state: q.state || "", fuel: dkPct01(s.ship?.quantum_fuel), show: busy || !!s.qt_destination };
+  // Entering quantum, the game's state can blink between frames (spooling,
+  // traveling, a frame with nothing). Keep the ring for 3 seconds after it last
+  // had something to show, so the bar doesn't jump.
+  const now = Date.now(), on = busy || !!s.qt_destination;
+  if (on) DK.qt.seenAt = now;
+  return { traveling, busy, pct, eta: q.eta_s, left: q.left_m, dest, state: q.state || "", fuel: dkPct01(s.ship?.quantum_fuel), show: on || now - (DK.qt.seenAt || 0) < 3000 };
 }
 function dkJobs() {
   const now = Date.now() / 1000;
@@ -74,11 +80,46 @@ function dkAlerts() {
   return out;
 }
 
+// RS scanning: the Scan ring shows while you scan (in NAV or SCM) and while a
+// result is fresh. Results come from the scan window or from typing one here.
+function dkScanning() {
+  const s = dkSnap();
+  return s.doing === "Scanning" && (s.ship?.mode === "NAV" || s.ship?.mode === "SCM");
+}
+function dkScanFresh() {
+  const hold = RS.last?.show?.hold_s ?? 10;
+  return !!RS.last && RS.last.show?.dock !== false && (hold === 0 || Date.now() - RS.lastAt < Math.max(hold, 10) * 1000);
+}
+function dkScanBody() {
+  const ev = RS.last, res = ev?.result;
+  const input = el("input", { class: "dk-q mono", type: "text", inputmode: "numeric", placeholder: "Type a signature…", "aria-label": "Type a signature from the HUD", autocomplete: "off" });
+  input.addEventListener("mousedown", () => { if (!DK.typing) dkTyping(true); });
+  input.addEventListener("focus", () => { if (!DK.typing) dkTyping(true); });
+  input.addEventListener("keydown", async (e) => {
+    if (e.key === "Escape") { e.preventDefault(); dkTyping(false); input.blur(); }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const v = parseInt(input.value.replace(/[^0-9]/g, ""), 10);
+      if (v) { await call("rs_typed", { value: v }).catch(() => {}); input.value = ""; dkTyping(false); input.blur(); }
+    }
+  });
+  DK.scans = DK.scans || [];
+  return [
+    dkSec(dkLab(ev ? `RS ${rsFmt(ev.value)}${ev.source === "typed" ? " · TYPED" : ""}` : dkScanning() ? "SCANNING" : "RS SCAN", "cy"),
+      ev ? rsResultView(res, true) : el("div", { class: "dk-none" }, RS.unreadable ? "Can't read the scan window. Set it up again in Bastion: Settings › Mining." : "Ping and look at a signature: the result shows here.")),
+    res && res.others?.length ? dkSec(dkLab("OTHER CLOSE ONES"), res.others.slice(0, 2).map((m) => dkRow(rsName(m), `${rsFmt(m.total)}`, "mono"))) : null,
+    DK.scans.length > 1 ? dkSec(dkLab("LAST SCANS"), DK.scans.slice(1, 4).map((x) => dkRow(rsFmt(x.value), x.result?.best ? rsName(x.result.best) : "No match", "mono"))) : null,
+    dkSec(el("div", { class: "dk-qbox" }, dkIcon("scan", 14), input, el("span", { class: "dk-kbd" }, "Enter"))),
+  ];
+}
+
 function dkRings() {
   const s = dkSnap(), qt = dkQt(), c = s.contract, jobs = dkJobs(), alerts = dkAlerts();
   const ready = jobs.filter((j) => j.left <= 0).length, seated = s.locomotion === "Seated" && s.ship;
   const h2 = seated ? dkPct01(s.ship.hydrogen) : null;
+  const sc = dkScanFresh(), scb = RS.last?.result?.best;
   return [
+    { k: "scan", show: dkScanning() || sc, pct: sc ? 100 : 0, hint: sc ? (scb ? `${scb.short.slice(0, 6).toUpperCase()}×${scb.rocks}` : "?") : "SCAN", label: sc && scb ? `RS scan, ${rsName(scb)}` : "RS scan" },
     { k: "qt", show: qt.show, pct: qt.pct, hint: qt.traveling && qt.eta != null ? dkClock(qt.eta) : qt.busy ? "SPOOL" : "SET", label: qt.traveling ? `Quantum, arriving in ${dkClock(qt.eta || 0)}` : "Quantum" },
     { k: "job", show: !!(c && (c.total || c.title)), pct: c?.total ? Math.round(((c.done || 0) / c.total) * 100) : 0, hint: c?.total ? `${c.done || 0}/${c.total}` : "", label: c?.total ? `Contract, step ${c.done || 0} of ${c.total}` : "Contract" },
     { k: "ref", show: jobs.length > 0, pct: ready ? 100 : Math.round(jobs[0]?.pct || 0), hint: ready ? "READY" : jobs[0] ? fmtDur(jobs[0].left / 60) : "", label: ready ? `Refinery, ${ready} ready` : "Refinery" },
@@ -148,6 +189,7 @@ function dkPanelBody(k) {
     if (!a.length) return dkNone("Nothing needs you right now.");
     return dkSec(el("div", { class: "dk-alerts" }, a.map((x) => el("div", { class: "dk-alert " + x.tone }, el("b", {}, x.title), x.sub ? el("span", {}, x.sub) : null))));
   }
+  if (k === "scan") return dkScanBody();
   if (k === "gear") return dkGearBody();
   if (k === "find") return dkSearchBody();
   return null;
@@ -325,8 +367,18 @@ function dkPaint(force) {
   const rings = dkRings(), keep = !!DK.set?.keep_empty;
   // Quantum and new alerts open by themselves.
   const qt = dkQt();
-  if (qt.traveling && !DK.qt.was) dkAutoOpen("qt");
+  // Open by itself once per jump: a blink out of "traveling" and back (within
+  // 5 seconds) is still the same jump.
+  if (qt.traveling) {
+    if (!DK.qt.was && Date.now() - (DK.qt.travelAt || 0) > 5000) dkAutoOpen("qt");
+    DK.qt.travelAt = Date.now();
+  }
   DK.qt.was = qt.traveling;
+  if (RS.lastAt && RS.lastAt !== DK.scanSeen) {
+    DK.scanSeen = RS.lastAt;
+    DK.scans = [RS.last, ...(DK.scans || [])].slice(0, 6);
+    if (RS.last?.show?.dock !== false && DK.started) { dkAutoOpen("scan"); if (DK.open === "scan") force = true; }
+  }
   const alerts = dkAlerts(), fresh = alerts.filter((a) => !DK.seenAlerts.has(a.id));
   alerts.forEach((a) => DK.seenAlerts.add(a.id));
   if (fresh.length && DK.started) dkAutoOpen("bell");
@@ -336,6 +388,7 @@ function dkPaint(force) {
   const sig = JSON.stringify([visible.map((r) => [r.k, r.pct, r.hint, r.badge, r.show]), DK.open]);
   const typing = DK.open === "find" && document.activeElement?.closest?.(".dk-panel");
   if (!force && sig === dkSig && DK.open !== "qt" && DK.open !== "ref" && DK.open !== "job") return;
+  if (DK.open === "scan" && !force && sig === dkSig) return;
   dkSig = sig;
   const bar = el("div", { class: "dk-bar-wrap", role: "toolbar", "aria-label": "Bastion ring dock", "aria-orientation": DK.set?.edge === "top" || DK.set?.edge === "bottom" ? "horizontal" : "vertical" },
     visible.map((r) => (r.sep ? el("div", { class: "dk-sep" }) : dkRingButton(r, keep))));
@@ -344,13 +397,20 @@ function dkPaint(force) {
     const cur = DK.root.querySelector(".dk-panel");
     // Search and settings don't follow the game: keep them as they are
     // (and the search box with what's typed in it).
-    if (cur && DK.panelFor === DK.open && (typing || DK.open === "find" || (DK.open === "gear" && !force))) {
+    if (cur && DK.panelFor === DK.open && (typing || DK.open === "find" || (DK.open === "scan" && !force) || (DK.open === "gear" && !force))) {
       panel = cur;
     } else {
-      DK.panelFor = DK.open;
-      panel = el("section", { class: "dk-panel", "aria-label": DK_NAMES[DK.open] },
-        el("div", { class: "dk-ph" }, dkIcon(DK.open, 14), el("span", {}, DK_NAMES[DK.open].toUpperCase()), el("button", { class: "dk-x", "aria-label": "Close", onclick: () => dkToggle(DK.open) }, "✕")),
-        dkPanelBody(DK.open));
+      const head = el("div", { class: "dk-ph" }, dkIcon(DK.open, 14), el("span", {}, DK_NAMES[DK.open].toUpperCase()), el("button", { class: "dk-x", "aria-label": "Close", onclick: () => dkToggle(DK.open) }, "✕"));
+      if (cur && DK.panelFor === DK.open) {
+        // Same section, new numbers (a quantum countdown ticks every second):
+        // refill it in place. A new panel would replay its slide-in each time,
+        // which flickered while quantum was open.
+        panel = cur;
+        setKids(cur, head, dkPanelBody(DK.open));
+      } else {
+        DK.panelFor = DK.open;
+        panel = el("section", { class: "dk-panel", "aria-label": DK_NAMES[DK.open] }, head, dkPanelBody(DK.open));
+      }
     }
   }
   // Swap only what changed: moving a focused search box would drop the focus.

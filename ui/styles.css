@@ -2656,3 +2656,18 @@ body.dk-see .dk-rb small { color: var(--dk-ink); text-shadow: 0 1px 2px #000, 0 
 .dk-range { width: 140px; accent-color: var(--accent-main, #d23545); }
 .dk-link { all: unset; cursor: pointer; display: block; margin-top: 8px; color: #7fb0ff; font-size: calc(12px * var(--ts, 1)); }
 .dk-link:hover { text-decoration: underline; }
+
+/* RS scanning (ui/rs.js): RS calculator and Scan log in the Mining codex,
+   and the result in the ring dock. */
+.rs-calc { display: grid; grid-template-columns: minmax(280px, 460px) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 900px) { .rs-calc { grid-template-columns: 1fr; } }
+.rs-q { width: 100%; box-sizing: border-box; height: 54px; font-size: calc(24px * var(--ts, 1)); font-weight: 700; margin-top: 6px; }
+.rs-best { display: flex; align-items: center; gap: 12px; }
+.rs-big { font-size: calc(26px * var(--ts, 1)); font-weight: 800; line-height: 1.1; }
+.rs-none b { display: block; margin-bottom: 4px; }
+.rs-others { margin-top: 12px; }
+.rs-row { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-top: 1px solid var(--line, #1d3158); }
+.dk-panel .rs-big { font-size: calc(22px * var(--ts, 1)); }
+.dk-panel .rs-best .faint, .dk-panel .rs-none .faint { color: var(--dk-mut); font-size: calc(11.5px * var(--ts, 1)); }
+.dk-panel .badge { font-size: calc(10.5px * var(--ts, 1)); }
+.dk-lab.cy { color: #5fc8ff; }

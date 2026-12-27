@@ -15,7 +15,7 @@
 // index.html; uses app.js helpers (el, S, call, api, render…) when drawing.
 // ---------------------------------------------------------------------------
 const CK_COLS = 16, CK_ROWS = 10;
-const CK_PAGES = [["ship", "SHIP"], ["qt", "QT"], ["fuel", "FUEL"], ["keys", "KEYS"], ["check", "CHECK"], ["jobs", "JOBS"], ["refine", "REFINE"], ["sess", "SESS"], ["where", "WHERE"], ["timers", "TIMERS"]];
+const CK_PAGES = [["ship", "SHIP"], ["qt", "QT"], ["fuel", "FUEL"], ["keys", "KEYS"], ["check", "CHECK"], ["jobs", "JOBS"], ["refine", "REFINE"], ["sess", "SESS"], ["where", "WHERE"], ["timers", "TIMERS"], ["scan", "SCAN"]];
 const CK_STYLES = [["phos", "Phosphor"], ["amber", "Amber CRT"], ["glass", "Glass"], ["vector", "Vector"], ["day", "Daylight"], ["night", "Night red"]];
 const CK_TRANSITIONS = [["crt", "Power cycle"], ["slide", "Slide"], ["quick", "Quick fade"], ["off", "Off"]];
 const CK_QT_ANIMS = [["streaks", "Star streaks"], ["route", "Route map"], ["minimal", "Minimal"]];
@@ -73,6 +73,8 @@ function ckTileOk(t) {
     const m = (t.mfd = t.mfd && typeof t.mfd === "object" ? t.mfd : {});
     m.pages = Array.isArray(m.pages) ? m.pages.filter((p) => CK_PAGES.some((x) => x[0] === p)) : CK_PAGES.map((p) => p[0]);
     if (!m.pages.length) m.pages = CK_PAGES.map((p) => p[0]);
+    // The SCAN page (RS scanning) came later: add it once to MFDs made before it.
+    if (!m.scanAdded) { if (!m.pages.includes("scan")) m.pages.push("scan"); m.scanAdded = true; }
     if (!m.pages.includes(m.page)) m.page = m.pages[0];
     if (!CK_STYLES.some((s) => s[0] === m.style)) m.style = "phos";
     if (!["arrows", "bezel"].includes(m.nav)) m.nav = "arrows";
@@ -276,6 +278,18 @@ function ckMfdPage(t) {
       const rows = [next ? ["REFINERY", tvClock(next.left)] : null, c?.ends_at ? ["CONTRACT ENDS", tvClock((c.ends_at - Date.now()) / 1000), (c.ends_at - Date.now()) < 3600e3 ? "amb" : ""] : null,
         q.traveling && q.eta ? ["QT ARRIVAL", tvClock(q.eta), "cy"] : null];
       return rows.some(Boolean) ? ckRows(rows) : el("div", { class: "ckm-note" }, "No timers running");
+    });
+    case "scan": return ckPageStatic(() => { const sn = s(); return ["SCAN", sn.doing === "Scanning" ? `${sn.ship?.mode || ""} · SCANNING`.replace(/^ · /, "") : ""]; }, "", () => {
+      const ev = typeof RS !== "undefined" ? RS.last : null;
+      if (!ev) return el("div", { class: "ckm-note" }, "RS scan results show here. Set up the scan window in Bastion: Settings › Mining");
+      if (ev.show && ev.show.touch === false) return el("div", { class: "ckm-note" }, "Turn on Show the result on the touch screen in Bastion: Settings › Mining");
+      const b = ev.result?.best, n = (v) => Number(v || 0).toLocaleString("en-US");
+      CK.scans = CK.scans || [];
+      if (CK.scans[0] !== ev) CK.scans = [ev, ...CK.scans.filter((x) => x !== ev)].slice(0, 5);
+      return [el("div", { class: "ckm-sub" }, "SIGNATURE"), el("div", { class: "ckm-big" }, n(ev.value)),
+        el("div", { class: "ckm-sub" }, "MATCH"), el("div", { class: "ckm-title" }, b ? `${b.short.toUpperCase()} ×${b.rocks}${b.exact ? "" : "?"}` : "NO MATCH"),
+        b ? el("div", { class: "ckm-sub" }, `${n(b.each)} EACH · ${b.exact ? "EXACT" : "OFF BY " + n(Math.abs(b.off))}`) : null,
+        CK.scans.length > 1 ? ckRows(CK.scans.slice(1, 4).map((x) => [n(x.value), x.result?.best ? `${x.result.best.short.toUpperCase()} ×${x.result.best.rocks}` : "—"])) : null];
     });
   }
   return ckPageStatic(() => ["", ""], "", () => null);
