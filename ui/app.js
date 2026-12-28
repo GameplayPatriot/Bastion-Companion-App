@@ -6322,6 +6322,30 @@ PAGES.crew = () => {
     el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, "Place and ship come from each member's own Game.log or telemetry, about once a minute, and only while they share it."));
 };
 
+// Send a friend request and say what happened: the server's answer, then the
+// friends list read back, so a pending request shows under Waiting for them.
+async function sendFriend(handle) {
+  if (LIVE.fsending || !handle) return false;
+  LIVE.fsending = true; LIVE.fmsg = null; render();
+  const before = LIVE.friends || { friends: [], outgoing: [] };
+  try {
+    await sc("friend_request", { p_handle: handle });
+    const d = await sc("friends_list");
+    LIVE.friends = d; LIVE.at = LIVE.at || {}; LIVE.at.friends = Date.now();
+    const nowFriends = (d.friends || []).length > (before.friends || []).length;
+    LIVE.fmsgAt = Date.now();
+    LIVE.fmsg = ["good", nowFriends ? `You and ${handle} are friends now: they had already asked you.`
+      : `Request sent to ${handle}. It shows under Waiting for them until they answer.`];
+    toast(LIVE.fmsg[1], "good");
+    return true;
+  } catch (x) {
+    LIVE.fmsgAt = Date.now();
+    LIVE.fmsg = ["bad", String(x).replace(/^Error:\s*/, "")];
+    toast(LIVE.fmsg[1], "error");
+    return false;
+  } finally { LIVE.fsending = false; render(); }
+}
+
 // ---------- Member profile ----------
 function openMember(id) { LIVE.profId = id; LIVE.prof = null; go("member"); }
 PAGES.member = () => {
@@ -6332,7 +6356,11 @@ PAGES.member = () => {
   const back = el("button", { class: "ghost small", style: "align-self:flex-start", onclick: () => go(S.prevPage && S.prevPage !== "member" ? S.prevPage : "crew") }, "‹ Back");
   if (!m) return el("div", { class: "soc-page" }, back, el("div", { class: "faint" }, LIVE.err || "Loading…"));
   const st = statusOf(m), s = m.stats || null;
-  const addFriend = async () => { try { await sc("friend_request", { p_handle: m.name }); toast("Friend request sent", "good"); LIVE.friends = null; } catch (x) { toast(String(x), "error"); } };
+  liveLoad("friends", () => sc("friends_list"));
+  const fl = LIVE.friends || { incoming: [], outgoing: [] };
+  const pending = (fl.outgoing || []).some((r) => r.id === m.id), asked = (fl.incoming || []).some((r) => r.id === m.id);
+  const addFriend = async () => { if (await sendFriend(m.name)) { LIVE.prof = null; render(); } };
+  const accept = async () => { try { await sc("friend_answer", { p_user: m.id, p_accept: true }); toast(`You and ${m.name} are friends now`, "good"); LIVE.friends = null; LIVE.prof = null; render(); } catch (x) { toast(String(x), "error"); } };
   return el("div", { class: "soc-page" }, back,
     el("div", { class: "card row", style: "gap:16px;justify-content:flex-start;flex-wrap:wrap" }, socAvatar(m.name, 64, m),
       el("div", { class: "grow" }, el("div", { class: "row", style: "gap:8px;justify-content:flex-start;flex-wrap:wrap" }, el("h1", { style: "margin:0" }, m.name),
@@ -6341,7 +6369,9 @@ PAGES.member = () => {
         el("div", { style: `color:${STATUS_TXT[st][1]}` }, "● " + (st === "game" ? `In game${m.activity ? " · " + m.activity : ""}${m.place ? " at " + m.place : ""}${m.ship ? " in a " + m.ship : ""}` : st === "app" ? "Bastion open" : m.seen_at ? "Last seen " + ago(m.seen_at) : "Doesn't share status")),
         m.bio ? el("p", { style: "margin:6px 0 0" }, m.bio) : null),
       m.me ? el("button", { onclick: () => go("profile") }, "Edit my profile") : el("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
-        m.friend ? null : el("button", { class: "primary", onclick: addFriend }, "Add friend"),
+        m.friend ? null : asked ? el("button", { class: "primary", onclick: accept }, "Accept friend request")
+          : pending ? el("button", { disabled: true, title: "Waiting for them to answer. You can take it back on the Friends page" }, "✓ Request sent")
+          : el("button", { class: "primary", disabled: !!LIVE.fsending, onclick: addFriend }, LIVE.fsending ? "Sending…" : "Add friend"),
         el("button", { class: "ghost small", onclick: () => flagAsk("player", null, m.id, m.name) }, "Report"),
         el("button", { class: "ghost small", onclick: () => blockPlayer(m.id, m.name) }, "Block"))),
     el("div", { class: "adm-tiles" },
@@ -6418,13 +6448,14 @@ PAGES.friends = () => {
   liveLoad("friends", () => sc("friends_list"));
   const d = LIVE.friends || { friends: [], incoming: [], outgoing: [] };
   const answer = async (id, yes) => { try { await sc("friend_answer", { p_user: id, p_accept: yes }); LIVE.friends = null; render(); } catch (x) { toast(String(x), "error"); } };
-  const send = async () => { if (!LIVE.fhandle.trim()) return; try { await sc("friend_request", { p_handle: LIVE.fhandle.trim() }); toast("Friend request sent", "good"); LIVE.fhandle = ""; LIVE.friends = null; render(); } catch (x) { toast(String(x), "error"); } };
+  const send = async () => { const h = LIVE.fhandle.trim(); if (h && await sendFriend(h)) LIVE.fhandle = ""; render(); };
   return el("div", { class: "soc-page" },
     el("div", {}, el("h1", { style: "margin:0" }, "Friends"), el("div", { class: "faint" }, "A small crew of your own, for people outside your org")),
     el("div", { class: "adm-two" },
       el("div", { class: "adm-stack" },
         el("div", { class: "card row", style: "gap:8px" }, el("input", { placeholder: "Their RSI handle", "aria-label": "Add a friend by RSI handle", style: "flex:1", value: LIVE.fhandle, oninput: (e) => (LIVE.fhandle = e.target.value), onkeydown: (e) => { if (e.key === "Enter") send(); } }),
-          el("button", { class: "primary", onclick: send }, "Send request")),
+          el("button", { class: "primary", disabled: !!LIVE.fsending, onclick: send }, LIVE.fsending ? "Sending…" : "Send request")),
+        LIVE.fmsg && Date.now() - (LIVE.fmsgAt || 0) < 60e3 ? el("div", { class: "card " + (LIVE.fmsg[0] === "good" ? "ok-note" : "warn-note"), role: "status", style: `color:${LIVE.fmsg[0] === "good" ? "var(--green)" : "var(--red)"}` }, LIVE.fmsg[1]) : null,
         d.incoming.length ? el("div", { class: "card" }, el("div", { class: "soc-h" }, `Requests · ${d.incoming.length}`), d.incoming.map((r) => el("div", { class: "soc-who" }, socAvatar(r.name, 30, r),
           el("span", { class: "grow" }, el("b", {}, r.name), el("small", { class: "faint" }, "asked " + ago(r.at))), el("button", { class: "small primary", onclick: () => answer(r.id, true) }, "Accept"), el("button", { class: "small ghost", onclick: () => answer(r.id, false) }, "Ignore")))) : null,
         el("div", { class: "card" }, el("div", { class: "soc-h" }, `Friends · ${d.friends.length}`),

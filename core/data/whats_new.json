@@ -1,4 +1,8 @@
 {
+  "0.4.4-beta.8": [
+    "Add friend now tells you what happened: \"Request sent\" with the request under Waiting for them, \"friends now\" if they had already asked you, or why it didn't go through. On someone's profile the button turns into ✓ Request sent, or Accept friend request if they asked you first",
+    "No more false \"passphrase doesn't match\" errors while the game starts up: Bastion waits 30 seconds of refusals before saying the passphrase is wrong"
+  ],
   "0.4.4-beta.7": [
     "Bastion speaks Spanish, German and French. It follows your Windows language, or pick one in Settings › Appearance › Language. These are machine-assisted translations, so tell us (Report a bug) when something reads oddly. Ship, place and ore names stay in English, like in the game",
     "The tray menu and the AFK warning's Windows notification follow the language too"

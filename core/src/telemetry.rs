@@ -103,7 +103,8 @@ pub async fn run(
     mut wake: tokio::sync::watch::Receiver<std::time::Instant>,
 ) {
     let mut delay = Duration::from_secs(2);
-    let mut refused = 0u32;
+    // When the game first refused us, in this run of refusals.
+    let mut refused_since: Option<std::time::Instant> = None;
     loop {
         let _ = tx.send(status(SourceState::Waiting, format!("Connecting to {addr}…")));
         let mut connected = false;
@@ -113,15 +114,15 @@ pub async fn run(
         };
         let (state, detail) = match result {
             Ok(()) => {
-                refused = 0;
+                refused_since = None;
                 (SourceState::Waiting, "Stream ended (game closed?). Retrying…".to_string())
             }
             Err(e) if is_passphrase_error(&e) => {
-                refused += 1;
-                refusal(refused, passphrase.is_some())
+                let since = *refused_since.get_or_insert_with(std::time::Instant::now);
+                refusal(since.elapsed(), passphrase.is_some())
             }
             Err(e) => {
-                refused = 0;
+                refused_since = None;
                 (SourceState::Waiting, friendly_error(&e))
             }
         };
@@ -163,12 +164,13 @@ pub fn field_paths(v: &Value) -> Vec<String> {
 }
 
 /// While the game is starting it refuses everyone for a moment, before it has
-/// read its passphrase setting. Only say the passphrase is wrong once it keeps
-/// refusing.
-const REFUSALS_BEFORE_WARNING: u32 = 3;
+/// read its passphrase setting. Only say the passphrase is wrong once it has
+/// kept refusing this long (by time: retries come every second while the game
+/// starts, so a count of tries would run out in seconds).
+const REFUSING_BEFORE_WARNING: Duration = Duration::from_secs(30);
 
-fn refusal(count: u32, had_one: bool) -> (SourceState, String) {
-    if count < REFUSALS_BEFORE_WARNING {
+fn refusal(for_how_long: Duration, had_one: bool) -> (SourceState, String) {
+    if for_how_long < REFUSING_BEFORE_WARNING {
         (SourceState::Waiting, "The game isn't ready yet. Retrying…".to_string())
     } else {
         (SourceState::Error, passphrase_message(had_one))
@@ -626,10 +628,13 @@ mod passphrase_tests {
         assert_eq!(f, vec!["actor.state.crimeStat", "actor.state.playerName", "vehicle.state.shields.faces[2]"]);
         assert!(!f.join(" ").contains("Secret"));
         // One or two refusals while the game starts aren't worth a warning.
-        assert_eq!(refusal(1, true).0, SourceState::Waiting);
-        assert_eq!(refusal(2, true).0, SourceState::Waiting);
-        assert_eq!(refusal(3, true).0, SourceState::Error);
-        assert!(refusal(3, true).1.contains("doesn't match"));
+        let s = Duration::from_secs;
+        // A few seconds of refusals while the game starts: still waiting.
+        assert_eq!(refusal(s(0), true).0, SourceState::Waiting);
+        assert_eq!(refusal(s(6), true).0, SourceState::Waiting);
+        assert_eq!(refusal(s(29), true).0, SourceState::Waiting);
+        assert_eq!(refusal(s(30), true).0, SourceState::Error);
+        assert!(refusal(s(31), true).1.contains("doesn't match"));
     }
 }
 
