@@ -396,6 +396,82 @@ pub async fn admin(auth: &Auth, name: &str, args: Value) -> Result<Value, String
     auth.rpc(name, args).await
 }
 
+/// The Bastion team's item pictures: item id → picture address (with its
+/// version, so a replaced picture is fetched anew). Public, no sign-in.
+pub async fn item_pictures() -> Result<std::collections::HashMap<String, String>, String> {
+    let v = public_rpc("item_pictures_list", json!({})).await?;
+    let mut out = std::collections::HashMap::new();
+    if let Some(m) = v.as_object() {
+        for (id, ver) in m {
+            if pi_core::names::is_uuid(id) {
+                out.insert(id.to_ascii_lowercase(), picture_url(id, ver.as_i64().unwrap_or(1)));
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn picture_url(id: &str, version: i64) -> String {
+    format!("{}{}.webp?v={version}", pi_core::images::ITEM_PICTURES, id.to_ascii_lowercase())
+}
+
+/// Staff: upload a picture for an item (WebP, at most 2 MB) and record it.
+/// Returns its picture address.
+pub async fn item_picture_upload(auth: &Auth, uuid: &str, name: &str, webp: Vec<u8>) -> Result<String, String> {
+    let id = uuid.trim().to_ascii_lowercase();
+    if !pi_core::names::is_uuid(&id) {
+        return Err("This item has no game id, so a picture can't be added for it.".into());
+    }
+    if auth.status().level.as_deref() != Some("aal2") {
+        return Err("Enter your two-step code first (Social Tools sign-in).".into());
+    }
+    if webp.len() > 2 * 1024 * 1024 {
+        return Err("That picture is over 2 MB even after shrinking. Try a smaller one.".into());
+    }
+    if webp.len() < 12 || &webp[0..4] != b"RIFF" || &webp[8..12] != b"WEBP" {
+        return Err("That isn't a picture Bastion can use.".into());
+    }
+    let token = auth.access_token().await?;
+    let resp = http(60)
+        .post(format!("{SUPABASE_URL}/storage/v1/object/item-images/{id}.webp"))
+        .header("apikey", SUPABASE_KEY)
+        .bearer_auth(&token)
+        .header("x-upsert", "true")
+        .header("content-type", "image/webp")
+        .header("cache-control", "max-age=31536000")
+        .body(webp)
+        .send()
+        .await
+        .map_err(|e| format!("Couldn't reach Bastion's server: {e}"))?;
+    let status = resp.status();
+    if !status.is_success() {
+        let text = resp.text().await.unwrap_or_default();
+        return Err(server_words(status.as_u16(), &text));
+    }
+    let ver = auth.rpc("item_picture_set", json!({ "p_uuid": id, "p_name": name.chars().take(120).collect::<String>() })).await?;
+    Ok(picture_url(&id, ver.as_i64().unwrap_or(1)))
+}
+
+/// Staff: take an item's picture away (the record, then the file).
+pub async fn item_picture_remove(auth: &Auth, uuid: &str) -> Result<(), String> {
+    let id = uuid.trim().to_ascii_lowercase();
+    if !pi_core::names::is_uuid(&id) {
+        return Err("That isn't an item id.".into());
+    }
+    if auth.status().level.as_deref() != Some("aal2") {
+        return Err("Enter your two-step code first (Social Tools sign-in).".into());
+    }
+    auth.rpc("item_picture_remove", json!({ "p_uuid": id })).await?;
+    let token = auth.access_token().await?;
+    let _ = http(30)
+        .delete(format!("{SUPABASE_URL}/storage/v1/object/item-images/{id}.webp"))
+        .header("apikey", SUPABASE_KEY)
+        .bearer_auth(&token)
+        .send()
+        .await;
+    Ok(())
+}
+
 /// Download a report's zip into Downloads (never opened). Returns the path.
 pub async fn download_report(auth: &Auth, id: u64, downloads: &Path) -> Result<PathBuf, String> {
     let path = admin_file_path(auth, id).await?;

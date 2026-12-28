@@ -2834,6 +2834,49 @@ const isArmorCat = (c) => /armou?r|undersuit/i.test(`${c.section} ${c.name}`);
 // Personal and ship weapons, with their ammo and attachments.
 const isWeaponCat = (c) => /weapon|gun|rifle|pistol|smg|shotgun|sniper|launcher|grenade|knife|melee|magazine|ammo|attachment|optic|barrel|missile|torpedo|turret/i.test(`${c.section} ${c.name}`);
 const catMode = (c) => (isArmorCat(c) ? "armor" : isWeaponCat(c) ? "weapons" : "items");
+
+// Admin: pictures the Bastion team adds for items, on Bastion's server, so
+// everyone gets them (they win over the Wiki's). Shrunk here to at most 800px
+// and saved as WebP before sending.
+function shrinkToWebp(file, max = 800) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      res(c.toDataURL("image/webp", 0.86));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej("That file isn't a picture Bastion can read."); };
+    img.src = url;
+  });
+}
+function itemPictureTools(uuid, name, ours, after) {
+  if (!uuid || !canAdmin()) return null;
+  const busy = { on: false };
+  const done = () => { INFO.delete(uuid); BP_PICS.delete(uuid); after && after(); };
+  const input = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", style: "display:none", onchange: async (e) => {
+    const f = e.target.files && e.target.files[0]; e.target.value = "";
+    if (!f || busy.on) return;
+    if (f.size > 20 * 1024 * 1024) return toast("That file is over 20 MB. Pick a smaller picture.", "error");
+    busy.on = true; toast("Uploading the picture…");
+    try {
+      const data = await shrinkToWebp(f);
+      await call("item_picture_upload", { uuid, name: name || "", data });
+      toast("Picture added. Everyone gets it within a few hours (you see it now).", "good"); done();
+    } catch (x) { toast(String(x), "error"); } finally { busy.on = false; }
+  } });
+  const remove = async () => {
+    if (!confirm(`Remove Bastion's picture for ${name || "this item"}? The Wiki's picture shows again, if it has one.`)) return;
+    try { await call("item_picture_remove", { uuid }); toast("Picture removed", "good"); done(); } catch (x) { toast(String(x), "error"); }
+  };
+  return el("div", { class: "row item-pic-tools", style: "gap:6px;flex-wrap:wrap;align-items:center" }, input,
+    el("button", { class: "small", onclick: () => input.click() }, ours ? "Replace picture" : "Add picture"),
+    ours ? el("button", { class: "small ghost", onclick: remove }, "Remove picture") : null,
+    el("span", { class: "faint", style: "font-size:calc(11.5px * var(--ts, 1))" }, ours ? "Bastion's picture · only you see these buttons" : "Only you see this · the picture goes to everyone"));
+}
 const INFO = new Map();
 function itemInfo(uuid) {
   if (!uuid) return Promise.resolve(null);
@@ -3148,9 +3191,11 @@ function dbPage() {
     const info = el("div", { class: "card db-info" }, el("div", { class: "empty" }, x.uuid ? "Loading details from the Star Citizen Wiki…" : "No game id for this item, so there are no Wiki details."));
     const prices = el("div", { class: "grid" }, el("div", { class: "card empty" }, "Loading prices…"));
 
+    const picTools = el("div", {});
     itemInfo(x.uuid).then(async (r) => {
       const inf = r && r.info && typeof r.info === "object" ? r.info : null;
       if (r && r.image) picture(r.image).then((d) => { if (d) setKids(pic, el("img", { src: d, alt: x.name, draggable: "false" })); });
+      setKids(picTools, itemPictureTools(x.uuid, x.name, !!(r && r.ours), () => show()));
       if (!inf) {
         if (x.uuid) setKids(info, el("div", { class: "empty" }, "The Star Citizen Wiki has no details for this item yet."));
         return;
@@ -3170,7 +3215,7 @@ function dbPage() {
     return el("div", { class: "grid" },
       el("div", { class: "card db-head" },
         el("div", { class: "row", style: "align-items:flex-start;gap:18px;flex-wrap:wrap" },
-          pic,
+          el("div", { style: "display:grid;gap:8px;justify-items:start" }, pic, picTools),
           el("div", { class: "grow", style: "min-width:240px" },
             el("div", { class: "label" }, t.cat || ""),
             el("div", { class: "db-title" }, t.group.base),
@@ -9301,6 +9346,7 @@ PAGES.blueprints = () => {
           el("div", { class: "row", style: "gap:12px" }, bpThumb(b, 72),
             el("div", {}, el("div", { class: "bpl-d-name" }, b.name), el("div", { class: "muted", style: "font-size:calc(12px * var(--ts, 1))" },
               [b.type, b.grade ? "Grade " + b.grade : "", (b.craft_time_label || "") && b.craft_time_label + " to craft"].filter(Boolean).join(" · ")))),
+          b.output_uuid && canAdmin() ? (() => { const box = el("div", {}); itemInfo(b.output_uuid).then((r) => setKids(box, itemPictureTools(b.output_uuid, b.name, !!(r && r.ours), () => draw()))); return box; })() : null,
           el("div", { class: "row", style: "gap:6px;flex-wrap:wrap" },
             el("span", { class: "bpl-pill " + (b.owned ? "pos" : "") }, b.owned ? "Owned" : "Missing"),
             b.owned ? el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, bpSource(b))

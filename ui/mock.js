@@ -642,7 +642,9 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     },
     ship_image: ({ name }) => (/cutlass|carrack/i.test(name) ? "https://media.starcitizen.tools/demo/" + name.split(" ").pop().toLowerCase() + ".webp" : ""),
     pictures_size: () => 3_400_000,
-    item_info: ({ uuid }) => (uuid ? { image: "https://media.starcitizen.tools/demo/p4ar.webp", info: {
+    item_picture_upload: ({ uuid, data }) => { (window.MOCK_PICS = window.MOCK_PICS || {})[uuid] = data; return data; },
+    item_picture_remove: ({ uuid }) => { if (window.MOCK_PICS) delete window.MOCK_PICS[uuid]; return null; },
+    item_info: ({ uuid }) => (uuid ? { ours: !!(window.MOCK_PICS || {})[uuid], image: (window.MOCK_PICS || {})[uuid] || "https://media.starcitizen.tools/demo/p4ar.webp", info: {
       kind: "weapon", desc: "Demo description from the Star Citizen Wiki.", version: "4.10.3-LIVE",
       stats: [{ label: "DPS", value: "162", hi: true }, { label: "Damage per shot", value: "12" }, { label: "Rate of fire", value: "810 rpm" }, { label: "Effective range", value: "50 m" }, { label: "Magazine", value: "40" }],
       chips: [{ title: "Fire modes", items: ["Auto", "Semi"] }, { title: "Attachment slots", items: ["Optics (S2)", "Barrel (S2)", "Underbarrel (S2)"] }],

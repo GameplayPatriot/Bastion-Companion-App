@@ -3189,7 +3189,15 @@ impl Engine {
     pub async fn item_info(&self, uuid: &str) -> Value {
         let image = self.item_image_by_uuid(uuid).await;
         let key = format!("uuid:{}", uuid.trim());
-        serde_json::json!({"image": image, "info": self.names.info(&key)})
+        serde_json::json!({"image": image, "info": self.names.info(&key), "ours": self.names.has_override(uuid)})
+    }
+
+    /// The Bastion team's item pictures, from Bastion's server.
+    pub fn set_item_pictures(&self, list: std::collections::HashMap<String, String>) {
+        self.names.set_overrides(list);
+    }
+    pub fn set_item_picture(&self, uuid: &str, url: Option<String>) {
+        self.names.set_override(uuid, url);
     }
 
     /// Download the wiki's weapon and armor list in pages (stats and picture

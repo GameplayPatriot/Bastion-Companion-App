@@ -494,6 +494,33 @@ fn set_theme(app: tauri::AppHandle, engine: Eng, theme: String) -> Res<String> {
     Ok(t)
 }
 
+/// Staff: add or replace an item's picture. `data` is a WebP the window
+/// already shrank, as base64. Returns the picture's address.
+#[tauri::command]
+async fn item_picture_upload(auth: AuthState<'_>, engine: Eng<'_>, uuid: String, name: String, data: String) -> Res<String> {
+    use base64::Engine as _;
+    if !engine.admin_allowed() {
+        return Err("Only the Bastion team can add item pictures.".into());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data.trim_start_matches("data:image/webp;base64,"))
+        .map_err(|_| "That isn't a picture Bastion can use.".to_string())?;
+    let url = server::item_picture_upload(auth.inner(), &uuid, &name, bytes).await?;
+    engine.set_item_picture(&uuid, Some(url.clone()));
+    Ok(url)
+}
+
+/// Staff: take an item's picture away; the Wiki's shows again.
+#[tauri::command]
+async fn item_picture_remove(auth: AuthState<'_>, engine: Eng<'_>, uuid: String) -> Res<()> {
+    if !engine.admin_allowed() {
+        return Err("Only the Bastion team can remove item pictures.".into());
+    }
+    server::item_picture_remove(auth.inner(), &uuid).await?;
+    engine.set_item_picture(&uuid, None);
+    Ok(())
+}
+
 /// The language the windows show ("en", "es", "de", "fr"): the tray menu and
 /// Windows notifications follow it.
 #[tauri::command]
@@ -1314,6 +1341,11 @@ pub fn run() {
                         let auth = app_h.state::<Arc<auth::Auth>>().inner().clone();
                         auth.restore().await;
                         auth.seen(&version).await;
+                        // The Bastion team's item pictures (a short list of ids).
+                        match server::item_pictures().await {
+                            Ok(list) => engine.set_item_pictures(list),
+                            Err(e) => pi_core::applog::info(&format!("Item pictures list didn't load: {e}")),
+                        }
                         tokio_sleep_secs(server::CHECKIN_EVERY_SECS).await;
                     }
                 });
@@ -1472,6 +1504,8 @@ pub fn run() {
             default_settings,
             set_theme,
             set_language,
+            item_picture_upload,
+            item_picture_remove,
             set_nav,
             set_admin_mode,
             release_status,
