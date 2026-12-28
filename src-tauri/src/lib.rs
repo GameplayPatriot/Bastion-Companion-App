@@ -13,6 +13,7 @@ mod icon;
 mod windows;
 mod rsscan;
 mod media;
+mod streamer;
 
 type Eng<'a> = State<'a, Arc<Engine>>;
 type Res<T> = Result<T, String>;
@@ -404,6 +405,12 @@ fn inventory_manual(engine: Eng, key: String, name: String, delta: i64) -> Res<(
     engine.inventory_manual(&key, &name, delta).map_err(err)
 }
 
+/// Delete a whole place on the Inventory page.
+#[tauri::command]
+fn inventory_delete(engine: Eng, key: String) -> Res<()> {
+    engine.inventory_delete(&key).map_err(err)
+}
+
 #[tauri::command]
 fn inventory_remove(engine: Eng, key: String, class: String) -> Res<()> {
     engine.inventory_remove(&key, &class).map_err(err)
@@ -492,6 +499,45 @@ fn set_theme(app: tauri::AppHandle, engine: Eng, theme: String) -> Res<String> {
     let t = engine.set_theme(&theme).map_err(err)?;
     icon::apply_everywhere(&app);
     Ok(t)
+}
+
+/// Staff: add or replace an item's picture. `data` is a WebP the window
+/// already shrank, as base64. Returns the picture's address.
+#[tauri::command]
+async fn item_picture_upload(auth: AuthState<'_>, engine: Eng<'_>, uuid: String, name: String, data: String) -> Res<String> {
+    use base64::Engine as _;
+    if !engine.admin_allowed() {
+        return Err("Only the Bastion team can add item pictures.".into());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data.trim_start_matches("data:image/webp;base64,"))
+        .map_err(|_| "That isn't a picture Bastion can use.".to_string())?;
+    let url = server::item_picture_upload(auth.inner(), &uuid, &name, bytes).await?;
+    engine.set_item_picture(&uuid, Some(url.clone()));
+    Ok(url)
+}
+
+/// Staff: take an item's picture away; the Wiki's shows again.
+#[tauri::command]
+async fn item_picture_remove(auth: AuthState<'_>, engine: Eng<'_>, uuid: String) -> Res<()> {
+    if !engine.admin_allowed() {
+        return Err("Only the Bastion team can remove item pictures.".into());
+    }
+    server::item_picture_remove(auth.inner(), &uuid).await?;
+    engine.set_item_picture(&uuid, None);
+    Ok(())
+}
+
+/// Streamer mode: on or off, why, and what it hides.
+#[tauri::command]
+fn streamer_status(app: tauri::AppHandle) -> serde_json::Value {
+    streamer::status(&app)
+}
+
+/// Turn streamer mode on or off by hand.
+#[tauri::command]
+fn streamer_set(app: tauri::AppHandle, on: bool) -> serde_json::Value {
+    streamer::set(&app, on, "button")
 }
 
 /// The language the windows show ("en", "es", "de", "fr"): the tray menu and
@@ -832,6 +878,9 @@ async fn save_settings(app: tauri::AppHandle, engine: Eng<'_>, settings: Setting
                 let _ = releases::download(&app2).await;
             }
         });
+    }
+    if before.streamer != after.streamer {
+        streamer::settings_changed(&app);
     }
     windows::apply_settings(&app)
 }
@@ -1314,6 +1363,11 @@ pub fn run() {
                         let auth = app_h.state::<Arc<auth::Auth>>().inner().clone();
                         auth.restore().await;
                         auth.seen(&version).await;
+                        // The Bastion team's item pictures (a short list of ids).
+                        match server::item_pictures().await {
+                            Ok(list) => engine.set_item_pictures(list),
+                            Err(e) => pi_core::applog::info(&format!("Item pictures list didn't load: {e}")),
+                        }
                         tokio_sleep_secs(server::CHECKIN_EVERY_SECS).await;
                     }
                 });
@@ -1336,6 +1390,8 @@ pub fn run() {
             rsscan::start(app.handle().clone());
             // The ring dock's media ring: what's playing, while the dock is open.
             media::start(app.handle().clone());
+            // Streamer mode: on at start if asked, and on while streaming software runs.
+            streamer::start(app.handle());
             // The overlay: opened if it's on, and shown or hidden every second
             // depending on which window is in front.
             {
@@ -1362,6 +1418,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            streamer_status,
+            streamer_set,
             app_version,
             picture,
             update_status,
@@ -1456,6 +1514,7 @@ pub fn run() {
             get_inventory,
             keybinds,
             inventory_manual,
+            inventory_delete,
             inventory_remove,
             set_home,
             dismiss_lost,
@@ -1472,6 +1531,8 @@ pub fn run() {
             default_settings,
             set_theme,
             set_language,
+            item_picture_upload,
+            item_picture_remove,
             set_nav,
             set_admin_mode,
             release_status,

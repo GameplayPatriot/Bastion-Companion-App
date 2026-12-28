@@ -217,7 +217,13 @@ const mockShare = { presence: true, fleet: true, stats: true };
     emitNamed("dock-media", { player: "Spotify", title: "Song title", artist: "Artist name", album: "Album name", playing: true, pos_s: 92, len_s: 218, cover: c.toDataURL("image/png"), key: "demo" });
   }, 1500);
   if (mq.has("scanning")) setTimeout(() => window.__mockScan(17080), 2500);
-  const settings = { rs_scan: { read_screen: false, regions: {}, tolerance: 0, to_overlay: true, to_dock: true, to_touch: true, to_app: true, hold_s: 10 },
+  const SM_DEFAULT = { hotkey: "Alt+Shift+S", auto_obs: true, grace: true, start_on: false, look: "tag", dot: true, location: true, quantum: true, ship: true, money: true, handle: true, names: true, places: true, toasts: true, rs: false };
+  const mockStreamer = () => {
+    let on = new URLSearchParams(location.search).has("streamer");
+    try { const v = localStorage.getItem("mock.streamerOn"); if (v != null) on = v === "1"; } catch {}
+    return { on, why: on ? "manual" : "", obs: false, grace_s: 0, settings: { ...SM_DEFAULT, ...(settings.streamer || {}) } };
+  };
+  const settings = { streamer: { ...SM_DEFAULT }, rs_scan: { read_screen: false, regions: {}, tolerance: 0, to_overlay: true, to_dock: true, to_touch: true, to_app: true, hold_s: 10 },
     dock: { open_at_start: false, hotkey: "Alt+Shift+P", edge: mq.get("edge") || "right", align: mq.get("align") || "center", monitor: "", see_through: mq.has("seethrough"), opacity: 90, hints: true, keep_empty: false, auto_open: true, on_top: true, media: "music" },
     touch: { monitor: "", monitor_size: "", auto_open: false, close_with_game: false, hotkey: "Alt+Shift+T" }, handle: mq.has("alts") ? "PatriotPilot" : "", alt_handles: mq.has("alts") ? ["PatriotHauler", "PatriotMiner"] : [], account: "",
     update_auto_download: true, update_install_on_close: true, update_channel: "stable",
@@ -642,7 +648,9 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     },
     ship_image: ({ name }) => (/cutlass|carrack/i.test(name) ? "https://media.starcitizen.tools/demo/" + name.split(" ").pop().toLowerCase() + ".webp" : ""),
     pictures_size: () => 3_400_000,
-    item_info: ({ uuid }) => (uuid ? { image: "https://media.starcitizen.tools/demo/p4ar.webp", info: {
+    item_picture_upload: ({ uuid, data }) => { (window.MOCK_PICS = window.MOCK_PICS || {})[uuid] = data; return data; },
+    item_picture_remove: ({ uuid }) => { if (window.MOCK_PICS) delete window.MOCK_PICS[uuid]; return null; },
+    item_info: ({ uuid }) => (uuid ? { ours: !!(window.MOCK_PICS || {})[uuid], image: (window.MOCK_PICS || {})[uuid] || "https://media.starcitizen.tools/demo/p4ar.webp", info: {
       kind: "weapon", desc: "Demo description from the Star Citizen Wiki.", version: "4.10.3-LIVE",
       stats: [{ label: "DPS", value: "162", hi: true }, { label: "Damage per shot", value: "12" }, { label: "Rate of fire", value: "810 rpm" }, { label: "Effective range", value: "50 m" }, { label: "Magazine", value: "40" }],
       chips: [{ title: "Fire modes", items: ["Auto", "Semi"] }, { title: "Attachment slots", items: ["Optics (S2)", "Barrel (S2)", "Underbarrel (S2)"] }],
@@ -718,8 +726,11 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     }),
     get_raw_telemetry: () => ({ actor: { state: { playerName: snapshot.player_name, uecBalance: String(balance), location: { hierarchy: snapshot.location.map((d) => ({ displayName: d })) } } } }),
     get_settings: () => ({ ...settings }),
+    // Streamer mode: on with ?streamer in the address, or after pressing the button (kept in this browser).
+    streamer_status: () => mockStreamer(),
+    streamer_set: ({ on }) => { try { localStorage.setItem("mock.streamerOn", on ? "1" : "0"); } catch {} const st = { ...mockStreamer(), by: "button" }; emitNamed("streamer", st); return st; },
     default_settings: () => ({ theme: "default", icon_follows_theme: true, splash: "shield", close_action: "quit", update_channel: "stable", sounds: { on: true, volume: 50, style: "holo", idle: true, goal: true, pickup: true, friend: true, blueprint: true, ui: false }, afk: { on: false, warn_min: 10, last_min: 15, alt_tabbed: true, stick: false, menus: true } }),
-    save_settings: ({ settings: s }) => { Object.assign(settings, s); mockAcc(); },
+    save_settings: ({ settings: s }) => { const smBefore = JSON.stringify(settings.streamer); Object.assign(settings, s); mockAcc(); if (JSON.stringify(settings.streamer) !== smBefore) emitNamed("streamer", { ...mockStreamer(), by: "settings" }); },
     switch_account: ({ name }) => { const all = [settings.handle, ...(settings.alt_handles || [])]; const h = all.find((x) => x && x.toLowerCase() === (name || "").toLowerCase());
       if (name && !h) throw "That isn't one of your accounts"; settings.account = !name || h === settings.handle ? "" : h; mockAcc(); emit({ kind: "telemetry", ...snapshot }); return null; },
     setup_schema: () => ({ files_found: 212, files_saved: ["sc/game/telemetry/v1/telemetry.proto"], service: "sc.game.telemetry.v1.GameTelemetryService", method: "TelemetryStream" }),
@@ -841,7 +852,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       const h = handlers[cmd];
       setTimeout(() => (h ? res(h(args || {})) : rej("Unknown command " + cmd)), 60);
     }),
-    listen: async (name, cb) => { (name === "release" ? releaseListeners : name.startsWith("touch") || name.startsWith("rs-") || name.startsWith("dock-") || name === "auth-changed" ? (named[name] = named[name] || []) : listeners).push(cb); },
+    listen: async (name, cb) => { (name === "release" ? releaseListeners : name.startsWith("touch") || name.startsWith("rs-") || name.startsWith("dock-") || name === "auth-changed" || name === "streamer" ? (named[name] = named[name] || []) : listeners).push(cb); },
     emit: (name, payload) => emitNamed(name, payload),
   };
 

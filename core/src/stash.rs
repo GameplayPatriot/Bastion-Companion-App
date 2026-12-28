@@ -62,6 +62,7 @@ pub struct Stash {
     pub location_guess: BTreeMap<String, Vec<String>>,
     /// Container id -> item class (e.g. your backpack's class).
     pub containers: BTreeMap<String, String>,
+
     /// Your home ("primary") location, as an inventory key.
     pub home: Option<String>,
     /// Game version these stashes belong to.
@@ -160,6 +161,21 @@ impl Stash {
         *self.inv(key, at).items.entry(class.to_string()).or_insert(0) += n;
     }
 
+    /// A container that isn't one of yours (a loot box or crate): tracked
+    /// containers are ones the game opened for you (`containers`) that are
+    /// something you wear (backpack, core, arms, legs). Until Bastion has seen
+    /// any of yours, every container counts, as before.
+    fn foreign(&self, key: &str) -> bool {
+        let Some(id) = key.strip_prefix("box:") else { return false };
+        if self.containers.is_empty() {
+            return false;
+        }
+        match self.containers.get(id) {
+            Some(class) => !matches!(crate::places::gear_slot("", class), Some("Backpack" | "Core" | "Arms" | "Legs")),
+            None => true,
+        }
+    }
+
     /// Apply a completed move. Returns the history record, or None if it was
     /// already applied (Game.log replay) or isn't something we track.
     pub fn apply(&mut self, op: &Op) -> Option<MoveRecord> {
@@ -167,6 +183,12 @@ impl Stash {
         if self.applied.contains(&dedupe) || op.class.is_empty() {
             return None;
         }
+        // Loot containers aren't yours: moves in and out of them only count on your side.
+        let op = &Op {
+            from: op.from.clone().filter(|k| !self.foreign(k)),
+            to: op.to.clone().filter(|k| !self.foreign(k)),
+            ..op.clone()
+        };
         let n = op.amount.max(1);
         let kind = match op.kind.as_str() {
             "Store" => {
@@ -256,6 +278,31 @@ impl Stash {
             from: if delta < 0 { Some(key.to_string()) } else { None },
             to: if delta > 0 { Some(key.to_string()) } else { None },
         });
+    }
+
+    /// Remove a whole place (a container, a lost-on-death record or a storage)
+    /// and its history lines. Returns whether it was there.
+    pub fn delete(&mut self, key: &str) -> bool {
+        let had = self.inventories.remove(key).is_some();
+        if had {
+            self.history.retain(|h| h.from.as_deref() != Some(key) && h.to.as_deref() != Some(key));
+            if self.home.as_deref() == Some(key) {
+                self.home = None;
+            }
+        }
+        had
+    }
+
+    /// Containers that aren't yours (loot boxes read by older versions), with
+    /// nothing you added by hand: removed. Returns how many.
+    pub fn drop_loot(&mut self) -> usize {
+        let loot: Vec<String> = self.inventories.iter()
+            .filter(|(k, inv)| self.foreign(k) && inv.manual.is_empty())
+            .map(|(k, _)| k.clone()).collect();
+        for k in &loot {
+            self.delete(k);
+        }
+        loot.len()
     }
 
     /// Remove a logged item by hand (e.g. it was sold or lost).
@@ -396,6 +443,35 @@ mod tests {
     fn keys() {
         assert_eq!(inventory_key("204727352568:Location:2147648880").as_deref(), Some("loc:2147648880"));
         assert_eq!(inventory_key("976728617725:Container:0").as_deref(), Some("box:976728617725"));
+    }
+
+    #[test]
+    fn loot_containers_are_not_tracked() {
+        let mut s = Stash::default();
+        // No containers known yet: every container counts, as before.
+        assert!(!s.foreign("box:999"));
+        s.containers.insert("111".into(), "rrs_combat_heavy_backpack_05_01_01".into());
+        // A loot crate the game opened for you isn't wearable: not yours.
+        s.containers.insert("888".into(), "lootbox_small_01".into());
+        assert!(s.foreign("box:888") && !s.foreign("box:111"));
+        let op = |req, from: Option<&str>, to: Option<&str>| Op { at: "2026-12-28T10:00:00Z".into(), req, kind: "Move".into(),
+            from: from.map(String::from), to: to.map(String::from), class: "medpen".into(), amount: 1, game_count: None };
+        // From a loot box into your backpack: only your side counts, no loot box appears.
+        assert!(s.apply(&op(1, Some("box:999"), Some("box:111"))).is_some());
+        assert_eq!(s.inventories.get("box:111").unwrap().items["medpen"], 1);
+        assert!(!s.inventories.contains_key("box:999"));
+        // Between two loot boxes: nothing.
+        assert!(s.apply(&op(2, Some("box:998"), Some("box:997"))).is_none());
+        assert!(s.inventories.keys().all(|k| k == "box:111"));
+        // Old loot boxes go; yours and hand-added ones stay; a container can be deleted.
+        s.inventories.insert("box:555".into(), Inventory { kind: "container".into(), ..Default::default() });
+        let mut kept = Inventory { kind: "container".into(), ..Default::default() };
+        kept.manual.insert("Rations".into(), 2);
+        s.inventories.insert("box:556".into(), kept);
+        assert_eq!(s.drop_loot(), 1);
+        assert!(s.inventories.contains_key("box:556") && s.inventories.contains_key("box:111"));
+        assert!(s.delete("box:556"));
+        assert!(!s.delete("box:556"));
         assert_eq!(inventory_key("0:ClientOnly:1"), None);
         assert_eq!(inventory_key("INVALID"), None);
         assert_eq!(major_minor("4.10.201.48085"), "4.10");
@@ -412,6 +488,7 @@ mod tests {
         let mut s = Stash::default();
         let station = "loc:2147648880";
         let pack = "box:976728617725";
+        s.containers.insert("976728617725".into(), "rrs_combat_heavy_backpack_05_01_01".into());
         let helmet = "rrs_specialist_heavy_helmet_05_01_01";
         // Store at the station
         assert!(s.apply(&Op { game_count: Some(17), ..op("t1", 29, "Store", None, Some(station)) }).is_some());
@@ -441,6 +518,7 @@ mod tests {
             at: at.into(), req: 0, kind: kind.into(), from: from.map(String::from), to: to.map(String::from),
             class: "cds_helmet_01".into(), amount: 1, game_count: None,
         };
+        s.containers.insert("9".into(), "rrs_combat_heavy_backpack_05_01_01".into());
         // Bought before the station's storage id is known.
         s.apply(&shop_op("Bought", None, Some("code:RR_HUR_LEO"), "t1"));
         assert_eq!(s.inventories["code:RR_HUR_LEO"].unconfirmed["cds_helmet_01"], 1);

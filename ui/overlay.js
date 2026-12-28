@@ -87,8 +87,21 @@ let held = [];
 // The newest snapshot decides: an alert that comes with the menu opening waits too.
 let nowSnap = null;
 const menuOpen = () => { const sn = nowSnap || prevSnap; return !!(O && O.wait_in_menus !== false && sn && sn.game && sn.game.menu_open); };
+// Streamer mode: a pop-up's sm_title, sm_sub, sm_pill and sm_pillSub say which
+// kind of thing that line shows; hidden kinds become a word ("Place hidden").
+function smScrub(p) {
+  const SM = window.SM;
+  if (!SM || !SM.on) return p;
+  const out = { ...p };
+  for (const f of ["title", "sub", "pill", "pillSub"]) { const k = p["sm_" + f]; if (k && out[f] && SM.hides(k)) out[f] = SM.text(k, out[f]); }
+  return out;
+}
+const SM_on = (kind) => !!(window.SM && window.SM.hides(kind));
+const smA = (kind, label) => (window.SM ? window.SM.attrs(kind, label) : {});
+
 function popup(kind, p, forceStyle) {
   if (!O) return note(`not ready, skipped ${kind}: ${p.title}`);
+  p = smScrub(p);
   if (menuOpen() && !forceStyle) { held.push([kind, p]); held = held.slice(-4); return note(`menu open, holding ${kind}: ${p.title}`); }
   let style = forceStyle || (O.events || {})[kind] || "default";
   if (style === "off") return note(`${kind} is off, skipped: ${p.title}`);
@@ -177,8 +190,15 @@ const SOCIAL_LOOK = {
   afk_last: ["clock", "red", "Last AFK warning"],
   helmet: ["shield", "amber", "Helmet reminder"],
 };
+// What a social pop-up says while streamer mode hides pop-up details.
+const SOCIAL_PLAIN = {
+  reminder: ["An event is starting soon", "Open Bastion to see which"], event_moved: ["An event changed", "Open Bastion to see which"],
+  trade_msg: ["New message", "Open Bastion to see who"], friend_req: ["New friend request", "Open Bastion to see who"],
+  join_req: ["New join request", "Open Bastion to see who"], friend_online: ["A friend came online", ""],
+};
 function onSocial(ev) {
   const [ic, color, kicker] = SOCIAL_LOOK[ev.alert] || ["people", "blue", "Bastion"];
+  if (SM_on("toasts") && SOCIAL_PLAIN[ev.alert]) { const [title, sub] = SOCIAL_PLAIN[ev.alert]; ev = { ...ev, title, sub, pill: title, pill_sub: "" }; }
   // AFK warnings come as a banner, and show even while a game menu is open.
   popup(ev.alert, { icon: ic, color, kicker, title: ev.title, sub: ev.sub || "", pill: ev.pill || ev.title, pillSub: ev.pill_sub || "" }, ev.alert.startsWith("afk") ? "banner" : undefined);
 }
@@ -200,7 +220,7 @@ function onCore(ev) {
       if (ev.show && ev.show.overlay === false) break;
       const b = ev.result && ev.result.best, n = (v) => Number(v || 0).toLocaleString("en-US");
       const name = b ? `${b.short} ×${b.rocks}${b.exact ? "" : "?"}` : `No match for ${n(ev.value)}`;
-      popup("rs_scan", { icon: "scan", color: b ? (b.exact ? "green" : "amber") : "amber", kicker: `RS scan · ${n(ev.value)}`, title: name,
+      popup("rs_scan", { icon: "scan", color: b ? (b.exact ? "green" : "amber") : "amber", kicker: SM_on("rs") ? "RS scan" : `RS scan · ${n(ev.value)}`, title: name, sm_title: "rs", sm_sub: "rs", sm_pill: "rs", sm_pillSub: "rs",
         sub: b ? `${b.rocks} ${b.kind === "salvage" ? "piece" : "rock"}${b.rocks === 1 ? "" : "s"} · ${n(b.each)} each · ${b.exact ? "Exact" : "Off by " + n(Math.abs(b.off))}` : "Check the number, or it may be a material Bastion doesn't know yet",
         pill: name, pillSub: `RS ${n(ev.value)}` });
       break;
@@ -214,7 +234,8 @@ function onCore(ev) {
       if (Math.abs(ev.delta) < (O.money_min || 0)) { note(`money under the minimum, skipped: ${ev.delta}`); break; }
       const sign = ev.delta >= 0 ? "+" : "−";
       popup("money", { icon: "coin", color: ev.delta >= 0 ? "green" : "red", kicker: ev.delta >= 0 ? "aUEC in" : "aUEC out", title: `${sign}${fmt(Math.abs(ev.delta))} aUEC`,
-        sub: [ev.note, ev.location].filter(Boolean).join(" · "), pill: `${sign}${fmt(Math.abs(ev.delta))} aUEC`, pillSub: ev.location || "" });
+        sub: [ev.note, ev.location].filter(Boolean).join(" · "), pill: `${sign}${fmt(Math.abs(ev.delta))} aUEC`, pillSub: ev.location || "",
+        sm_title: "money", sm_pill: "money", sm_sub: ev.location ? "location" : "", sm_pillSub: "location" });
       refreshState();
       break;
     }
@@ -254,9 +275,9 @@ function onCore(ev) {
       qtTrack(snap);
       if (prevSnap) {
         if (prevSnap.armistice != null && snap.armistice != null && prevSnap.armistice !== snap.armistice)
-          popup("armistice", { icon: "shield", color: snap.armistice ? "green" : "amber", kicker: "Armistice", title: snap.armistice ? "Entered Armistice" : "Left Armistice", sub: where, pill: snap.armistice ? "Armistice" : "Left Armistice", pillSub: where });
+          popup("armistice", { icon: "shield", color: snap.armistice ? "green" : "amber", kicker: "Armistice", title: snap.armistice ? "Entered Armistice" : "Left Armistice", sub: where, pill: snap.armistice ? "Armistice" : "Left Armistice", pillSub: where, sm_sub: "location", sm_pillSub: "location" });
         if (prevSnap.qt_destination && !snap.qt_destination && qtLongEnough())
-          popup("quantum", { icon: "quantum", color: "blue", kicker: "Quantum", title: "Quantum jump arrived", sub: prevSnap.qt_destination, pill: "Arrived", pillSub: prevSnap.qt_destination });
+          popup("quantum", { icon: "quantum", color: "blue", kicker: "Quantum", title: "Quantum jump arrived", sub: prevSnap.qt_destination, pill: "Arrived", pillSub: prevSnap.qt_destination, sm_sub: "quantum", sm_pillSub: "quantum" });
         newerAlerts(prevSnap, snap);
       }
       prevSnap = snap;
@@ -292,12 +313,12 @@ function newerAlerts(a, b) {
     announcedAt.set(nameKey, Date.now());
     const n = cb.total || (cb.objectives || []).length;
     popup("contract_new", { icon: "check", color: "blue", kicker: "Contract accepted", title: cb.title,
-      sub: cb.objective ? (n > 1 ? `${n} objectives · ` : "") + cb.objective : "", pill: "Contract accepted", pillSub: cb.title });
+      sub: cb.objective ? (n > 1 ? `${n} objectives · ` : "") + cb.objective : "", pill: "Contract accepted", pillSub: cb.title, sm_sub: "places" });
   }
   // An objective of the tracked contract got done.
   if (ca && cb && ca.id === cb.id && cb.done > ca.done) {
     popup("objective", { icon: "check", color: "green", kicker: "Contract", title: cb.total && cb.done >= cb.total ? "All objectives done" : `Objective ${cb.done} of ${cb.total} done`,
-      sub: cb.objective ? "Next: " + cb.objective : cb.title, pill: `Objective ${cb.done}/${cb.total}`, pillSub: cb.title });
+      sub: cb.objective ? "Next: " + cb.objective : cb.title, pill: `Objective ${cb.done}/${cb.total}`, pillSub: cb.title, sm_sub: cb.objective ? "places" : "" });
   }
   const sa = a.ship, sb = b.ship;
   if (sa && sb) {
@@ -359,7 +380,7 @@ function drawQuantum(snap) {
   const m = q.left_m || 0;
   const dist = m >= 1e9 ? (m / 1e9).toFixed(1) + " Gm" : m >= 1e6 ? (m / 1e6).toFixed(1) + " Mm" : m > 0 ? Math.round(m / 1000).toLocaleString() + " km" : "";
   const word = q.state === "Aligning" ? "Aligning · calibrating" : q.state === "Spooling" ? "Spooling" : "Quantum travel";
-  const where = [q.destination ? "To " + q.destination : "", dist ? dist + " left" : ""].filter(Boolean).join(" · ");
+  const where = [q.destination ? "To " + (window.SM ? window.SM.text("quantum", q.destination) : q.destination) : "", dist ? dist + " left" : ""].filter(Boolean).join(" · ");
   const track = () => el("div", { class: "ov-qtrack" }, el("div", { style: `width:${pct}%` }));
   if (style === "top") {
     if (old) old.remove();
@@ -419,7 +440,7 @@ async function checkJobs() {
     const where = j.terminal || j.station || j.location || "";
     const mats = (j.materials || []).map((m) => String(m.name || "").replace(/\s*\((raw|ore)\)/i, "")).filter(Boolean);
     const what = [j.out_scu ? `${j.out_scu} SCU` : "", mats.length > 2 ? `${mats.slice(0, 2).join(", ")} +${mats.length - 2}` : mats.join(", ") || j.material || ""].filter(Boolean).join(" ");
-    popup("refinery", { icon: "flask", color: "blue", kicker: "Refinery", title: "Refinery job ready", sub: [what, where].filter(Boolean).join(" · "), pill: "Refinery ready", pillSub: where });
+    popup("refinery", { icon: "flask", color: "blue", kicker: "Refinery", title: "Refinery job ready", sub: SM_on("places") ? what : [what, where].filter(Boolean).join(" · "), pill: "Refinery ready", pillSub: where, sm_pillSub: "places" });
   }
 }
 
@@ -459,8 +480,8 @@ function drawBar() {
   // bar at all until there's more than a bare clock: in the menus, loading in…
   const items = [
     m != null ? el("span", { class: "it" }, el("span", { class: "dot" }), m >= 60 ? `${Math.floor(m / 60)}h ${String(Math.floor(m % 60)).padStart(2, "0")}m` : `${Math.floor(m)}m`) : null,
-    net != null && net !== 0 ? el("span", { class: "it money" + (net < 0 ? " neg" : "") }, `${net >= 0 ? "+" : "−"}${short(Math.abs(net))} aUEC`) : null,
-    where ? el("span", { class: "it muted" }, icon("pin", 14), where) : null,
+    net != null && net !== 0 ? el("span", { class: "it money" + (net < 0 ? " neg" : "") }, el("span", smA("money"), `${net >= 0 ? "+" : "−"}${short(Math.abs(net))} aUEC`)) : null,
+    where ? el("span", { class: "it muted" }, icon("pin", 14), el("span", smA("location"), where)) : null,
     snap.armistice ? el("span", { class: "it safe" }, icon("shield", 14), "Armistice") : null,
   ].filter(Boolean);
   const something = (net != null && net !== 0) || where || snap.armistice;
@@ -520,8 +541,17 @@ async function loadSettings() {
   applySettings();
 }
 
+// "Streamer mode · only you": game capture doesn't record the overlay, so viewers don't see it.
+function smChip(st) {
+  let c = document.getElementById("sm-chip");
+  const show = st && st.on && st.settings && st.settings.dot !== false;
+  if (!show) { if (c) c.remove(); return; }
+  if (!c) { c = el("div", { id: "sm-chip", class: "sm-chip", style: "position:fixed;right:14px;bottom:14px;z-index:50" }, el("span", { class: "sm-dot" }), "STREAMER MODE · ONLY YOU"); document.body.append(c); }
+}
+
 (async function start() {
   if (PREVIEW) document.body.classList.add("preview");
+  if (window.SM) window.SM.onChange((st) => { smChip(st); drawBar(); if (nowSnap) drawQuantum(nowSnap); });
   await loadSettings();
   await refreshState();
   await api.listen("core", (e) => onCore(e.payload));

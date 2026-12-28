@@ -1,0 +1,97 @@
+/* Streamer mode (streamer.js): anything marked data-sm="kind" is hidden
+   while <html> has sm-on and sm-k-<kind>. Three looks: a striped tag (default),
+   a blur, or left out. Only what's drawn changes, so layouts and clicks stay. */
+body { counter-reset: smf smm; }
+html.sm-on [data-sm~="friend"] { counter-increment: smf; }
+html.sm-on [data-sm~="member"] { counter-increment: smm; }
+
+html.sm-look-tag.sm-k-location [data-sm~="location"]:not(input):not(textarea):not(select),
+html.sm-look-tag.sm-k-quantum [data-sm~="quantum"]:not(input):not(textarea):not(select),
+html.sm-look-tag.sm-k-ship [data-sm~="ship"]:not(input):not(textarea):not(select),
+html.sm-look-tag.sm-k-money [data-sm~="money"]:not(input):not(textarea):not(select),
+html.sm-look-tag.sm-k-handle [data-sm~="handle"]:not(input):not(textarea):not(select),
+html.sm-look-tag.sm-k-places [data-sm~="places"]:not(input):not(textarea):not(select),
+html.sm-look-tag.sm-k-rs [data-sm~="rs"]:not(input):not(textarea):not(select),
+html.sm-look-tag.sm-k-always [data-sm~="always"]:not(input):not(textarea):not(select),
+html.sm-look-tag.sm-k-names [data-sm~="friend"]:not(input):not(textarea):not(select),
+html.sm-look-tag.sm-k-names [data-sm~="member"]:not(input):not(textarea):not(select) {
+  color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important;
+  position: relative !important; display: inline-block !important; vertical-align: middle; box-sizing: border-box;
+  width: 11em !important; max-width: 100%; min-width: 0; height: 2em !important; line-height: 2em !important; margin-top: 0; margin-bottom: 0;
+  padding: 0 .9em !important; font-family: Inter, "Segoe UI", system-ui, sans-serif !important; font-size: calc(12.5px * var(--ts, 1)) !important; font-weight: 600 !important; letter-spacing: 0 !important;
+  text-transform: none !important; white-space: nowrap !important; overflow: hidden !important; filter: none !important;
+  border-radius: 999px !important; border: 1px dashed #5a73a3 !important; box-shadow: none !important;
+  background: repeating-linear-gradient(135deg, rgba(40, 62, 104, .92) 0 6px, rgba(19, 33, 60, .92) 6px 12px) !important;
+}
+html.sm-look-tag.sm-k-location [data-sm~="location"]:not(input):not(textarea):not(select) > *,
+html.sm-look-tag.sm-k-quantum [data-sm~="quantum"]:not(input):not(textarea):not(select) > *,
+html.sm-look-tag.sm-k-ship [data-sm~="ship"]:not(input):not(textarea):not(select) > *,
+html.sm-look-tag.sm-k-money [data-sm~="money"]:not(input):not(textarea):not(select) > *,
+html.sm-look-tag.sm-k-handle [data-sm~="handle"]:not(input):not(textarea):not(select) > *,
+html.sm-look-tag.sm-k-places [data-sm~="places"]:not(input):not(textarea):not(select) > *,
+html.sm-look-tag.sm-k-rs [data-sm~="rs"]:not(input):not(textarea):not(select) > *,
+html.sm-look-tag.sm-k-always [data-sm~="always"]:not(input):not(textarea):not(select) > *,
+html.sm-look-tag.sm-k-names [data-sm~="friend"]:not(input):not(textarea):not(select) > *,
+html.sm-look-tag.sm-k-names [data-sm~="member"]:not(input):not(textarea):not(select) > * { visibility: hidden !important; }
+html.sm-look-tag.sm-k-location [data-sm~="location"]:not(input):not(textarea):not(select)::after,
+html.sm-look-tag.sm-k-quantum [data-sm~="quantum"]:not(input):not(textarea):not(select)::after,
+html.sm-look-tag.sm-k-ship [data-sm~="ship"]:not(input):not(textarea):not(select)::after,
+html.sm-look-tag.sm-k-money [data-sm~="money"]:not(input):not(textarea):not(select)::after,
+html.sm-look-tag.sm-k-handle [data-sm~="handle"]:not(input):not(textarea):not(select)::after,
+html.sm-look-tag.sm-k-places [data-sm~="places"]:not(input):not(textarea):not(select)::after,
+html.sm-look-tag.sm-k-rs [data-sm~="rs"]:not(input):not(textarea):not(select)::after,
+html.sm-look-tag.sm-k-always [data-sm~="always"]:not(input):not(textarea):not(select)::after,
+html.sm-look-tag.sm-k-names [data-sm~="friend"]:not(input):not(textarea):not(select)::after,
+html.sm-look-tag.sm-k-names [data-sm~="member"]:not(input):not(textarea):not(select)::after {
+  content: attr(data-sm-label); position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  padding: 0 .8em; color: #d2dbec; -webkit-text-fill-color: #d2dbec; font: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; visibility: visible;
+}
+html.sm-look-tag.sm-k-names [data-sm~="friend"]::after { content: attr(data-sm-label) " " counter(smf); }
+html.sm-look-tag.sm-k-names [data-sm~="member"]::after { content: attr(data-sm-label) " " counter(smm); }
+
+html.sm-look-blur.sm-k-location [data-sm~="location"]:not(input):not(textarea):not(select),
+html.sm-look-blur.sm-k-quantum [data-sm~="quantum"]:not(input):not(textarea):not(select),
+html.sm-look-blur.sm-k-ship [data-sm~="ship"]:not(input):not(textarea):not(select),
+html.sm-look-blur.sm-k-money [data-sm~="money"]:not(input):not(textarea):not(select),
+html.sm-look-blur.sm-k-handle [data-sm~="handle"]:not(input):not(textarea):not(select),
+html.sm-look-blur.sm-k-places [data-sm~="places"]:not(input):not(textarea):not(select),
+html.sm-look-blur.sm-k-rs [data-sm~="rs"]:not(input):not(textarea):not(select),
+html.sm-look-blur.sm-k-always [data-sm~="always"]:not(input):not(textarea):not(select),
+html.sm-look-blur.sm-k-names [data-sm~="friend"]:not(input):not(textarea):not(select),
+html.sm-look-blur.sm-k-names [data-sm~="member"]:not(input):not(textarea):not(select) { filter: blur(7px) !important; user-select: none !important; }
+
+html.sm-look-omit.sm-k-location [data-sm~="location"]:not(input):not(textarea):not(select),
+html.sm-look-omit.sm-k-quantum [data-sm~="quantum"]:not(input):not(textarea):not(select),
+html.sm-look-omit.sm-k-ship [data-sm~="ship"]:not(input):not(textarea):not(select),
+html.sm-look-omit.sm-k-money [data-sm~="money"]:not(input):not(textarea):not(select),
+html.sm-look-omit.sm-k-handle [data-sm~="handle"]:not(input):not(textarea):not(select),
+html.sm-look-omit.sm-k-places [data-sm~="places"]:not(input):not(textarea):not(select),
+html.sm-look-omit.sm-k-rs [data-sm~="rs"]:not(input):not(textarea):not(select),
+html.sm-look-omit.sm-k-always [data-sm~="always"]:not(input):not(textarea):not(select),
+html.sm-look-omit.sm-k-names [data-sm~="friend"]:not(input):not(textarea):not(select),
+html.sm-look-omit.sm-k-names [data-sm~="member"]:not(input):not(textarea):not(select) { display: none !important; }
+
+html.sm-k-location :is(input, textarea)[data-sm~="location"],
+html.sm-k-quantum :is(input, textarea)[data-sm~="quantum"],
+html.sm-k-ship :is(input, textarea)[data-sm~="ship"],
+html.sm-k-money :is(input, textarea)[data-sm~="money"],
+html.sm-k-handle :is(input, textarea)[data-sm~="handle"],
+html.sm-k-places :is(input, textarea)[data-sm~="places"],
+html.sm-k-rs :is(input, textarea)[data-sm~="rs"],
+html.sm-k-always :is(input, textarea)[data-sm~="always"],
+html.sm-k-names :is(input, textarea)[data-sm~="friend"],
+html.sm-k-names :is(input, textarea)[data-sm~="member"] { -webkit-text-security: disc !important; }
+
+/* The main window's banner and button. */
+.sm-banner { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 10px 16px; margin-bottom: 14px; border-radius: 10px;
+  background: linear-gradient(0deg, rgba(210, 53, 69, .12), rgba(210, 53, 69, .12)), var(--panel, #13213c); border: 1px solid #6b2531; font-size: calc(14px * var(--ts, 1)); }
+.sm-banner .sm-dot, .sm-chip .sm-dot { width: 10px; height: 10px; border-radius: 50%; background: #ff5a6a; box-shadow: 0 0 0 4px rgba(255, 90, 106, .2); flex: none; }
+.sm-banner .sm-key { font-size: calc(12px * var(--ts, 1)); color: var(--muted, #8ea0bf); border: 1px solid var(--line, #233a63); border-radius: 6px; padding: 2px 8px; }
+.sm-btn.on { color: #ff8a96 !important; border-color: #d23545 !important; background: rgba(210, 53, 69, .16) !important; }
+/* Overlay and dock: a small "only you" chip, and the hotkey confirm. */
+.sm-chip { display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 999px; background: rgba(210, 53, 69, .22); border: 1px solid #d23545;
+  font: 700 11px/1.2 system-ui, sans-serif; letter-spacing: .08em; color: #ffb0b8; }
+.sm-toast { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 9999; pointer-events: none; }
+/* Avatars give people away too: the initial or picture goes while names are hidden. */
+html.sm-k-names .soc-av { color: transparent !important; background: #2a3f66 !important; }
+html.sm-k-names .soc-av img { visibility: hidden !important; }

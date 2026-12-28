@@ -159,10 +159,10 @@ function dkScanBody() {
   });
   DK.scans = DK.scans || [];
   return [
-    dkSec(dkLab(ev ? `RS ${rsFmt(ev.value)}${ev.source === "typed" ? " · TYPED" : ""}` : dkScanning() ? "SCANNING" : "RS SCAN", "cy"),
-      ev ? rsResultView(res, true) : el("div", { class: "dk-none" }, RS.unreadable ? "Can't read the scan window. Set it up again in Bastion: Settings › Mining." : "Ping and look at a signature: the result shows here.")),
-    res && res.others?.length ? dkSec(dkLab("OTHER CLOSE ONES"), res.others.slice(0, 2).map((m) => dkRow(rsName(m), `${rsFmt(m.total)}`, "mono"))) : null,
-    DK.scans.length > 1 ? dkSec(dkLab("LAST SCANS"), DK.scans.slice(1, 4).map((x) => dkRow(rsFmt(x.value), x.result?.best ? rsName(x.result.best) : "No match", "mono"))) : null,
+    dkSec(dkLab(ev ? (window.SM?.hides("rs") ? "RS SCAN" : `RS ${rsFmt(ev.value)}${ev.source === "typed" ? " · TYPED" : ""}`) : dkScanning() ? "SCANNING" : "RS SCAN", "cy"),
+      ev ? el("div", smA("rs", "Scan hidden"), rsResultView(res, true)) : el("div", { class: "dk-none" }, RS.unreadable ? "Can't read the scan window. Set it up again in Bastion: Settings › Mining." : "Ping and look at a signature: the result shows here.")),
+    res && res.others?.length && !window.SM?.hides("rs") ? dkSec(dkLab("OTHER CLOSE ONES"), res.others.slice(0, 2).map((m) => dkRow(rsName(m), `${rsFmt(m.total)}`, "mono"))) : null,
+    DK.scans.length > 1 && !window.SM?.hides("rs") ? dkSec(dkLab("LAST SCANS"), DK.scans.slice(1, 4).map((x) => dkRow(rsFmt(x.value), x.result?.best ? rsName(x.result.best) : "No match", "mono"))) : null,
     dkSec(el("div", { class: "dk-qbox" }, dkIcon("scan", 14), input, el("span", { class: "dk-kbd" }, "Enter"))),
   ];
 }
@@ -203,10 +203,10 @@ function dkPanelBody(k) {
     return [
       dkSec(dkLab(q.traveling ? "ARRIVING IN" : q.busy ? q.state.toUpperCase() : "ROUTE SET", "qt"),
         el("div", { class: "dk-big-row" }, el("span", { class: "dk-big qt" }, q.traveling ? dkClock(q.eta || 0) : "—"), q.traveling ? el("span", { class: "dk-chip q" }, q.pct + "%") : null),
-        el("div", { class: "dk-sub" }, [q.dest ? "to " + q.dest : "", q.left ? dkDist(q.left) + " left" : ""].filter(Boolean).join(" · ")),
+        el("div", { class: "dk-sub" }, q.dest ? ["to ", el("span", smA("quantum"), q.dest)] : null, q.dest && q.left ? " · " : "", q.left ? dkDist(q.left) + " left" : ""),
         q.traveling ? dkBar(q.pct, "#c58bf2") : null),
       dkSec(dkLab("WHEN YOU ARRIVE"),
-        s.contract?.objective ? dkRow("Contract", s.contract.objective) : null,
+        s.contract?.objective ? smMark(dkRow("Contract", s.contract.objective), "places", "span:last-child") : null,
         dkJobs().some((j) => j.left <= 0) ? dkRow("Refinery", `${dkJobs().filter((j) => j.left <= 0).length} ready`, "good") : null,
         (() => { const h = S.helmet || S.state?.helmet; return h && h.at ? dkRow("Helmet", { head: "On", hip: "On your hip", off: "Not on" }[h.at] || h.at, h.at === "head" ? "good" : "amb") : null; })(),
         q.fuel != null ? dkRow("Quantum fuel", q.fuel + "%", q.fuel < 20 ? "amb" : "") : null),
@@ -217,7 +217,7 @@ function dkPanelBody(k) {
     if (!c) return dkNone("No contract being tracked.");
     const min = c.ends_at ? (c.ends_at - Date.now()) / 60e3 : null;
     return [
-      dkSec(dkLab("NOW"), el("div", { class: "dk-title" }, c.objective || c.title || "Contract"), el("div", { class: "dk-sub" }, [c.giver, c.title].filter(Boolean).join(" · ")),
+      dkSec(dkLab("NOW"), el("div", { class: "dk-title", ...(c.objective ? smA("places") : {}) }, c.objective || c.title || "Contract"), el("div", { class: "dk-sub" }, [c.giver, c.title].filter(Boolean).join(" · ")),
         c.total ? el("div", { class: "dk-steps" }, Array.from({ length: c.total }, (_, i) => el("i", { class: i < (c.done || 0) ? "on" : "" }))) : null),
       dkSec(c.total ? dkRow("Steps", `${c.done || 0} of ${c.total}`) : null, min != null && min > 0 ? dkRow("Ends in", fmtDur(min), min < 15 ? "amb" : "") : null),
     ];
@@ -226,14 +226,14 @@ function dkPanelBody(k) {
     const jobs = dkJobs();
     if (!jobs.length) return dkNone("No refinery jobs. Track one in Refinery timers.");
     return dkSec(dkLab("REFINERY JOBS"), jobs.slice(0, 5).map((j) => el("div", { class: "dk-job" },
-      dkRow([j.terminal, j.summary].filter(Boolean).join(" · ") || "Job", j.left <= 0 ? "Ready" : fmtDur(j.left / 60), j.left <= 0 ? "good" : "mono"),
+      dkRow(j.terminal ? el("span", {}, el("span", smA("places", "Station hidden"), j.terminal), j.summary ? " · " + j.summary : "") : j.summary || "Job", j.left <= 0 ? "Ready" : fmtDur(j.left / 60), j.left <= 0 ? "good" : "mono"),
       dkBar(j.pct, j.left <= 0 ? "#3ccf8e" : "#5fc8ff"))));
   }
   if (k === "fuel") {
     const sh = s.ship || {};
     const h2 = dkPct01(sh.hydrogen), qf = dkPct01(sh.quantum_fuel);
     if (h2 == null && qf == null) return dkNone("Sit in a ship's seat to see its fuel.");
-    return dkSec(dkLab(s.vehicle ? s.vehicle.toUpperCase() : "YOUR SHIP"),
+    return dkSec(s.vehicle ? smMark(dkLab(s.vehicle.toUpperCase()), "ship") : dkLab("YOUR SHIP"),
       h2 != null ? [dkRow("Hydrogen", h2 + "%", h2 < 20 ? "amb" : ""), dkBar(h2, "#f0b341")] : null,
       qf != null ? [dkRow("Quantum fuel", qf + "%", qf < 20 ? "amb" : ""), dkBar(qf, "#c58bf2")] : null,
       sh.shields != null ? [dkRow("Shields", dkPct01(sh.shields) + "%"), dkBar(dkPct01(sh.shields), "#5fa8ff")] : null,

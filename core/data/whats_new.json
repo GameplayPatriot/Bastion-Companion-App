@@ -1,4 +1,16 @@
 {
+  "0.4.4-beta.9": [
+    "Items the Star Citizen Wiki has no picture for can now get one from the Bastion team, shown everywhere that item appears",
+    "Pick how your Dashboard looks in Settings › Appearance › Dashboard style, or with the Style switcher on the Dashboard. Classic stays the default",
+    "Cockpit HUD: a ship's display with your shield ring, hull and fuel in flight, and your vitals and gear on foot. It switches by itself when you sit down or get up, in Phosphor, Amber or Vector",
+    "Make your own: drag, resize, add and remove widgets, and keep several layouts (like Flying, Mining or Trading). Arrow keys move and resize them too",
+    "Streamer mode hides your location, quantum destinations, ship, aUEC, handle, friends' names and contract places in every Bastion window, the overlay and pop-ups. Turn it on with the button at the top, Alt+Shift+S, or let it turn on by itself while OBS, Streamlabs or XSplit is open. Choose what's hidden in Settings › Streamer mode",
+    "Blueprint tabs have a second row of filters: Weapons splits into Primary, Side arms and Attachments, Armor into Helmets, Cores, Arms, Legs and Backpacks, and Ship components into Weapons, Shields, Power plants, Coolers, Quantum drives and Radars",
+    "Radars are in the Ship components tab, and ship mining lasers, modules and gadgets are in the Mining tab",
+    "Rename items on the Inventory page too: double-click a name. Handy for new 5.0 items that show up with their internal names",
+    "Inventory: loot boxes and crates you take things from aren't added as containers any more, and old ones are cleared. Delete a container or storage you don't want with the new Delete button",
+    "RS scanning reads the HUD's signature number much more reliably: the frame is cleaned up and enlarged before Windows reads it. Bastion also now knows the signature values of every ore, not just those at the first mining base, so scans in belts and the Aaron Halo get a name"
+  ],
   "0.4.4-beta.8": [
     "Add friend now tells you what happened: \"Request sent\" with the request under Waiting for them, \"friends now\" if they had already asked you, or why it didn't go through. On someone's profile the button turns into ✓ Request sent, or Accept friend request if they asked you first",
     "No more false \"passphrase doesn't match\" errors while the game starts up: Bastion waits 30 seconds of refusals before saying the passphrase is wrong"

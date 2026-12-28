@@ -190,7 +190,7 @@ pub fn afk_tick(app: &AppHandle) {
     }
 }
 
-fn engine(app: &AppHandle) -> Arc<Engine> {
+pub fn engine(app: &AppHandle) -> Arc<Engine> {
     app.state::<Arc<Engine>>().inner().clone()
 }
 
@@ -600,6 +600,18 @@ pub fn register_hotkey(app: &AppHandle) -> Result<(), String> {
             }
         }
     }
+    let sk = s.streamer.hotkey.trim().to_string();
+    let taken = |k: &str| [s.touch.hotkey.trim(), s.dock.hotkey.trim(), s.overlay.hotkey.trim()].iter().any(|o| o.eq_ignore_ascii_case(k));
+    if !sk.is_empty() && !taken(&sk) {
+        match gs.register(sk.as_str()) {
+            Ok(_) => pi_core::applog::info(&format!("Streamer mode hotkey: {sk}")),
+            Err(e) => {
+                let m = format!("Couldn't use the streamer mode hotkey \"{sk}\": {e}");
+                pi_core::applog::warn(&m);
+                problem = problem.or(Some(m));
+            }
+        }
+    }
     let tk = s.touch.hotkey.trim().to_string();
     if !tk.is_empty() {
         match gs.register(tk.as_str()) {
@@ -695,6 +707,12 @@ pub fn global_shortcut_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
                     if let Err(e) = toggle_dock(app) {
                         pi_core::applog::warn(&e);
                     }
+                }
+                return;
+            }
+            if same_key(&st.streamer.hotkey, shortcut) {
+                if event.state == ShortcutState::Pressed {
+                    crate::streamer::toggle(app, "hotkey");
                 }
                 return;
             }

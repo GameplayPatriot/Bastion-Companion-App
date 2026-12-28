@@ -80,33 +80,33 @@ function tvSession() {
 const TV_PANELS = {
   now: ["Location", () => {
     const s = S.state?.snapshot || {}, loc = s.location || [];
-    return { lab: "NOW", big: loc.length ? loc[loc.length - 1] : "Location not known yet", sub: loc.length > 1 ? loc.slice(0, -1).slice(-2).join(" › ") : s.jurisdiction || "",
-      chips: [s.armistice === true ? ["Armistice", "good"] : null, s.armistice === false ? ["Weapons free", "bad"] : null, s.jurisdiction && loc.length > 1 ? [s.jurisdiction, ""] : null].filter(Boolean) };
+    return { lab: "NOW", bigSm: loc.length ? "location" : "", subSm: "location", big: loc.length ? loc[loc.length - 1] : "Location not known yet", sub: loc.length > 1 ? loc.slice(0, -1).slice(-2).join(" › ") : s.jurisdiction || "",
+      chips: [s.armistice === true ? ["Armistice", "good"] : null, s.armistice === false ? ["Weapons free", "bad"] : null, s.jurisdiction && loc.length > 1 ? [s.jurisdiction, "", "location"] : null].filter(Boolean) };
   }],
   qt: ["Quantum", () => {
     const s = S.state?.snapshot || {}, q = s.ship?.quantum || {};
     const dest = q.destination || s.qt_destination || "";
     const fuel = pct01(s.ship?.quantum_fuel);
     const busy = q.eta_s != null && q.eta_s > 0;
-    return { lab: "QUANTUM", big: busy ? tvClock(q.eta_s) : q.state || (dest ? "Route set" : "Idle"), num: busy,
+    return { lab: "QUANTUM", subSm: dest ? "quantum" : "", big: busy ? tvClock(q.eta_s) : q.state || (dest ? "Route set" : "Idle"), num: busy,
       sub: [dest ? (busy ? "to " : "") + dest : "", tvDist(q.left_m)].filter(Boolean).join(" · ") || (s.ship ? "" : "Needs the game's telemetry"),
       bars: fuel != null ? [["QT fuel", fuel, "qt"]] : [] };
   }],
   ship: ["Ship", () => {
     const s = S.state?.snapshot || {}, sh = s.ship || {};
     const bars = [["Shields", pct01(sh.shields), "shield"], ["Hull", pct01(sh.hull), "good"], ["Hydrogen", pct01(sh.hydrogen), "warn"]].filter((b) => b[1] != null);
-    return { lab: "SHIP", big: s.vehicle || s.locomotion || "On foot", sub: s.ship ? (sh.landed ? "Landed" : sh.speed != null ? `${fmt(sh.speed)} m/s` : "") : (s.vehicle ? "Shields and hull need the game's telemetry" : ""),
+    return { lab: "SHIP", bigSm: s.vehicle ? "ship" : "", big: s.vehicle || s.locomotion || "On foot", sub: s.ship ? (sh.landed ? "Landed" : sh.speed != null ? `${fmt(sh.speed)} m/s` : "") : (s.vehicle ? "Shields and hull need the game's telemetry" : ""),
       bars, chips: [sh.mode ? [sh.mode, "acc"] : null, sh.landed ? ["Landed", ""] : null].filter(Boolean) };
   }],
   contract: ["Contract", () => {
     const c = S.state?.snapshot?.contract;
     if (!c) return { lab: "CONTRACT", big: "No contract tracked", sub: "Track one in the game's contract manager" };
     const p = c.total ? Math.round(((c.done || 0) / c.total) * 100) : null;
-    return { lab: c.total ? `CONTRACT · ${Math.min(c.total, (c.done || 0) + 1)} OF ${c.total}` : "CONTRACT", big: c.title || "Contract", sub: c.objective || "", bars: p != null ? [["Progress", p, "warn"]] : [] };
+    return { lab: c.total ? `CONTRACT · ${Math.min(c.total, (c.done || 0) + 1)} OF ${c.total}` : "CONTRACT", big: c.title || "Contract", sub: c.objective || "", subSm: "places", bars: p != null ? [["Progress", p, "warn"]] : [] };
   }],
   wallet: ["Wallet", () => {
     const s = S.state?.snapshot || {}, net = S.state?.session_net;
-    return { lab: "WALLET", big: s.uec_balance != null ? fmt(s.uec_balance) : "—", num: true, sub: net != null ? `${signed(net)} this session` : "aUEC", subTone: net > 0 ? "good" : net < 0 ? "bad" : "" };
+    return { lab: "WALLET", bigSm: "money", subSm: "money", big: s.uec_balance != null ? fmt(s.uec_balance) : "—", num: true, sub: net != null ? `${signed(net)} this session` : "aUEC", subTone: net > 0 ? "good" : net < 0 ? "bad" : "" };
   }],
   kills: ["Kill feed", () => {
     const x = tvSession();
@@ -116,11 +116,11 @@ const TV_PANELS = {
   session: ["This session", () => {
     const x = tvSession(), net = S.state?.session_net;
     const hr = x.mins > 5 && net != null ? Math.round(net / (x.mins / 60)) : null;
-    return { lab: x.live ? "THIS SESSION" : "LAST SESSION", big: x.mins != null ? fmtDur(x.mins) : "—", num: true, sub: hr != null ? `${signed(hr)} aUEC an hour` : x.live ? "In game" : "Not in game" };
+    return { lab: x.live ? "THIS SESSION" : "LAST SESSION", subSm: hr != null ? "money" : "", big: x.mins != null ? fmtDur(x.mins) : "—", num: true, sub: hr != null ? `${signed(hr)} aUEC an hour` : x.live ? "In game" : "Not in game" };
   }],
   tx: ["Last transaction", () => {
     const t = (S.txs || [])[S.txs?.length - 1];
-    return t ? { lab: "LAST TRANSACTION", big: signed(t.delta), num: true, tone: t.delta > 0 ? "good" : t.delta < 0 ? "bad" : "", sub: t.note || t.location || "" }
+    return t ? { lab: "LAST TRANSACTION", bigSm: "money", subSm: t.note ? "" : "location", big: signed(t.delta), num: true, tone: t.delta > 0 ? "good" : t.delta < 0 ? "bad" : "", sub: t.note || t.location || "" }
       : { lab: "LAST TRANSACTION", big: "None yet", sub: "" };
   }],
   refinery: ["Refinery jobs", () => {
@@ -237,10 +237,10 @@ function touchView() {
     return el("div", { class: "tvp" + (sel ? " sel" : editing ? " ed" : ""), style: span,
       onclick: editing ? () => { U.sel = idx; U.drawer = "Panels"; render(); } : d.tap ? () => tvGo(d.tap) : null },
       el("div", { class: "tvp-lab" }, d.lab),
-      d.big ? el("div", { class: "tvp-big" + (d.num ? " num" : "") + (d.tone ? " " + d.tone : "") }, d.big) : null,
-      subOn && d.sub ? el("div", { class: "tvp-sub " + (d.subTone || "") }, d.sub) : null,
+      d.big ? el("div", { class: "tvp-big" + (d.num ? " num" : "") + (d.tone ? " " + d.tone : ""), ...(d.bigSm ? smA(d.bigSm) : {}) }, d.big) : null,
+      subOn && d.sub ? el("div", { class: "tvp-sub " + (d.subTone || ""), ...(d.subSm ? smA(d.subSm) : {}) }, d.sub) : null,
       more ? (d.bars || []).map(([l, v, c]) => el("div", { class: "tvp-bar" }, el("span", {}, l), el("span", { class: "tr" }, el("i", { style: `width:${v}%;background:var(--tv-${c})` })), el("b", {}, v + "%"))) : null,
-      more && d.chips?.length ? el("div", { class: "tvp-chips" }, d.chips.map(([t, tone]) => el("span", { class: "tvp-chip " + (tone || "") }, (L.cb && tone ? "✓ " : "") + t))) : null,
+      more && d.chips?.length ? el("div", { class: "tvp-chips" }, d.chips.map(([t, tone, sm]) => el("span", { class: "tvp-chip " + (tone || ""), ...(sm ? smA(sm) : {}) }, (L.cb && tone ? "✓ " : "") + t))) : null,
       d.apps ? el("div", { class: "tvp-apps" }, d.apps.map(([t, pg]) => el("button", { class: "tvb", onclick: editing ? null : stop(() => tvGo(pg)) }, t))) : null,
       sel ? el("div", { class: "tvp-tools" },
         el("button", { class: "tvb", "aria-label": "Move earlier", onclick: stop(() => move(idx, -1)) }, "‹"),

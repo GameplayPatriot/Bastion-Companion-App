@@ -7,11 +7,13 @@
   <title>Bastion – Ring dock</title>
   <script>try { document.documentElement.dataset.theme = localStorage.getItem("bastion.theme") || "default"; document.documentElement.dataset.edition = localStorage.getItem("bastion.edition") || "admin"; } catch (e) { document.documentElement.dataset.theme = "default"; }</script>
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="streamer.css" />
 </head>
 <body class="dock">
   <main id="main" class="dock-main"></main>
   <div id="toast" hidden></div>
   <script src="mock.js"></script>
+  <script src="streamer.js"></script>
   <script src="dock.js"></script>
   <script src="rs.js"></script>
   <script src="app.js"></script>

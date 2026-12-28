@@ -25,6 +25,16 @@ const RETRY_MISSING_SECS: i64 = 24 * 3600;
 
 static BUILTIN_JSON: &str = include_str!("../data/item_names.json");
 
+/// The Bastion team's item pictures (see `Names::set_overrides`).
+const OVERRIDES_FILE: &str = "item_pictures.json";
+
+/// A game item id: 8-4-4-4-12 hex digits.
+pub fn is_uuid(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 36
+        && b.iter().enumerate().all(|(i, c)| if [8, 13, 18, 23].contains(&i) { *c == b'-' } else { c.is_ascii_hexdigit() })
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct WikiItem {
     pub name: String,
@@ -333,6 +343,10 @@ pub struct Names {
     builtin: HashMap<String, String>,
     inflight: Mutex<HashSet<String>>,
     ships: Mutex<HashMap<String, ShipEntry>>,
+    /// Pictures the Bastion team added for items the Wiki has none (or a poor
+    /// one) for: item id (lower case) → picture address on Bastion's server.
+    /// They win over the Wiki's picture.
+    overrides: Mutex<HashMap<String, String>>,
     http: reqwest::Client,
     offline: std::sync::atomic::AtomicBool,
 }
@@ -348,6 +362,7 @@ impl Names {
             cache: Mutex::new(store.load(CACHE_FILE)),
             renames: Mutex::new(store.load(RENAMES_FILE)),
             ships: Mutex::new(store.load(SHIPS_FILE)),
+            overrides: Mutex::new(store.load(OVERRIDES_FILE)),
             builtin,
             inflight: Mutex::new(HashSet::new()),
             offline: std::sync::atomic::AtomicBool::new(false),
@@ -483,7 +498,45 @@ impl Names {
 
     /// The wiki picture for an item, or "" if we don't have one (yet).
     pub fn image(&self, class: &str) -> String {
+        if let Some(id) = class.strip_prefix("uuid:") {
+            if let Some(u) = self.overrides.lock().unwrap().get(&id.trim().to_ascii_lowercase()) {
+                return u.clone();
+            }
+        }
         self.cache.lock().unwrap().get(&key(class)).and_then(|e| e.item.as_ref()).map(|w| w.image.clone()).unwrap_or_default()
+    }
+
+    /// The Bastion team's item pictures, as the server lists them (replaces all).
+    pub fn set_overrides(&self, list: HashMap<String, String>) {
+        let list: HashMap<String, String> = list
+            .into_iter()
+            .filter(|(id, url)| is_uuid(id) && crate::images::allowed(url))
+            .map(|(id, url)| (id.to_ascii_lowercase(), url))
+            .collect();
+        let mut o = self.overrides.lock().unwrap();
+        if *o != list {
+            *o = list;
+            let _ = self.store.save(OVERRIDES_FILE, &*o);
+        }
+    }
+
+    /// One picture added (Some) or taken away (None) by the Bastion team.
+    pub fn set_override(&self, uuid: &str, url: Option<String>) {
+        let id = uuid.trim().to_ascii_lowercase();
+        if !is_uuid(&id) {
+            return;
+        }
+        let mut o = self.overrides.lock().unwrap();
+        match url.filter(|u| crate::images::allowed(u)) {
+            Some(u) => o.insert(id, u),
+            None => o.remove(&id),
+        };
+        let _ = self.store.save(OVERRIDES_FILE, &*o);
+    }
+
+    /// Whether the Bastion team added a picture for this item.
+    pub fn has_override(&self, uuid: &str) -> bool {
+        self.overrides.lock().unwrap().contains_key(&uuid.trim().to_ascii_lowercase())
     }
 
     /// Store many lookups at once (one save), e.g. a catalog page.
@@ -704,6 +757,25 @@ impl Names {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn team_pictures_win_over_the_wikis() {
+        let dir = tempfile::tempdir().unwrap();
+        let n = Names::new(Store::new(dir.path()).unwrap());
+        let id = "9d2f06d6-44c7-49d9-a4d6-ee74bfcd299f";
+        let ours = format!("{}{id}.webp?v=2", crate::images::ITEM_PICTURES);
+        assert!(is_uuid(id) && !is_uuid("not-an-id") && !is_uuid(&id.replace('-', "x")));
+        assert_eq!(n.image(&format!("uuid:{id}")), "");
+        n.set_overrides([(id.to_uppercase(), ours.clone()), ("bad".into(), ours.clone()), (id.replace("9d", "8d"), "https://evil.example/x.webp".into())].into());
+        assert_eq!(n.image(&format!("uuid:{id}")), ours, "case-insensitive id");
+        assert!(n.has_override(id));
+        assert_eq!(n.overrides.lock().unwrap().len(), 1, "bad ids and hosts are dropped");
+        // Kept across restarts.
+        let n2 = Names::new(Store::new(dir.path()).unwrap());
+        assert_eq!(n2.image(&format!("uuid:{id}")), ours);
+        n2.set_override(id, None);
+        assert_eq!(n2.image(&format!("uuid:{id}")), "");
+    }
 
     #[test]
     fn priority_and_persistence() {

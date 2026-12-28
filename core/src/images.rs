@@ -11,8 +11,13 @@ use std::time::Duration;
 const MAX_BYTES: usize = 6 * 1024 * 1024;
 
 /// Only fetch from the wiki's own hosts (and RSI, which some ship entries link to).
+/// Where the Bastion team's item pictures are served from.
+pub const ITEM_PICTURES: &str = "https://ksbbkmvgcuqknfjxftxy.supabase.co/storage/v1/object/public/item-images/";
+
 pub fn allowed(url: &str) -> bool {
-    const HOSTS: [&str; 4] = [
+    const HOSTS: [&str; 5] = [
+        // Pictures the Bastion team added for items (public, read only).
+        ITEM_PICTURES,
         "https://media.starcitizen.tools/",
         "https://api.star-citizen.wiki/",
         "https://robertsspaceindustries.com/",

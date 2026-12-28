@@ -171,7 +171,7 @@ function renderNow() {
   if (holdWhileSliding(renderNow)) return;
   const fn = TOUCH ? touchView : DOCK ? dockView : PAGES[S.page] || PAGES.dashboard;
   const scroll = $("#main").scrollTop;
-  const out = [SIDE ? null : accountBar(), fn()].filter(Boolean);
+  const out = [SIDE ? null : accountBar(), TOUCH || DOCK ? null : smBanner(), fn()].filter(Boolean);
   // The touch screen's cockpit keeps one page and updates it in place, so its
   // animations keep running: putting the same page back would restart them.
   if (!(out.length === 1 && $("#main").childNodes.length === 1 && $("#main").firstChild === out[0])) $("#main").replaceChildren(...out);
@@ -469,8 +469,8 @@ function contractSec(c, onPage) {
       el("button", { class: "icon-x", title: "Hide this contract (only in Bastion)", "aria-label": "Hide contract " + c.title,
         onclick: async () => { try { await call("hide_contract", { id: String(c.id || ""), title: c.title || "" }); toast("Contract hidden. Take it again to bring it back.", "good"); if (S.page === "contracts") loadContracts(); } catch (e) { toast(String(e), "bad"); } } }, "✕")),
     c.giver ? el("div", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, "From " + c.giver) : null,
-    list ? el("div", { class: "obj-list" }, list.map((o) => el("div", { class: o.done ? "done" : "" }, el("span", { class: "obj-tick", "aria-hidden": "true" }, o.done ? "✓" : ""), el("span", {}, o.text)))) :
-    c.objective ? el("div", { class: "obj-box" }, el("span", { class: "faint", style: "font-size:calc(11px * var(--ts, 1));letter-spacing:.08em" }, c.total > 1 ? `OBJECTIVE ${Math.min(c.done + 1, c.total)} OF ${c.total}` : "NOW"), el("div", {}, c.objective)) : null,
+    list ? el("div", { class: "obj-list" }, list.map((o) => el("div", { class: o.done ? "done" : "" }, el("span", { class: "obj-tick", "aria-hidden": "true" }, o.done ? "✓" : ""), el("span", smA("places"), o.text)))) :
+    c.objective ? el("div", { class: "obj-box" }, el("span", { class: "faint", style: "font-size:calc(11px * var(--ts, 1));letter-spacing:.08em" }, c.total > 1 ? `OBJECTIVE ${Math.min(c.done + 1, c.total)} OF ${c.total}` : "NOW"), el("div", smA("places"), c.objective)) : null,
     c.total > 1 ? el("div", { class: "obj-dots" }, Array.from({ length: c.total }, (_, i) => el("i", { class: i < c.done ? "done" : i === c.done ? "now" : "" }))) : null,
     el("div", { class: "row", style: "gap:8px;justify-content:flex-start;margin-top:6px;flex-wrap:wrap" },
       left != null ? el("span", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, left > 0 ? "Ends in " + fmtMins(left) : "Time's up") : null,
@@ -490,15 +490,15 @@ function updateRail() {
   const kills = sk.filter((k) => k.kind === "kill").length, deaths = sk.filter((k) => isDeath(k)).length;
   const net = S.state.session_net;
   const place = s.location?.length ? s.location[s.location.length - 1] : null;
-  const netEl = (cls2) => telePaused() ? el("div", { class: "ss-v faint " + cls2, title: PAUSE_LINE }, "Paused") : el("div", { class: "ss-v " + cls2 + (net == null ? "" : net >= 0 ? " pos" : " neg") }, net == null ? "—" : signed(net));
+  const netEl = (cls2) => telePaused() ? el("div", { class: "ss-v faint " + cls2, title: PAUSE_LINE }, "Paused") : el("div", { class: "ss-v " + cls2 + (net == null ? "" : net >= 0 ? " pos" : " neg"), ...smA("money") }, net == null ? "—" : signed(net));
   setKids(box,
     el("div", { class: "ss-top" }, el("span", { class: "ss-dot" + (live ? " on" : "") }), el("b", { class: "grow" }, live ? "In game" : "Not in game"),
       mins != null ? el("span", { class: "mono faint", style: "font-size:calc(11px * var(--ts, 1))" }, (live ? "" : "last ") + fmtDur(mins)) : null),
-    live ? el("div", { class: "ss-ship" + (telePaused() ? " faint" : "") }, telePaused() ? "Ship: paused" : s.vehicle || s.locomotion || "On foot") : null,
-    live ? el("div", { class: "ss-where" }, [place || "Location not known yet", s.armistice === true ? "Armistice" : s.armistice === false ? "Weapons free" : null].filter(Boolean).join(" · ")) : el("div", { class: "ss-where" }, se.started_at ? "Last session's totals" : "Start Star Citizen to see your session here"),
+    live ? el("div", { class: "ss-ship" + (telePaused() ? " faint" : ""), ...(s.vehicle && !telePaused() ? smA("ship") : {}) }, telePaused() ? "Ship: paused" : s.vehicle || s.locomotion || "On foot") : null,
+    live ? el("div", { class: "ss-where" }, place ? el("span", smA("location"), place) : "Location not known yet", s.armistice === true ? " · Armistice" : s.armistice === false ? " · Weapons free" : null) : el("div", { class: "ss-where" }, se.started_at ? "Last session's totals" : "Start Star Citizen to see your session here"),
     el("div", { class: "ss-nums" }, el("div", {}, el("div", { class: "ss-k" }, "SESSION"), netEl("")), el("div", {}, el("div", { class: "ss-k" }, "KILLS"), el("div", { class: "ss-v" }, `${kills} / ${deaths}`))));
   const mini = $("#rail-mini");
-  if (mini) { setKids(mini, el("span", { class: "ss-dot" + (live ? " on" : "") }), netEl(""), el("span", { class: "ss-v faint", style: "font-size:calc(10px * var(--ts, 1))" }, `${kills} / ${deaths}`)); mini.title = live ? `In game · ${s.vehicle || s.locomotion || "On foot"}${place ? " · " + place : ""}` : "Not in game"; }
+  if (mini) { setKids(mini, el("span", { class: "ss-dot" + (live ? " on" : "") }), netEl(""), el("span", { class: "ss-v faint", style: "font-size:calc(10px * var(--ts, 1))" }, `${kills} / ${deaths}`)); mini.title = live ? `In game · ${s.vehicle ? smT("ship", s.vehicle) : s.locomotion || "On foot"}${place ? " · " + smT("location", place) : ""}` : "Not in game"; }
   // Badges: new kills since you last opened the Kill Feed, unread trade chats.
   const newKills = (S.kills || []).filter((k) => k.kind === "kill" && k.at > KILLS_SEEN).length;
   const unread = typeof TR !== "undefined" && socialOpen() ? (TR.chats || []).filter((c) => c.unread).length : 0;
@@ -741,10 +741,10 @@ function updateStatusBar() {
   if (!$("#statusbar")) return;
   setKids($("#sb-game"), gameVersionChip());
   const s = S.state?.snapshot || {};
-  setKids($("#sb-ship"), telePaused() ? "Telemetry paused" : s.vehicle || s.locomotion || "On foot");
+  setKids($("#sb-ship"), telePaused() ? "Telemetry paused" : s.vehicle ? el("span", smA("ship"), s.vehicle) : s.locomotion || "On foot");
   setKids($("#sb-zone"),
     s.armistice === true ? el("span", { class: "pos" }, "Armistice") : s.armistice === false ? el("span", { class: "neg" }, "Weapons free") : null,
-    s.location?.length ? el("span", {}, (s.armistice != null ? " · " : "") + s.location[s.location.length - 1]) : null);
+    s.location?.length ? [s.armistice != null ? " · " : "", el("span", smA("location"), s.location[s.location.length - 1])] : null);
   const now = Date.now() / 1000;
   const jobs = (S.refJobs || []).map((j) => ({ j, left: j.started_at + j.minutes * 60 - now })).sort((a, b) => a.left - b.left);
   const ready = jobs.filter((x) => x.left <= 0).length, next = jobs.find((x) => x.left > 0);
@@ -758,8 +758,8 @@ function updateStatusBar() {
   const who = acc?.alts?.length ? acc.showing : S.state?.handle;
   setKids($("#sb-pilot"), acc?.alts?.length
     ? el("button", { class: "sb-acc" + (acc.recording ? "" : " warn"), title: "Switch RSI account", "aria-haspopup": "menu", onclick: (e) => openAccountMenu(e.currentTarget) },
-        acc.recording ? null : el("span", { class: "sb-dot warn", "aria-hidden": "true" }), [who, S.state?.org_name].filter(Boolean).join(" · "), " ▾")
-    : [who, S.state?.org_name].filter(Boolean).join(" · "));
+        acc.recording ? null : el("span", { class: "sb-dot warn", "aria-hidden": "true" }), who ? el("span", smA("handle"), who) : null, [S.state?.org_name].filter(Boolean).map((o) => (who ? " · " : "") + o), " ▾")
+    : [who ? el("span", smA("handle"), who) : null, S.state?.org_name ? (who ? " · " : "") + S.state.org_name : null]);
 }
 // The AFK warning's chip in the status bar (only while it's on and the game runs).
 function afkChip() {
@@ -1028,12 +1028,12 @@ const isShip = (k) => k.kind === "ship_lost" || k.kind === "ship_kill";
 const killerName = (k) => /SecurityNetwork/i.test(k.killer) ? "Security network" : /^AIModule_Unmanned/i.test(k.killer) ? "Automated defences" : k.killer_npc ? "NPC" : k.killer;
 
 function killItem(k) {
-  const who = (name, npc) => el("b", { class: npc ? "npc" : "" }, npc ? "NPC" : name);
+  const who = (name, npc) => el("b", { class: npc ? "npc" : "", ...(!npc && smIsMe(name) ? smA("handle") : {}) }, npc ? "NPC" : name);
   const bs = isBackspace(k);
   if (k.kind === "revived" || isShip(k)) {
     const lost = k.kind === "ship_lost";
     const line = k.kind === "revived"
-      ? el("div", {}, el("b", {}, k.victim), el("span", { class: "faint" }, " was downed, then revived"))
+      ? el("div", {}, who(k.victim, false), el("span", { class: "faint" }, " was downed, then revived"))
       : lost
         ? el("div", {}, el("b", {}, k.weapon || "Your ship"), el("span", { class: "faint" }, ` ${(k.zone || "destroyed").toLowerCase()}`),
             k.killer && k.killer !== "Unknown" ? el("span", { class: "faint" }, " by ") : null,
@@ -1052,11 +1052,11 @@ function killItem(k) {
   return el("div", { class: "feed-item " + (bs ? "backspace" : k.kind) },
     el("div", { class: "time" }, when(k.at)),
     el("div", { class: "who" },
-      bs ? el("div", {}, el("b", {}, k.victim), el("span", { class: "faint" }, " backspaced"))
+      bs ? el("div", {}, who(k.victim, false), el("span", { class: "faint" }, " backspaced"))
          : isDeath(k) && (k.killer === "Unknown" || !k.killer)
-           ? el("div", {}, el("b", {}, k.victim), el("span", { class: "faint" }, " died"))
+           ? el("div", {}, who(k.victim, false), el("span", { class: "faint" }, " died"))
            : el("div", {}, k.killer_npc || /^AIModule/i.test(k.killer) ? el("b", { class: "npc" }, killerName(k)) : who(k.killer, false), el("span", { class: "arrow" }, "▸"), who(k.victim, k.victim_npc)),
-      el("div", { class: "detail" }, detail)),
+      el("div", { class: "detail", ...(/›/.test(k.zone || "") ? smA("location") : {}) }, detail)),
     el("div", { class: "row", style: "gap:6px;flex-wrap:nowrap" },
       canToggle ? el("button", { class: "small ghost", title: "Correct this", onclick: async () => {
         const r = await call("set_kill_kind", { id: k.id, kind: bs ? "death" : "backspace" });
@@ -1308,8 +1308,9 @@ function dashboardUpdateCheck() {
   call("release_check").catch(() => {});
 }
 
-PAGES.dashboard = () => {
-  dashboardUpdateCheck();
+// The Dashboard's pieces, built fresh each time. Classic lays them out as it
+// always has; Make your own puts each one in a widget.
+function dashParts() {
   const s = S.state.snapshot || {};
   const tel = S.state.statuses?.telemetry;
   const net = S.state.session_net;
@@ -1342,13 +1343,13 @@ PAGES.dashboard = () => {
   const place = loc.length ? loc[loc.length - 1] : null;
   const where = el("div", { class: "now-sec" },
     el("div", { class: "now-h" }, "Now", (S.state?.channel || "LIVE") !== "LIVE" ? el("span", { class: "sb-chan " + S.state.channel.toLowerCase(), style: "margin-left:8px;vertical-align:1px" }, S.state.channel) : null),
-    place ? el("div", { class: "now-place" }, place) : el("div", { class: "now-place faint" }, "Waiting for a location…"),
-    loc.length > 1 ? el("div", { class: "faint" }, loc.slice(0, -1).join(" › ")) : null,
+    place ? el("div", { class: "now-place", ...smA("location") }, place) : el("div", { class: "now-place faint" }, "Waiting for a location…"),
+    loc.length > 1 && !smH("location") ? el("div", { class: "faint" }, loc.slice(0, -1).join(" › ")) : null,
     el("div", { class: "badges" },
       s.armistice === true ? el("span", { class: "badge green" }, "Armistice") : null,
       s.armistice === false ? el("span", { class: "badge red" }, "Weapons free") : null,
-      s.qt_destination ? el("span", { class: "badge blue" }, "QT → " + s.qt_destination) : null,
-      s.jurisdiction ? el("span", { class: "badge" }, s.jurisdiction) : null),
+      s.qt_destination ? el("span", { class: "badge blue", ...smA("quantum") }, "QT → " + s.qt_destination) : null,
+      s.jurisdiction ? el("span", { class: "badge", ...smA("location") }, s.jurisdiction) : null),
     s.location_source === "gamelog"
       ? el("div", { class: "faint", style: "font-size:calc(11px * var(--ts, 1));margin-top:8px" }, `From Game.log${s.location_at ? ", " + hhmm(s.location_at) : ""}. Updates when you arrive somewhere or open your inventory.`)
       : null);
@@ -1372,14 +1373,14 @@ PAGES.dashboard = () => {
   const wallet = telePaused() ? el("div", { class: "now-sec paused" }, el("div", { class: "now-h" }, "Wallet"), pausedNote(),
     el("button", { class: "small", style: "margin-top:8px", onclick: () => go("transactions") }, "Logged on Transactions")) : el("div", { class: "now-sec" },
     el("div", { class: "now-h" }, "Wallet"),
-    el("div", { class: "big" }, fmt(s.uec_balance), el("span", { class: "unit" }, "aUEC")),
-    el("div", { class: "sub " + cls(net) }, net == null ? "This session: —" : `${signed(net)} this session`),
-    spark);
+    el("div", { class: "big", ...smA("money") }, fmt(s.uec_balance), el("span", { class: "unit" }, "aUEC")),
+    smH("money") ? null : el("div", { class: "sub " + cls(net) }, net == null ? "This session: —" : `${signed(net)} this session`),
+    smH("money") ? null : spark);
 
   const ship = telePaused() ? el("div", { class: "now-sec paused" }, el("div", { class: "now-h" }, "Ship"), pausedNote()) : el("div", { class: "now-sec" },
     el("div", { class: "now-h" }, "Ship"),
-    el("div", { class: "now-ship" }, s.vehicle || el("span", { class: "faint" }, s.locomotion || "On foot")),
-    s.vehicle ? el("div", { class: "faint", id: "dash-ship-sub" }, s.vehicle_manufacturer || "") : null,
+    el("div", { class: "now-ship", ...(s.vehicle ? smA("ship") : {}) }, s.vehicle || el("span", { class: "faint" }, s.locomotion || "On foot")),
+    s.vehicle && !smH("ship") ? el("div", { class: "faint", id: "dash-ship-sub" }, s.vehicle_manufacturer || "") : null,
     !telePaused() && s.vehicle && s.ship ? shipLive(s.ship) : null);
 
   const pct = (o) => (o && o.max ? Math.round((o.current / o.max) * 100) : null);
@@ -1442,52 +1443,97 @@ PAGES.dashboard = () => {
   const perHour = hours && hours >= 0.25 && net != null ? net / hours : null;
   const short = (n) => Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(1) + "M" : Math.abs(n) >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(Math.round(n));
 
+  const combat = el("div", { class: "card" },
+    el("h2", {}, "Combat · last 24h"),
+    el("div", { class: "row", style: "gap:26px;align-items:flex-end" }, stat("Kills", k, "pos"), stat("Deaths", d, "neg"), stat("K/D", d ? (k / d).toFixed(2) : k ? "∞" : "—"), chart),
+    bsCount ? el("div", { class: "sub", style: "margin-top:6px;font-size:calc(12px * var(--ts, 1))" }, `${bsCount} backspace${bsCount === 1 ? "" : "s"}${kdIncludesBackspace() ? " (counted as deaths)" : " (not counted)"}`) : null);
+  const session = el("div", { class: "card" },
+    el("div", { class: "row", style: "justify-content:space-between;align-items:baseline" },
+      el("h2", {}, started && !live ? "Last session" : "This session"),
+      live ? el("span", { class: "badge green", title: "Star Citizen is running" }, "Playing now") : null),
+    el("div", { class: "row", style: "gap:26px;flex-wrap:wrap" },
+      stat("Played", dur(hours)), stat("Places", se.places ? se.places.length : "—"),
+      telePaused() ? stat("Earned / hr", "Paused", "faint") : smMark(stat("Earned / hr", perHour == null ? "—" : (perHour >= 0 ? "+" : "−") + short(Math.abs(perHour)), perHour == null ? "" : cls(perHour)), "money", ".value"),
+      el("button", { class: "stat stat-btn", title: "Your total play time", onclick: () => openPlayTime() },
+        el("span", { class: "label" }, "All time"), el("span", { class: "value", title: S.state.play_estimated ? "Includes your estimate of time before the saved game logs" : "" }, S.state.play_total_minutes ? (S.state.play_estimated ? "~" : "") + fmtMins(S.state.play_total_minutes, true) : "—"))),
+    started ? el("div", { class: "sub", style: "margin-top:6px;font-size:calc(12px * var(--ts, 1))" },
+      live ? `Since ${when(se.started_at)}` : `${when(se.started_at)} to ${when(se.last_at || se.started_at)}`,
+      se.places && se.places.length ? el("span", { title: se.places.join(", "), ...smA("location", "Places hidden") }, " · " + se.places.slice(-3).join(" · ")) : null)
+      : el("div", { class: "sub", style: "margin-top:6px;font-size:calc(12px * var(--ts, 1))" }, "Starts when Star Citizen does."));
+  const txs = el("div", { class: "card flush" },
+    el("h2", {}, "Recent transactions"),
+    S.txs.length
+      ? el("div", { class: "dash-tx" }, S.txs.slice(-8).reverse().map((t) => {
+          const placeName = (t.location || "").split("›").pop().trim();
+          return el("div", { class: "dash-tx-row", title: [t.location, t.note].filter(Boolean).join(" · ") },
+            el("span", { class: "mono faint" }, when(t.at)),
+            el("span", { class: "ell" }, t.note ? (txNamesPlace(t) ? el("span", smA("location", "Place hidden"), t.note) : t.note) : placeName ? el("span", smA("location"), placeName) : el("span", { class: "faint" }, "Unknown place"),
+              t.note && placeName && !smH("location") ? el("small", { class: "faint" }, " · " + placeName) : null),
+            el("span", { class: "mono " + cls(t.delta), ...smA("money") }, signed(t.delta)));
+        }), el("button", { class: "small ghost", style: "margin:8px 18px 14px", onclick: () => go("transactions") }, "All transactions →"))
+      : el("div", { class: "empty" }, "Balance changes will show up here."));
+  const feed = el("div", { class: "card flush" },
+    el("h2", {}, "Kill feed"),
+    S.kills.length
+      ? el("div", { class: "feed" }, S.kills.slice().sort(byNewest).slice(0, 8).map(killItem))
+      : el("div", { class: "empty" }, "No kills or deaths yet."));
+  const contract = telePaused() && s.contract?.source !== "gamelog" ? null : contractSec(s.contract);
+  const vit = telePaused() ? el("div", { class: "now-sec paused" }, el("div", { class: "now-h" }, "Vitals"), pausedNote()) : vitals;
+  const welcome = el("div", { class: "row", style: "justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap" },
+    el("h1", { style: "margin:0" }, s.player_name || S.state.handle ? ["Welcome back, ", el("span", smA("handle"), s.player_name || S.state.handle)] : "Dashboard"),
+    el("div", { class: "row", style: "gap:12px" }, S.state.org_name ? el("span", { class: "faint" }, S.state.org_name) : null, dashStylePick()));
+  return { s, se, k, d, hours, live, net, perHour, short, dur, banners: [releaseBanner() || updateBanner(), banner, checkinNote()],
+    where, contract, wallet, ship, crime: telePaused() ? null : crimeSec(s), vitals: vit, quick, combat, session, txs, feed, welcome,
+    gear: () => gearCard(S.state.gear) };
+}
+
+PAGES.dashboard = () => {
+  dashboardUpdateCheck();
+  const style = dashStyle();
+  if (style === "hud") return dashHud();
+  if (style === "widgets") return dashWidgets();
+  const p = dashParts();
   return el("div", {},
-    releaseBanner() || updateBanner(), banner, checkinNote(),
+    ...p.banners,
     el("div", { class: "dash" },
-      el("aside", { class: "dash-now" }, where, telePaused() && s.contract?.source !== "gamelog" ? null : contractSec(s.contract), wallet, ship, telePaused() ? null : crimeSec(s), telePaused() ? el("div", { class: "now-sec paused" }, el("div", { class: "now-h" }, "Vitals"), pausedNote()) : vitals),
+      el("aside", { class: "dash-now" }, p.where, p.contract, p.wallet, p.ship, p.crime, p.vitals),
       el("div", { class: "dash-main" },
-        el("div", { class: "row", style: "justify-content:space-between;align-items:baseline" },
-          el("h1", { style: "margin:0" }, s.player_name || S.state.handle ? `Welcome back, ${s.player_name || S.state.handle}` : "Dashboard"),
-          S.state.org_name ? el("span", { class: "faint" }, S.state.org_name) : null),
-        quick,
-        el("div", { class: "grid", style: "grid-template-columns:1fr 1fr" },
-          el("div", { class: "card" },
-            el("h2", {}, "Combat · last 24h"),
-            el("div", { class: "row", style: "gap:26px;align-items:flex-end" }, stat("Kills", k, "pos"), stat("Deaths", d, "neg"), stat("K/D", d ? (k / d).toFixed(2) : k ? "∞" : "—"), chart),
-            bsCount ? el("div", { class: "sub", style: "margin-top:6px;font-size:calc(12px * var(--ts, 1))" }, `${bsCount} backspace${bsCount === 1 ? "" : "s"}${kdIncludesBackspace() ? " (counted as deaths)" : " (not counted)"}`) : null),
-          el("div", { class: "card" },
-            el("div", { class: "row", style: "justify-content:space-between;align-items:baseline" },
-              el("h2", {}, started && !live ? "Last session" : "This session"),
-              live ? el("span", { class: "badge green", title: "Star Citizen is running" }, "Playing now") : null),
-            el("div", { class: "row", style: "gap:26px" },
-              stat("Played", dur(hours)), stat("Places", se.places ? se.places.length : "—"),
-              telePaused() ? stat("Earned / hr", "Paused", "faint") : stat("Earned / hr", perHour == null ? "—" : (perHour >= 0 ? "+" : "−") + short(Math.abs(perHour)), perHour == null ? "" : cls(perHour)),
-              el("button", { class: "stat stat-btn", title: "Your total play time", onclick: () => openPlayTime() },
-                el("span", { class: "label" }, "All time"), el("span", { class: "value", title: S.state.play_estimated ? "Includes your estimate of time before the saved game logs" : "" }, S.state.play_total_minutes ? (S.state.play_estimated ? "~" : "") + fmtMins(S.state.play_total_minutes, true) : "—"))),
-            started ? el("div", { class: "sub", style: "margin-top:6px;font-size:calc(12px * var(--ts, 1))" },
-              live ? `Since ${when(se.started_at)}` : `${when(se.started_at)} to ${when(se.last_at || se.started_at)}`,
-              se.places && se.places.length ? el("span", { title: se.places.join(", ") }, " · " + se.places.slice(-3).join(" · ")) : null)
-              : el("div", { class: "sub", style: "margin-top:6px;font-size:calc(12px * var(--ts, 1))" }, "Starts when Star Citizen does.")),
-          el("div", { class: "card flush" },
-            el("h2", {}, "Recent transactions"),
-            S.txs.length
-              ? el("div", { class: "dash-tx" }, S.txs.slice(-8).reverse().map((t) => {
-                  const placeName = (t.location || "").split("›").pop().trim();
-                  return el("div", { class: "dash-tx-row", title: [t.location, t.note].filter(Boolean).join(" · ") },
-                    el("span", { class: "mono faint" }, when(t.at)),
-                    el("span", { class: "ell" }, t.note || placeName || el("span", { class: "faint" }, "Unknown place"),
-                      t.note && placeName ? el("small", { class: "faint" }, " · " + placeName) : null),
-                    el("span", { class: "mono " + cls(t.delta) }, signed(t.delta)));
-                }), el("button", { class: "small ghost", style: "margin:8px 18px 14px", onclick: () => go("transactions") }, "All transactions →"))
-              : el("div", { class: "empty" }, "Balance changes will show up here.")),
-          el("div", { class: "card flush" },
-            el("h2", {}, "Kill feed"),
-            S.kills.length
-              ? el("div", { class: "feed" }, S.kills.slice().sort(byNewest).slice(0, 8).map(killItem))
-              : el("div", { class: "empty" }, "No kills or deaths yet."))),
-        gearCard(S.state.gear))));
+        p.welcome,
+        p.quick,
+        el("div", { class: "grid", style: "grid-template-columns:1fr 1fr" }, p.combat, p.session, p.txs, p.feed),
+        p.gear())));
 };
+
+// Rename an item where it's shown: an input in place of its name. The new name
+// is kept on this PC for that item everywhere (gear, inventory, the HUD), and
+// export/import under Settings › Names & data shares it.
+function renameItemInline(nameEl, item, after) {
+  if (!item?.class || nameEl.querySelector("input")) return;
+  const old = [...nameEl.childNodes];
+  const input = el("input", { class: "inline", value: item.source === "guess" ? "" : item.name, placeholder: item.name, "aria-label": `New name for ${item.name}`, style: "width:100%" });
+  const hint = el("div", { class: "faint", style: "font-size:calc(11px * var(--ts, 1));margin-top:3px" }, "Enter to save · Esc to cancel",
+    item.source === "renamed" ? [" · ", el("a", { class: "link", onmousedown: (e) => { e.preventDefault(); save(null); } }, "reset to default")] : null);
+  let done = false;
+  const back = () => { if (done) return; done = true; nameEl.replaceChildren(...old); };
+  async function save(name) {
+    if (done) return;
+    done = true;
+    try { await call("rename_item", { class: item.class, name }); } catch (e) { toast(String(e), "error"); nameEl.replaceChildren(...old); return; }
+    // Same item elsewhere on screen: same name.
+    const fresh = name || null;
+    const each = (x) => { if (x && x.class === item.class) { if (fresh) { x.name = fresh; x.source = "renamed"; } } };
+    for (const p of S.inv?.inventories || []) (p.items || []).forEach(each);
+    for (const g of S.state?.gear || []) (g.items || []).forEach(each);
+    each(item);
+    if (!fresh) { toast("Back to its default name. It shows after the next refresh.", "good"); reloadAll?.().catch?.(() => {}); }
+    after?.();
+  }
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") save(input.value.trim() || null); if (e.key === "Escape") back(); });
+  input.addEventListener("blur", () => setTimeout(back, 150));
+  input.addEventListener("click", (e) => e.stopPropagation());
+  nameEl.replaceChildren(input, hint);
+  setTimeout(() => input.focus(), 0);
+}
 
 const SLOT_ICON = { Helmet: "⛑", Headwear: "◓", Eyewear: "◉", Core: "▣", Arms: "◫", Legs: "▥", Backpack: "▤", Undersuit: "◍", Weapon: "⌖", Utility: "✚", Magazines: "▮" };
 
@@ -1819,6 +1865,7 @@ function txTimeline(list, editable, o) {
 }
 
 PAGES.transactions = () => {
+  if (window.SM?.hides("money")) return smPageHidden("Transactions", "Your aUEC and transactions are hidden while streamer mode is on.");
   const r = S.ui.txRange;
   const o = txOpts();
   const view = (S.ui.txView ||= o.start);
@@ -2212,7 +2259,7 @@ function inventoryView(inv) {
   } }, "−") : null;
   const itemCell = (it) => el("td", {}, el("div", { class: "inv-item" }, invThumb(it),
     el("div", { class: "grow", style: "min-width:0" },
-      el("div", { class: "inv-name" + (it.source === "guess" ? " guess-name" : "") }, it.name,
+      el("div", { class: "inv-name" + (it.source === "guess" ? " guess-name" : ""), ...(it.class ? { title: `Game name: ${it.class}\nDouble-click to rename`, ondblclick: (e) => renameItemInline(e.currentTarget, it, () => redraw()) } : {}) }, it.name,
         it.bought ? el("span", { class: "badge blue tiny", title: "Added from a purchase here. It may have gone straight into your hands; moving or equipping it confirms it." }, "bought here") : null),
       el("div", { class: "faint inv-maker" }, it.manual ? "Added by you" : it.manufacturer || ""))));
   const table = list.length ? el("div", { class: "card flush inv-table" }, el("table", {},
@@ -2265,6 +2312,14 @@ function inventoryView(inv) {
       adder = el("details", { class: "inv-add", open: S.ui.invAddOpen || null, ontoggle: (e) => { S.ui.invAddOpen = e.currentTarget.open; } },
         el("summary", {}, "+ Add by hand"),
         el("div", { class: "row", style: "flex-wrap:nowrap;margin-top:8px" }, name, qty, el("button", { class: "small primary", onclick: add }, "Add")));
+    }
+    if (pick.kind === "container" || pick.kind === "location") {
+      actions.push(el("button", { class: "small ghost", title: pick.kind === "container" ? "Take this container off the list, with what Bastion tracked in it" : "Take this storage off the list, with what Bastion tracked in it",
+        onclick: async () => {
+          if (!confirm(`Delete ${short(pick)} and the ${pick.tracked} item${pick.tracked === 1 ? "" : "s"} Bastion tracked in it? If it's one of yours it comes back the next time you move something into it.`)) return;
+          try { await call("inventory_delete", { key: pick.key }); toast("Deleted", "good"); } catch (e) { toast(String(e), "error"); }
+          S.ui.invPlace = null; go("inventory");
+        } }, "Delete"));
     }
     if (pick.kind === "lost") {
       actions.push(el("button", { class: "small", title: "You got your stuff back, or gave up on it", onclick: async () => { await call("dismiss_lost", { key: pick.key }); S.ui.invPlace = null; go("inventory"); } }, "Got it back / Gone"));
@@ -2834,6 +2889,49 @@ const isArmorCat = (c) => /armou?r|undersuit/i.test(`${c.section} ${c.name}`);
 // Personal and ship weapons, with their ammo and attachments.
 const isWeaponCat = (c) => /weapon|gun|rifle|pistol|smg|shotgun|sniper|launcher|grenade|knife|melee|magazine|ammo|attachment|optic|barrel|missile|torpedo|turret/i.test(`${c.section} ${c.name}`);
 const catMode = (c) => (isArmorCat(c) ? "armor" : isWeaponCat(c) ? "weapons" : "items");
+
+// Admin: pictures the Bastion team adds for items, on Bastion's server, so
+// everyone gets them (they win over the Wiki's). Shrunk here to at most 800px
+// and saved as WebP before sending.
+function shrinkToWebp(file, max = 800) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      res(c.toDataURL("image/webp", 0.86));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej("That file isn't a picture Bastion can read."); };
+    img.src = url;
+  });
+}
+function itemPictureTools(uuid, name, ours, after) {
+  if (!uuid || !canAdmin()) return null;
+  const busy = { on: false };
+  const done = () => { INFO.delete(uuid); BP_PICS.delete(uuid); after && after(); };
+  const input = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", style: "display:none", onchange: async (e) => {
+    const f = e.target.files && e.target.files[0]; e.target.value = "";
+    if (!f || busy.on) return;
+    if (f.size > 20 * 1024 * 1024) return toast("That file is over 20 MB. Pick a smaller picture.", "error");
+    busy.on = true; toast("Uploading the picture…");
+    try {
+      const data = await shrinkToWebp(f);
+      await call("item_picture_upload", { uuid, name: name || "", data });
+      toast("Picture added. Everyone gets it within a few hours (you see it now).", "good"); done();
+    } catch (x) { toast(String(x), "error"); } finally { busy.on = false; }
+  } });
+  const remove = async () => {
+    if (!confirm(`Remove Bastion's picture for ${name || "this item"}? The Wiki's picture shows again, if it has one.`)) return;
+    try { await call("item_picture_remove", { uuid }); toast("Picture removed", "good"); done(); } catch (x) { toast(String(x), "error"); }
+  };
+  return el("div", { class: "row item-pic-tools", style: "gap:6px;flex-wrap:wrap;align-items:center" }, input,
+    el("button", { class: "small", onclick: () => input.click() }, ours ? "Replace picture" : "Add picture"),
+    ours ? el("button", { class: "small ghost", onclick: remove }, "Remove picture") : null,
+    el("span", { class: "faint", style: "font-size:calc(11.5px * var(--ts, 1))" }, ours ? "Bastion's picture · only you see these buttons" : "Only you see this · the picture goes to everyone"));
+}
 const INFO = new Map();
 function itemInfo(uuid) {
   if (!uuid) return Promise.resolve(null);
@@ -3148,9 +3246,11 @@ function dbPage() {
     const info = el("div", { class: "card db-info" }, el("div", { class: "empty" }, x.uuid ? "Loading details from the Star Citizen Wiki…" : "No game id for this item, so there are no Wiki details."));
     const prices = el("div", { class: "grid" }, el("div", { class: "card empty" }, "Loading prices…"));
 
+    const picTools = el("div", {});
     itemInfo(x.uuid).then(async (r) => {
       const inf = r && r.info && typeof r.info === "object" ? r.info : null;
       if (r && r.image) picture(r.image).then((d) => { if (d) setKids(pic, el("img", { src: d, alt: x.name, draggable: "false" })); });
+      setKids(picTools, itemPictureTools(x.uuid, x.name, !!(r && r.ours), () => show()));
       if (!inf) {
         if (x.uuid) setKids(info, el("div", { class: "empty" }, "The Star Citizen Wiki has no details for this item yet."));
         return;
@@ -3170,7 +3270,7 @@ function dbPage() {
     return el("div", { class: "grid" },
       el("div", { class: "card db-head" },
         el("div", { class: "row", style: "align-items:flex-start;gap:18px;flex-wrap:wrap" },
-          pic,
+          el("div", { style: "display:grid;gap:8px;justify-items:start" }, pic, picTools),
           el("div", { class: "grow", style: "min-width:240px" },
             el("div", { class: "label" }, t.cat || ""),
             el("div", { class: "db-title" }, t.group.base),
@@ -4824,11 +4924,11 @@ function renderCorner() {
   const open = !!S.ui.meMenu, close = () => { S.ui.meMenu = false; render(); };
   const item = (label, fn, extra) => el("button", { class: "me-item", role: "menuitem", onclick: () => { S.ui.meMenu = false; fn(); } }, label, extra ? el("small", { class: "faint" }, extra) : null);
   box.replaceChildren(...[
-    el("button", { class: "me-btn" + (S.page === "profile" ? " on" : ""), "aria-label": "Your profile and account", "aria-haspopup": "menu", "aria-expanded": String(open), title: profileName(), onclick: () => { S.ui.meMenu = !open; render(); } },
+    el("button", { class: "me-btn" + (S.page === "profile" ? " on" : ""), "aria-label": "Your profile and account", "aria-haspopup": "menu", "aria-expanded": String(open), title: smT("handle", profileName()), onclick: () => { S.ui.meMenu = !open; render(); } },
       profileAvatar(32), a.needs_code ? el("span", { class: "me-dot warn", "aria-hidden": "true" }) : el("span", { class: "me-dot", "aria-hidden": "true" })),
     open ? el("div", { class: "me-menu card", role: "menu" },
       el("div", { class: "row", style: "gap:10px;justify-content:flex-start;padding:6px 8px 10px" }, profileAvatar(36),
-        el("span", {}, el("b", { style: "display:block" }, profileName()), el("small", { class: "faint" }, a.user?.username ? "@" + a.user.username : "Discord"))),
+        el("span", {}, el("b", { style: "display:block", ...smA("handle") }, profileName()), el("small", { class: "faint", ...smA("always") }, a.user?.username ? "@" + a.user.username : "Discord"))),
       a.needs_code ? item("Enter your two-step code", () => go("profile"), "Needed") : null,
       item("View my profile", () => go("profile")),
       item("Edit profile", () => { S.ui.profEdit = true; go("profile"); }),
@@ -5027,7 +5127,7 @@ function accountCard() {
   if (a.needs_code) return codeCard();
   return el("div", { class: "card" }, el("div", { class: "soc-h" }, "Account"),
     el("div", { class: "row", style: "gap:12px;justify-content:flex-start" }, profileAvatar(40),
-      el("span", { style: "flex:1" }, el("b", { style: "display:block" }, profileName()), el("small", { class: "faint" }, a.user?.username ? "Discord · @" + a.user.username : "Discord")),
+      el("span", { style: "flex:1" }, el("b", { style: "display:block", ...smA("handle") }, profileName()), el("small", { class: "faint", ...smA("always") }, a.user?.username ? "Discord · @" + a.user.username : "Discord")),
       el("button", { class: "small primary", onclick: () => go("profile") }, "Open my profile"),
       el("button", { class: "small", onclick: authSignOut }, "Sign out")));
 }
@@ -6266,8 +6366,8 @@ PAGES.home = () => {
     el("div", { class: "adm-two" },
       el("div", { class: "card" }, el("div", { class: "row" }, el("div", { class: "soc-h grow" }, "Who's on"), el("button", { class: "ghost small", onclick: () => go("crew") }, "Open Crew")),
         [...inGame, ...open].length ? [...inGame, ...open].slice(0, 8).map((m) => el("button", { class: "soc-who", onclick: () => openMember(m.id) }, socAvatar(m.name, 30, m),
-          el("span", { class: "grow" }, el("b", {}, m.name, m.me ? el("span", { class: "faint", style: "font-weight:400" }, " (you)") : null),
-            el("small", { class: "faint" }, statusOf(m) === "game" ? [m.place || "In game", m.ship].filter(Boolean).join(" · ") : "Bastion open, not in game")),
+          el("span", { class: "grow" }, el("b", {}, el("span", smA(m.me ? "handle" : "member"), m.name), m.me ? el("span", { class: "faint", style: "font-weight:400" }, " (you)") : null),
+            el("small", { class: "faint", ...(m.me && statusOf(m) === "game" ? smA("location") : {}) }, statusOf(m) === "game" ? [m.place || "In game", m.ship].filter(Boolean).join(" · ") : "Bastion open, not in game")),
           el("small", { class: "faint" }, m.activity || ""))) : el("div", { class: "faint" }, LIVE.crew ? "Nobody who shares their status is on right now." : "Loading…")),
       el("div", { class: "adm-stack" },
         el("div", { class: "card" }, el("div", { class: "row" }, el("div", { class: "soc-h grow" }, "This week"), el("button", { class: "ghost small", onclick: () => go("calendar") }, "Calendar")),
@@ -6296,11 +6396,11 @@ PAGES.crew = () => {
   const line = (m) => statusOf(m) === "game" ? ([m.place, v.ships ? m.ship : null].filter(Boolean).join(" · ") || "In game") : statusOf(m) === "app" ? "Not in game" : m.seen_at ? "Last seen " + ago(m.seen_at) : "Doesn't share status";
   const card = (m) => el("button", { class: "crew-card", onclick: () => openMember(m.id) },
     el("span", { class: "soc-avwrap" }, socAvatar(m.name, 40, m), el("i", { class: "soc-dot", style: `background:${STATUS_TXT[statusOf(m)][1]}` })),
-    el("span", { class: "grow", style: "min-width:0" }, el("b", {}, m.name, m.me ? el("span", { class: "faint", style: "font-weight:400" }, " (you)") : null),
+    el("span", { class: "grow", style: "min-width:0" }, el("b", {}, el("span", smA(m.me ? "handle" : "member"), m.name), m.me ? el("span", { class: "faint", style: "font-weight:400" }, " (you)") : null),
       el("small", { class: "faint" }, [m.role === "admin" ? "Org admin" : null, m.rank].filter(Boolean).join(" · ") || "Member"), el("small", {}, line(m)), m.activity ? el("small", { class: "faint" }, m.activity) : null,
         null));
   const row = (m) => el("tr", { class: "adm-row", tabindex: "0", onclick: () => openMember(m.id), onkeydown: (e) => { if (e.key === "Enter") openMember(m.id); } },
-    el("td", {}, el("span", { class: "row", style: "gap:8px;justify-content:flex-start" }, socAvatar(m.name, 24, m), el("b", {}, m.name))), el("td", {}, m.rank || (m.role === "admin" ? "Org admin" : "Member")), el("td", {}, line(m)), el("td", { class: "faint" }, m.activity || ""));
+    el("td", {}, el("span", { class: "row", style: "gap:8px;justify-content:flex-start" }, socAvatar(m.name, 24, m), el("b", smA(m.me ? "handle" : "member"), m.name))), el("td", {}, m.rank || (m.role === "admin" ? "Org admin" : "Member")), el("td", {}, line(m)), el("td", { class: "faint" }, m.activity || ""));
   return el("div", { class: "soc-page" }, orgPicker(),
     el("div", { class: "row", style: "gap:10px;flex-wrap:wrap" },
       el("div", { class: "grow" }, el("h1", { style: "margin:0" }, "Crew"), el("div", { class: "faint" }, `${(LIVE.crew || []).length} members in Bastion · only what each person chooses to share`)),
@@ -6435,7 +6535,7 @@ PAGES.stats = () => {
     el("div", { class: "adm-two" },
       el("div", { class: "card" }, el("div", { class: "row" }, el("div", { class: "soc-h grow" }, "Leaderboard"), seg([["missions", "Missions"], ["kills", "Kills"], ["hours", "Hours"]], metric, (v) => { LIVE.metric = v; render(); })),
         sorted.length ? sorted.map((r, i) => el("button", { class: "soc-who", onclick: () => openMember(r.id) }, el("b", { class: "mono", style: "width:24px" }, String(i + 1)), socAvatar(r.name, 26, r),
-          el("span", { class: "grow" }, r.name, r.me ? el("span", { class: "faint" }, " (you)") : null), el("b", { class: "mono" }, val(r))))
+          el("span", { class: "grow" }, el("span", smA(r.me ? "handle" : "member"), r.name), r.me ? el("span", { class: "faint" }, " (you)") : null), el("b", { class: "mono" }, val(r))))
           : el("div", { class: "faint" }, LIVE.stats ? "Nobody shares stats yet." : "Loading…")),
       el("div", { class: "card" }, el("div", { class: "soc-h" }, "Your sharing"),
         toggle("stats", "Count me in org stats and leaderboards"),
@@ -6457,13 +6557,13 @@ PAGES.friends = () => {
           el("button", { class: "primary", disabled: !!LIVE.fsending, onclick: send }, LIVE.fsending ? "Sending…" : "Send request")),
         LIVE.fmsg && Date.now() - (LIVE.fmsgAt || 0) < 60e3 ? el("div", { class: "card " + (LIVE.fmsg[0] === "good" ? "ok-note" : "warn-note"), role: "status", style: `color:${LIVE.fmsg[0] === "good" ? "var(--green)" : "var(--red)"}` }, LIVE.fmsg[1]) : null,
         d.incoming.length ? el("div", { class: "card" }, el("div", { class: "soc-h" }, `Requests · ${d.incoming.length}`), d.incoming.map((r) => el("div", { class: "soc-who" }, socAvatar(r.name, 30, r),
-          el("span", { class: "grow" }, el("b", {}, r.name), el("small", { class: "faint" }, "asked " + ago(r.at))), el("button", { class: "small primary", onclick: () => answer(r.id, true) }, "Accept"), el("button", { class: "small ghost", onclick: () => answer(r.id, false) }, "Ignore")))) : null,
+          el("span", { class: "grow" }, el("b", smA("friend"), r.name), el("small", { class: "faint" }, "asked " + ago(r.at))), el("button", { class: "small primary", onclick: () => answer(r.id, true) }, "Accept"), el("button", { class: "small ghost", onclick: () => answer(r.id, false) }, "Ignore")))) : null,
         el("div", { class: "card" }, el("div", { class: "soc-h" }, `Friends · ${d.friends.length}`),
           d.friends.length ? d.friends.map((m) => el("div", { class: "soc-who" }, el("span", { class: "soc-avwrap" }, socAvatar(m.name, 30, m), el("i", { class: "soc-dot", style: `background:${STATUS_TXT[statusOf(m)][1]}` })),
-            el("button", { class: "grow tr-rep", style: "text-align:left;color:inherit;font-size:calc(14px * var(--ts, 1));padding:0", onclick: () => openMember(m.id) }, el("b", {}, m.name), el("small", { class: "faint", style: "display:block" }, statusOf(m) !== "off" ? STATUS_TXT[statusOf(m)][0] : m.seen_at ? "Last seen " + ago(m.seen_at) : "Doesn't share status")),
+            el("button", { class: "grow tr-rep", style: "text-align:left;color:inherit;font-size:calc(14px * var(--ts, 1));padding:0", onclick: () => openMember(m.id) }, el("b", smA("friend"), m.name), el("small", { class: "faint", style: "display:block" }, statusOf(m) !== "off" ? STATUS_TXT[statusOf(m)][0] : m.seen_at ? "Last seen " + ago(m.seen_at) : "Doesn't share status")),
             el("button", { class: "small ghost", onclick: () => answer(m.id, false) }, "Remove")))
             : el("div", { class: "faint" }, LIVE.friends ? "No friends yet. Add someone by their RSI handle." : "Loading…")),
-        d.outgoing.length ? el("div", { class: "card" }, el("div", { class: "soc-h" }, "Waiting for them"), d.outgoing.map((r) => el("div", { class: "soc-who" }, socAvatar(r.name, 26, r), el("span", { class: "grow" }, r.name), el("button", { class: "small ghost", onclick: () => answer(r.id, false) }, "Cancel")))) : null),
+        d.outgoing.length ? el("div", { class: "card" }, el("div", { class: "soc-h" }, "Waiting for them"), d.outgoing.map((r) => el("div", { class: "soc-who" }, socAvatar(r.name, 26, r), el("span", { class: "grow" }, el("span", smA("friend"), r.name)), el("button", { class: "small ghost", onclick: () => answer(r.id, false) }, "Cancel")))) : null),
       el("div", { class: "card" }, el("div", { class: "soc-h" }, "Who sees what"),
         [["Your name and RSI badge", "Everyone"], ["Online or offline", "Friends and org, if you share status"], ["Where you are, what you're flying", "Org only, if you share status"], ["Your ships", "Friends and org, if you share them"], ["Your stats", "Org only, if you share them"], ["Your aUEC balance", "No one, ever"]].map(([a, b]) => el("div", { class: "adm-kv" }, el("span", {}, a), el("span", { class: "faint" }, b))),
         el("button", { class: "small", style: "margin-top:10px", onclick: () => go("socialsettings") }, "Sharing settings"))));
@@ -7093,6 +7193,7 @@ function playNotes(c, list, style, level) {
 }
 
 const SET_ICONS = {
+  streamer: '<circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>',
   setup: '<path d="M4 12l5 5L20 6"/>',
   look: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 000 17z" fill="currentColor"/>',
   nav: '<rect x="3" y="3.5" width="18" height="17" rx="2"/><path d="M3 16h18M8.5 16v4.5M15.5 16v4.5"/><rect x="9.5" y="9" width="5" height="4" rx="1"/>',
@@ -7196,8 +7297,10 @@ function settingsView(s) {
       });
     }, 250);
   };
+  // Fields that hold keys, paths (with the Windows user name) or handles hide in streamer mode.
+  const SM_FIELD = { uex_token: "always", sc_path: "always", game_log_path: "always", schema_path: "always", handle: "handle" };
   const text = (key, label, placeholder, opts = {}) => el("input", { type: opts.type || "text", value: s[key] ?? opts.def ?? "", placeholder: placeholder || "", "aria-label": label,
-    class: opts.mono ? "mono" : "", style: `width:${opts.w || 280}px`, onchange: (e) => { s[key] = e.target.value; commit(label); } });
+    class: opts.mono ? "mono" : "", style: `width:${opts.w || 280}px`, ...(SM_FIELD[key] ? smA(SM_FIELD[key]) : {}), onchange: (e) => { s[key] = e.target.value; commit(label); } });
   const sw = (key, label, def = false) => switchEl(s[key] ?? def, label, (v) => { s[key] = v; commit(label); });
 
   const enable = async (btn) => {
@@ -7241,7 +7344,7 @@ function settingsView(s) {
         telePaused() ? srow("Use the game's telemetry", el("span", { class: "faint" }, "Paused by Bastion"), "Paused by Bastion while Star Citizen has telemetry off. It comes back on its own") : srow("Use the game's telemetry", sw("telemetry_enabled", "Use telemetry", true), "Live location, aUEC and your ship"),
         (() => { const ch = S.state?.channel || "LIVE", cur = (s.telemetry_passphrases || {})[ch] || "";
           return srow(`Telemetry passphrase (${ch})`,
-            el("input", { class: "mono", value: cur, placeholder: "e.g. quartz-ultra-voyager", "aria-label": `Telemetry passphrase for ${ch}`, style: "width:240px", spellcheck: "false", autocomplete: "off",
+            el("input", { class: "mono", ...smA("always"), value: cur, placeholder: "e.g. quartz-ultra-voyager", "aria-label": `Telemetry passphrase for ${ch}`, style: "width:240px", spellcheck: "false", autocomplete: "off",
               onchange: (e) => { s.telemetry_passphrases = { ...(s.telemetry_passphrases || {}), [ch]: e.target.value.trim() }; if (!e.target.value.trim()) delete s.telemetry_passphrases[ch]; commit("Telemetry passphrase"); } }),
             "Star Citizen: Options › Comms, FOIP, VR & Head Tracking › Game Telemetry Passphrase. If you press Regenerate there, paste the new one here. It only goes to the game on this PC"); })(),
         srow("Read Game.log", sw("gamelog_enabled", "Read Game.log", true), "Deaths, ships, blueprints, inventory and where you are"),
@@ -7260,6 +7363,7 @@ function settingsView(s) {
               l === "auto" ? `${I.tr("Automatic")} (${I.names[I.lang]})` : I.names[l]))),
             "Spanish, German and French are machine-assisted translations. Game names (ships, places, ores) stay in English, like in the game"),
         ]) : null,
+        dashStyleGroup(),
         sgroup("Theme", [el("div", { class: "set-pad" }, el("div", { class: "theme-pick", role: "radiogroup", "aria-label": "Theme" },
           themeList().map((th) => el("button", { class: "theme-opt" + (th.id === cur ? " on" : ""), role: "radio", "aria-checked": String(th.id === cur),
             onclick: async () => { applyTheme(th.id); try { await call("set_theme", { theme: th.id }); } catch (e) { toast(String(e), "error"); } if (S.state) S.state.theme = th.id; render(); } },
@@ -7275,6 +7379,7 @@ function settingsView(s) {
           srow("See it", el("button", { disabled: sp === "off", onclick: () => call("preview_splash", { style: sp }).catch((e) => toast(String(e), "error")) }, "Preview"), "Not shown when Bastion starts with Windows")]),
       ];
     } },
+    { id: "streamer", label: "Streamer mode", status: () => window.SM?.on ? ["On", "warn"] : null, draw: () => streamerSettings(s, commit) },
     { id: "nav", label: "Navigation", draw: () => [
       sgroup("Style", [el("div", { class: "set-pad" }, el("div", { class: "nav-pick", role: "radiogroup", "aria-label": "Navigation style" },
         NAV_STYLES.map((n) => el("button", { class: "nav-opt" + (n.id === NAVX.style ? " on" : ""), role: "radio", "aria-checked": String(n.id === NAVX.style),
@@ -7404,7 +7509,7 @@ function settingsView(s) {
 
   // One scrolling page: every section in order, a live index on the left,
   // filters for "Changed from default" and "Needs you", and a filter box.
-  const GROUPS = [["Look & feel", ["look", "nav", "sounds"]], ["In the game", ["overlay", "afk", "mining", "window"]],
+  const GROUPS = [["Look & feel", ["look", "nav", "sounds"]], ["In the game", ["overlay", "streamer", "afk", "mining", "window"]],
     ["Data & accounts", ["data", "updates"]], ["Help", ["setup", "help", "advanced"]], ["Only you", ["admin"]]];
   const groupOf = {};
   for (const [g, ids] of GROUPS) for (const id of ids) groupOf[id] = g;
@@ -7412,7 +7517,7 @@ function settingsView(s) {
   for (const c of CATS) if (!ORDER.includes(c)) { ORDER.push(c); groupOf[c.id] = "More"; }
   // Which settings each section holds, to count what was changed from the defaults.
   const KEYS = { look: ["theme", "icon_follows_theme", "splash"], nav: ["nav_style", "nav_grid"], sounds: ["sounds"], overlay: ["overlay"], afk: ["afk"],
-    mining: ["rs_scan"], window: ["close_action", "dock", "touch"], data: ["handle", "alt_handles", "uex_token", "org_name"],
+    mining: ["rs_scan"], streamer: ["streamer"], window: ["close_action", "dock", "touch"], data: ["handle", "alt_handles", "uex_token", "org_name"],
     updates: ["update_channel", "update_auto_download", "update_install_on_close"], setup: ["sc_path", "game_log_path", "telemetry_enabled", "gamelog_enabled"],
     advanced: ["grpc_addr", "schema_path", "channel_mode"] };
   const diffs = (a, b) => {
@@ -8365,10 +8470,11 @@ async function reloadAll() {
 // Star Citizen Wiki API: /api/blueprints (list) and /api/blueprints/{uuid}
 // (requirements, minimum quality, quality modifiers, unlocking missions).
 // ---------------------------------------------------------------------------
-const BP = { view: "library", lf: "all", groupBy: "set", lsel: null, quick: false, items: {}, mode: "craft", cat: "All", query: "", ownedOnly: false, sel: null, q: {}, details: {}, loading: {},
+const BP = { sub: "", view: "library", lf: "all", groupBy: "set", lsel: null, quick: false, items: {}, mode: "craft", cat: "All", query: "", ownedOnly: false, sel: null, q: {}, details: {}, loading: {},
   dtab: "owned", dQuery: "", dsel: null, dQty: {}, mQuery: "", mSel: null };
 // Category icons for the blueprint filter (simple line drawings, 24×24).
 const BP_ICONS = {
+  radar: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6-6"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
   all: '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
   weapon: '<path d="M2 10h13l2-2h5v4h-3l-1 1H9l-2 5H4l1.5-5H2z"/><path d="M11 13l-1 3"/>',
   pistol: '<path d="M3 7h15v4h-6l-1 2h-2l-1.5 6H4l1.5-8H3z"/><path d="M10 11v2"/>',
@@ -8398,7 +8504,9 @@ function bpIconKey(type, name) {
   if (/shield/.test(t)) return "shield";
   if (/cooler/.test(t)) return "cooler";
   if (/quantum|jump/.test(t)) return "quantum";
-  if (/mining|laser head|module|gadget/.test(t) && !/weapon/.test(t)) return "mining";
+  if (/radar|scanner/.test(t)) return "radar";
+  // Mining before weapons: ship mining lasers are typed as a kind of weapon.
+  if (/mining|laser head|gadget/.test(t) || (/module/.test(t) && !/weapon/.test(t))) return "mining";
   if (/container|ore pod|pod|box|crate/.test(t)) return "container";
   if (/missile|turret|ship ?weapon|vehicle ?weapon|gun|cannon|torpedo/.test(t)) return "shipweapon";
   if (/weapon|rifle|smg|shotgun|sniper|launcher|lmg|melee|knife|scope|optic|red dot|sight|attachment|suppressor|compensator/.test(t)) return "weapon";
@@ -8443,11 +8551,60 @@ function bpGroup(type, name) {
   if (k === "weapon" || k === "pistol") return "weapons";
   if (k === "tool") return "tools";
   if (k === "ammo") return "ammo";
-  if (k === "power" || k === "shield" || k === "cooler" || k === "quantum" || k === "shipweapon") return "ship";
+  if (k === "power" || k === "shield" || k === "cooler" || k === "quantum" || k === "shipweapon" || k === "radar") return "ship";
   if (k === "medical") return "food";
   if (k === "container") return "cargo";
   if (k === "mining") return "mining";
   return "misc";
+}
+// Within a tab: what kind of thing it is (Primary, Side arms, Attachments…),
+// for the second row of filters. Goes by the Wiki's type and size, then the name.
+function bpSub(b) {
+  const g = bpGroup(b.type, b.name), code = String(b.type_code || "").toLowerCase(), sub = String(b.sub_type || "").toLowerCase();
+  const t = (String(b.type || "") + " " + code).toLowerCase(), n = String(b.name || "").toLowerCase(), both = t + " " + n;
+  if (g === "weapons") {
+    if (/attachment/.test(t) || /scope|optic|sight|compensator|suppressor|flash hider|barrel|underbarrel|laser pointer|flashlight|stabili[sz]er/.test(n)) return "Attachments";
+    if (/melee|knife|blade/.test(both)) return "Melee";
+    if (sub === "small" || /pistol|sidearm|side arm/.test(both)) return "Side arms";
+    if (/grenade|throwable/.test(both)) return "Throwables";
+    return "Primary";
+  }
+  if (g === "armor") {
+    if (/helmet/.test(both)) return "Helmets";
+    if (/backpack/.test(both)) return "Backpacks";
+    if (/torso|core/.test(both)) return "Cores";
+    if (/arms/.test(both)) return "Arms";
+    if (/legs/.test(both)) return "Legs";
+    if (/undersuit/.test(both)) return "Undersuits";
+    return "Other";
+  }
+  if (g === "ship") {
+    const k = bpIconKey(b.type, b.name);
+    return { shipweapon: "Weapons", shield: "Shields", power: "Power plants", cooler: "Coolers", quantum: "Quantum drives", radar: "Radars" }[k] || b.type || "Other";
+  }
+  if (g === "mining") {
+    if (/gadget/.test(both)) return "Gadgets";
+    if (/module|modifier/.test(both)) return "Modules";
+    if (/multitool|multi-tool|hand|fps|personal/.test(both)) return "Hand mining";
+    if (/laser|head|weaponmining|mining laser/.test(both)) return "Ship lasers";
+    return b.type || "Other";
+  }
+  return b.type || "Other";
+}
+const bpInSub = (b) => !BP.sub || BP.cat === "All" || bpSub(b) === BP.sub;
+// The second row: All and each kind in this tab, with how many there are.
+function bpSubChips(list, redraw) {
+  if (BP.cat === "All") return null;
+  const counts = new Map();
+  for (const b of list) if (bpGroup(b.type, b.name) === BP.cat) { const s = bpSub(b); counts.set(s, (counts.get(s) || 0) + 1); }
+  if (counts.size < 2) return null;
+  const ORDER = ["Primary", "Side arms", "Attachments", "Melee", "Throwables", "Helmets", "Cores", "Arms", "Legs", "Backpacks", "Undersuits", "Weapons", "Shields", "Power plants", "Coolers", "Quantum drives", "Radars", "Ship lasers", "Modules", "Gadgets", "Hand mining"];
+  const keys = [...counts.keys()].sort((a, b) => ((ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99)) || (a === "Other") - (b === "Other") || a.localeCompare(b));
+  if (BP.sub && !counts.has(BP.sub)) BP.sub = "";
+  const chip = (k, label, n) => el("button", { class: "fab-chip" + (BP.sub === k ? " on" : ""), "aria-pressed": String(BP.sub === k), onclick: () => { BP.sub = k; redraw(); } },
+    label, el("span", { class: "faint", style: "margin-left:6px" }, String(n)));
+  return el("div", { class: "bpl-subs", role: "group", "aria-label": "Filter this tab" },
+    chip("", "All", [...counts.values()].reduce((a, b) => a + b, 0)), keys.map((k) => chip(k, k, counts.get(k))));
 }
 function bpTabIcon(key) {
   const s = document.createElement("span");
@@ -8902,13 +9059,14 @@ PAGES.blueprints = () => {
     const groupLabel = (k) => (BP_GROUPS.find((g) => g.key === k) || {}).label || "";
     const drawChips = () => setKids(chips,
       BP_GROUPS.map((g) => el("button", { class: "fab-icon fab-tab" + (BP.cat === g.key ? " on" : "") + (countOf(g.key) ? "" : " empty"), title: `${g.label}${countOf(g.key) ? "" : " (none yet)"}${BP.cat === g.key ? ". Click again to show all" : ""}`, "aria-label": g.label,
-        "aria-pressed": String(BP.cat === g.key), onclick: () => { BP.cat = BP.cat === g.key ? "All" : g.key; drawChips(); drawList(); } }, bpTabIcon(g.key))),
+        "aria-pressed": String(BP.cat === g.key), onclick: () => { BP.cat = BP.cat === g.key ? "All" : g.key; BP.sub = ""; drawChips(); drawList(); } }, bpTabIcon(g.key))),
       el("button", { class: "fab-icon good push" + (BP.ownedOnly ? " on" : ""), role: "switch", "aria-checked": String(BP.ownedOnly), "aria-label": "Owned only",
         title: BP.ownedOnly ? "Showing owned blueprints only" : "Show owned blueprints only", onclick: () => { BP.ownedOnly = !BP.ownedOnly; drawChips(); drawList(); } }, bpIcon("owned")),
-      el("span", { class: "fab-cat faint" }, BP.cat === "All" ? "ALL BLUEPRINTS" : groupLabel(BP.cat).toUpperCase(), BP.ownedOnly ? " · OWNED ONLY" : ""));
+      el("span", { class: "fab-cat faint" }, BP.cat === "All" ? "ALL BLUEPRINTS" : groupLabel(BP.cat).toUpperCase(), BP.ownedOnly ? " · OWNED ONLY" : ""),
+      bpSubChips(list, () => { drawChips(); drawList(); }));
     function drawList() {
       const words = BP.query.toLowerCase().split(/\s+/).filter(Boolean);
-      const hits = list.filter((b) => (BP.cat === "All" || bpGroup(b.type, b.name) === BP.cat) && (!BP.ownedOnly || owned(b)) &&
+      const hits = list.filter((b) => (BP.cat === "All" || bpGroup(b.type, b.name) === BP.cat) && bpInSub(b) && (!BP.ownedOnly || owned(b)) &&
         words.every((w) => (b.name + " " + (b.type || "") + " " + (b.ingredients || []).map((i) => i.name).join(" ")).toLowerCase().includes(w)));
       const shown = hits.slice(0, 300);
       setKids(listBox, shown.length ? shown.map((b) => el("button", { class: "fab-row" + (b.uuid === BP.sel ? " sel" : "") + (owned(b) ? "" : " dim"), onclick: () => { BP.sel = b.uuid; draw(); } },
@@ -9134,6 +9292,7 @@ PAGES.blueprints = () => {
     const setOf = new Map();
     for (const s of sets.values()) for (const b of s.items) setOf.set(b.uuid, s);
     const inCat = (b) => BP.cat === "All" || bpGroup(b.type, b.name) === BP.cat;
+    const inView = (b) => inCat(b) && bpInSub(b);
     const FILTERS = [["all", "Everything"], ["owned", "Owned"], ["missing", "Missing"], ["wanted", "Wanted"], ["craft", "Can craft now"]];
     const passes = (b) => BP.lf === "all" || (BP.lf === "owned" ? b.owned : BP.lf === "missing" ? !b.owned : BP.lf === "wanted" ? b.wanted : bpCanCraft(b));
     const words = () => BP.query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -9146,7 +9305,7 @@ PAGES.blueprints = () => {
         const own = items.filter((b) => b.owned).length;
         const on = BP.cat === g.key;
         return el("button", { class: "bpl-tab" + (on ? " on" : "") + (items.length ? "" : " empty"), "aria-pressed": String(on), "aria-label": `${g.label}, ${own} of ${items.length} owned`,
-          title: `${g.label}: ${own} of ${items.length} owned`, onclick: () => { BP.cat = g.key; BP.lsel = null; draw(); } },
+          title: `${g.label}: ${own} of ${items.length} owned`, onclick: () => { BP.cat = g.key; BP.sub = ""; BP.lsel = null; draw(); } },
           g.key === "All" ? bpIcon("all", 20) : bpTabIcon(g.key), el("span", { class: "bpl-tab-l" }, g.label),
           el("span", { class: "bpl-tab-bar", "aria-hidden": "true" }, el("span", { style: `width:${items.length ? Math.round((own / items.length) * 100) : 0}%` })));
       }));
@@ -9211,7 +9370,7 @@ PAGES.blueprints = () => {
         kids.push(head(`All blueprints · ${list.length}`, el("span", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, `${list.filter((b) => b.owned).length} owned`)));
         kids.push(list.length ? pagedCards(list.slice().sort((a, b) => a.name.localeCompare(b.name))) : el("div", { class: "bpl-empty" }, data.running ? "Downloading blueprints…" : "No blueprints yet. Press Refresh."));
       } else {
-        const hits = list.filter((b) => inCat(b) && passes(b) && matches(b));
+        const hits = list.filter((b) => inView(b) && passes(b) && matches(b));
         const bySet = BP.groupBy === "set" && (BP.cat === "armor" || BP.cat === "clothing");
         if (BP.cat !== "All") {
           const all = list.filter(inCat), own = all.filter((b) => b.owned).length;
@@ -9222,6 +9381,7 @@ PAGES.blueprints = () => {
             el("span", { class: "grow" }),
             BP.cat === "armor" || BP.cat === "clothing" ? el("label", { class: "row muted", style: "gap:6px;font-size:calc(13px * var(--ts, 1))" }, "Group by",
               el("select", { onchange: (e) => { BP.groupBy = e.target.value; drawGrid(); } }, [["set", "Set"], ["none", "Nothing"]].map(([v, l]) => el("option", { value: v, selected: BP.groupBy === v }, l)))) : null));
+          kids.splice(1, 0, bpSubChips(list, () => drawGrid()));
         }
         if (!hits.length) kids.push(el("div", { class: "bpl-empty" }, list.length ? "No blueprints match." : data.running ? "Downloading blueprints…" : "No blueprints yet. Press Refresh."));
         else if (bySet) {
@@ -9301,6 +9461,7 @@ PAGES.blueprints = () => {
           el("div", { class: "row", style: "gap:12px" }, bpThumb(b, 72),
             el("div", {}, el("div", { class: "bpl-d-name" }, b.name), el("div", { class: "muted", style: "font-size:calc(12px * var(--ts, 1))" },
               [b.type, b.grade ? "Grade " + b.grade : "", (b.craft_time_label || "") && b.craft_time_label + " to craft"].filter(Boolean).join(" · ")))),
+          b.output_uuid && canAdmin() ? (() => { const box = el("div", {}); itemInfo(b.output_uuid).then((r) => setKids(box, itemPictureTools(b.output_uuid, b.name, !!(r && r.ours), () => draw()))); return box; })() : null,
           el("div", { class: "row", style: "gap:6px;flex-wrap:wrap" },
             el("span", { class: "bpl-pill " + (b.owned ? "pos" : "") }, b.owned ? "Owned" : "Missing"),
             b.owned ? el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, bpSource(b))
@@ -10151,6 +10312,7 @@ addEventListener("keydown", (e) => {
     await reloadAll().catch(() => {});
     await dockStart();
     render();
+    window.SM?.onChange((st) => { if (typeof dkPaint === "function") dkPaint(true); smConfirm(st); });
     setTimeout(() => api.invoke("dock_ready").catch(() => {}), 120);
     return;
   }
@@ -10187,6 +10349,8 @@ addEventListener("keydown", (e) => {
   wireWindowButtons();
   wireTooltips();
   if ($("#sections")) showSection(SECTION_OF[S.page] || "pilot");
+  $("#sm-btn")?.addEventListener("click", () => window.SM?.toggle());
+  window.SM?.onChange(() => { smButton(); render(); });
   $("#touch-btn")?.addEventListener("click", (e) => touchClick(e.currentTarget));
   $("#touch-btn")?.addEventListener("contextmenu", (e) => { e.preventDefault(); touchClick(e.currentTarget, true); });
   await api.listen("core", (e) => onCore(e.payload));
@@ -10231,6 +10395,7 @@ addEventListener("keydown", (e) => {
   updateStatus();
   render();
   if (TOUCH) {
+    window.SM?.onChange((st) => { CKV.dirty = true; render(); smConfirm(st); });
     setTimeout(() => api.invoke("touch_ready").catch(() => {}), 50);
     return;
   }
@@ -10322,7 +10487,7 @@ PAGES.session = () => {
   const serverCard = el("div", { class: "card ses-col" },
     el("div", { class: "rt-k" }, "Server"),
     !d ? el("div", { class: "faint" }, "Also needs Game Telemetry Debug Info.") : [
-      el("b", { style: "font-size:calc(17px * var(--ts, 1))" }, d.shard || "—"),
+      el("b", { style: "font-size:calc(17px * var(--ts, 1))", ...(d.shard ? smA("location", "Server hidden") : {}) }, d.shard || "—"),
       el("div", { class: "ses-tiles two" },
         tile("Server FPS", d.server_fps ? Math.round(d.server_fps) : "—", d.server_fps && d.server_fps < 15 ? "slow server, not your PC" : "", d.server_fps && d.server_fps < 15 ? "warn" : ""),
         tile("Hitches", d.hitches != null ? Math.round(d.hitches) : "—", "")),
@@ -10425,7 +10590,7 @@ function openAccountMenu(anchor) {
       const on = (a.showing || "").toLowerCase() === h.toLowerCase();
       const inGame = (a.in_game || "").toLowerCase() === h.toLowerCase();
       return el("button", { class: "me-item" + (on ? " on" : ""), role: "menuitemradio", "aria-checked": String(on), onclick: () => { pop.remove(); if (!on) useAccount(h); } },
-        el("span", {}, on ? "✓ " : "", h), el("small", { class: "faint" }, [h === a.main ? "Main" : "Alt", inGame ? "in game" : ""].filter(Boolean).join(" · ")));
+        el("span", {}, on ? "✓ " : "", el("span", smA("handle"), h)), el("small", { class: "faint" }, [h === a.main ? "Main" : "Alt", inGame ? "in game" : ""].filter(Boolean).join(" · ")));
     }),
     el("div", { class: "me-sep" }),
     el("button", { class: "me-item", onclick: () => { pop.remove(); goSettings("setup"); } }, "Manage accounts…"));
@@ -10433,6 +10598,94 @@ function openAccountMenu(anchor) {
   setTimeout(() => document.addEventListener("click", function off(e) { if (!pop.contains(e.target)) { pop.remove(); document.removeEventListener("click", off); } }), 0);
 }
 // The game is logged into another account than the one shown.
+// ---- Streamer mode (streamer.js decides what's hidden; this is the main window's part).
+// smA(kind): attributes that hide an element in streamer mode (empty without streamer.js).
+// One of your own handles (main or alts)?
+const smIsMe = (name) => { const n = String(name || "").toLowerCase(); return !!n && [S.state?.handle, ...(S.settings?.alt_handles || [])].some((h) => h && h.toLowerCase() === n); };
+const smH = (kind) => !!window.SM?.hides(kind);
+// A transaction note that names where it happened ("Ship services at Levski").
+const txNamesPlace = (t) => !!t.note && (t.location || "").split("›").some((p) => (p = p.trim()).length > 2 && t.note.includes(p));
+const smT = (kind, value, label) => (window.SM ? window.SM.text(kind, value, label) : value);
+const smA = (kind, label) => (window.SM ? window.SM.attrs(kind, label) : {});
+// Mark a node (or the first child matching `sub`) and return the node.
+function smMark(node, kind, sub, label) { const n = sub ? node?.querySelector(sub) : node; if (n && window.SM) window.SM.mark(n, kind, label); return node; }
+const smKey = () => (window.SM?.settings?.hotkey || "").trim();
+function smBanner() {
+  const SM = window.SM;
+  if (!SM?.on) return null;
+  const st = SM.settings || {};
+  const what = [st.location && "Location", st.ship && "Ship", st.money && "aUEC", (st.handle || st.names) && "Names", st.places && "Contract places"].filter(Boolean);
+  const why = SM.why === "obs" ? "Streaming software is open." : SM.why === "grace" ? `Turning off in ${Math.max(1, SM.status?.grace_s || 0)} s.` : "";
+  return el("div", { class: "sm-banner", role: "status" },
+    el("span", { class: "sm-dot", "aria-hidden": "true" }),
+    el("div", { class: "grow" }, el("b", {}, "Streamer mode is on."), " ",
+      el("span", { class: "faint" }, "Hidden here, in the overlay, on the dock and in pop-ups:", " ", what.length ? what.flatMap((w, i) => [i ? " · " : "", el("span", {}, w)]) : "Keys and sign-in details", why ? [" ", el("span", {}, why)] : null)),
+    smKey() ? el("span", { class: "sm-key" }, smKey()) : null,
+    el("button", { class: "small", onclick: () => goSettings("streamer") }, "Settings"),
+    el("button", { class: "small", onclick: () => window.SM.set(false) }, "Turn off"));
+}
+// After the hotkey: a short "Streamer mode on/off" note, so you know it worked.
+function smConfirm(st) {
+  if (st?.by !== "hotkey") return;
+  document.querySelector(".sm-toast")?.remove();
+  const n = el("div", { class: "sm-toast", role: "status" }, el("span", { class: "sm-chip" }, el("span", { class: "sm-dot", "aria-hidden": "true" }), st.on ? "STREAMER MODE ON" : "STREAMER MODE OFF"));
+  document.body.append(n);
+  setTimeout(() => n.remove(), 2500);
+}
+// A whole page that's all about something hidden.
+function smPageHidden(title, line) {
+  return el("div", {}, el("h1", { style: "margin:0 0 14px" }, title),
+    el("div", { class: "card", style: "display:flex;align-items:center;gap:14px;flex-wrap:wrap" },
+      el("span", { class: "sm-dot", style: "width:10px;height:10px;border-radius:50%;background:#ff5a6a;flex:none", "aria-hidden": "true" }),
+      el("div", { class: "grow" }, el("b", {}, line), el("div", { class: "faint" }, "Choose what's hidden in Settings › Streamer mode.")),
+      el("button", { class: "small", onclick: () => goSettings("streamer") }, "Settings"),
+      el("button", { class: "small", onclick: () => window.SM.set(false) }, "Turn off")));
+}
+function smButton() {
+  const b = $("#sm-btn");
+  if (!b) return;
+  const on = !!window.SM?.on;
+  b.classList.toggle("on", on);
+  b.setAttribute("aria-pressed", String(on));
+  b.title = on ? `Streamer mode is on. Click to turn it off${smKey() ? ` (${smKey()})` : ""}` : `Streamer mode: hide your location, ship, aUEC and names${smKey() ? ` (${smKey()})` : ""}`;
+}
+// Settings › Streamer mode.
+function streamerSettings(s, commit) {
+  const sm = (s.streamer = { hotkey: "Alt+Shift+S", auto_obs: true, grace: true, start_on: false, look: "tag", dot: true, location: true, quantum: true, ship: true, money: true, handle: true, names: true, places: true, toasts: true, rs: false, ...(s.streamer || {}) });
+  const sw = (k, label) => switchEl(!!sm[k], label, (v) => { sm[k] = v; commit(label); });
+  const on = !!window.SM?.on;
+  const looks = [["tag", "Hidden tag"], ["blur", "Blur"], ["omit", "Leave it out"]];
+  const hide = (k, label, sub) => srow(label, sw(k, label), sub);
+  return [
+    sgroup("", [srow(on ? "Streamer mode is on" : "Streamer mode is off",
+      switchEl(on, "Streamer mode", (v) => window.SM?.set(v)),
+      on ? (window.SM.why === "obs" ? "Turned on because streaming software is open" : window.SM.why === "grace" ? "Turning off in a moment" : "Turned on by you") : "Hides what viewers shouldn't see, everywhere Bastion draws: this window, the overlay, the ring dock, the touch screen and pop-ups")]),
+    sgroup("Turning it on", [
+      srow("Hotkey", el("input", { value: sm.hotkey, placeholder: "Alt+Shift+S", "aria-label": "Streamer mode hotkey", style: "width:160px", onchange: (e) => { sm.hotkey = e.target.value.trim(); commit("Streamer mode hotkey"); } }),
+        "Works while you play too. Leave it empty for none"),
+      srow("Turn on when streaming software is open", sw("auto_obs", "Turn on when streaming software is open"), "OBS Studio, Streamlabs or XSplit. Bastion only checks which programs are running"),
+      srow("Keep hiding for 30 seconds after it turns off", sw("grace", "Keep hiding for 30 seconds after it turns off"), "When streaming software closes, so nothing flashes up while you end the stream"),
+      srow("Start Bastion in streamer mode", sw("start_on", "Start Bastion in streamer mode"), "For a streaming PC where it should never be off"),
+    ]),
+    sgroup("How hidden things look", [el("div", { class: "set-pad" }, el("div", { class: "seg-toggle", role: "group", "aria-label": "How hidden things look" },
+      looks.map(([id, name]) => el("button", { class: sm.look === id ? "on" : "", "aria-pressed": String(sm.look === id), onclick: () => { sm.look = id; commit("How hidden things look"); render(); } }, name))),
+      el("div", { class: "set-sub", style: "margin-top:8px" }, "A blur can sometimes be read back, so the tag is the default."))]),
+    sgroup("What to hide", [
+      srow("Keys, passphrases and sign-in details", el("span", { class: "faint" }, "Always"), "UEX token, telemetry passphrase, account email and your Windows user name in file paths"),
+      hide("location", "Where you are", "Location, jurisdiction, places this session"),
+      hide("quantum", "Quantum destinations and routes", "The countdown stays; the place doesn't"),
+      hide("ship", "Your current ship"),
+      hide("money", "aUEC, earnings and prices"),
+      hide("handle", "Your handle and alt names"),
+      hide("names", "Friends' and org members' names", "Shown as Friend 1, Member 2"),
+      hide("places", "Where contracts and refinery jobs are", "Names, ores and timers stay"),
+      hide("toasts", "What pop-ups say", "Friend requests and messages show only \"New friend request\" or \"New message\""),
+      hide("rs", "RS scan results", "Off by default; viewers usually like seeing these"),
+    ]),
+    sgroup("Only on your screen", [srow("Red \"Streamer mode\" chip on the overlay", sw("dot", "Red Streamer mode chip on the overlay"), "OBS game capture doesn't record Bastion's overlay; a full display capture does")]),
+  ];
+}
+
 function accountBar() {
   const a = accInfo();
   if (!a || a.recording || !a.in_game || !a.alts?.length) return null;
@@ -10453,7 +10706,7 @@ function altAccountsRow(s, commit) {
   const box = el("div", { class: "alt-list" });
   const input = el("input", { type: "text", placeholder: "Alt handle", "aria-label": "Add an alt RSI handle", style: "width:160px", spellcheck: "false" });
   const draw = () => setKids(box,
-    (s.alt_handles || []).map((h, i) => el("span", { class: "alt-chip" }, h,
+    (s.alt_handles || []).map((h, i) => el("span", { class: "alt-chip" }, el("span", smA("handle"), h),
       el("button", { class: "icon-x", "aria-label": `Remove ${h}`, title: `Remove ${h}. Its history stays saved and comes back if you add it again`,
         onclick: () => { s.alt_handles = s.alt_handles.filter((_, j) => j !== i); commit("Alt removed"); draw(); } }, "✕"))),
     el("span", { class: "row", style: "gap:6px" }, input, el("button", { class: "small", onclick: add }, "Add")));

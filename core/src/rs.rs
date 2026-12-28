@@ -13,7 +13,13 @@ use serde_json::{json, Value};
 pub const LOCATION_URL: &str = "https://api.star-citizen.wiki/api/locations";
 /// Locations always looked up, so the table isn't empty before you've been
 /// anywhere with resources. More are added as you play (where you are).
-pub const SEED_LOCATIONS: [&str; 1] = ["mining-base-x92-iva"];
+/// Between them these cover every ship, ROC and hand-mined material; a name
+/// the Wiki doesn't have a page for is skipped for a week.
+pub const SEED_LOCATIONS: [&str; 26] = [
+    "mining-base-x92-iva", "yela", "daymar", "cellin", "aberdeen", "arial", "ita", "magda", "lyria", "wala",
+    "calliope", "clio", "euterpe", "hurston", "microtech", "arccorp", "crusader",
+    "pyro-i", "monox", "bloom", "pyro-iv", "pyro-v", "pyro-vi", "terminus", "ignis", "vatra",
+];
 /// The most rocks one signature is read as.
 const MAX_ROCKS: u32 = 40;
 
@@ -149,6 +155,18 @@ pub fn match_value(table: &Table, value: u32, tolerance: f64) -> Value {
 /// Digits in a line of text read from the screen: "17,080" or "RS 17080" → 17080.
 /// Only a run of 3 to 7 digits (with thousands separators) counts.
 pub fn digits(text: &str) -> Option<u32> {
+    // Text recognition sometimes reads HUD digits as look-alike letters
+    // ("1O,84O", "l2 840"): next to a digit, read those as digits.
+    let raw: Vec<char> = text.chars().collect();
+    let look = |c: char| match c { 'O' | 'o' | 'D' | 'Q' => Some('0'), 'l' | 'I' | '|' | 'i' | '!' => Some('1'), 'S' | 's' => Some('5'), 'B' => Some('8'), 'Z' | 'z' => Some('2'), _ => None };
+    let fixed: String = raw.iter().enumerate().map(|(i, &c)| {
+        let near = |j: Option<usize>| j.and_then(|j| raw.get(j)).is_some_and(|n| n.is_ascii_digit());
+        match look(c) {
+            Some(d) if near(i.checked_sub(1)) || near(Some(i + 1)) => d,
+            _ => c,
+        }
+    }).collect();
+    let text = fixed.as_str();
     let mut best: Option<String> = None;
     let mut cur = String::new();
     let flush = |cur: &mut String, best: &mut Option<String>| {
@@ -174,6 +192,15 @@ pub fn digits(text: &str) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_look_alike_letters_next_to_digits() {
+        assert_eq!(digits("1O,84O"), Some(10840));
+        assert_eq!(digits("RS l7,080"), Some(17080));
+        assert_eq!(digits("RS 3S55"), Some(3555));
+        // Words stay words.
+        assert_eq!(digits("SOLD 4270"), Some(4270));
+    }
 
     fn table() -> Table {
         let mut t = Table::default();
