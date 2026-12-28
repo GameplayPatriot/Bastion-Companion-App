@@ -1,9 +1,10 @@
 # Official Star Citizen telemetry schema
 
 `api.proto` and `types.proto` are unmodified copies of the telemetry schema
-from the official Star Citizen SDK, release for game 5.0.0
+from the official Star Citizen SDK, release sc-5.0.5 for game 5.0.0
 (https://github.com/cig-oss/starcitizen-sdk, commit
-6142464dc436238ea2b69ba714de5605272742ea, `crates/sc-telemetry-proto/proto/sc/game/telemetry/v1/`).
+00ce583d9a1788de2fa23da08b6840db21c7c2a0, `crates/sc-telemetry-proto/proto/sc/game/telemetry/v1/`).
+The schema files are unchanged since sc-5.0.4.
 
 They are used under the Star Citizen Developer Terms and Licence in `LICENSE`.
 `NOTICE` and `SDK_VERSION.md` come from the same release.

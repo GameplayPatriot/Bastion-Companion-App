@@ -448,6 +448,8 @@ pub struct Engine {
     tele_status: Mutex<Option<Status>>,
     /// The loaded telemetry format has the newer fields (PTU, Dec 2026+).
     tele_newer: std::sync::atomic::AtomicBool,
+    /// "Retry telemetry fast until": set when Game.log shows the game starting.
+    tele_wake: tokio::sync::watch::Sender<std::time::Instant>,
     /// The services start whose Game.log reader is catching up on old lines
     /// (0: none). Kept per start, so a reader that was replaced part-way
     /// through can't leave live updates switched off.
@@ -554,6 +556,7 @@ impl Engine {
             tele_paused: std::sync::atomic::AtomicBool::new(false),
             tele_status: Mutex::new(None),
             tele_newer: std::sync::atomic::AtomicBool::new(false),
+            tele_wake: tokio::sync::watch::channel(std::time::Instant::now()).0,
             catchup_gen: std::sync::atomic::AtomicU64::new(0),
             catchup_started: Mutex::new(None),
             rt: Mutex::new(tokio::runtime::Handle::try_current().ok()),
@@ -682,7 +685,7 @@ impl Engine {
         // Newer games send a "game" block in every frame; older ones never do.
         self.tele_newer.store(false, std::sync::atomic::Ordering::Relaxed);
         let passphrase = settings.telemetry_passphrases.get(&self.channel()).map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
-        tokio::spawn(telemetry::run(settings.grpc_addr.clone(), passphrase, method, tx, cancel.clone()));
+        tokio::spawn(telemetry::run(settings.grpc_addr.clone(), passphrase, method, tx, cancel.clone(), self.tele_wake.subscribe()));
         let me = Arc::clone(self);
         tokio::spawn(async move {
             while let Some(msg) = rx.recv().await {
@@ -2112,6 +2115,7 @@ impl Engine {
                 }
             }
             LogEvent::GameVersion { version, branch, build } => {
+                self.wake_telemetry();
                 {
                     let mut g = self.game_version.lock().unwrap();
                     if !version.is_empty() { g.0 = version.clone(); }
@@ -2187,6 +2191,7 @@ impl Engine {
                 }
             }
             LogEvent::Login { handle } => {
+                self.wake_telemetry();
                 *self.log_handle.lock().unwrap() = Some(handle);
                 // Re-check kills recorded before we knew who you are.
                 let mut kills = self.kills.lock().unwrap();
@@ -2615,6 +2620,16 @@ impl Engine {
         }
         let cut = |t: &str, n: usize| t.chars().filter(|c| !c.is_control()).take(n).collect::<String>();
         self.emit(CoreEvent::OverlaySocial { alert: alert.into(), title: cut(title, 90), sub: cut(sub, 140), pill: cut(pill, 60), pill_sub: cut(pill_sub, 40) });
+    }
+
+    /// Game.log shows the game starting (a new log, or the login): retry the
+    /// telemetry every second for a few minutes rather than every 10 s.
+    /// Lines read while catching up on an old log don't count.
+    fn wake_telemetry(&self) {
+        if self.is_replaying() {
+            return;
+        }
+        self.tele_wake.send_replace(std::time::Instant::now() + telemetry::FAST_FOR);
     }
 
     /// The theme to paint in: the chosen one, except an admin-only theme

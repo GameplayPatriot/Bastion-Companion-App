@@ -1,5 +1,6 @@
 {
   "0.4.4-beta.6": [
+    "Telemetry connects faster: when Game.log shows the game starting, Bastion tries every second until the game answers, instead of every 10 seconds. A link that goes quiet because the game is gone now ends by itself, so Bastion reconnects instead of waiting",
     "Beta updates now show this window: after Bastion updates itself, the next start shows what changed in that build. If you skipped a build or two, their notes are here too, folded under \"Also new since your last update\"",
     "The welcome tour has a new \"While you fly\" stop for the ring dock, RS scanning and the music ring, and RS scanning is on its last page. Replay it from Settings › Help & diagnostics"
   ],

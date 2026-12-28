@@ -73,21 +73,43 @@ fn status(state: SourceState, detail: impl Into<String>) -> TelemetryMsg {
     TelemetryMsg::Status(Status { source: "telemetry".into(), state, detail: detail.into() })
 }
 
-/// Connect, stream, and reconnect until cancelled.
+/// How long a quiet link waits before the system checks the game is still
+/// there (TCP keepalive, the value CIG's SDK uses since sc-5.0.5). Windows
+/// then checks every second and gives up after 10 unanswered checks.
+pub const KEEPALIVE_IDLE: Duration = Duration::from_secs(10);
+
+/// After Game.log shows the game starting, retry this often until it answers.
+pub const FAST_RETRY: Duration = Duration::from_secs(1);
+/// …for this long after the nudge.
+pub const FAST_FOR: Duration = Duration::from_secs(180);
+
+/// Waits between tries: 2 s doubling to 10 s, back to 2 s after a real
+/// connection, and FAST_RETRY while the game has just started.
+fn next_delay(delay: Duration, connected: bool, fast: bool) -> (Duration, Duration) {
+    let base = if connected { Duration::from_secs(2) } else { delay };
+    let wait = if fast { FAST_RETRY } else { base };
+    (wait, (base * 2).min(Duration::from_secs(10)))
+}
+
+/// Connect, stream, and reconnect until cancelled. `wake` carries "retry
+/// fast until": Game.log sets it when the game starts, so telemetry goes
+/// live within a second or so of the game opening its server.
 pub async fn run(
     addr: String,
     passphrase: Option<String>,
     method: MethodDescriptor,
     tx: UnboundedSender<TelemetryMsg>,
     cancel: CancellationToken,
+    mut wake: tokio::sync::watch::Receiver<std::time::Instant>,
 ) {
     let mut delay = Duration::from_secs(2);
     let mut refused = 0u32;
     loop {
         let _ = tx.send(status(SourceState::Waiting, format!("Connecting to {addr}…")));
+        let mut connected = false;
         let result = tokio::select! {
             _ = cancel.cancelled() => return,
-            r = stream_once(&addr, passphrase.as_deref(), &method, &tx) => r,
+            r = stream_once(&addr, passphrase.as_deref(), &method, &tx, &mut connected) => r,
         };
         let (state, detail) = match result {
             Ok(()) => {
@@ -104,11 +126,15 @@ pub async fn run(
             }
         };
         let _ = tx.send(status(state, detail));
+        let fast = std::time::Instant::now() < *wake.borrow_and_update();
+        let (wait, next) = next_delay(delay, connected, fast);
+        delay = next;
         tokio::select! {
             _ = cancel.cancelled() => return,
-            _ = tokio::time::sleep(delay) => {}
+            _ = tokio::time::sleep(wait) => {}
+            // The game just started: try again now.
+            r = wake.changed() => { if r.is_err() { tokio::time::sleep(wait).await; } }
         }
-        delay = (delay * 2).min(Duration::from_secs(10));
     }
 }
 
@@ -188,9 +214,10 @@ fn friendly_error(e: &anyhow::Error) -> String {
     }
 }
 
-async fn stream_once(addr: &str, passphrase: Option<&str>, method: &MethodDescriptor, tx: &UnboundedSender<TelemetryMsg>) -> Result<()> {
+async fn stream_once(addr: &str, passphrase: Option<&str>, method: &MethodDescriptor, tx: &UnboundedSender<TelemetryMsg>, connected: &mut bool) -> Result<()> {
     let channel = Endpoint::from_shared(addr.to_string())?
         .connect_timeout(Duration::from_secs(3))
+        .tcp_keepalive(Some(KEEPALIVE_IDLE))
         .connect()
         .await
         .context("tcp connect error")?;
@@ -213,6 +240,7 @@ async fn stream_once(addr: &str, passphrase: Option<&str>, method: &MethodDescri
     let codec = DynCodec { response: method.output() };
     let mut stream = grpc.server_streaming(request, path, codec).await?.into_inner();
     let _ = tx.send(status(SourceState::Connected, "Live telemetry"));
+    *connected = true;
     while let Some(msg) = stream.message().await? {
         if tx.send(TelemetryMsg::Message(message_to_json(&msg))).is_err() {
             break;
@@ -526,6 +554,19 @@ pub fn take_events(msg: &mut Value) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retry_waits() {
+        let s = Duration::from_secs;
+        // Game not running: 2, 4, 8, 10, 10…
+        let (w, d) = next_delay(s(2), false, false); assert_eq!((w, d), (s(2), s(4)));
+        let (w, d) = next_delay(s(8), false, false); assert_eq!((w, d), (s(8), s(10)));
+        let (w, _) = next_delay(s(10), false, false); assert_eq!(w, s(10));
+        // A real session resets the wait.
+        let (w, d) = next_delay(s(10), true, false); assert_eq!((w, d), (s(2), s(4)));
+        // Game just started: every second.
+        let (w, _) = next_delay(s(10), false, true); assert_eq!(w, FAST_RETRY);
+    }
     use serde_json::json;
 
     #[test]
