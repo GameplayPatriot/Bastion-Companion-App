@@ -138,9 +138,55 @@ fn variants(w: u32, h: u32, bgra: &[u8]) -> Vec<(u32, u32, Vec<u8>)> {
     let cut = otsu(&stretched);
     let bw: Vec<u8> = stretched.iter().map(|&v| if v > cut { 0 } else { 255 }).collect();
     let k = ((120.0 / h as f32).ceil() as u32).clamp(3, 8);
-    let mut out = vec![big(w, h, &dark_on_light, k), big(w, h, &bw, k)];
+    // Best first: the radar's bright bezel lines run straight through the
+    // number, so take each row's usual brightness away (the lines go, the
+    // digits stay), then enlarge and cut to black and white.
+    let lum: Vec<f32> = bgra.chunks_exact(4).take((w * h) as usize).map(|p| p[2] as f32 * 0.3 + p[1] as f32 * 0.6 + p[0] as f32 * 0.1).collect();
+    let maxc: Vec<f32> = bright.iter().map(|&v| v as f32).collect();
+    let mut out = vec![lines_removed(w, h, &lum), lines_removed(w, h, &maxc)];
+    out.push(big(w, h, &dark_on_light, k));
+    out.push(big(w, h, &bw, k));
     out.push(prepare(w, h, bgra));
     out
+}
+
+/// Each row minus its median (horizontal HUD lines vanish), stretched,
+/// enlarged smoothly, then cut at the best split: black digits on white with
+/// a margin.
+fn lines_removed(w: u32, h: u32, grey: &[f32]) -> (u32, u32, Vec<u8>) {
+    let mut g = vec![0f32; (w * h) as usize];
+    for y in 0..h as usize {
+        let row = &grey[y * w as usize..(y + 1) * w as usize];
+        let mut s = row.to_vec();
+        s.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let med = s[s.len() / 2];
+        for x in 0..w as usize {
+            g[y * w as usize + x] = (row[x] - med).max(0.0);
+        }
+    }
+    let mut s = g.clone();
+    s.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let lo = s[s.len() * 5 / 100];
+    let hi = s[(s.len() * 995 / 1000).min(s.len() - 1)].max(lo + 1.0);
+    let stretched: Vec<u8> = g.iter().map(|&v| (((v - lo) / (hi - lo)).clamp(0.0, 1.0) * 255.0) as u8).collect();
+    let k = (((60.0 / h as f32).ceil() as u32) * 2).clamp(3, 10);
+    // Enlarge (text light on dark here), cut, then flip to dark on light.
+    let (nw, nh, img) = big(w, h, &stretched, k);
+    let grey_big: Vec<u8> = img.chunks_exact(4).map(|p| p[0]).collect();
+    let pad = 16u32;
+    let inner: Vec<u8> = (pad..nh - pad).flat_map(|y| (pad..nw - pad).map(move |x| (y, x))).map(|(y, x)| grey_big[(y * nw + x) as usize]).collect();
+    let cut = otsu(&inner);
+    let mut out = vec![255u8; (nw * nh * 4) as usize];
+    for y in pad..nh - pad {
+        for x in pad..nw - pad {
+            let v = if grey_big[(y * nw + x) as usize] > cut { 0 } else { 255 };
+            let o = ((y * nw + x) * 4) as usize;
+            out[o] = v;
+            out[o + 1] = v;
+            out[o + 2] = v;
+        }
+    }
+    (nw, nh, out)
 }
 
 /// The grey level that best splits text from background (Otsu's method).
@@ -361,6 +407,16 @@ pub fn start(app: AppHandle) {
                     last_seen = None;
                     continue;
                 }
+                if scanning_since.is_none() {
+                    // Scanning started: make sure the signature values are there
+                    // (new places, and where you are now). Fresh ones are skipped.
+                    let e2 = e.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if let Err(err) = e2.rs_refresh(false).await {
+                            pi_core::applog::warn(&format!("RS signatures: {err}"));
+                        }
+                    });
+                }
                 let since = *scanning_since.get_or_insert_with(|| {
                     read_any = false;
                     warned = false;
@@ -423,8 +479,8 @@ mod tests {
             }
         }
         let v = super::variants(w, h, &px);
-        assert_eq!(v.len(), 3);
-        let (nw, nh, img) = &v[0];
+        assert_eq!(v.len(), 5);
+        let (nw, nh, img) = &v[2];
         let k = 8; // 120 / 4 rounds up past 8
         assert_eq!((*nw, *nh), (w * k + 32, h * k + 32));
         assert_eq!(img[0], 255, "white margin");
@@ -432,5 +488,21 @@ mod tests {
         assert!(mid(16 + 5 * k + k / 2, 16 + 2 * k) < 60, "bright text turns dark");
         assert!(mid(16 + k / 2, 16 + 2 * k) > 200, "dark background turns light");
         assert!(super::otsu(&[0, 0, 0, 255, 255]) < 255);
+    }
+
+    #[test]
+    fn horizontal_hud_lines_go_and_the_digits_stay() {
+        // 12×6: rows 1 and 4 are bright bezel lines across the whole frame;
+        // a short bright "digit" stroke sits in column 6, rows 1 to 4.
+        let (w, h) = (12u32, 6u32);
+        let mut g = vec![20f32; (w * h) as usize];
+        for x in 0..w as usize { g[w as usize + x] = 170.0; g[4 * w as usize + x] = 170.0; }
+        for y in 1..5usize { g[y * w as usize + 6] = 250.0; }
+        let (nw, _nh, img) = super::lines_removed(w, h, &g);
+        let k = 10; // (60/6) × 2, at most 10
+        let px = |x: u32, y: u32| img[((y * nw + x) * 4) as usize];
+        assert_eq!(px(16 + 6 * k + k / 2, 16 + k + k / 2), 0, "the digit, even on the line, is black");
+        assert_eq!(px(16 + 2 * k + k / 2, 16 + k + k / 2), 255, "the line beside it is gone");
+        assert_eq!(px(0, 0), 255, "white margin");
     }
 }

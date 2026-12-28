@@ -179,8 +179,11 @@ pub fn digits(text: &str) -> Option<u32> {
     for (i, ch) in chars.iter().enumerate() {
         if ch.is_ascii_digit() {
             cur.push(*ch);
-        } else if (*ch == ',' || *ch == '.' || *ch == ' ' || *ch == '\u{a0}') && !cur.is_empty() && chars.get(i + 1).map(|n| n.is_ascii_digit()).unwrap_or(false) {
-            // thousands separator: keep going
+        } else if (*ch == ',' || *ch == '.' || *ch == ' ' || *ch == '\u{a0}') && !cur.is_empty() && cur.len() <= 4
+            && (1..=3).all(|k| chars.get(i + k).is_some_and(|n| n.is_ascii_digit()))
+            && !chars.get(i + 4).is_some_and(|n| n.is_ascii_digit())
+        {
+            // thousands separator (a group of exactly three digits follows): keep going
         } else {
             flush(&mut cur, &mut best);
         }
@@ -200,6 +203,10 @@ mod tests {
         assert_eq!(digits("RS 3S55"), Some(3555));
         // Words stay words.
         assert_eq!(digits("SOLD 4270"), Some(4270));
+        // The HUD's pin icon read as a "9" doesn't join the number.
+        assert_eq!(digits("9 12.000"), Some(12000));
+        assert_eq!(digits("\" 9 15,600 ."), Some(15600));
+        assert_eq!(digits("9S 12000"), Some(12000));
     }
 
     fn table() -> Table {

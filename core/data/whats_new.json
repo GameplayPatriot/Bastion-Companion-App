@@ -1,4 +1,8 @@
 {
+  "0.4.4-beta.10": [
+    "RS scanning reads the HUD number properly now: the radar's bright bezel lines that run through the digits are taken out before Windows reads it, and the pin icon in front of the number no longer gets mixed in",
+    "The signature values for every ore are fetched when Bastion starts and when you start scanning, not only when you open the RS calculator"
+  ],
   "0.4.4-beta.9": [
     "Items the Star Citizen Wiki has no picture for can now get one from the Bastion team, shown everywhere that item appears",
     "Pick how your Dashboard looks in Settings › Appearance › Dashboard style, or with the Style switcher on the Dashboard. Classic stays the default",
