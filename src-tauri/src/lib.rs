@@ -12,6 +12,7 @@ mod releases;
 mod icon;
 mod windows;
 mod rsscan;
+mod media;
 
 type Eng<'a> = State<'a, Arc<Engine>>;
 type Res<T> = Result<T, String>;
@@ -892,6 +893,12 @@ async fn dock_open_in_main(app: tauri::AppHandle, target: serde_json::Value) {
     let _ = app.emit_to(tauri::EventTarget::webview_window("main"), "dock-open", target);
 }
 
+/// The dock's media ring: play/pause, next or previous on the player shown.
+#[tauri::command]
+async fn media_control(app: tauri::AppHandle, action: String) -> Res<()> {
+    tauri::async_runtime::spawn_blocking(move || media::control(&app, &action)).await.map_err(|e| e.to_string())?
+}
+
 // RS scanning -------------------------------------------------------------
 
 #[tauri::command]
@@ -1317,6 +1324,8 @@ pub fn run() {
             icon::apply_everywhere(app.handle());
             // RS scanning: reads the scan window only while you scan (and it's on).
             rsscan::start(app.handle().clone());
+            // The ring dock's media ring: what's playing, while the dock is open.
+            media::start(app.handle().clone());
             // The overlay: opened if it's on, and shown or hidden every second
             // depending on which window is in front.
             {
@@ -1406,6 +1415,7 @@ pub fn run() {
             set_touch,
             toggle_touch,
             toggle_dock,
+            media_control,
             rs_table,
             rs_refresh,
             rs_match,

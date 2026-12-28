@@ -252,6 +252,10 @@ pub struct Dock {
     pub auto_open: bool,
     /// Keep it above other windows.
     pub on_top: bool,
+    /// The media ring (what's playing, with play/pause, next and previous):
+    /// "music" (Spotify and the YouTube Music apps), "any" (any player that
+    /// tells Windows it's playing, browsers included) or "off".
+    pub media: String,
 }
 
 impl Dock {
@@ -260,6 +264,7 @@ impl Dock {
         if !["right", "left", "top", "bottom"].contains(&self.edge.as_str()) { self.edge = "right".into(); }
         if !["start", "center", "end"].contains(&self.align.as_str()) { self.align = "center".into(); }
         self.opacity = self.opacity.clamp(30, 100);
+        if !["music", "any", "off"].contains(&self.media.as_str()) { self.media = "music".into(); }
     }
 }
 
@@ -277,6 +282,7 @@ impl Default for Dock {
             keep_empty: false,
             auto_open: true,
             on_top: true,
+            media: "music".into(),
         }
     }
 }

@@ -1,4 +1,8 @@
 {
+  "0.4.4-beta.5": [
+    "New on the ring dock: a media ring. When Spotify or YouTube Music is playing, a ring with the album cover joins the bar, filling as the song plays with the time underneath. Click it for the player: cover, song, artist and album, with previous, play/pause and next. It goes away when nothing is playing",
+    "It uses Windows' own media controls (the same ones your keyboard's media keys use), so Bastion never touches the music app or the game. Choose Spotify & YouTube Music, Any player or Off in Settings › Window & touch screen › Ring dock, or in the dock's own settings. YouTube Music in a browser tab counts as the browser, so it needs Any player"
+  ],
   "0.4.4-beta.4": [
     "Fixed: the ring dock's Quantum section flickered when a jump started. It now stays put and only its countdown updates, and it opens by itself once per jump",
     "New: RS scanning. Bastion tells you what a radar signature is: 17,080 is Iron ×4 (4 rocks at 4,270 each). Signature values come from the Star Citizen Wiki and are looked up for where you play",
