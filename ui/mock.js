@@ -667,7 +667,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       return { ...base, state: "installing", step: 4, pct: 100 };
     },
     quit_for_update: () => null,
-    finished_update: () => (window.MOCK_UPDATED ? { version: "0.1.27", freed: "1.2 GB", notes: ["New updater window", "Branded installer", "Start with Windows option in Settings"] } : null),
+    finished_update: () => (window.MOCK_UPDATED ? { version: "0.1.27", freed: "1.2 GB", notes: ["New updater window", "Branded installer", "Start with Windows option in Settings"], earlier: [{ version: "0.1.26", notes: ["Older change one", "Older change two"] }] } : null),
     // The ring dock: ?jobs adds two tracked refinery jobs (one ready).
     refinery_jobs: () => (mq.has("jobs") ? [
       { id: "j1", terminal: "CRU-L1", summary: "Agricium", minutes: 40, started_at: Date.now() / 1000 - 45 * 60 },

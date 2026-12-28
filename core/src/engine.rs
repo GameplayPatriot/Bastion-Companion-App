@@ -199,6 +199,8 @@ type Sink = Box<dyn Fn(CoreEvent) + Send + Sync>;
 
 const CATALOG: &str = "wiki_catalog.json";
 const UPDATE_STATUS: &str = "update_status.json";
+/// The last version whose "what's new" was shown.
+const NOTES_SEEN: &str = "notes_seen.txt";
 const REFINERY_JOBS: &str = "refinery_jobs.json";
 /// RS scanning: signatures from the wiki, and the scans you made.
 const RS_TABLE: &str = "rs_signatures.json";
@@ -460,6 +462,10 @@ impl Engine {
     pub fn new(data_dir: impl Into<PathBuf>, sink: impl Fn(CoreEvent) + Send + Sync + 'static) -> Result<Arc<Self>> {
         let store = Store::new(data_dir)?;
         applog::init(&store.dir().join("logs"));
+        // A fresh install: nothing to say "Updated to" about on first start.
+        if !store.path(SETTINGS).exists() && !store.path(NOTES_SEEN).exists() {
+            let _ = std::fs::write(store.path(NOTES_SEEN), "new");
+        }
         let mut settings: Settings = store.load(SETTINGS);
         // Fill in and upgrade overlay settings saved by older versions.
         let before = settings.overlay.upgraded;
@@ -2611,9 +2617,20 @@ impl Engine {
         self.emit(CoreEvent::OverlaySocial { alert: alert.into(), title: cut(title, 90), sub: cut(sub, 140), pill: cut(pill, 60), pill_sub: cut(pill_sub, 40) });
     }
 
+    /// The theme to paint in: the chosen one, except an admin-only theme
+    /// (the GP theme) when Bastion has seen someone else's handle.
+    pub fn theme_now(&self) -> String {
+        let t = self.settings.read().unwrap().theme.clone();
+        if crate::settings::ADMIN_THEMES.contains(&t.as_str()) && !self.admin_allowed() { "default".into() } else { t }
+    }
+
     /// Switch the theme. Saved straight away; nothing else restarts.
     pub fn set_theme(&self, theme: &str) -> Result<String> {
-        let theme = if crate::settings::THEMES.contains(&theme) { theme } else { "default" }.to_string();
+        let theme = if crate::settings::THEMES.contains(&theme) { theme } else { "default" };
+        if crate::settings::ADMIN_THEMES.contains(&theme) && !self.admin_allowed() {
+            anyhow::bail!("That theme is only for the org admin");
+        }
+        let theme = theme.to_string();
         let s = {
             let mut s = self.settings.write().unwrap();
             s.theme = theme.clone();
@@ -2879,6 +2896,9 @@ impl Engine {
     }
 
     pub fn save_settings(self: &Arc<Self>, mut s: Settings) -> Result<()> {
+        if crate::settings::ADMIN_THEMES.contains(&s.theme.as_str()) && !self.admin_allowed() {
+            s.theme = self.settings.read().unwrap().theme.clone();
+        }
         s.overlay.tidy();
         s.dock.tidy();
         s.rs_scan.tidy();
@@ -2955,7 +2975,7 @@ impl Engine {
             "gear": self.gear(),
             "game": self.game_info(),
             "game_version_set": self.settings.read().unwrap().game_version,
-            "theme": self.settings.read().unwrap().theme,
+            "theme": self.theme_now(),
             "nav": { "style": self.settings.read().unwrap().nav_style, "grid": self.settings.read().unwrap().nav_grid },
             "wikelo": { "goals": self.settings.read().unwrap().wikelo_goals, "alerts": self.settings.read().unwrap().wikelo_alerts },
             "afk": self.settings.read().unwrap().afk,
@@ -4539,20 +4559,46 @@ impl Engine {
 
     /// After an update: if it just finished and installed this version, return
     /// what's new (once; the status file is then set aside).
+    /// The "Updated to …" window's content, once per version. The old
+    /// zip updater leaves update_status.json at "done"; the GitHub updater
+    /// (and a hand-run installer) restarts with nothing written, so this
+    /// also compares the version against the last one whose notes were
+    /// shown (notes_seen.txt). Versions skipped over in between get their
+    /// notes too (newest first, up to four).
     pub fn finished_update(&self, current: &str) -> Value {
         let path = self.store.path(UPDATE_STATUS);
+        let seen_path = self.store.path(NOTES_SEEN);
         let v = crate::updater::read_status(&path);
         let done = v.get("state").and_then(|s| s.as_str()) == Some("done");
         let ver = v.get("version").and_then(|s| s.as_str()).unwrap_or("");
-        if !done || (!ver.is_empty() && ver != current) {
+        let zip_done = done && (ver.is_empty() || ver == current);
+        if zip_done {
+            let _ = std::fs::rename(&path, self.store.path("update_status.last.json"));
+        }
+        let seen = std::fs::read_to_string(&seen_path).map(|s| s.trim().to_string()).unwrap_or_default();
+        let _ = std::fs::write(&seen_path, current);
+        // Same version as last time, or a fresh install's first start (the
+        // welcome tour covers that): nothing to show.
+        if (seen == current && !zip_done) || seen == "new" {
             return Value::Null;
         }
-        let _ = std::fs::rename(&path, self.store.path("update_status.last.json"));
         let notes: Value = serde_json::from_str(include_str!("../data/whats_new.json")).unwrap_or(Value::Null);
+        let mut earlier: Vec<(Vec<u64>, String)> = notes
+            .as_object()
+            .map(|m| m.keys().filter(|k| k.as_str() != current).cloned().collect::<Vec<_>>())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|k| !seen.is_empty() && version_key(k) > version_key(&seen) && version_key(k) < version_key(current))
+            .map(|k| (version_key(&k), k))
+            .collect();
+        earlier.sort();
+        earlier.reverse();
+        earlier.truncate(4);
         serde_json::json!({
             "version": current,
-            "freed": v.get("freed").cloned().unwrap_or(Value::Null),
+            "freed": if zip_done { v.get("freed").cloned().unwrap_or(Value::Null) } else { Value::Null },
             "notes": notes.get(current).cloned().unwrap_or(serde_json::json!([])),
+            "earlier": earlier.into_iter().map(|(_, k)| serde_json::json!({ "version": k, "notes": notes.get(&k).cloned().unwrap_or(serde_json::json!([])) })).collect::<Vec<_>>(),
         })
     }
 
@@ -4649,6 +4695,19 @@ pub fn channel_from_path(log: &std::path::Path) -> String {
     String::new()
 }
 
+/// Sort key for a version like "0.4.4-beta.6": numbers in order, and a
+/// stable release after its betas ("0.4.4" > "0.4.4-beta.9").
+fn version_key(v: &str) -> Vec<u64> {
+    let (main, pre) = v.split_once('-').unwrap_or((v, ""));
+    let mut k: Vec<u64> = main.split('.').map(|p| p.parse().unwrap_or(0)).collect();
+    k.resize(3, 0);
+    match pre.rsplit('.').next().and_then(|n| n.parse().ok()) {
+        Some(n) if !pre.is_empty() => k.extend([0, n]),
+        _ => k.extend([1, 0]),
+    }
+    k
+}
+
 #[cfg(test)]
 mod game_version_tests {
     use super::*;
@@ -4667,6 +4726,50 @@ mod game_version_tests {
 #[cfg(test)]
 mod session_tests {
     use super::*;
+
+    #[test]
+    fn whats_new_after_any_update() {
+        assert!(version_key("0.4.4") > version_key("0.4.4-beta.9"));
+        assert!(version_key("0.4.4-beta.10") > version_key("0.4.4-beta.9"));
+        assert!(version_key("0.4.4-beta.1") > version_key("0.4.3"));
+        // Fresh install: no "Updated to" on first start, nor on the next.
+        let dir = tempfile::tempdir().unwrap();
+        let e = Engine::new(dir.path(), |_| {}).unwrap();
+        assert!(e.finished_update("0.4.4-beta.5").is_null());
+        assert!(e.finished_update("0.4.4-beta.5").is_null());
+        // The GitHub updater restarts into a newer build, writing nothing: notes once,
+        // with the skipped versions in between.
+        let w = e.finished_update("0.4.4-beta.4");
+        assert!(w.is_object(), "an older version than last seen still counts as a change");
+        std::fs::write(dir.path().join(NOTES_SEEN), "0.4.4-beta.2").unwrap();
+        let w = e.finished_update("0.4.4-beta.5");
+        assert_eq!(w["version"], "0.4.4-beta.5");
+        assert!(!w["notes"].as_array().unwrap().is_empty());
+        let earlier: Vec<_> = w["earlier"].as_array().unwrap().iter().map(|x| x["version"].as_str().unwrap().to_string()).collect();
+        assert_eq!(earlier, ["0.4.4-beta.4", "0.4.4-beta.3"]);
+        assert!(e.finished_update("0.4.4-beta.5").is_null());
+        // Someone with settings from before notes_seen.txt existed: notes shown.
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(SETTINGS), "{}").unwrap();
+        let e = Engine::new(dir.path(), |_| {}).unwrap();
+        assert!(e.finished_update("0.4.4-beta.5").is_object());
+    }
+
+    #[test]
+    fn only_the_admin_gets_the_gp_theme() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = Engine::new(dir.path(), |_| {}).unwrap();
+        assert!(e.set_theme("gp").is_err());
+        assert_eq!(e.state()["theme"], "default");
+        std::fs::write(dir.path().join("admin_seen"), "1").unwrap();
+        let e = Engine::new(dir.path(), |_| {}).unwrap();
+        assert!(e.admin_allowed());
+        e.set_theme("gp").unwrap();
+        assert_eq!(e.state()["theme"], "gp");
+        // Someone else's handle shows up: the default theme is painted instead.
+        std::fs::remove_file(dir.path().join("admin_seen")).unwrap();
+        assert_eq!(e.state()["theme"], "default");
+    }
 
     #[test]
     fn only_the_admin_can_switch_admin_mode() {

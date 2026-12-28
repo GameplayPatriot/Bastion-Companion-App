@@ -6606,7 +6606,11 @@ const THEMES = [
   { id: "crimson", name: "Crimson Night", sub: "Black and red, high contrast", sw: ["#050505", "#1a1a1c", "#ff3347"] },
   { id: "deepspace", name: "Deep Space", sub: "True black for OLED screens", sw: ["#000000", "#141414", "#e8eef7"] },
   { id: "synthwave", name: "Synthwave", sub: "Neon pink and cyan on purple", sw: ["#120724", "#2a1352", "#ff4fd8"] },
+  // Only for the org admin (Bastion knows by the in-game handle, like the admin tools).
+  { id: "gp", name: "GP", sub: "Your logo's blue and yellow · only you see this", sw: ["#05060d", "#5468f2", "#faf950"], admin: true },
 ];
+// The themes this person can pick: admin-only ones only for the org admin.
+const themeList = () => THEMES.filter((t) => !t.admin || canAdmin());
 // Bottom tab hover animations (Settings › Navigation › Bottom tabs), kept on this PC.
 const TABFX = [
   { id: "off", name: "Simple", sub: "Just brightens" },
@@ -6640,7 +6644,7 @@ function tabFxPicker() {
       el("b", {}, f.name), el("small", {}, f.sub))));
 }
 function applyTheme(id) {
-  const t = THEMES.some((x) => x.id === id) ? id : "default";
+  const t = themeList().some((x) => x.id === id) || (id === "gp" && !S.state) ? id : "default";
   document.documentElement.dataset.theme = t;
   requestAnimationFrame(fitTopbar);
   try { localStorage.setItem("bastion.theme", t); } catch {}
@@ -6720,7 +6724,7 @@ function tourSteps() {
         el("h2", { id: "tour-title" }, "Make it yours"),
         el("div", { class: "set-sub", style: "margin-bottom:8px" }, "Pick a look and a start-up screen. Both can be changed in Settings › Appearance."),
         el("div", { class: "theme-pick", role: "radiogroup", "aria-label": "Theme" },
-          THEMES.map((th) => el("button", { class: "theme-opt" + (th.id === theme ? " on" : ""), role: "radio", "aria-checked": String(th.id === theme),
+          themeList().map((th) => el("button", { class: "theme-opt" + (th.id === theme ? " on" : ""), role: "radio", "aria-checked": String(th.id === theme),
             onclick: () => { applyTheme(th.id); call("set_theme", { theme: th.id }).catch(() => {}); if (S.state) S.state.theme = th.id; drawTour(); } },
             el("span", { class: "theme-sw", "aria-hidden": "true" }, th.sw.map((c) => el("i", { style: `background:${c}` }))), el("b", {}, th.name), el("small", {}, th.sub)))),
         el("div", { class: "row", style: "justify-content:space-between;align-items:baseline;margin-top:12px" }, el("b", {}, "Start-up screen"),
@@ -7207,7 +7211,7 @@ function settingsView(s) {
       const cur = document.documentElement.dataset.theme || "default", sp = S.state?.splash || "shield";
       return [
         sgroup("Theme", [el("div", { class: "set-pad" }, el("div", { class: "theme-pick", role: "radiogroup", "aria-label": "Theme" },
-          THEMES.map((th) => el("button", { class: "theme-opt" + (th.id === cur ? " on" : ""), role: "radio", "aria-checked": String(th.id === cur),
+          themeList().map((th) => el("button", { class: "theme-opt" + (th.id === cur ? " on" : ""), role: "radio", "aria-checked": String(th.id === cur),
             onclick: async () => { applyTheme(th.id); try { await call("set_theme", { theme: th.id }); } catch (e) { toast(String(e), "error"); } if (S.state) S.state.theme = th.id; render(); } },
             el("span", { class: "theme-sw", "aria-hidden": "true" }, th.sw.map((c) => el("i", { style: `background:${c}` }))), el("b", {}, th.name), el("small", {}, th.sub)))))],
           "Switches straight away"),
@@ -7215,8 +7219,8 @@ function settingsView(s) {
         sgroup("App icon", [
           srow("Match the theme", sw("icon_follows_theme", "App icon matches the theme", true),
             "The taskbar, tray and window icon take the theme's colours. Desktop and Start menu shortcuts follow; Windows can take a while to show it. Off keeps the red shield"),
-          el("div", { class: "set-pad icon-row", "aria-hidden": "true" }, THEMES.map((th) => el("span", { class: "icon-chip" + ((s.icon_follows_theme ?? true) ? (th.id === cur ? " on" : "") : (th.id === "default" ? " on" : "")) },
-            el("i", { style: `background:${th.sw[0]};--a:${th.sw[2]}` }), th.name)))]),
+          el("div", { class: "set-pad icon-row", "aria-hidden": "true" }, themeList().map((th) => el("span", { class: "icon-chip" + ((s.icon_follows_theme ?? true) ? (th.id === cur ? " on" : "") : (th.id === "default" ? " on" : "")) },
+            el("i", { style: `background:${(th.admin ? THEMES[0] : th).sw[0]};--a:${(th.admin ? THEMES[0] : th).sw[2]}` }), th.name)))]),
         sgroup("Start-up screen", [el("div", { class: "set-pad" }, splashPicker(sp, async (id) => { await chooseSplash(id); render(); })),
           srow("See it", el("button", { disabled: sp === "off", onclick: () => call("preview_splash", { style: sp }).catch((e) => toast(String(e), "error")) }, "Preview"), "Not shown when Bastion starts with Windows")]),
       ];
@@ -7933,8 +7937,11 @@ async function showWhatsNew() {
   const node = updWindow("Bastion · Update",
     [el("div", { class: "upd-hero" }, el("span", { class: "upd-badge good" }, "✓"),
       el("div", {}, el("h2", {}, `Updated to ${w.version}`),
-        el("div", { class: "sub" }, w.freed ? `Cleaned up ${w.freed} of old build files.` : "Old build files were cleaned up."))),
-     (w.notes || []).length ? el("div", { class: "upd-box" }, el("div", { class: "label" }, "What's new"), el("ul", {}, w.notes.map((n) => el("li", {}, n)))) : null],
+        el("div", { class: "sub" }, w.freed ? `Cleaned up ${w.freed} of old build files.` : "Here's what this build changed."))),
+     (w.notes || []).length ? el("div", { class: "upd-box" }, el("div", { class: "label" }, "What's new"), el("ul", {}, w.notes.map((n) => el("li", {}, n)))) : null,
+     // Versions skipped over since the last notes shown.
+     ...(w.earlier || []).filter((e) => (e.notes || []).length).map((e) => el("details", { class: "upd-box" },
+       el("summary", { class: "label" }, `Also new since your last update · ${e.version}`), el("ul", {}, e.notes.map((n) => el("li", {}, n)))))],
     [el("span", { class: "grow" }), el("button", { class: "primary", onclick: closeUpdater }, "Got it")], true);
   document.body.append(node);
 }
