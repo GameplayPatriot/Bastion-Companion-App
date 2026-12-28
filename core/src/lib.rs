@@ -5,6 +5,7 @@
 //! game executable, the Game.log tailer and kill parser, the aUEC ledger,
 //! the UEX Corp API client and local storage.
 
+pub mod i18n;
 pub mod applog;
 pub mod blueprints;
 pub mod cargo;

@@ -7221,7 +7221,14 @@ function settingsView(s) {
     ] },
     { id: "look", label: "Appearance", draw: () => {
       const cur = document.documentElement.dataset.theme || "default", sp = S.state?.splash || "shield";
+      const I = window.BastionI18n;
       return [
+        I ? sgroup("Language", [
+          srow("Language", el("select", { "aria-label": "Language", "data-no-tr": "", onchange: (e) => I.set(e.target.value) },
+            ["auto", ...I.langs].map((l) => el("option", { value: l, selected: l === I.pick },
+              l === "auto" ? `${I.tr("Automatic")} (${I.names[I.lang]})` : I.names[l]))),
+            "Spanish, German and French are machine-assisted translations. Game names (ships, places, ores) stay in English, like in the game"),
+        ]) : null,
         sgroup("Theme", [el("div", { class: "set-pad" }, el("div", { class: "theme-pick", role: "radiogroup", "aria-label": "Theme" },
           themeList().map((th) => el("button", { class: "theme-opt" + (th.id === cur ? " on" : ""), role: "radio", "aria-checked": String(th.id === cur),
             onclick: async () => { applyTheme(th.id); try { await call("set_theme", { theme: th.id }); } catch (e) { toast(String(e), "error"); } if (S.state) S.state.theme = th.id; render(); } },
@@ -10098,6 +10105,8 @@ addEventListener("keydown", (e) => {
 // ---------------------------------------------------------------------------
 (async function boot() {
   call("get_settings").then((st) => { S.settings = S.settings || st; applyUiSize(st); }).catch(() => {});
+  // The tray menu and Windows notifications follow the language shown here.
+  if (window.BastionI18n) call("set_language", { lang: window.BastionI18n.lang }).catch(() => {});
   api.listen?.("bastion-ui-size", (e) => applyTextScale(e?.payload?.text_scale));
   if (REPORT) {
     // The bug report window: sign-in status (for "include my name"), then the form.

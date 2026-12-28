@@ -494,6 +494,16 @@ fn set_theme(app: tauri::AppHandle, engine: Eng, theme: String) -> Res<String> {
     Ok(t)
 }
 
+/// The language the windows show ("en", "es", "de", "fr"): the tray menu and
+/// Windows notifications follow it.
+#[tauri::command]
+fn set_language(app: tauri::AppHandle, engine: Eng, lang: String) {
+    if engine.lang() != pi_core::i18n::clean(&lang) {
+        engine.set_language(&lang);
+        windows::retitle_tray(&app, engine.lang());
+    }
+}
+
 /// Play time for an install (LIVE by default): totals and recent sessions.
 #[tauri::command]
 fn play_time(engine: Eng, channel: Option<String>) -> serde_json::Value {
@@ -1461,6 +1471,7 @@ pub fn run() {
             get_settings,
             default_settings,
             set_theme,
+            set_language,
             set_nav,
             set_admin_mode,
             release_status,

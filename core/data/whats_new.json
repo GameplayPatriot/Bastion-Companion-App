@@ -1,4 +1,8 @@
 {
+  "0.4.4-beta.7": [
+    "Bastion speaks Spanish, German and French. It follows your Windows language, or pick one in Settings › Appearance › Language. These are machine-assisted translations, so tell us (Report a bug) when something reads oddly. Ship, place and ore names stay in English, like in the game",
+    "The tray menu and the AFK warning's Windows notification follow the language too"
+  ],
   "0.4.4-beta.6": [
     "Telemetry connects faster: when Game.log shows the game starting, Bastion tries every second until the game answers, instead of every 10 seconds. A link that goes quiet because the game is gone now ends by itself, so Bastion reconnects instead of waiting",
     "Beta updates now show this window: after Bastion updates itself, the next start shows what changed in that build. If you skipped a build or two, their notes are here too, folded under \"Also new since your last update\"",
