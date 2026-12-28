@@ -1388,6 +1388,14 @@ pub fn run() {
             icon::apply_everywhere(app.handle());
             // RS scanning: reads the scan window only while you scan (and it's on).
             rsscan::start(app.handle().clone());
+            // Signature values for RS scans: new places from an update, a while after start.
+            {
+                let e = app.state::<Arc<Engine>>().inner().clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio_sleep_secs(30).await;
+                    let _ = e.rs_refresh(false).await;
+                });
+            }
             // The ring dock's media ring: what's playing, while the dock is open.
             media::start(app.handle().clone());
             // Streamer mode: on at start if asked, and on while streaming software runs.
