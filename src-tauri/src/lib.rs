@@ -13,6 +13,7 @@ mod icon;
 mod windows;
 mod rsscan;
 mod media;
+mod streamer;
 
 type Eng<'a> = State<'a, Arc<Engine>>;
 type Res<T> = Result<T, String>;
@@ -521,6 +522,18 @@ async fn item_picture_remove(auth: AuthState<'_>, engine: Eng<'_>, uuid: String)
     Ok(())
 }
 
+/// Streamer mode: on or off, why, and what it hides.
+#[tauri::command]
+fn streamer_status(app: tauri::AppHandle) -> serde_json::Value {
+    streamer::status(&app)
+}
+
+/// Turn streamer mode on or off by hand.
+#[tauri::command]
+fn streamer_set(app: tauri::AppHandle, on: bool) -> serde_json::Value {
+    streamer::set(&app, on, "button")
+}
+
 /// The language the windows show ("en", "es", "de", "fr"): the tray menu and
 /// Windows notifications follow it.
 #[tauri::command]
@@ -859,6 +872,9 @@ async fn save_settings(app: tauri::AppHandle, engine: Eng<'_>, settings: Setting
                 let _ = releases::download(&app2).await;
             }
         });
+    }
+    if before.streamer != after.streamer {
+        streamer::settings_changed(&app);
     }
     windows::apply_settings(&app)
 }
@@ -1368,6 +1384,8 @@ pub fn run() {
             rsscan::start(app.handle().clone());
             // The ring dock's media ring: what's playing, while the dock is open.
             media::start(app.handle().clone());
+            // Streamer mode: on at start if asked, and on while streaming software runs.
+            streamer::start(app.handle());
             // The overlay: opened if it's on, and shown or hidden every second
             // depending on which window is in front.
             {
@@ -1394,6 +1412,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            streamer_status,
+            streamer_set,
             app_version,
             picture,
             update_status,

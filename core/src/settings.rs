@@ -101,6 +101,8 @@ pub struct Settings {
     pub checkins: bool,
     /// The one-time note about check-ins has been seen.
     pub checkin_note_seen: bool,
+    /// Streamer mode: hides what viewers shouldn't see.
+    pub streamer: Streamer,
 }
 
 /// The start-up screens; anything else falls back to the first.
@@ -160,6 +162,7 @@ impl Default for Settings {
             rs_scan: RsScan::default(),
             checkins: true,
             checkin_note_seen: false,
+            streamer: Streamer::default(),
         }
     }
 }
@@ -311,6 +314,56 @@ pub struct Touch {
 impl Default for Touch {
     fn default() -> Self {
         Self { monitor: String::new(), monitor_size: String::new(), auto_open: false, close_with_game: false, hotkey: "Alt+Shift+T".into() }
+    }
+}
+
+/// Streamer mode. Keys, passphrases and sign-in details are always hidden
+/// while it's on; everything below can be shown if the streamer wants.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Streamer {
+    /// Global hotkey that turns it on and off.
+    pub hotkey: String,
+    /// Turn on while OBS Studio, Streamlabs or XSplit is running.
+    pub auto_obs: bool,
+    /// Keep hiding for 30 seconds after it turns off by itself.
+    pub grace: bool,
+    /// Start Bastion with it on.
+    pub start_on: bool,
+    /// How hidden things look: "tag", "blur" or "omit".
+    pub look: String,
+    /// A red dot on the overlay while it's on (game capture doesn't record the overlay).
+    pub dot: bool,
+    pub location: bool,
+    pub quantum: bool,
+    pub ship: bool,
+    pub money: bool,
+    pub handle: bool,
+    pub names: bool,
+    pub places: bool,
+    pub toasts: bool,
+    pub rs: bool,
+}
+
+impl Default for Streamer {
+    fn default() -> Self {
+        Self {
+            hotkey: "Alt+Shift+S".into(),
+            auto_obs: true,
+            grace: true,
+            start_on: false,
+            look: "tag".into(),
+            dot: true,
+            location: true,
+            quantum: true,
+            ship: true,
+            money: true,
+            handle: true,
+            names: true,
+            places: true,
+            toasts: true,
+            rs: false,
+        }
     }
 }
 

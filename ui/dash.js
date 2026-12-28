@@ -66,7 +66,10 @@ function hudRing(parts, aria, centre) {
 }
 
 const hudPct = (r) => (r == null ? "—" : Math.round(r * 100) + "%");
-const hudRow = (k, v, c = "") => el("div", { class: "hud-r" }, el("span", {}, k), el("span", { class: c }, v == null || v === "" ? "—" : v));
+// sm: streamer mode kind that hides the value (see streamer.js).
+const smHid = (kind) => !!window.SM?.hides(kind);
+const smAttr = (kind, label) => (kind && window.SM ? window.SM.attrs(kind, label) : {});
+const hudRow = (k, v, c = "", sm) => el("div", { class: "hud-r" }, el("span", {}, k), el("span", { class: c, ...(v == null || v === "" ? {} : smAttr(sm)) }, v == null || v === "" ? "—" : v));
 const hudCard = (label, ...kids) => el("section", { class: "hud-card" }, el("div", { class: "hud-l" }, label), ...kids);
 const hudBar = (label, r, value, c = "") => el("div", { class: "grow" }, hudRow(label, value, c),
   el("div", { class: "hud-bar" }, el("i", { class: c, style: `width:${Math.round(Math.max(0, Math.min(1, r || 0)) * 100)}%` })));
@@ -75,7 +78,7 @@ const upper = (x) => (x == null ? x : String(x).toUpperCase());
 // The newest things that happened, for the ticker under the HUD.
 function hudTicker() {
   const ev = [];
-  for (const t of S.txs.slice(-6)) ev.push({ at: t.at, text: `${t.note || (t.location || "").split("›").pop().trim() || "Balance"} ${signed(t.delta)}`, cls: "" });
+  for (const t of S.txs.slice(-6)) ev.push({ at: t.at, text: `${t.note || (t.location || "").split("›").pop().trim() || "Balance"} ${signed(t.delta)}`, cls: "", sm: "money" });
   for (const k of S.kills.slice().sort(byNewest).slice(0, 6)) {
     const text = k.kind === "kill" ? `Kill · ${k.victim_npc ? "NPC" : k.victim || ""}` : isDeath(k) ? (k.killer && k.killer !== "Unknown" ? `${k.killer_npc ? "NPC" : k.killer} killed you` : "You died")
       : isBackspace(k) ? "Backspace" : k.kind === "ship_lost" ? `${k.weapon || "Your ship"} lost` : k.kind === "revived" ? `${k.victim} revived` : `${k.killer || ""} ${(k.zone || "destroyed").toLowerCase()} ${k.victim || ""}`;
@@ -83,13 +86,13 @@ function hudTicker() {
   }
   ev.sort((a, b) => String(b.at).localeCompare(String(a.at)));
   return el("div", { class: "hud-tick", "aria-label": "Latest events" },
-    ev.length ? ev.slice(0, 8).map((e) => el("span", { class: e.cls }, el("b", {}, hhmm(e.at)), " ", upper(e.text))) : el("span", { class: "dim" }, "EVENTS SHOW UP HERE AS YOU PLAY"));
+    ev.length ? ev.slice(0, 8).map((e) => el("span", { class: e.cls }, el("b", {}, hhmm(e.at)), " ", el("span", smAttr(e.sm), upper(e.text)))) : el("span", { class: "dim" }, "EVENTS SHOW UP HERE AS YOU PLAY"));
 }
 
 function hudWallet(s, net) {
   if (telePaused()) return hudCard("WALLET · aUEC", el("div", { class: "hud-dim" }, "TELEMETRY PAUSED"));
-  return hudCard("WALLET · aUEC", el("div", { class: "hud-b" }, fmt(s.uec_balance)),
-    el("div", { class: "hud-m " + (net == null ? "dim" : net >= 0 ? "" : "bad") }, net == null ? "THIS SESSION: —" : `${signed(net)} THIS SESSION`));
+  return hudCard("WALLET · aUEC", el("div", { class: "hud-b", ...smAttr("money") }, fmt(s.uec_balance)),
+    smHid("money") ? null : el("div", { class: "hud-m " + (net == null ? "dim" : net >= 0 ? "" : "bad") }, net == null ? "THIS SESSION: —" : `${signed(net)} THIS SESSION`));
 }
 function hudCombat(k, d) {
   return hudCard("COMBAT · 24H", el("div", { class: "hud-trio" },
@@ -132,16 +135,17 @@ function dashHud() {
     top = el("div", { class: "hud-top qt" + (live ? "" : " idle") },
       el("span", { class: "hud-l qt" }, live ? `QUANTUM · ${upper(q.state)}` : s.qt_destination ? "QUANTUM · SET" : "QUANTUM · IDLE"),
       live && q.eta_s > 0 ? el("span", { class: "hud-b qt" }, mmss(q.eta_s)) : null,
-      el("span", { class: "hud-m qt" }, [q?.destination || s.qt_destination ? "TO " + upper(q?.destination || s.qt_destination) : "NO ROUTE SET", live && q.left_m > 0 ? (q.left_m / 1e9).toFixed(1) + " Gm" : ""].filter(Boolean).join(" · ")),
+      q?.destination || s.qt_destination ? el("span", { class: "hud-m qt", ...smAttr("quantum") }, "TO " + upper(q?.destination || s.qt_destination)) : el("span", { class: "hud-m qt" }, "NO ROUTE SET"),
+      live && q.left_m > 0 ? el("span", { class: "hud-m qt" }, (q.left_m / 1e9).toFixed(1) + " Gm") : null,
       el("div", { class: "hud-bar qt grow" }, el("i", { style: `width:${Math.round(Math.max(0, Math.min(1, prog)) * 100)}%` })),
       live ? el("span", { class: "hud-m qt" }, Math.round(prog * 100) + "%") : null);
     left = [
-      hudCard("LOCATION", el("div", { class: "hud-b sm" }, place ? upper(place) : "WAITING…"), loc.length > 1 ? el("div", { class: "hud-m dim" }, upper(loc.slice(0, -1).join(" › "))) : null,
+      hudCard("LOCATION", el("div", { class: "hud-b sm", ...(place ? smAttr("location") : {}) }, place ? upper(place) : "WAITING…"), loc.length > 1 && !smHid("location") ? el("div", { class: "hud-m dim" }, upper(loc.slice(0, -1).join(" › "))) : null,
         hudRow("ARMISTICE", s.armistice == null ? null : s.armistice ? "YES" : "NO", s.armistice === false ? "warn" : ""),
         hudRow("CRIMESTAT", cs == null ? null : cs ? String(cs) : "CLEAN", cs ? "warn" : ""),
         helmetTxt ? hudRow("HELMET", helmetTxt, helmet === "head" ? "" : "warn") : null),
       c ? hudCard(c.total > 1 ? `CONTRACT · ${Math.min((c.done || 0) + 1, c.total)} OF ${c.total}` : "CONTRACT", el("div", { class: "hud-t" }, upper(c.title)),
-        c.objective ? el("div", { class: "hud-m dim" }, upper(c.objective)) : null,
+        c.objective ? el("div", { class: "hud-m dim", ...smAttr("places") }, upper(c.objective)) : null,
         c.total > 1 ? el("div", { class: "hud-bar" }, el("i", { style: `width:${Math.round(((c.done || 0) / c.total) * 100)}%` })) : null,
         leftMin != null ? hudRow("ENDS IN", leftMin > 0 ? upper(fmtMins(leftMin)) : "TIME'S UP", "warn") : null) : null,
       hudCard("POWER & SYSTEMS", hudRow("MODE", upper(sh.mode)), hudRow("QT DRIVE", sh.spooled == null ? null : sh.spooled ? "SPOOLED" : "SPOOLING"),
@@ -149,7 +153,7 @@ function dashHud() {
     ];
     const faces = Array.isArray(sh.faces) && sh.faces.length ? sh.faces : sh.shields != null ? [sh.shields] : [null];
     mid = el("section", { class: "hud-card hud-mid" },
-      el("div", { class: "hud-l row", style: "justify-content:space-between" }, el("span", {}, s.vehicle ? `${upper(s.vehicle)} · SHIELDS` : "NO SHIP · SHIELDS"), el("span", { class: "hud-c" }, upper(sh.mode) || "")),
+      el("div", { class: "hud-l row", style: "justify-content:space-between" }, el("span", {}, s.vehicle ? [el("span", smAttr("ship"), upper(s.vehicle)), " · SHIELDS"] : "NO SHIP · SHIELDS"), el("span", { class: "hud-c" }, upper(sh.mode) || "")),
       hudRing(faces.map((f) => ({ v: f, label: f == null ? "—" : String(Math.round(f * 100)), warn: f != null && f < 0.35 })),
         `Shields ${faces.map((f) => (f == null ? "unknown" : Math.round(f * 100))).join(", ")}; hull ${hudPct(sh.hull)}`,
         (svg, cx, cy) => {
@@ -160,7 +164,7 @@ function dashHud() {
       el("div", { class: "row hud-bars" }, hudBar("H₂", sh.hydrogen, hudPct(sh.hydrogen), "warn"), hudBar("QT FUEL", sh.quantum_fuel, hudPct(sh.quantum_fuel), "qt"),
         hudBar("SPEED", sh.speed == null ? 0 : sh.speed / 1200, sh.speed == null ? "—" : String(Math.round(sh.speed)), "cy")));
     right = [hudWallet(s, p.net),
-      hudCard("SESSION", hudRow("PLAYED", upper(p.dur(p.hours))), hudRow("EARNED / HR", p.perHour == null ? null : (p.perHour >= 0 ? "+" : "−") + upper(p.short(Math.abs(p.perHour)))), hudRow("PLACES", p.se.places ? String(p.se.places.length) : null)),
+      hudCard("SESSION", hudRow("PLAYED", upper(p.dur(p.hours))), hudRow("EARNED / HR", p.perHour == null ? null : (p.perHour >= 0 ? "+" : "−") + upper(p.short(Math.abs(p.perHour))), "", "money"), hudRow("PLACES", p.se.places ? String(p.se.places.length) : null)),
       hudCombat(p.k, p.d)];
   } else {
     const gear = S.state.gear || [], by = Object.fromEntries(gear.map((g) => [g.slot, g]));
@@ -169,8 +173,8 @@ function dashHud() {
     const v = s.vitals || {}, env = s.environment || {};
     const pc = (o) => (o && o.max ? o.current / o.max : null);
     top = el("div", { class: "hud-top foot" },
-      el("span", { class: "hud-l" }, "ON FOOT"), el("span", { class: "hud-b sm" }, place ? upper(place) : "WAITING…"),
-      loc.length > 1 ? el("span", { class: "hud-m dim" }, upper(loc.slice(0, -1).join(" › "))) : null, el("span", { class: "grow" }),
+      el("span", { class: "hud-l" }, "ON FOOT"), el("span", { class: "hud-b sm", ...(place ? smAttr("location") : {}) }, place ? upper(place) : "WAITING…"),
+      loc.length > 1 && !smHid("location") ? el("span", { class: "hud-m dim" }, upper(loc.slice(0, -1).join(" › "))) : null, el("span", { class: "grow" }),
       s.armistice != null ? el("span", { class: "hud-chip" + (s.armistice ? "" : " warn") }, s.armistice ? "ARMISTICE" : "WEAPONS FREE") : null,
       helmetTxt ? el("span", { class: "hud-chip" + (helmet === "head" ? "" : " warn") }, "HELMET " + helmetTxt) : null);
     left = [
@@ -178,7 +182,7 @@ function dashHud() {
         ["Helmet", "Core", "Arms", "Legs", "Backpack"].map((k) => hudRow(upper(k), nm(k) ? upper(nm(k)) + (k === "Helmet" && helmet === "hip" ? " · ON HIP" : "") : k === "Helmet" && helmet === "hip" ? "ON HIP" : "NONE", nm(k) && !(k === "Helmet" && helmet === "hip") ? "" : "warn"))),
       hudCard("AMMO & KIT", ["Weapon", "Magazines", "Utility"].flatMap((k) => (by[k]?.items || []).slice(0, 3).map((it) => hudRow(upper(it.name), it.count ? String(it.count) : upper(k))))
         .concat(gear.length ? [] : [el("div", { class: "hud-m dim" }, "SHOWS UP WHEN YOUR CHARACTER LOADS IN")])),
-      hudCard("STATUS", hudRow("CRIMESTAT", cs == null ? null : cs ? String(cs) : "CLEAN", cs ? "warn" : ""), hudRow("JURISDICTION", upper(s.jurisdiction)),
+      hudCard("STATUS", hudRow("CRIMESTAT", cs == null ? null : cs ? String(cs) : "CLEAN", cs ? "warn" : ""), hudRow("JURISDICTION", upper(s.jurisdiction), "", "location"),
         hudRow("AIR", env.breathableAtmosphere == null ? null : env.breathableAtmosphere ? "BREATHABLE" : "NOT BREATHABLE", env.breathableAtmosphere === false ? "warn" : ""),
         hudRow("OUTSIDE", typeof env.externalTemperature === "number" ? `${Math.round(env.externalTemperature)} °C` : null)),
     ];
@@ -188,14 +192,14 @@ function dashHud() {
       parts.map(([l, x]) => `${l} ${x == null ? "unknown" : Math.round(x * 100)}`).join(", "));
     const pic = core ? picEl(core.image, core.name, "hud-pic", bodyOutline()) : el("div", { class: "hud-pic" }, bodyOutline());
     mid = el("section", { class: "hud-card hud-mid" },
-      el("div", { class: "hud-l row", style: "justify-content:space-between" }, el("span", {}, `${upper(s.player_name || S.state.handle || "PILOT")} · VITALS`),
+      el("div", { class: "hud-l row", style: "justify-content:space-between" }, el("span", {}, s.player_name || S.state.handle ? [el("span", smAttr("handle"), upper(s.player_name || S.state.handle)), " · VITALS"] : "PILOT · VITALS"),
         typeof v.bodyTemperature?.current === "number" ? el("span", { class: "hud-c" }, `BODY ${v.bodyTemperature.current.toFixed(1)} °C`) : null),
       el("div", { class: "hud-ringbox" }, ring, pic),
       core ? el("div", { class: "hud-m", style: "text-align:center" }, upper(core.name)) : null,
       el("div", { class: "row hud-bars" }, hudBar("HEART", typeof v.heartRate === "number" ? v.heartRate / 180 : 0, typeof v.heartRate === "number" ? `${Math.round(v.heartRate)} BPM` : "—", "cy"),
         hudBar("HEALTH", pc(v.health), hudPct(pc(v.health))), hudBar("O₂", pc(v.oxygen), hudPct(pc(v.oxygen)), "cy")));
     right = [hudWallet(s, p.net),
-      hudCard("YOUR SHIP", el("div", { class: "hud-t" }, s.vehicle ? upper(s.vehicle) : "NONE RIGHT NOW"), sh.hull != null ? hudRow("HULL", hudPct(sh.hull)) : null),
+      hudCard("YOUR SHIP", el("div", { class: "hud-t", ...(s.vehicle ? smAttr("ship") : {}) }, s.vehicle ? upper(s.vehicle) : "NONE RIGHT NOW"), sh.hull != null ? hudRow("HULL", hudPct(sh.hull)) : null),
       hudCombat(p.k, p.d)];
   }
   const stage = el("div", { class: "hud-stage" + (flick ? " hud-flick" : "") }, top,
@@ -232,7 +236,7 @@ function wQuantum(s) {
   const mmss = (t) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, "0")}`;
   return el("div", { class: "now-sec" }, el("div", { class: "now-h" }, "Quantum"),
     live ? el("div", { class: "mono", style: "color:#c58bf2;font-size:calc(26px * var(--ts, 1));font-weight:700" }, q.eta_s > 0 ? mmss(q.eta_s) : q.state) : el("div", { class: "faint" }, s.qt_destination ? "Route set" : "Not in quantum"),
-    q?.destination || s.qt_destination ? el("div", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, "To " + (q?.destination || s.qt_destination)) : null);
+    q?.destination || s.qt_destination ? el("div", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, "To ", el("span", smAttr("quantum"), q?.destination || s.qt_destination)) : null);
 }
 function wRefinery() {
   const now = Date.now() / 1000;

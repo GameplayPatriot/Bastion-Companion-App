@@ -211,7 +211,7 @@ function ckPageStatic(head, tag, body) {
 function ckMfdPage(t) {
   const m = t.mfd, s = () => ckSnap();
   switch (m.page) {
-    case "ship": return ckPageStatic(() => ["SHIP · " + (s().vehicle || "NOT IN A SHIP").toUpperCase(), s().ship?.mode || ""], "", () => {
+    case "ship": return ckPageStatic(() => ["SHIP · " + (s().vehicle ? smT("ship", s().vehicle) : "NOT IN A SHIP").toUpperCase(), s().ship?.mode || ""], "", () => {
       const sh = s().ship || {};
       if (!s().ship) return el("div", { class: "ckm-note" }, s().vehicle ? "Shields and hull need the game's telemetry" : "Sit in a ship to see it here");
       const faces = (sh.faces || []).map((f) => pct01(f));
@@ -264,11 +264,11 @@ function ckMfdPage(t) {
       return [el("div", { class: "ckm-big" }, net != null ? signed(net) : "—"), el("div", { class: "ckm-sub" }, "aUEC · ONLY ON YOUR SCREEN"),
         ckRows([["KILLS", String(x.kills)], ["DEATHS", String(x.deaths), x.deaths ? "amb" : ""], ["PLAYING FOR", x.mins != null ? fmtDur(x.mins) : null]])];
     });
-    case "where": return ckPageStatic(() => ["LOCATION", (ckSnap().location || [])[0]?.toUpperCase() || ""], "", () => {
+    case "where": return ckPageStatic(() => ["LOCATION", smT("location", (ckSnap().location || [])[0]?.toUpperCase() || "")], "", () => {
       const sn = s(), loc = sn.location || [];
       const h = (S.helmet || S.state?.helmet)?.at;
-      return [el("div", { class: "ckm-title" }, loc.length ? loc[loc.length - 1].toUpperCase() : "NOT KNOWN YET"), loc.length > 1 ? el("div", { class: "ckm-sub" }, loc.slice(1, -1).join(" › ").toUpperCase()) : null,
-        ckRows([["ARMISTICE ZONE", sn.armistice === true ? "YES" : sn.armistice === false ? "NO" : null, sn.armistice === false ? "amb" : ""], sn.jurisdiction ? ["JURISDICTION", sn.jurisdiction.toUpperCase()] : null,
+      return [el("div", { class: "ckm-title", ...(loc.length ? smA("location") : {}) }, loc.length ? loc[loc.length - 1].toUpperCase() : "NOT KNOWN YET"), loc.length > 1 ? el("div", { class: "ckm-sub", ...smA("location") }, loc.slice(1, -1).join(" › ").toUpperCase()) : null,
+        ckRows([["ARMISTICE ZONE", sn.armistice === true ? "YES" : sn.armistice === false ? "NO" : null, sn.armistice === false ? "amb" : ""], sn.jurisdiction ? ["JURISDICTION", smT("location", sn.jurisdiction).toUpperCase()] : null,
           sn.crime_stat ? ["CRIMESTAT", String(sn.crime_stat), "red"] : null, ["HELMET", h === "head" ? "ON" : h === "hip" ? "ON HIP" : h === "off" ? "NONE" : null, h && h !== "head" ? "amb" : ""]]),
         el("div", { class: "ckm-ft" }, el("span", {}, "ONLY ON YOUR SCREEN"))];
     });
@@ -344,7 +344,7 @@ function ckQtPage(t) {
       root.classList.toggle("moving", q.traveling);
       hd2.textContent = q.traveling ? "TRAVELING" : (q.state || "IDLE").toUpperCase();
       big.textContent = q.traveling && q.eta != null ? tvClock(q.eta) : q.state === "Aligning" || q.spool ? (q.spool != null ? Math.round(q.spool * 100) + "%" : "—") : "—";
-      sub.textContent = q.dest ? (q.traveling ? "TO " : "ROUTE · ") + q.dest.toUpperCase() : q.traveling ? "" : "NO ROUTE SET";
+      sub.textContent = q.dest ? (q.traveling ? "TO " : "ROUTE · ") + smT("quantum", q.dest).toUpperCase() : q.traveling ? "" : "NO ROUTE SET";
       idle.textContent = q.traveling ? "" : ckSnap().ship ? "Set a route and jump: the animation plays while you travel" : "Shows while you're in a ship (needs the game's telemetry)";
       stage.style.display = q.traveling ? "" : "none";
       ft1.textContent = q.left != null && q.traveling ? tvDist(q.left) + " LEFT" : q.fuel != null ? "QT FUEL" : "";
@@ -465,7 +465,7 @@ function ckSwitch(key, toShip) {
   const c = ckFile().cockpit;
   const style = ckStill() ? "off" : c.transition;
   const T = { crt: [450, 1050, 1100], slide: [500, 750, 900], quick: [180, 0, 250], off: [0, 0, 0] }[style] || [0, 0, 0];
-  CKV.title = toShip == null ? null : { foot: !toShip, kicker: toShip ? "ENTERING SEAT" : "LEAVING SEAT", head: toShip ? "PILOT SEAT" : "ON FOOT", sub: (toShip ? ckSnap().vehicle : (ckSnap().location || []).slice(-1)[0]) || "" };
+  CKV.title = toShip == null ? null : { foot: !toShip, kicker: toShip ? "ENTERING SEAT" : "LEAVING SEAT", head: toShip ? "PILOT SEAT" : "ON FOOT", sub: (toShip ? smT("ship", ckSnap().vehicle || "") : smT("location", (ckSnap().location || []).slice(-1)[0] || "")) || "" };
   if (style === "off" || !CKV.root) { c.current = key; ckSave(); CKV.dirty = true; render(); return; }
   clearTimeout(CKV.phaseT);
   CKV.style = style;
@@ -495,7 +495,7 @@ function ckPhase(p) {
 function ckPaintBar() {
   if (!CKV.bar) return;
   const c = ckFile().cockpit, sn = ckSnap(), key = ckCurrentKey();
-  const seat = sn.locomotion === "Seated" ? "IN A SEAT" + (sn.vehicle ? " · " + sn.vehicle.toUpperCase() : "") : sn.locomotion ? sn.locomotion.toUpperCase() : "SEAT NOT KNOWN";
+  const seat = sn.locomotion === "Seated" ? "IN A SEAT" + (sn.vehicle ? " · " + smT("ship", sn.vehicle).toUpperCase() : "") : sn.locomotion ? sn.locomotion.toUpperCase() : "SEAT NOT KNOWN";
   const keys = ["ship", ...Object.keys(c.layouts).filter((k) => k.startsWith("ship:")), "foot"];
   const shipHere = sn.vehicle && !c.layouts["ship:" + sn.vehicle];
   setKids(CKV.bar,
