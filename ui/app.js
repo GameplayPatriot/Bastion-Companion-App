@@ -6743,6 +6743,17 @@ function tourSteps() {
     { kind: "spot", page: "dashboard", target: "#touch-btn", title: "Touch screen and overlay",
       text: "The touch screen puts a dashboard or your own cockpit on a second display. The in-game overlay shows pop-ups over the game itself; turn it on in Settings when you're ready.",
       extra: () => el("button", { class: "small", style: "margin-top:10px", onclick: () => { endTour(true); goSettings("overlay"); } }, "Overlay settings") },
+    { kind: "modal", label: "While you fly", body: () => [
+      el("h2", { id: "tour-title" }, "While you fly"),
+      el("div", { class: "set-sub", style: "margin-bottom:8px" }, "A few things that sit over the game, so you don't have to tab out. None of them show until you open or set them up."),
+      el("div", { class: "tour-bullets" },
+        bullet("window", "Ring dock", "A slim bar of rings at the edge of your screen: quantum travel with its countdown, contracts, refinery jobs and search. Alt+Shift+P shows or hides it, also in game."),
+        bullet("mining", "RS scanning", "Draw a box once around the RS number on your scanner, and Bastion names the rock in scan mode: in the overlay, the dock, the touch screen or here. No scanning? The Codex has a calculator to type it in."),
+        bullet("sounds", "Music on the dock", "When Spotify or YouTube Music plays, a ring with the album cover joins the dock, with previous, play/pause and next.")),
+      el("div", { class: "row", style: "gap:8px;margin-top:12px" },
+        el("button", { class: "small", onclick: () => { endTour(true); goSettings("window"); } }, "Ring dock settings"),
+        el("button", { class: "small", onclick: () => { endTour(true); goSettings("mining"); } }, "Set up RS scanning")),
+    ] },
     { kind: "modal", label: "Done", body: () => {
       const nxt = (icon, title, sub, label, fn) => el("div", { class: "tour-next" }, setIcon(icon, 19),
         el("div", { class: "grow" }, el("b", {}, title), el("div", { class: "set-sub" }, sub)), el("button", { onclick: fn }, label));
@@ -6752,6 +6763,7 @@ function tourSteps() {
         el("div", { class: "tour-nexts" },
           nxt("overlay", "Pop-ups over the game", "Blueprints, ships lost, aUEC and more, while you play", "Turn on", () => { endTour(true); goSettings("overlay"); }),
           nxt("window", "Touch screen", "A dashboard or your own cockpit on a second display", "Set up", () => { endTour(true); openTouchEditor(); }),
+          nxt("mining", "RS scanning", "Name rocks from the scanner's RS number, set up once", "Set up", () => { endTour(true); goSettings("mining"); }),
           nxt("data", "Blueprint library", "Star the ones you want; see which contracts give them", "Open", () => { endTour(true); go("blueprints"); })),
         el("div", { class: "set-sub", style: "text-align:center;margin-top:10px" }, "Replay this tour any time from Settings › Help & diagnostics."),
       ];
