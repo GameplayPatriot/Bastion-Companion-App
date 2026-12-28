@@ -1,6 +1,9 @@
 {
   "0.4.4-beta.9": [
-    "Items the Star Citizen Wiki has no picture for can now get one from the Bastion team, shown everywhere that item appears"
+    "Items the Star Citizen Wiki has no picture for can now get one from the Bastion team, shown everywhere that item appears",
+    "Pick how your Dashboard looks in Settings › Appearance › Dashboard style, or with the Style switcher on the Dashboard. Classic stays the default",
+    "Cockpit HUD: a ship's display with your shield ring, hull and fuel in flight, and your vitals and gear on foot. It switches by itself when you sit down or get up, in Phosphor, Amber or Vector",
+    "Make your own: drag, resize, add and remove widgets, and keep several layouts (like Flying, Mining or Trading). Arrow keys move and resize them too"
   ],
   "0.4.4-beta.8": [
     "Add friend now tells you what happened: \"Request sent\" with the request under Waiting for them, \"friends now\" if they had already asked you, or why it didn't go through. On someone's profile the button turns into ✓ Request sent, or Accept friend request if they asked you first",

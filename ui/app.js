@@ -1308,8 +1308,9 @@ function dashboardUpdateCheck() {
   call("release_check").catch(() => {});
 }
 
-PAGES.dashboard = () => {
-  dashboardUpdateCheck();
+// The Dashboard's pieces, built fresh each time. Classic lays them out as it
+// always has; Make your own puts each one in a widget.
+function dashParts() {
   const s = S.state.snapshot || {};
   const tel = S.state.statuses?.telemetry;
   const net = S.state.session_net;
@@ -1442,51 +1443,65 @@ PAGES.dashboard = () => {
   const perHour = hours && hours >= 0.25 && net != null ? net / hours : null;
   const short = (n) => Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(1) + "M" : Math.abs(n) >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(Math.round(n));
 
+  const combat = el("div", { class: "card" },
+    el("h2", {}, "Combat · last 24h"),
+    el("div", { class: "row", style: "gap:26px;align-items:flex-end" }, stat("Kills", k, "pos"), stat("Deaths", d, "neg"), stat("K/D", d ? (k / d).toFixed(2) : k ? "∞" : "—"), chart),
+    bsCount ? el("div", { class: "sub", style: "margin-top:6px;font-size:calc(12px * var(--ts, 1))" }, `${bsCount} backspace${bsCount === 1 ? "" : "s"}${kdIncludesBackspace() ? " (counted as deaths)" : " (not counted)"}`) : null);
+  const session = el("div", { class: "card" },
+    el("div", { class: "row", style: "justify-content:space-between;align-items:baseline" },
+      el("h2", {}, started && !live ? "Last session" : "This session"),
+      live ? el("span", { class: "badge green", title: "Star Citizen is running" }, "Playing now") : null),
+    el("div", { class: "row", style: "gap:26px;flex-wrap:wrap" },
+      stat("Played", dur(hours)), stat("Places", se.places ? se.places.length : "—"),
+      telePaused() ? stat("Earned / hr", "Paused", "faint") : stat("Earned / hr", perHour == null ? "—" : (perHour >= 0 ? "+" : "−") + short(Math.abs(perHour)), perHour == null ? "" : cls(perHour)),
+      el("button", { class: "stat stat-btn", title: "Your total play time", onclick: () => openPlayTime() },
+        el("span", { class: "label" }, "All time"), el("span", { class: "value", title: S.state.play_estimated ? "Includes your estimate of time before the saved game logs" : "" }, S.state.play_total_minutes ? (S.state.play_estimated ? "~" : "") + fmtMins(S.state.play_total_minutes, true) : "—"))),
+    started ? el("div", { class: "sub", style: "margin-top:6px;font-size:calc(12px * var(--ts, 1))" },
+      live ? `Since ${when(se.started_at)}` : `${when(se.started_at)} to ${when(se.last_at || se.started_at)}`,
+      se.places && se.places.length ? el("span", { title: se.places.join(", ") }, " · " + se.places.slice(-3).join(" · ")) : null)
+      : el("div", { class: "sub", style: "margin-top:6px;font-size:calc(12px * var(--ts, 1))" }, "Starts when Star Citizen does."));
+  const txs = el("div", { class: "card flush" },
+    el("h2", {}, "Recent transactions"),
+    S.txs.length
+      ? el("div", { class: "dash-tx" }, S.txs.slice(-8).reverse().map((t) => {
+          const placeName = (t.location || "").split("›").pop().trim();
+          return el("div", { class: "dash-tx-row", title: [t.location, t.note].filter(Boolean).join(" · ") },
+            el("span", { class: "mono faint" }, when(t.at)),
+            el("span", { class: "ell" }, t.note || placeName || el("span", { class: "faint" }, "Unknown place"),
+              t.note && placeName ? el("small", { class: "faint" }, " · " + placeName) : null),
+            el("span", { class: "mono " + cls(t.delta) }, signed(t.delta)));
+        }), el("button", { class: "small ghost", style: "margin:8px 18px 14px", onclick: () => go("transactions") }, "All transactions →"))
+      : el("div", { class: "empty" }, "Balance changes will show up here."));
+  const feed = el("div", { class: "card flush" },
+    el("h2", {}, "Kill feed"),
+    S.kills.length
+      ? el("div", { class: "feed" }, S.kills.slice().sort(byNewest).slice(0, 8).map(killItem))
+      : el("div", { class: "empty" }, "No kills or deaths yet."));
+  const contract = telePaused() && s.contract?.source !== "gamelog" ? null : contractSec(s.contract);
+  const vit = telePaused() ? el("div", { class: "now-sec paused" }, el("div", { class: "now-h" }, "Vitals"), pausedNote()) : vitals;
+  const welcome = el("div", { class: "row", style: "justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap" },
+    el("h1", { style: "margin:0" }, s.player_name || S.state.handle ? `Welcome back, ${s.player_name || S.state.handle}` : "Dashboard"),
+    el("div", { class: "row", style: "gap:12px" }, S.state.org_name ? el("span", { class: "faint" }, S.state.org_name) : null, dashStylePick()));
+  return { s, se, k, d, hours, live, net, perHour, short, dur, banners: [releaseBanner() || updateBanner(), banner, checkinNote()],
+    where, contract, wallet, ship, crime: telePaused() ? null : crimeSec(s), vitals: vit, quick, combat, session, txs, feed, welcome,
+    gear: () => gearCard(S.state.gear) };
+}
+
+PAGES.dashboard = () => {
+  dashboardUpdateCheck();
+  const style = dashStyle();
+  if (style === "hud") return dashHud();
+  if (style === "widgets") return dashWidgets();
+  const p = dashParts();
   return el("div", {},
-    releaseBanner() || updateBanner(), banner, checkinNote(),
+    ...p.banners,
     el("div", { class: "dash" },
-      el("aside", { class: "dash-now" }, where, telePaused() && s.contract?.source !== "gamelog" ? null : contractSec(s.contract), wallet, ship, telePaused() ? null : crimeSec(s), telePaused() ? el("div", { class: "now-sec paused" }, el("div", { class: "now-h" }, "Vitals"), pausedNote()) : vitals),
+      el("aside", { class: "dash-now" }, p.where, p.contract, p.wallet, p.ship, p.crime, p.vitals),
       el("div", { class: "dash-main" },
-        el("div", { class: "row", style: "justify-content:space-between;align-items:baseline" },
-          el("h1", { style: "margin:0" }, s.player_name || S.state.handle ? `Welcome back, ${s.player_name || S.state.handle}` : "Dashboard"),
-          S.state.org_name ? el("span", { class: "faint" }, S.state.org_name) : null),
-        quick,
-        el("div", { class: "grid", style: "grid-template-columns:1fr 1fr" },
-          el("div", { class: "card" },
-            el("h2", {}, "Combat · last 24h"),
-            el("div", { class: "row", style: "gap:26px;align-items:flex-end" }, stat("Kills", k, "pos"), stat("Deaths", d, "neg"), stat("K/D", d ? (k / d).toFixed(2) : k ? "∞" : "—"), chart),
-            bsCount ? el("div", { class: "sub", style: "margin-top:6px;font-size:calc(12px * var(--ts, 1))" }, `${bsCount} backspace${bsCount === 1 ? "" : "s"}${kdIncludesBackspace() ? " (counted as deaths)" : " (not counted)"}`) : null),
-          el("div", { class: "card" },
-            el("div", { class: "row", style: "justify-content:space-between;align-items:baseline" },
-              el("h2", {}, started && !live ? "Last session" : "This session"),
-              live ? el("span", { class: "badge green", title: "Star Citizen is running" }, "Playing now") : null),
-            el("div", { class: "row", style: "gap:26px" },
-              stat("Played", dur(hours)), stat("Places", se.places ? se.places.length : "—"),
-              telePaused() ? stat("Earned / hr", "Paused", "faint") : stat("Earned / hr", perHour == null ? "—" : (perHour >= 0 ? "+" : "−") + short(Math.abs(perHour)), perHour == null ? "" : cls(perHour)),
-              el("button", { class: "stat stat-btn", title: "Your total play time", onclick: () => openPlayTime() },
-                el("span", { class: "label" }, "All time"), el("span", { class: "value", title: S.state.play_estimated ? "Includes your estimate of time before the saved game logs" : "" }, S.state.play_total_minutes ? (S.state.play_estimated ? "~" : "") + fmtMins(S.state.play_total_minutes, true) : "—"))),
-            started ? el("div", { class: "sub", style: "margin-top:6px;font-size:calc(12px * var(--ts, 1))" },
-              live ? `Since ${when(se.started_at)}` : `${when(se.started_at)} to ${when(se.last_at || se.started_at)}`,
-              se.places && se.places.length ? el("span", { title: se.places.join(", ") }, " · " + se.places.slice(-3).join(" · ")) : null)
-              : el("div", { class: "sub", style: "margin-top:6px;font-size:calc(12px * var(--ts, 1))" }, "Starts when Star Citizen does.")),
-          el("div", { class: "card flush" },
-            el("h2", {}, "Recent transactions"),
-            S.txs.length
-              ? el("div", { class: "dash-tx" }, S.txs.slice(-8).reverse().map((t) => {
-                  const placeName = (t.location || "").split("›").pop().trim();
-                  return el("div", { class: "dash-tx-row", title: [t.location, t.note].filter(Boolean).join(" · ") },
-                    el("span", { class: "mono faint" }, when(t.at)),
-                    el("span", { class: "ell" }, t.note || placeName || el("span", { class: "faint" }, "Unknown place"),
-                      t.note && placeName ? el("small", { class: "faint" }, " · " + placeName) : null),
-                    el("span", { class: "mono " + cls(t.delta) }, signed(t.delta)));
-                }), el("button", { class: "small ghost", style: "margin:8px 18px 14px", onclick: () => go("transactions") }, "All transactions →"))
-              : el("div", { class: "empty" }, "Balance changes will show up here.")),
-          el("div", { class: "card flush" },
-            el("h2", {}, "Kill feed"),
-            S.kills.length
-              ? el("div", { class: "feed" }, S.kills.slice().sort(byNewest).slice(0, 8).map(killItem))
-              : el("div", { class: "empty" }, "No kills or deaths yet."))),
-        gearCard(S.state.gear))));
+        p.welcome,
+        p.quick,
+        el("div", { class: "grid", style: "grid-template-columns:1fr 1fr" }, p.combat, p.session, p.txs, p.feed),
+        p.gear())));
 };
 
 const SLOT_ICON = { Helmet: "⛑", Headwear: "◓", Eyewear: "◉", Core: "▣", Arms: "◫", Legs: "▥", Backpack: "▤", Undersuit: "◍", Weapon: "⌖", Utility: "✚", Magazines: "▮" };
@@ -7305,6 +7320,7 @@ function settingsView(s) {
               l === "auto" ? `${I.tr("Automatic")} (${I.names[I.lang]})` : I.names[l]))),
             "Spanish, German and French are machine-assisted translations. Game names (ships, places, ores) stay in English, like in the game"),
         ]) : null,
+        dashStyleGroup(),
         sgroup("Theme", [el("div", { class: "set-pad" }, el("div", { class: "theme-pick", role: "radiogroup", "aria-label": "Theme" },
           themeList().map((th) => el("button", { class: "theme-opt" + (th.id === cur ? " on" : ""), role: "radio", "aria-checked": String(th.id === cur),
             onclick: async () => { applyTheme(th.id); try { await call("set_theme", { theme: th.id }); } catch (e) { toast(String(e), "error"); } if (S.state) S.state.theme = th.id; render(); } },
