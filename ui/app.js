@@ -1504,6 +1504,37 @@ PAGES.dashboard = () => {
         p.gear())));
 };
 
+// Rename an item where it's shown: an input in place of its name. The new name
+// is kept on this PC for that item everywhere (gear, inventory, the HUD), and
+// export/import under Settings › Names & data shares it.
+function renameItemInline(nameEl, item, after) {
+  if (!item?.class || nameEl.querySelector("input")) return;
+  const old = [...nameEl.childNodes];
+  const input = el("input", { class: "inline", value: item.source === "guess" ? "" : item.name, placeholder: item.name, "aria-label": `New name for ${item.name}`, style: "width:100%" });
+  const hint = el("div", { class: "faint", style: "font-size:calc(11px * var(--ts, 1));margin-top:3px" }, "Enter to save · Esc to cancel",
+    item.source === "renamed" ? [" · ", el("a", { class: "link", onmousedown: (e) => { e.preventDefault(); save(null); } }, "reset to default")] : null);
+  let done = false;
+  const back = () => { if (done) return; done = true; nameEl.replaceChildren(...old); };
+  async function save(name) {
+    if (done) return;
+    done = true;
+    try { await call("rename_item", { class: item.class, name }); } catch (e) { toast(String(e), "error"); nameEl.replaceChildren(...old); return; }
+    // Same item elsewhere on screen: same name.
+    const fresh = name || null;
+    const each = (x) => { if (x && x.class === item.class) { if (fresh) { x.name = fresh; x.source = "renamed"; } } };
+    for (const p of S.inv?.inventories || []) (p.items || []).forEach(each);
+    for (const g of S.state?.gear || []) (g.items || []).forEach(each);
+    each(item);
+    if (!fresh) { toast("Back to its default name. It shows after the next refresh.", "good"); reloadAll?.().catch?.(() => {}); }
+    after?.();
+  }
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") save(input.value.trim() || null); if (e.key === "Escape") back(); });
+  input.addEventListener("blur", () => setTimeout(back, 150));
+  input.addEventListener("click", (e) => e.stopPropagation());
+  nameEl.replaceChildren(input, hint);
+  setTimeout(() => input.focus(), 0);
+}
+
 const SLOT_ICON = { Helmet: "⛑", Headwear: "◓", Eyewear: "◉", Core: "▣", Arms: "◫", Legs: "▥", Backpack: "▤", Undersuit: "◍", Weapon: "⌖", Utility: "✚", Magazines: "▮" };
 
 // Wiki pictures, fetched through the app (downloaded once, then from disk).
@@ -2228,7 +2259,7 @@ function inventoryView(inv) {
   } }, "−") : null;
   const itemCell = (it) => el("td", {}, el("div", { class: "inv-item" }, invThumb(it),
     el("div", { class: "grow", style: "min-width:0" },
-      el("div", { class: "inv-name" + (it.source === "guess" ? " guess-name" : "") }, it.name,
+      el("div", { class: "inv-name" + (it.source === "guess" ? " guess-name" : ""), ...(it.class ? { title: `Game name: ${it.class}\nDouble-click to rename`, ondblclick: (e) => renameItemInline(e.currentTarget, it, () => redraw()) } : {}) }, it.name,
         it.bought ? el("span", { class: "badge blue tiny", title: "Added from a purchase here. It may have gone straight into your hands; moving or equipping it confirms it." }, "bought here") : null),
       el("div", { class: "faint inv-maker" }, it.manual ? "Added by you" : it.manufacturer || ""))));
   const table = list.length ? el("div", { class: "card flush inv-table" }, el("table", {},
@@ -2281,6 +2312,14 @@ function inventoryView(inv) {
       adder = el("details", { class: "inv-add", open: S.ui.invAddOpen || null, ontoggle: (e) => { S.ui.invAddOpen = e.currentTarget.open; } },
         el("summary", {}, "+ Add by hand"),
         el("div", { class: "row", style: "flex-wrap:nowrap;margin-top:8px" }, name, qty, el("button", { class: "small primary", onclick: add }, "Add")));
+    }
+    if (pick.kind === "container" || pick.kind === "location") {
+      actions.push(el("button", { class: "small ghost", title: pick.kind === "container" ? "Take this container off the list, with what Bastion tracked in it" : "Take this storage off the list, with what Bastion tracked in it",
+        onclick: async () => {
+          if (!confirm(`Delete ${short(pick)} and the ${pick.tracked} item${pick.tracked === 1 ? "" : "s"} Bastion tracked in it? If it's one of yours it comes back the next time you move something into it.`)) return;
+          try { await call("inventory_delete", { key: pick.key }); toast("Deleted", "good"); } catch (e) { toast(String(e), "error"); }
+          S.ui.invPlace = null; go("inventory");
+        } }, "Delete"));
     }
     if (pick.kind === "lost") {
       actions.push(el("button", { class: "small", title: "You got your stuff back, or gave up on it", onclick: async () => { await call("dismiss_lost", { key: pick.key }); S.ui.invPlace = null; go("inventory"); } }, "Got it back / Gone"));
@@ -8431,10 +8470,11 @@ async function reloadAll() {
 // Star Citizen Wiki API: /api/blueprints (list) and /api/blueprints/{uuid}
 // (requirements, minimum quality, quality modifiers, unlocking missions).
 // ---------------------------------------------------------------------------
-const BP = { view: "library", lf: "all", groupBy: "set", lsel: null, quick: false, items: {}, mode: "craft", cat: "All", query: "", ownedOnly: false, sel: null, q: {}, details: {}, loading: {},
+const BP = { sub: "", view: "library", lf: "all", groupBy: "set", lsel: null, quick: false, items: {}, mode: "craft", cat: "All", query: "", ownedOnly: false, sel: null, q: {}, details: {}, loading: {},
   dtab: "owned", dQuery: "", dsel: null, dQty: {}, mQuery: "", mSel: null };
 // Category icons for the blueprint filter (simple line drawings, 24×24).
 const BP_ICONS = {
+  radar: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6-6"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
   all: '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
   weapon: '<path d="M2 10h13l2-2h5v4h-3l-1 1H9l-2 5H4l1.5-5H2z"/><path d="M11 13l-1 3"/>',
   pistol: '<path d="M3 7h15v4h-6l-1 2h-2l-1.5 6H4l1.5-8H3z"/><path d="M10 11v2"/>',
@@ -8464,7 +8504,9 @@ function bpIconKey(type, name) {
   if (/shield/.test(t)) return "shield";
   if (/cooler/.test(t)) return "cooler";
   if (/quantum|jump/.test(t)) return "quantum";
-  if (/mining|laser head|module|gadget/.test(t) && !/weapon/.test(t)) return "mining";
+  if (/radar|scanner/.test(t)) return "radar";
+  // Mining before weapons: ship mining lasers are typed as a kind of weapon.
+  if (/mining|laser head|gadget/.test(t) || (/module/.test(t) && !/weapon/.test(t))) return "mining";
   if (/container|ore pod|pod|box|crate/.test(t)) return "container";
   if (/missile|turret|ship ?weapon|vehicle ?weapon|gun|cannon|torpedo/.test(t)) return "shipweapon";
   if (/weapon|rifle|smg|shotgun|sniper|launcher|lmg|melee|knife|scope|optic|red dot|sight|attachment|suppressor|compensator/.test(t)) return "weapon";
@@ -8509,11 +8551,60 @@ function bpGroup(type, name) {
   if (k === "weapon" || k === "pistol") return "weapons";
   if (k === "tool") return "tools";
   if (k === "ammo") return "ammo";
-  if (k === "power" || k === "shield" || k === "cooler" || k === "quantum" || k === "shipweapon") return "ship";
+  if (k === "power" || k === "shield" || k === "cooler" || k === "quantum" || k === "shipweapon" || k === "radar") return "ship";
   if (k === "medical") return "food";
   if (k === "container") return "cargo";
   if (k === "mining") return "mining";
   return "misc";
+}
+// Within a tab: what kind of thing it is (Primary, Side arms, Attachments…),
+// for the second row of filters. Goes by the Wiki's type and size, then the name.
+function bpSub(b) {
+  const g = bpGroup(b.type, b.name), code = String(b.type_code || "").toLowerCase(), sub = String(b.sub_type || "").toLowerCase();
+  const t = (String(b.type || "") + " " + code).toLowerCase(), n = String(b.name || "").toLowerCase(), both = t + " " + n;
+  if (g === "weapons") {
+    if (/attachment/.test(t) || /scope|optic|sight|compensator|suppressor|flash hider|barrel|underbarrel|laser pointer|flashlight|stabili[sz]er/.test(n)) return "Attachments";
+    if (/melee|knife|blade/.test(both)) return "Melee";
+    if (sub === "small" || /pistol|sidearm|side arm/.test(both)) return "Side arms";
+    if (/grenade|throwable/.test(both)) return "Throwables";
+    return "Primary";
+  }
+  if (g === "armor") {
+    if (/helmet/.test(both)) return "Helmets";
+    if (/backpack/.test(both)) return "Backpacks";
+    if (/torso|core/.test(both)) return "Cores";
+    if (/arms/.test(both)) return "Arms";
+    if (/legs/.test(both)) return "Legs";
+    if (/undersuit/.test(both)) return "Undersuits";
+    return "Other";
+  }
+  if (g === "ship") {
+    const k = bpIconKey(b.type, b.name);
+    return { shipweapon: "Weapons", shield: "Shields", power: "Power plants", cooler: "Coolers", quantum: "Quantum drives", radar: "Radars" }[k] || b.type || "Other";
+  }
+  if (g === "mining") {
+    if (/gadget/.test(both)) return "Gadgets";
+    if (/module|modifier/.test(both)) return "Modules";
+    if (/multitool|multi-tool|hand|fps|personal/.test(both)) return "Hand mining";
+    if (/laser|head|weaponmining|mining laser/.test(both)) return "Ship lasers";
+    return b.type || "Other";
+  }
+  return b.type || "Other";
+}
+const bpInSub = (b) => !BP.sub || BP.cat === "All" || bpSub(b) === BP.sub;
+// The second row: All and each kind in this tab, with how many there are.
+function bpSubChips(list, redraw) {
+  if (BP.cat === "All") return null;
+  const counts = new Map();
+  for (const b of list) if (bpGroup(b.type, b.name) === BP.cat) { const s = bpSub(b); counts.set(s, (counts.get(s) || 0) + 1); }
+  if (counts.size < 2) return null;
+  const ORDER = ["Primary", "Side arms", "Attachments", "Melee", "Throwables", "Helmets", "Cores", "Arms", "Legs", "Backpacks", "Undersuits", "Weapons", "Shields", "Power plants", "Coolers", "Quantum drives", "Radars", "Ship lasers", "Modules", "Gadgets", "Hand mining"];
+  const keys = [...counts.keys()].sort((a, b) => ((ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99)) || (a === "Other") - (b === "Other") || a.localeCompare(b));
+  if (BP.sub && !counts.has(BP.sub)) BP.sub = "";
+  const chip = (k, label, n) => el("button", { class: "fab-chip" + (BP.sub === k ? " on" : ""), "aria-pressed": String(BP.sub === k), onclick: () => { BP.sub = k; redraw(); } },
+    label, el("span", { class: "faint", style: "margin-left:6px" }, String(n)));
+  return el("div", { class: "bpl-subs", role: "group", "aria-label": "Filter this tab" },
+    chip("", "All", [...counts.values()].reduce((a, b) => a + b, 0)), keys.map((k) => chip(k, k, counts.get(k))));
 }
 function bpTabIcon(key) {
   const s = document.createElement("span");
@@ -8968,13 +9059,14 @@ PAGES.blueprints = () => {
     const groupLabel = (k) => (BP_GROUPS.find((g) => g.key === k) || {}).label || "";
     const drawChips = () => setKids(chips,
       BP_GROUPS.map((g) => el("button", { class: "fab-icon fab-tab" + (BP.cat === g.key ? " on" : "") + (countOf(g.key) ? "" : " empty"), title: `${g.label}${countOf(g.key) ? "" : " (none yet)"}${BP.cat === g.key ? ". Click again to show all" : ""}`, "aria-label": g.label,
-        "aria-pressed": String(BP.cat === g.key), onclick: () => { BP.cat = BP.cat === g.key ? "All" : g.key; drawChips(); drawList(); } }, bpTabIcon(g.key))),
+        "aria-pressed": String(BP.cat === g.key), onclick: () => { BP.cat = BP.cat === g.key ? "All" : g.key; BP.sub = ""; drawChips(); drawList(); } }, bpTabIcon(g.key))),
       el("button", { class: "fab-icon good push" + (BP.ownedOnly ? " on" : ""), role: "switch", "aria-checked": String(BP.ownedOnly), "aria-label": "Owned only",
         title: BP.ownedOnly ? "Showing owned blueprints only" : "Show owned blueprints only", onclick: () => { BP.ownedOnly = !BP.ownedOnly; drawChips(); drawList(); } }, bpIcon("owned")),
-      el("span", { class: "fab-cat faint" }, BP.cat === "All" ? "ALL BLUEPRINTS" : groupLabel(BP.cat).toUpperCase(), BP.ownedOnly ? " · OWNED ONLY" : ""));
+      el("span", { class: "fab-cat faint" }, BP.cat === "All" ? "ALL BLUEPRINTS" : groupLabel(BP.cat).toUpperCase(), BP.ownedOnly ? " · OWNED ONLY" : ""),
+      bpSubChips(list, () => { drawChips(); drawList(); }));
     function drawList() {
       const words = BP.query.toLowerCase().split(/\s+/).filter(Boolean);
-      const hits = list.filter((b) => (BP.cat === "All" || bpGroup(b.type, b.name) === BP.cat) && (!BP.ownedOnly || owned(b)) &&
+      const hits = list.filter((b) => (BP.cat === "All" || bpGroup(b.type, b.name) === BP.cat) && bpInSub(b) && (!BP.ownedOnly || owned(b)) &&
         words.every((w) => (b.name + " " + (b.type || "") + " " + (b.ingredients || []).map((i) => i.name).join(" ")).toLowerCase().includes(w)));
       const shown = hits.slice(0, 300);
       setKids(listBox, shown.length ? shown.map((b) => el("button", { class: "fab-row" + (b.uuid === BP.sel ? " sel" : "") + (owned(b) ? "" : " dim"), onclick: () => { BP.sel = b.uuid; draw(); } },
@@ -9200,6 +9292,7 @@ PAGES.blueprints = () => {
     const setOf = new Map();
     for (const s of sets.values()) for (const b of s.items) setOf.set(b.uuid, s);
     const inCat = (b) => BP.cat === "All" || bpGroup(b.type, b.name) === BP.cat;
+    const inView = (b) => inCat(b) && bpInSub(b);
     const FILTERS = [["all", "Everything"], ["owned", "Owned"], ["missing", "Missing"], ["wanted", "Wanted"], ["craft", "Can craft now"]];
     const passes = (b) => BP.lf === "all" || (BP.lf === "owned" ? b.owned : BP.lf === "missing" ? !b.owned : BP.lf === "wanted" ? b.wanted : bpCanCraft(b));
     const words = () => BP.query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -9212,7 +9305,7 @@ PAGES.blueprints = () => {
         const own = items.filter((b) => b.owned).length;
         const on = BP.cat === g.key;
         return el("button", { class: "bpl-tab" + (on ? " on" : "") + (items.length ? "" : " empty"), "aria-pressed": String(on), "aria-label": `${g.label}, ${own} of ${items.length} owned`,
-          title: `${g.label}: ${own} of ${items.length} owned`, onclick: () => { BP.cat = g.key; BP.lsel = null; draw(); } },
+          title: `${g.label}: ${own} of ${items.length} owned`, onclick: () => { BP.cat = g.key; BP.sub = ""; BP.lsel = null; draw(); } },
           g.key === "All" ? bpIcon("all", 20) : bpTabIcon(g.key), el("span", { class: "bpl-tab-l" }, g.label),
           el("span", { class: "bpl-tab-bar", "aria-hidden": "true" }, el("span", { style: `width:${items.length ? Math.round((own / items.length) * 100) : 0}%` })));
       }));
@@ -9277,7 +9370,7 @@ PAGES.blueprints = () => {
         kids.push(head(`All blueprints · ${list.length}`, el("span", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, `${list.filter((b) => b.owned).length} owned`)));
         kids.push(list.length ? pagedCards(list.slice().sort((a, b) => a.name.localeCompare(b.name))) : el("div", { class: "bpl-empty" }, data.running ? "Downloading blueprints…" : "No blueprints yet. Press Refresh."));
       } else {
-        const hits = list.filter((b) => inCat(b) && passes(b) && matches(b));
+        const hits = list.filter((b) => inView(b) && passes(b) && matches(b));
         const bySet = BP.groupBy === "set" && (BP.cat === "armor" || BP.cat === "clothing");
         if (BP.cat !== "All") {
           const all = list.filter(inCat), own = all.filter((b) => b.owned).length;
@@ -9288,6 +9381,7 @@ PAGES.blueprints = () => {
             el("span", { class: "grow" }),
             BP.cat === "armor" || BP.cat === "clothing" ? el("label", { class: "row muted", style: "gap:6px;font-size:calc(13px * var(--ts, 1))" }, "Group by",
               el("select", { onchange: (e) => { BP.groupBy = e.target.value; drawGrid(); } }, [["set", "Set"], ["none", "Nothing"]].map(([v, l]) => el("option", { value: v, selected: BP.groupBy === v }, l)))) : null));
+          kids.splice(1, 0, bpSubChips(list, () => drawGrid()));
         }
         if (!hits.length) kids.push(el("div", { class: "bpl-empty" }, list.length ? "No blueprints match." : data.running ? "Downloading blueprints…" : "No blueprints yet. Press Refresh."));
         else if (bySet) {

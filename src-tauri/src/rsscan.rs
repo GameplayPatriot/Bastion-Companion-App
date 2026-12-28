@@ -117,15 +117,106 @@ fn prepare(w: u32, h: u32, bgra: &[u8]) -> (u32, u32, Vec<u8>) {
     (nw, nh, out)
 }
 
+/// The HUD's signature number is small, coloured text on a dark, busy
+/// background, which Windows' text recognition often can't read as it is.
+/// Cleaner copies to try, best first: the brightest colour of each pixel
+/// (the digits are the bright part), contrast stretched, dark on light,
+/// enlarged smoothly to about 120 pixels tall with a white margin; the same
+/// as pure black and white; and the plain 3× copy.
+fn variants(w: u32, h: u32, bgra: &[u8]) -> Vec<(u32, u32, Vec<u8>)> {
+    if w == 0 || h == 0 || bgra.len() < (w * h * 4) as usize {
+        return vec![];
+    }
+    let bright: Vec<u8> = bgra.chunks_exact(4).take((w * h) as usize).map(|p| p[0].max(p[1]).max(p[2])).collect();
+    // Stretch between the darkest and brightest 5%.
+    let mut sorted = bright.clone();
+    sorted.sort_unstable();
+    let lo = sorted[sorted.len() * 5 / 100] as f32;
+    let hi = (sorted[(sorted.len() * 95 / 100).min(sorted.len() - 1)] as f32).max(lo + 1.0);
+    let stretched: Vec<u8> = bright.iter().map(|&v| (((v as f32 - lo) / (hi - lo)).clamp(0.0, 1.0) * 255.0) as u8).collect();
+    let dark_on_light: Vec<u8> = stretched.iter().map(|v| 255 - v).collect();
+    let cut = otsu(&stretched);
+    let bw: Vec<u8> = stretched.iter().map(|&v| if v > cut { 0 } else { 255 }).collect();
+    let k = ((120.0 / h as f32).ceil() as u32).clamp(3, 8);
+    let mut out = vec![big(w, h, &dark_on_light, k), big(w, h, &bw, k)];
+    out.push(prepare(w, h, bgra));
+    out
+}
+
+/// The grey level that best splits text from background (Otsu's method).
+fn otsu(px: &[u8]) -> u8 {
+    let mut hist = [0u32; 256];
+    for &v in px {
+        hist[v as usize] += 1;
+    }
+    let total = px.len() as f64;
+    let sum: f64 = hist.iter().enumerate().map(|(i, &c)| i as f64 * c as f64).sum();
+    let (mut sum_b, mut w_b, mut best, mut cut) = (0.0, 0.0, 0.0, 127u8);
+    for (i, &c) in hist.iter().enumerate() {
+        w_b += c as f64;
+        if w_b == 0.0 {
+            continue;
+        }
+        let w_f = total - w_b;
+        if w_f == 0.0 {
+            break;
+        }
+        sum_b += i as f64 * c as f64;
+        let (m_b, m_f) = (sum_b / w_b, (sum - sum_b) / w_f);
+        let between = w_b * w_f * (m_b - m_f) * (m_b - m_f);
+        if between > best {
+            best = between;
+            cut = i as u8;
+        }
+    }
+    cut
+}
+
+/// A grey picture enlarged k times (smoothly) with a white margin, as BGRA.
+fn big(w: u32, h: u32, grey: &[u8], k: u32) -> (u32, u32, Vec<u8>) {
+    let pad = 16u32;
+    let (sw, sh) = (w * k, h * k);
+    let (nw, nh) = (sw + pad * 2, sh + pad * 2);
+    let mut out = vec![255u8; (nw * nh * 4) as usize];
+    let at = |x: i64, y: i64| grey[(y.clamp(0, h as i64 - 1) as u32 * w + x.clamp(0, w as i64 - 1) as u32) as usize] as f32;
+    for y in 0..sh {
+        let fy = (y as f32 + 0.5) / k as f32 - 0.5;
+        let (y0, ty) = (fy.floor() as i64, fy - fy.floor());
+        for x in 0..sw {
+            let fx = (x as f32 + 0.5) / k as f32 - 0.5;
+            let (x0, tx) = (fx.floor() as i64, fx - fx.floor());
+            let v = at(x0, y0) * (1.0 - tx) * (1.0 - ty) + at(x0 + 1, y0) * tx * (1.0 - ty) + at(x0, y0 + 1) * (1.0 - tx) * ty + at(x0 + 1, y0 + 1) * tx * ty;
+            let o = (((y + pad) * nw + x + pad) * 4) as usize;
+            let v = v.round().clamp(0.0, 255.0) as u8;
+            out[o] = v;
+            out[o + 1] = v;
+            out[o + 2] = v;
+        }
+    }
+    (nw, nh, out)
+}
+
+/// Read the frame: each cleaned-up copy in turn until one gives a number.
 #[cfg(windows)]
 fn read_pixels(w: u32, h: u32, bgra: &[u8]) -> Result<String, String> {
-    let (nw, nh, p) = prepare(w, h, bgra);
-    win::ocr(nw, nh, &p)
+    let mut last = Err("Nothing to read".to_string());
+    for (nw, nh, p) in variants(w, h, bgra) {
+        match win::ocr(nw, nh, &p) {
+            Ok(text) if pi_core::rs::digits(&text).is_some() => return Ok(text),
+            Ok(text) => last = Ok(text),
+            Err(e) => {
+                if last.is_err() {
+                    last = Err(e);
+                }
+            }
+        }
+    }
+    last
 }
 
 #[cfg(not(windows))]
 fn read_pixels(w: u32, h: u32, bgra: &[u8]) -> Result<String, String> {
-    let _ = prepare(w, h, bgra);
+    let _ = variants(w, h, bgra);
     Err("The scan window works on Windows only".into())
 }
 
@@ -319,5 +410,27 @@ mod tests {
         assert_eq!((w, h), (6, 3));
         assert_eq!(out[0], 0, "white text turns black");
         assert_eq!(out[3 * 4], 255, "black background turns white");
+    }
+
+    #[test]
+    fn cleaner_copies_are_big_dark_on_light_with_a_margin() {
+        // A 10×4 frame: dark brown background, one bright orange column of "text".
+        let (w, h) = (10u32, 4u32);
+        let mut px = Vec::new();
+        for _y in 0..h {
+            for x in 0..w {
+                if x == 5 { px.extend_from_slice(&[40, 160, 240, 255]) } else { px.extend_from_slice(&[10, 25, 40, 255]) }
+            }
+        }
+        let v = super::variants(w, h, &px);
+        assert_eq!(v.len(), 3);
+        let (nw, nh, img) = &v[0];
+        let k = 8; // 120 / 4 rounds up past 8
+        assert_eq!((*nw, *nh), (w * k + 32, h * k + 32));
+        assert_eq!(img[0], 255, "white margin");
+        let mid = |x: u32, y: u32| img[((y * nw + x) * 4) as usize];
+        assert!(mid(16 + 5 * k + k / 2, 16 + 2 * k) < 60, "bright text turns dark");
+        assert!(mid(16 + k / 2, 16 + 2 * k) > 200, "dark background turns light");
+        assert!(super::otsu(&[0, 0, 0, 255, 255]) < 255);
     }
 }

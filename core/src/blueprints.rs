@@ -309,6 +309,9 @@ pub fn compact(b: &Value) -> Option<Value> {
         "output_uuid": b.get("output_item_uuid").cloned().or_else(|| out.get("uuid").cloned()).unwrap_or(Value::Null),
         "class": b.get("output_class").cloned().or_else(|| out.get("class").cloned()).unwrap_or(Value::Null),
         "type": out.get("type_label").or_else(|| out.get("type")).cloned().unwrap_or(Value::Null),
+        // The Wiki's own type code and size ("WeaponPersonal", "Small"), for the filters inside each tab.
+        "type_code": out.get("type").cloned().unwrap_or(Value::Null),
+        "sub_type": out.get("sub_type").or_else(|| out.get("subtype")).cloned().unwrap_or(Value::Null),
         "grade": out.get("grade").cloned().unwrap_or(Value::Null),
         "craft_time_seconds": b.get("craft_time_seconds").cloned().unwrap_or(Value::Null),
         "craft_time_label": b.get("craft_time_label").cloned().unwrap_or(Value::Null),
@@ -401,6 +404,10 @@ impl Blueprints {
         let l = self.list.lock().unwrap();
         let age = chrono::Utc::now().timestamp() - l.fetched_at;
         if l.items.is_empty() || age > MAX_AGE {
+            return true;
+        }
+        // Saved by a Bastion from before the tab filters: no type codes yet.
+        if l.items.iter().any(|b| b.get("pending").is_none()) && !l.items.iter().any(|b| b.get("type_code").is_some()) {
             return true;
         }
         if wiki_behind(&wiki_version_of(&l.items), game_version) {
@@ -1055,7 +1062,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::new(dir.path()).unwrap();
         let old = |at: i64| ListFile { fetched_at: at, game_version: "4.10.201.48085".into(), items: vec![
-            json!({"uuid": "t", "name": "Testudo Core Earthshake", "game_version": "4.10.3-LIVE.13165946"}),
+            json!({"uuid": "t", "name": "Testudo Core Earthshake", "game_version": "4.10.3-LIVE.13165946", "type_code": "Char_Armor_Torso"}),
             json!({"uuid": "d", "name": "Demeco LMG Battery (100 cap)", "game_version": "4.10.3-LIVE.13165946"})]};
         store.save(LIST_FILE, &old(chrono::Utc::now().timestamp())).unwrap();
         let b = Blueprints::new(store.clone());
@@ -1084,6 +1091,13 @@ mod tests {
         let id = k2["uuid"].as_str().unwrap().to_string();
         b.set_owned(&id, false).unwrap();
         assert_eq!(b.list()["items"].as_array().unwrap().iter().find(|x| x["uuid"] == id.as_str()).unwrap()["owned"], false);
+        // A list saved before the tab filters (no type codes): download again once.
+        let mut pre = old(chrono::Utc::now().timestamp());
+        for i in pre.items.iter_mut() { i.as_object_mut().unwrap().remove("type_code"); }
+        let dir2 = tempfile::tempdir().unwrap();
+        let s2 = Store::new(dir2.path()).unwrap();
+        s2.save(LIST_FILE, &pre).unwrap();
+        assert!(Blueprints::new(s2).needs_refresh("4.10.201.48085"));
         // Behind and a day old: look again. Fresh: don't.
         assert!(!b.needs_refresh("5.0.0.13459838"));
         store.save(LIST_FILE, &old(chrono::Utc::now().timestamp() - 2 * 86400)).unwrap();

@@ -405,6 +405,12 @@ fn inventory_manual(engine: Eng, key: String, name: String, delta: i64) -> Res<(
     engine.inventory_manual(&key, &name, delta).map_err(err)
 }
 
+/// Delete a whole place on the Inventory page.
+#[tauri::command]
+fn inventory_delete(engine: Eng, key: String) -> Res<()> {
+    engine.inventory_delete(&key).map_err(err)
+}
+
 #[tauri::command]
 fn inventory_remove(engine: Eng, key: String, class: String) -> Res<()> {
     engine.inventory_remove(&key, &class).map_err(err)
@@ -1508,6 +1514,7 @@ pub fn run() {
             get_inventory,
             keybinds,
             inventory_manual,
+            inventory_delete,
             inventory_remove,
             set_home,
             dismiss_lost,

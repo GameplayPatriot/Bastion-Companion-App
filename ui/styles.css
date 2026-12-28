@@ -2834,3 +2834,5 @@ body.dk-see .dk-rb small { color: var(--dk-ink); text-shadow: 0 1px 2px #000, 0 
 .dw-add:hover { background: var(--panel-2); }
 .dw-plus { color: var(--blue); font-size: calc(12px * var(--ts, 1)); }
 .dw-link { cursor: pointer; }
+.bpl-subs { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 6px; }
+.fab-chips .bpl-subs { flex-basis: 100%; margin: 6px 0 0; }

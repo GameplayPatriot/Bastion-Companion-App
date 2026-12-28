@@ -462,6 +462,17 @@ pub struct Engine {
     rt: Mutex<Option<tokio::runtime::Handle>>,
 }
 
+/// The saved stashes, without loot containers older versions read in.
+fn load_stash(hist: &Store) -> crate::stash::Stash {
+    let mut st: crate::stash::Stash = hist.load(STASH);
+    let n = st.drop_loot();
+    if n > 0 {
+        crate::applog::info(&format!("Inventory: removed {n} loot container{}", if n == 1 { "" } else { "s" }));
+        let _ = hist.save(STASH, &st);
+    }
+    st
+}
+
 impl Engine {
     pub fn new(data_dir: impl Into<PathBuf>, sink: impl Fn(CoreEvent) + Send + Sync + 'static) -> Result<Arc<Self>> {
         let store = Store::new(data_dir)?;
@@ -538,7 +549,7 @@ impl Engine {
             catalog: Mutex::new(CatalogState::default()),
             blueprints: crate::blueprints::Blueprints::with_player(store.clone(), acct0.clone()),
             cargo: crate::cargo::Cargo::new(store.clone()),
-            stash: Mutex::new(hist.load(STASH)),
+            stash: Mutex::new(load_stash(&hist)),
             play: Mutex::new(hist.load(crate::playtime::FILE)),
             game_running: std::sync::atomic::AtomicBool::new(false),
             health: Mutex::new(std::collections::VecDeque::new()),
@@ -1105,6 +1116,18 @@ impl Engine {
         Ok(())
     }
 
+    /// Delete a whole place from the Inventory page (a container, a storage
+    /// or a lost-on-death record).
+    pub fn inventory_delete(&self, key: &str) -> Result<()> {
+        let mut st = self.stash.lock().unwrap();
+        if st.delete(key) {
+            self.hist().save(STASH, &*st)?;
+        }
+        drop(st);
+        self.emit(CoreEvent::InventoryChanged);
+        Ok(())
+    }
+
     pub fn inventory_remove(&self, key: &str, class: &str) -> Result<()> {
         let mut st = self.stash.lock().unwrap();
         st.remove_item(key, class);
@@ -1496,6 +1519,13 @@ impl Engine {
                     applog::info(&format!("Caught up on Game.log in {took:.1}s"));
                 }
                 if !on {
+                    // Loot boxes read before Bastion knew which containers were yours.
+                    {
+                        let mut st = self.stash.lock().unwrap();
+                        if st.drop_loot() > 0 {
+                            let _ = self.hist().save(STASH, &*st);
+                        }
+                    }
                     // One round of name lookups and one UI refresh for the whole backlog.
                     self.lookup_gear_names();
                     let classes: Vec<String> = self
@@ -3344,7 +3374,7 @@ impl Engine {
         let hist = history_store(&self.store, &self.channel(), alt.as_deref())?;
         *self.ledger.lock().unwrap() = hist.load(LEDGER);
         *self.kills.lock().unwrap() = hist.load(KILLS);
-        *self.stash.lock().unwrap() = hist.load(STASH);
+        *self.stash.lock().unwrap() = load_stash(&hist);
         *self.play.lock().unwrap() = hist.load(crate::playtime::FILE);
         *self.hist.write().unwrap() = hist;
         let acct = account_store(&self.store, alt.as_deref());
@@ -3427,7 +3457,7 @@ impl Engine {
         }
         *self.ledger.lock().unwrap() = new_hist.load(LEDGER);
         *self.kills.lock().unwrap() = new_hist.load(KILLS);
-        *self.stash.lock().unwrap() = new_hist.load(STASH);
+        *self.stash.lock().unwrap() = load_stash(&new_hist);
         self.record_session();
         *self.play.lock().unwrap() = new_hist.load(crate::playtime::FILE);
         *self.hist.write().unwrap() = new_hist;
@@ -5120,6 +5150,7 @@ mod death_tests {
         let lines = [
             LOGIN,
             "<2026-12-13T21:00:01.000Z> FileVersion: 4.10.201.48085",
+            "<2026-12-13T21:00:02.632Z> [Notice] <Inventory Token Flow> Requesting access token for User[GameplayPatriot, 204727352568] on Inventory[rrs_combat_heavy_backpack_05_01_01_976728617725, 976728617725] [Team_CoreGameplayFeatures][Inventory]",
             "<2026-12-13T21:02:00.000Z> [Notice] <Add Inventory Management Move> New Request[37] Player[GameplayPatriot] Type[Move] SourceInventory[204727352568:Location:2147648880] TargetInventory[976728617725:Container:0] ItemClass[rrs_specialist_heavy_helmet_05_01_01] StoredEntity[NULL] LocallyDetached[No] LocalAttached[NULL, ] PendingMoves[1, ] Caller[X] [Team_CoreGameplayFeatures][Inventory]",
             "<2026-12-13T21:02:00.500Z> [Notice] <Inventory Request Completed> Request[37] Player[GameplayPatriot] Result[succeed] Elapsed[0.5] PendingMoves[1] [Team_CoreGameplayFeatures][Inventory]",
         ];
