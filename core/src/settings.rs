@@ -107,7 +107,10 @@ pub struct Settings {
 pub const SPLASHES: [&str; 5] = ["shield", "boot", "checklist", "preflight", "off"];
 
 /// The themes Bastion has; anything else falls back to the default.
-pub const THEMES: [&str; 11] = ["default", "terminal", "teal", "industrial", "mfd", "holo", "watchtower", "violet", "crimson", "deepspace", "synthwave"];
+pub const THEMES: [&str; 12] = ["default", "terminal", "teal", "industrial", "mfd", "holo", "watchtower", "violet", "crimson", "deepspace", "synthwave", "gp"];
+/// Themes only the org admin can pick (and only the admin's copy shows):
+/// "gp", the GP logo's blue and yellow.
+pub const ADMIN_THEMES: [&str; 1] = ["gp"];
 
 /// The navigation styles; anything else falls back to the default (bottom tabs).
 pub const WIKELO_ALERTS: [&str; 3] = ["pickup", "ready", "land"];

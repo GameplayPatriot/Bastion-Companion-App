@@ -1,4 +1,9 @@
 {
+  "0.4.4-beta.6": [
+    "Telemetry connects faster: when Game.log shows the game starting, Bastion tries every second until the game answers, instead of every 10 seconds. A link that goes quiet because the game is gone now ends by itself, so Bastion reconnects instead of waiting",
+    "Beta updates now show this window: after Bastion updates itself, the next start shows what changed in that build. If you skipped a build or two, their notes are here too, folded under \"Also new since your last update\"",
+    "The welcome tour has a new \"While you fly\" stop for the ring dock, RS scanning and the music ring, and RS scanning is on its last page. Replay it from Settings › Help & diagnostics"
+  ],
   "0.4.4-beta.5": [
     "New on the ring dock: a media ring. When Spotify or YouTube Music is playing, a ring with the album cover joins the bar, filling as the song plays with the time underneath. Click it for the player: cover, song, artist and album, with previous, play/pause and next. It goes away when nothing is playing",
     "It uses Windows' own media controls (the same ones your keyboard's media keys use), so Bastion never touches the music app or the game. Choose Spotify & YouTube Music, Any player or Off in Settings › Window & touch screen › Ring dock, or in the dock's own settings. YouTube Music in a browser tab counts as the browser, so it needs Any player"
