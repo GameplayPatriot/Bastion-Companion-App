@@ -25,13 +25,14 @@ const DK_ICONS = {
   job: '<path d="M8 3h8v3H8zM6 5H5v16h14V5h-1M9 11h6M9 15h4"/>',
   ref: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/>',
   fuel: '<path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h14M15 9h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V8l-3-3"/>',
+  media: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
   scan: '<path d="M12 12l6-6M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5"/><circle cx="12" cy="12" r="1.2"/>',
   find: '<path d="M11 4a7 7 0 1 1 0 14a7 7 0 1 1 0-14M20 20l-4-4"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/>',
   gear: '<path d="M12 9a3 3 0 1 1 0 6a3 3 0 1 1 0-6M19 12l2-1-1-3-2 .3-1.5-1.5L17 5l-3-1-1 2h-2l-1-2-3 1 .5 2L6 8.5 4 8 3 11l2 1-2 1 1 3 2-.3 1.5 1.5L7 19l3 1 1-2h2l1 2 3-1-.5-2 1.5-1.5 2 .3 1-3z"/>',
 };
-const DK_NAMES = { scan: "RS scan", qt: "Quantum", job: "Contract", ref: "Refinery", fuel: "Fuel", find: "Search Bastion", bell: "Alerts", gear: "Dock settings" };
-const DK_COLORS = { scan: "#5fc8ff", qt: "#c58bf2", job: "#7fb0ff", ref: "#3ccf8e", fuel: "#f0b341", find: "var(--dk-ink)", bell: "var(--dk-mut)", gear: "var(--dk-mut)" };
+const DK_NAMES = { media: "Now playing", scan: "RS scan", qt: "Quantum", job: "Contract", ref: "Refinery", fuel: "Fuel", find: "Search Bastion", bell: "Alerts", gear: "Dock settings" };
+const DK_COLORS = { media: "#3ccf8e", scan: "#5fc8ff", qt: "#c58bf2", job: "#7fb0ff", ref: "#3ccf8e", fuel: "#f0b341", find: "var(--dk-ink)", bell: "var(--dk-mut)", gear: "var(--dk-mut)" };
 
 function dkIcon(k, size = 17) {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -80,6 +81,59 @@ function dkAlerts() {
   return out;
 }
 
+// Media ring: what Spotify or YouTube Music (or any player, by setting) is
+// playing, from Windows' media controls via the app ("dock-media" events).
+function dkMediaPos() {
+  const m = DK.media;
+  if (!m) return { pos: 0, len: 0 };
+  const pos = (m.pos_s || 0) + (m.playing ? (Date.now() - DK.mediaAt) / 1000 : 0);
+  return { pos: m.len_s ? Math.min(pos, m.len_s) : pos, len: m.len_s || 0 };
+}
+const dkMin = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+async function dkMedia(action) {
+  try {
+    await api.invoke("media_control", { action });
+    if (action === "play_pause" && DK.media) { const p = dkMediaPos(); DK.media = { ...DK.media, playing: !DK.media.playing, pos_s: p.pos }; DK.mediaAt = Date.now(); dkPaint(true); }
+  } catch (e) { console.warn(e); }
+}
+// The cover in the ring and in the player are kept and reused while the song is
+// the same: the bar redraws every second, and a new picture would flash (and
+// restart the ring's slow spin).
+function dkRingCover() {
+  const m = DK.media;
+  if (!DK.ringCover || DK.ringCover.dataset.src !== m.cover) {
+    DK.ringCover = el("span", { class: "dk-ri dk-ri-cover" }, el("img", { src: m.cover, alt: "" }));
+    DK.ringCover.dataset.src = m.cover;
+  }
+  DK.ringCover.classList.toggle("spin", !!m.playing);
+  return DK.ringCover;
+}
+function dkPanelCover() {
+  const m = DK.media;
+  if (!DK.panelCover || DK.panelCover.dataset.src !== m.cover) {
+    DK.panelCover = el("img", { class: "dk-cover", src: m.cover, alt: "" });
+    DK.panelCover.dataset.src = m.cover;
+  }
+  return DK.panelCover;
+}
+function dkMediaBody() {
+  const m = DK.media;
+  if (!m) return dkNone("Nothing is playing.");
+  const { pos, len } = dkMediaPos();
+  const btn = (label, action, svg, big) => el("button", { class: "dk-mbtn" + (big ? " big" : ""), "aria-label": label, onclick: () => dkMedia(action) }, svg);
+  const ico = (d) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("width", "18"); s.setAttribute("height", "18"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("fill", "currentColor"); s.setAttribute("aria-hidden", "true"); s.innerHTML = d; return s; };
+  return [
+    dkSec(el("div", { class: "dk-media" },
+      m.cover ? dkPanelCover() : el("span", { class: "dk-cover none" }, dkIcon("media", 26)),
+      el("div", { class: "dk-media-t" }, el("b", {}, m.title), m.artist ? el("span", {}, m.artist) : null, m.album ? el("small", {}, m.album) : null))),
+    len ? dkSec(dkBar(len ? (pos / len) * 100 : 0, "#3ccf8e"), el("div", { class: "dk-r mono", style: "font-size:calc(10.5px * var(--ts, 1))" }, el("span", {}, dkMin(pos)), el("span", {}, dkMin(len)))) : null,
+    dkSec(el("div", { class: "dk-mctl" },
+      btn("Previous track", "previous", ico('<path d="M6 5h2v14H6zM20 5v14L9 12z"/>')),
+      btn(m.playing ? "Pause" : "Play", "play_pause", ico(m.playing ? '<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/>' : '<path d="M7 4v16l13-8z"/>'), true),
+      btn("Next track", "next", ico('<path d="M16 5h2v14h-2zM4 5v14l11-7z"/>')))),
+  ];
+}
+
 // RS scanning: the Scan ring shows while you scan (in NAV or SCM) and while a
 // result is fresh. Results come from the scan window or from typing one here.
 function dkScanning() {
@@ -124,6 +178,7 @@ function dkRings() {
     { k: "job", show: !!(c && (c.total || c.title)), pct: c?.total ? Math.round(((c.done || 0) / c.total) * 100) : 0, hint: c?.total ? `${c.done || 0}/${c.total}` : "", label: c?.total ? `Contract, step ${c.done || 0} of ${c.total}` : "Contract" },
     { k: "ref", show: jobs.length > 0, pct: ready ? 100 : Math.round(jobs[0]?.pct || 0), hint: ready ? "READY" : jobs[0] ? fmtDur(jobs[0].left / 60) : "", label: ready ? `Refinery, ${ready} ready` : "Refinery" },
     { k: "fuel", show: h2 != null, pct: h2 || 0, hint: h2 != null ? `H₂ ${h2}` : "", label: h2 != null ? `Fuel, hydrogen ${h2}%` : "Fuel" },
+    (() => { const m = DK.media, p = dkMediaPos(); return { k: "media", show: !!m, pct: m && p.len ? Math.round((p.pos / p.len) * 100) : 0, hint: m ? (m.playing ? dkMin(p.pos) : "PAUSED") : "", label: m ? `${m.player || "Music"}: ${m.title}${m.artist ? " by " + m.artist : ""}. ${m.playing ? "Playing" : "Paused"}` : "Now playing" }; })(),
     { k: "find", show: true, pct: 0, hint: "", label: "Search Bastion" },
     { sep: true },
     { k: "bell", show: true, pct: 0, hint: "", badge: alerts.length || "", label: alerts.length ? `Alerts, ${alerts.length}` : "Alerts" },
@@ -190,6 +245,7 @@ function dkPanelBody(k) {
     return dkSec(el("div", { class: "dk-alerts" }, a.map((x) => el("div", { class: "dk-alert " + x.tone }, el("b", {}, x.title), x.sub ? el("span", {}, x.sub) : null))));
   }
   if (k === "scan") return dkScanBody();
+  if (k === "media") return dkMediaBody();
   if (k === "gear") return dkGearBody();
   if (k === "find") return dkSearchBody();
   return null;
@@ -216,6 +272,7 @@ function dkGearBody() {
   return [
     dkSec(pick("Edge", "edge", [["left", "Left"], ["right", "Right"], ["top", "Top"], ["bottom", "Bottom"]]),
       pick("Along it", "align", horiz ? [["start", "Left"], ["center", "Middle"], ["end", "Right"]] : [["start", "Top"], ["center", "Middle"], ["end", "Bottom"]])),
+    dkSec(pick("Media ring", "media", [["off", "Off"], ["music", "Music apps"], ["any", "Any player"]])),
     dkSec(tog("See-through bar", "see_through"), tog("Numbers under rings", "hints"), tog("Keep empty rings", "keep_empty"), tog("Open by itself", "auto_open")),
     dkSec(el("div", { class: "dk-r" }, el("span", {}, "Solid"),
       el("input", { type: "range", min: "30", max: "100", step: "5", value: String(d.opacity ?? 90), "aria-label": "How solid", class: "dk-range",
@@ -356,7 +413,8 @@ function dkRingButton(r, keepEmpty) {
   svg.setAttribute("width", "46"); svg.setAttribute("height", "46"); svg.setAttribute("viewBox", "0 0 46 46"); svg.setAttribute("aria-hidden", "true"); svg.setAttribute("class", "dk-rg");
   svg.innerHTML = `<circle class="dk-bgc" cx="23" cy="23" r="19" stroke-width="3"/>` +
     (r.pct > 0 && !empty ? `<circle cx="23" cy="23" r="19" fill="none" stroke="${DK_COLORS[r.k]}" stroke-width="3" stroke-dasharray="${(C * r.pct / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 23 23)" stroke-linecap="round"/>` : "");
-  const ic = el("span", { class: "dk-ri", style: `color:${DK_COLORS[r.k]}` }, dkIcon(r.k));
+  const ic = r.k === "media" && DK.media?.cover ? dkRingCover()
+    : el("span", { class: "dk-ri", style: `color:${DK_COLORS[r.k]}` }, dkIcon(r.k));
   return el("button", { class: "dk-rb" + (on ? " on" : "") + (empty && keepEmpty ? " empty" : ""), "aria-label": r.label, "aria-expanded": String(on), title: DK_NAMES[r.k], onclick: () => dkToggle(r.k) },
     svg, ic, r.hint && !empty ? el("small", {}, r.hint) : null, r.badge ? el("span", { class: "dk-badge" }, String(r.badge)) : null);
 }
@@ -400,7 +458,7 @@ function dkPaint(force) {
     if (cur && DK.panelFor === DK.open && (typing || DK.open === "find" || (DK.open === "scan" && !force) || (DK.open === "gear" && !force))) {
       panel = cur;
     } else {
-      const head = el("div", { class: "dk-ph" }, dkIcon(DK.open, 14), el("span", {}, DK_NAMES[DK.open].toUpperCase()), el("button", { class: "dk-x", "aria-label": "Close", onclick: () => dkToggle(DK.open) }, "✕"));
+      const head = el("div", { class: "dk-ph" }, dkIcon(DK.open, 14), el("span", {}, (DK.open === "media" && DK.media?.player ? `NOW PLAYING · ${DK.media.player}` : DK_NAMES[DK.open]).toUpperCase()), el("button", { class: "dk-x", "aria-label": "Close", onclick: () => dkToggle(DK.open) }, "✕"));
       if (cur && DK.panelFor === DK.open) {
         // Same section, new numbers (a quantum countdown ticks every second):
         // refill it in place. A new panel would replay its slide-in each time,
@@ -460,6 +518,12 @@ async function dockStart() {
     dkApplyLook();
     DK.lastSize = "";
     dkPaint(true);
+  });
+  await api.listen("dock-media", (e) => {
+    const m = e.payload || null;
+    DK.media = m && m.title ? m : null;
+    DK.mediaAt = Date.now();
+    dkPaint(false);
   });
   addEventListener("blur", () => { if (DK.typing) dkTyping(false); });
   DK.started = true;

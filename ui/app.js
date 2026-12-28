@@ -7729,6 +7729,8 @@ function dockSettingsGroup(s, commit) {
     srow("How solid", el("input", { type: "range", min: "30", max: "100", step: "5", value: String(d.opacity ?? 90), style: "width:200px", "aria-label": "How solid the ring dock is",
       onchange: (e) => { d.opacity = Number(e.target.value); commit("How solid the ring dock is"); } }), "The bar and the sections that open from it"),
     srow("Numbers under the rings", swD("hints", "Numbers under the rings", true)),
+    srow("Media ring", segD("media", [["off", "Off"], ["music", "Spotify & YouTube Music"], ["any", "Any player"]], "Media ring", "music"),
+      "Shows what's playing with the album cover, and play/pause, next and previous, using Windows' own media controls. YouTube Music in a browser tab counts as the browser, so it needs Any player"),
     srow("Keep empty rings", swD("keep_empty", "Keep empty rings", false), "Off: rings with nothing to show fold away (no contract, no refinery jobs, not in a ship)"),
     srow("Open by itself", swD("auto_open", "Open by itself", true), "Quantum opens when a jump starts, and alerts when something needs you; they fold back after 10 seconds"),
     srow("Keep it on top", swD("on_top", "Keep the ring dock on top", true)),

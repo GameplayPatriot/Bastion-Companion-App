@@ -209,9 +209,16 @@ const mockShare = { presence: true, fleet: true, stats: true };
     return result;
   };
   window.__mockScan = (v) => mockRsScan(v, "screen");
+  // The dock's media ring: ?media pretends a song is playing in Spotify.
+  if (mq.has("media")) setTimeout(() => {
+    const c = document.createElement("canvas"); c.width = c.height = 120; const g = c.getContext("2d");
+    const gr = g.createLinearGradient(0, 0, 120, 120); gr.addColorStop(0, "#ff6b7a"); gr.addColorStop(0.5, "#c58bf2"); gr.addColorStop(1, "#5fc8ff"); g.fillStyle = gr; g.fillRect(0, 0, 120, 120);
+    g.fillStyle = "#0b1424"; g.beginPath(); g.arc(60, 60, 30, 0, 7); g.fill();
+    emitNamed("dock-media", { player: "Spotify", title: "Song title", artist: "Artist name", album: "Album name", playing: true, pos_s: 92, len_s: 218, cover: c.toDataURL("image/png"), key: "demo" });
+  }, 1500);
   if (mq.has("scanning")) setTimeout(() => window.__mockScan(17080), 2500);
   const settings = { rs_scan: { read_screen: false, regions: {}, tolerance: 0, to_overlay: true, to_dock: true, to_touch: true, to_app: true, hold_s: 10 },
-    dock: { open_at_start: false, hotkey: "Alt+Shift+P", edge: mq.get("edge") || "right", align: mq.get("align") || "center", monitor: "", see_through: mq.has("seethrough"), opacity: 90, hints: true, keep_empty: false, auto_open: true, on_top: true },
+    dock: { open_at_start: false, hotkey: "Alt+Shift+P", edge: mq.get("edge") || "right", align: mq.get("align") || "center", monitor: "", see_through: mq.has("seethrough"), opacity: 90, hints: true, keep_empty: false, auto_open: true, on_top: true, media: "music" },
     touch: { monitor: "", monitor_size: "", auto_open: false, close_with_game: false, hotkey: "Alt+Shift+T" }, handle: mq.has("alts") ? "PatriotPilot" : "", alt_handles: mq.has("alts") ? ["PatriotHauler", "PatriotMiner"] : [], account: "",
     update_auto_download: true, update_install_on_close: true, update_channel: "stable",
     sounds: { on: true, volume: 60, style: "holo", idle: true, goal: true, pickup: true, friend: true, blueprint: true, ui: true },
@@ -683,6 +690,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     rs_pick_read: ({ region }) => (region.x < 1000 && region.x + region.w > 960 && region.y < 900 && region.y + region.h > 870 ? { text: "17,080", value: 17080 } : { text: "", value: null }),
     rs_pick_save: ({ region }) => { settings.rs_scan.regions["DISPLAY1@1920x1080"] = region; settings.rs_scan.read_screen = true; emitNamed("rs-region-saved", null); window.close(); return null; },
     rs_pick_cancel: () => { window.close(); return null; },
+    media_control: () => null,
     toggle_dock: () => null, dock_ready: () => null, dock_is_open: () => false, dock_layout: ({ size }) => { window.__dockSize = size; return null; },
     dock_typing: () => null, dock_open_in_main: ({ target }) => { window.__dockOpened = target; return null; },
     refinery_quotes: () => mockQuotes.slice(),
