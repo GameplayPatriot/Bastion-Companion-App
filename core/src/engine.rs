@@ -450,6 +450,8 @@ pub struct Engine {
     tele_newer: std::sync::atomic::AtomicBool,
     /// "Retry telemetry fast until": set when Game.log shows the game starting.
     tele_wake: tokio::sync::watch::Sender<std::time::Instant>,
+    /// The player's language ("en", "es", "de", "fr"), as the UI resolved it.
+    lang: RwLock<&'static str>,
     /// The services start whose Game.log reader is catching up on old lines
     /// (0: none). Kept per start, so a reader that was replaced part-way
     /// through can't leave live updates switched off.
@@ -557,6 +559,7 @@ impl Engine {
             tele_status: Mutex::new(None),
             tele_newer: std::sync::atomic::AtomicBool::new(false),
             tele_wake: tokio::sync::watch::channel(std::time::Instant::now()).0,
+            lang: RwLock::new("en"),
             catchup_gen: std::sync::atomic::AtomicU64::new(0),
             catchup_started: Mutex::new(None),
             rt: Mutex::new(tokio::runtime::Handle::try_current().ok()),
@@ -2622,6 +2625,14 @@ impl Engine {
         self.emit(CoreEvent::OverlaySocial { alert: alert.into(), title: cut(title, 90), sub: cut(sub, 140), pill: cut(pill, 60), pill_sub: cut(pill_sub, 40) });
     }
 
+    /// The language the UI is showing; the tray and Windows notifications follow it.
+    pub fn set_language(&self, lang: &str) {
+        *self.lang.write().unwrap() = crate::i18n::clean(lang);
+    }
+    pub fn lang(&self) -> &'static str {
+        *self.lang.read().unwrap()
+    }
+
     /// Game.log shows the game starting (a new log, or the login): retry the
     /// telemetry every second for a few minutes rather than every 10 s.
     /// Lines read while catching up on an old log don't count.
@@ -2826,10 +2837,11 @@ impl Engine {
         let state = ["active", "warn", "last"][level as usize].to_string();
         let mut notify = None;
         if level > st.level {
+            let lang = self.lang();
             let (title, sub) = if level == 2 {
-                ("Last warning: still AFK?".to_string(), format!("No input for {minutes} minutes. The game may kick you soon."))
+                (crate::i18n::tr(lang, "Last warning: still AFK?", None), crate::i18n::tr(lang, "No input for {0} minutes. The game may kick you soon.", Some(minutes)))
             } else {
-                ("AFK warning".to_string(), format!("No input for {minutes} minutes. The AFK kick may be coming."))
+                (crate::i18n::tr(lang, "AFK warning", None), crate::i18n::tr(lang, "No input for {0} minutes. The AFK kick may be coming.", Some(minutes)))
             };
             crate::applog::info(&format!("AFK {}: {minutes} min without input{}", if level == 2 { "last warning" } else { "warning" }, if front { "" } else { " (alt-tabbed)" }));
             if front && overlay_on {

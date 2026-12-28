@@ -457,6 +457,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       return { name: b.name, durability: { health: 2400 } };
     },
     set_theme: ({ theme }) => theme,
+    set_language: () => null,
     set_nav: ({ style, grid }) => ({ style, grid }),
     set_channel_mode: ({ mode }) => { mockChan.mode = mode; if (mode !== "auto") mockChan.channel = mode; emit({ kind: "channel_changed", channel: mockChan.channel, from: "" }); return mode; },
     set_splash: ({ splash }) => { mockLook.splash = splash; return splash; },

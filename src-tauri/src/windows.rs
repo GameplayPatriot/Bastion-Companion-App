@@ -184,7 +184,8 @@ pub fn idle_seconds() -> Option<u64> {
 pub fn afk_tick(app: &AppHandle) {
     let Some(text) = engine(app).afk_tick(game_in_front(), idle_seconds()) else { return };
     use tauri_plugin_notification::NotificationExt;
-    if let Err(e) = app.notification().builder().title("Bastion: AFK warning").body(text).show() {
+    let title = pi_core::i18n::tr(engine(app).lang(), "Bastion: AFK warning", None);
+    if let Err(e) = app.notification().builder().title(title).body(text).show() {
         pi_core::applog::warn(&format!("AFK notification couldn't show: {e}"));
     }
 }
@@ -707,15 +708,33 @@ pub fn global_shortcut_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .build()
 }
 
-pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
-    let menu = MenuBuilder::new(app)
-        .text("show", "Open Bastion")
-        .text("overlay", "Show / hide overlay")
-        .text("dock", "Show / hide ring dock")
-        .text("touch", "Show / hide touch screen")
+fn tray_menu(app: &AppHandle, lang: &str) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    let t = |k: &str| pi_core::i18n::tr(lang, k, None);
+    MenuBuilder::new(app)
+        .text("show", t("Open Bastion"))
+        .text("overlay", t("Show / hide overlay"))
+        .text("dock", t("Show / hide ring dock"))
+        .text("touch", t("Show / hide touch screen"))
         .separator()
-        .text("quit", "Quit")
-        .build()?;
+        .text("quit", t("Quit"))
+        .build()
+}
+
+/// The tray menu in the language the windows show.
+pub fn retitle_tray(app: &AppHandle, lang: &str) {
+    let Some(tray) = app.tray_by_id("main") else { return };
+    match tray_menu(app, lang) {
+        Ok(menu) => {
+            if let Err(e) = tray.set_menu(Some(menu)) {
+                pi_core::applog::warn(&format!("Tray menu couldn't change language: {e}"));
+            }
+        }
+        Err(e) => pi_core::applog::warn(&format!("Tray menu couldn't change language: {e}")),
+    }
+}
+
+pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
+    let menu = tray_menu(app, engine(app).lang())?;
     let mut tray = TrayIconBuilder::with_id("main")
         .tooltip(crate::APP_NAME)
         .menu(&menu)
