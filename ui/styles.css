@@ -2932,3 +2932,22 @@ body.dk-see .dk-rb small { color: var(--dk-ink); text-shadow: 0 1px 2px #000, 0 
 .sh-copy { font-size: calc(12px * var(--ts, 1)); }
 @media (max-width: 760px) { .sh-row { grid-template-columns: 64px minmax(0, 1fr) auto; } .sh-region, .sh-row .sh-copy { display: none; } }
 .sh-row .sh-badge { justify-self: start; }
+
+/* Ring dock: Timers and Calculator */
+.dk-tm .dk-r { gap: 8px; }
+.dk-tm-name { all: unset; cursor: pointer; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dk-ink); }
+.dk-tm-name:hover { text-decoration: underline; }
+.dk-tm.done .dk-tm-name { color: #3ccf8e; }
+.dk-tm .dk-x { width: 20px; height: 20px; }
+.dk-tm-add { display: grid; grid-template-columns: minmax(0, 1fr) 90px auto; gap: 6px; align-items: center; }
+.dk-q.dk-tm-in, .dk-q.dk-calc-in { flex: none; box-sizing: border-box; width: 100%; padding: 6px 8px; border: 1px solid var(--dk-line); border-radius: 8px; background: #0a1426; }
+.dk-q.dk-tm-in.bad { border-color: #ff6b6b; }
+.dk-calc-out { text-align: right; margin-top: 6px; font-size: calc(24px * var(--ts, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dk-calc-out.bad { color: #ff6b6b; font-size: calc(14px * var(--ts, 1)); }
+.dk-calc-sub { text-align: right; min-height: 1.2em; }
+.dk-calc-keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.dk-ck { all: unset; cursor: pointer; text-align: center; padding: 8px 0; border-radius: 8px; border: 1px solid var(--dk-line); background: #0a1426; color: var(--dk-ink); font-weight: 600; font-size: calc(14px * var(--ts, 1)); }
+.dk-ck:hover { background: #1d2f52; }
+.dk-ck:focus-visible { outline: 2px solid var(--accent-main, #d23545); outline-offset: 1px; }
+.dk-ck.op { color: #9fb4d9; }
+.dk-ck.eq { grid-column: span 2; background: var(--accent-main, #d23545); border-color: var(--accent-main, #d23545); color: #fff; }

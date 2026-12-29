@@ -262,6 +262,10 @@ pub struct Dock {
     /// "music" (Spotify and the YouTube Music apps), "any" (any player that
     /// tells Windows it's playing, browsers included) or "off".
     pub media: String,
+    /// The Timers ring (your countdowns, quick starts).
+    pub timers: bool,
+    /// The Calculator ring.
+    pub calc: bool,
 }
 
 impl Dock {
@@ -289,6 +293,8 @@ impl Default for Dock {
             auto_open: true,
             on_top: true,
             media: "music".into(),
+            timers: true,
+            calc: true,
         }
     }
 }

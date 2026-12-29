@@ -241,7 +241,7 @@ const mockShare = { presence: true, fleet: true, stats: true };
     return { on, why: on ? "manual" : "", obs: false, grace_s: 0, settings: { ...SM_DEFAULT, ...(settings.streamer || {}) } };
   };
   const settings = { streamer: { ...SM_DEFAULT }, rs_scan: { read_screen: false, regions: {}, tolerance: 0, to_overlay: true, to_dock: true, to_touch: true, to_app: true, hold_s: 10 },
-    dock: { open_at_start: false, hotkey: "Alt+Shift+P", edge: mq.get("edge") || "right", align: mq.get("align") || "center", monitor: "", see_through: mq.has("seethrough"), opacity: 90, hints: true, keep_empty: false, auto_open: true, on_top: true, media: "music" },
+    dock: { open_at_start: false, hotkey: "Alt+Shift+P", edge: mq.get("edge") || "right", align: mq.get("align") || "center", monitor: "", see_through: mq.has("seethrough"), opacity: 90, hints: true, keep_empty: false, auto_open: true, on_top: true, media: "music", timers: true, calc: true },
     touch: { monitor: "", monitor_size: "", auto_open: false, close_with_game: false, hotkey: "Alt+Shift+T" }, handle: mq.has("alts") ? "PatriotPilot" : "", alt_handles: mq.has("alts") ? ["PatriotHauler", "PatriotMiner"] : [], account: "",
     update_auto_download: true, update_install_on_close: true, update_channel: "stable",
     sounds: { on: true, volume: 60, style: "holo", idle: true, goal: true, pickup: true, friend: true, blueprint: true, ui: true },
