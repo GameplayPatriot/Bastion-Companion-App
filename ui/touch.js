@@ -151,8 +151,50 @@ const TV_PANELS = {
     const se = S.state?.session || {};
     return { lab: "CLOCK", big: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), num: true, sub: se.started_at && se.live ? `Session started ${new Date(se.started_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "" };
   }],
+  timers: ["Timers", () => {
+    const list = typeof tmSorted === "function" ? tmSorted() : [];
+    const run = list.filter((t) => !tmDone(t) && !tmPaused(t));
+    return { lab: "TIMERS", big: run[0] ? tmClock(tmLeft(run[0])) : list.some((t) => tmDone(t)) ? "Done" : "No timers", num: !!run[0], sub: run[0] ? run[0].name : "Tap a time to start one",
+      node: (editing) => tvTimers(list, editing) };
+  }],
+  calc: ["Calculator", () => ({ lab: "CALCULATOR", node: (editing) => tvCalc(editing) })],
   apps: ["Quick apps", () => ({ lab: "OPEN IN BASTION", big: "", sub: "", apps: [["Commodities", "market"], ["Refinery", "refinery"], ["Route planner", "routes"], ["Cargo grids", "cargo"], ["Kill feed", "kills"], ["Hangar", "hangar"]] })],
 };
+
+// Timers panel: the next few timers (tap to pause or resume, ✕ to remove) and quick starts.
+function tvTimers(list, editing) {
+  const stop = (fn) => (e) => { e.stopPropagation(); if (!editing) fn(); };
+  return el("div", { class: "tvp-timers" },
+    list.slice(0, 3).map((t) => {
+      const done = tmDone(t), paused = tmPaused(t);
+      return el("div", { class: "tvp-tm" + (done ? " done" : paused ? " paused" : "") },
+        el("button", { class: "tvp-tm-main", onclick: stop(() => tmAct(t.id, done ? "restart" : paused ? "resume" : "pause")), "aria-label": done ? `Restart ${t.name}` : paused ? `Resume ${t.name}` : `Pause ${t.name}` },
+          el("span", { class: "tvp-tm-name", "data-no-tr": "" }, t.name), el("b", { class: "num" }, done ? "Done" : (paused ? "⏸ " : "") + tmClock(tmLeft(t)))),
+        el("button", { class: "tvb x", "aria-label": `Remove ${t.name}`, onclick: stop(() => tmAct(t.id, "remove")) }, "✕"));
+    }),
+    el("div", { class: "tvp-tm-quick" }, [[5, "+5m"], [10, "+10m"], [15, "+15m"], [30, "+30m"], [60, "+1h"]].map(([m, l]) =>
+      el("button", { class: "tvb", onclick: stop(() => tmAdd(`${m < 60 ? m + " min" : "1 h"}`, m * 60)) }, l))));
+}
+
+// Calculator panel: the same calculator as the main window, keys only.
+const TVC = { expr: "", last: null };
+function tvCalc(editing) {
+  const r = calcTry(TVC.expr);
+  const shown = TVC.expr ? (r.v != null ? calcFmt(r.v) : r.err || TVC.expr) : TVC.last != null ? calcFmt(TVC.last) : "0";
+  const press = (k) => (e) => {
+    e.stopPropagation();
+    if (editing) return;
+    const res = calcKey(TVC.expr, k);
+    if (res.done != null) { calcRemember(res.from, res.done); TVC.last = res.done; }
+    TVC.expr = res.expr;
+    render();
+  };
+  return el("div", { class: "tvp-calc" },
+    el("div", { class: "tvp-calc-expr num" }, TVC.expr || " "),
+    el("div", { class: "tvp-calc-out num" + (r.err ? " err" : "") }, shown),
+    el("div", { class: "tvp-calc-keys" }, CALC_KEYS.map(([label, k]) =>
+      el("button", { class: "tvb" + (k === "eq" ? " eq" : /[÷×−+%]/.test(label) ? " op" : ""), "aria-label": { clear: "Clear", back: "Delete", eq: "Equals" }[k] || label, onclick: press(k || label) }, label))));
+}
 
 // Open a page of the main window (Quick apps).
 function tvGo(page) {
@@ -169,6 +211,7 @@ function tvWire() {
   // Clocks and countdowns tick while nothing else changes.
   setInterval(() => { if (!TV.u.drawer && !TV.u.edit && !(typeof CKV !== "undefined" && (CKV.edit || CKV.picker))) render(); }, 1000);
   call("get_settings").then((s) => { TV.cfg = s.touch || {}; }).catch(() => {});
+  if (typeof tmWire === "function") tmWire(() => render());
   if (typeof ckLoad === "function") ckLoad();
   setInterval(() => call("get_settings").then((s) => { TV.cfg = s.touch || {}; }).catch(() => {}), 60e3);
 }
@@ -241,6 +284,7 @@ function touchView() {
       subOn && d.sub ? el("div", { class: "tvp-sub " + (d.subTone || ""), ...(d.subSm ? smA(d.subSm) : {}) }, d.sub) : null,
       more ? (d.bars || []).map(([l, v, c]) => el("div", { class: "tvp-bar" }, el("span", {}, l), el("span", { class: "tr" }, el("i", { style: `width:${v}%;background:var(--tv-${c})` })), el("b", {}, v + "%"))) : null,
       more && d.chips?.length ? el("div", { class: "tvp-chips" }, d.chips.map(([t, tone, sm]) => el("span", { class: "tvp-chip " + (tone || ""), ...(sm ? smA(sm) : {}) }, (L.cb && tone ? "✓ " : "") + t))) : null,
+      d.node ? d.node(editing) : null,
       d.apps ? el("div", { class: "tvp-apps" }, d.apps.map(([t, pg]) => el("button", { class: "tvb", onclick: editing ? null : stop(() => tvGo(pg)) }, t))) : null,
       sel ? el("div", { class: "tvp-tools" },
         el("button", { class: "tvb", "aria-label": "Move earlier", onclick: stop(() => move(idx, -1)) }, "‹"),
@@ -299,7 +343,7 @@ function tvDrawer(L, page) {
         opt("Later ›", false, () => { if (U.sel < page.panels.length - 1) { [page.panels[U.sel + 1], page.panels[U.sel]] = [sel, page.panels[U.sel + 1]]; U.sel++; } })]),
       L.pages.length > 1 ? row("Also show on", "Copy it to another tab", L.pages.filter((p) => p !== page).map((p) => {
         const has = p.panels.some((x) => x[0] === id);
-        return opt((has ? "✓ " : "+ ") + p.name, has, () => { p.panels = has ? p.panels.filter((x) => x[0] !== id) : [...p.panels, [id, "small", "all"]]; });
+        return opt((has ? "✓ " : "+ ") + p.name, has, () => { p.panels = has ? p.panels.filter((x) => x[0] !== id) : [...p.panels, [id, id === "calc" ? "tall" : "small", "all"]]; });
       }), 2) : null,
       row("Remove", "", [opt("Remove from this tab", false, () => { page.panels.splice(U.sel, 1); U.sel = null; })], 1),
     ];
@@ -307,7 +351,7 @@ function tvDrawer(L, page) {
     body = [
       row(`Panels on ${page.name}`, "Tap to add or remove. Tap a panel on the screen to change it.", Object.entries(TV_PANELS).map(([id, [name]]) => {
         const on = page.panels.some((x) => x[0] === id);
-        return opt((on ? "✓ " : "+ ") + name, on, () => { page.panels = on ? page.panels.filter((x) => x[0] !== id) : [...page.panels, [id, "small", "all"]]; });
+        return opt((on ? "✓ " : "+ ") + name, on, () => { page.panels = on ? page.panels.filter((x) => x[0] !== id) : [...page.panels, [id, id === "calc" ? "tall" : "small", "all"]]; });
       }), 2),
       row("Start over", "", [opt(`Reset ${page.name}`, false, () => { const d = tvDefault().pages.find((p) => p.name === page.name); page.panels = d ? d.panels : []; })], 1),
     ];

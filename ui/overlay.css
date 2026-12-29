@@ -79,6 +79,9 @@ body.preview { background: #04060b radial-gradient(circle at 22% 118%, #1b2a3a 0
 .ov-bar .money.neg { color: var(--red); }
 .ov-bar .muted { color: var(--muted); }
 .ov-bar .safe { color: var(--green); }
+.ov-bar .timer { color: var(--amber, #f5b942); gap: 6px; }
+.ov-bar .timer span { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.ov-bar .timer b { font-family: var(--mono); font-weight: 600; }
 
 /* Newer telemetry: quantum countdown and the FPS strip */
 .ov-qt { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); width: calc(420px * var(--s)); padding: calc(10px * var(--s)) calc(16px * var(--s)); border-radius: 10px;

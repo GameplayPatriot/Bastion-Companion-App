@@ -504,8 +504,9 @@ function drawBar() {
     net != null && net !== 0 ? el("span", { class: "it money" + (net < 0 ? " neg" : "") }, el("span", smA("money"), `${net >= 0 ? "+" : "−"}${short(Math.abs(net))} aUEC`)) : null,
     where ? el("span", { class: "it muted" }, icon("pin", 14), el("span", smA("location"), where)) : null,
     snap.armistice ? el("span", { class: "it safe" }, icon("shield", 14), "Armistice") : null,
+    barTimer(),
   ].filter(Boolean);
-  const something = (net != null && net !== 0) || where || snap.armistice;
+  const something = (net != null && net !== 0) || where || snap.armistice || barTimer();
   if (!something && !(clock && O.clock_keep !== false)) { bar.hidden = true; return; }
   if (clock) {
     const sep = items.length ? el("span", { class: "sep", "aria-hidden": "true" }) : null;
@@ -515,6 +516,18 @@ function drawBar() {
   bar.className = "ov-bar " + barPlace();
   bar.replaceChildren(SHIELD_MARK(), ...items.filter(Boolean));
 }
+// The next of your timers on the session bar (Pilot › Timers & Calculator).
+function barTimer() {
+  if (typeof tmSorted !== "function" || !TM.list) return null;
+  const t = tmSorted().find((x) => !tmDone(x) && !tmPaused(x));
+  return t ? el("span", { class: "it timer", title: "Your timer" }, icon("clock", 14), el("span", { "data-no-tr": "" }, t.name), el("b", {}, tmClock(tmLeft(t)))) : null;
+}
+// Timers: say when one finishes; keep the bar's countdown moving.
+function timerTick() {
+  for (const t of tmNewlyDone()) popup("timer", { icon: "clock", color: "amber", kicker: "Timer", title: t.name, sub: "Time's up", pill: "Timer done", pillSub: t.name });
+  if (O && O.session_bar && TM.list && TM.list.some((x) => !tmDone(x) && !tmPaused(x))) drawBar();
+}
+
 // The PC's own time on the session bar (Settings › In-game overlay › Session bar).
 function barClock() {
   if (!O || !O.clock) return null;
@@ -578,6 +591,8 @@ function smChip(st) {
   await api.listen("core", (e) => onCore(e.payload));
   checkJobs();
   setInterval(checkJobs, 30000);
+  tmWire(() => drawBar());
+  setInterval(timerTick, 1000);
   setInterval(() => { checkHour(); drawBar(); }, 20000);
   setInterval(refreshState, 60000);
   checkHour();

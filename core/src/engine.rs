@@ -202,6 +202,8 @@ const UPDATE_STATUS: &str = "update_status.json";
 /// The last version whose "what's new" was shown.
 const NOTES_SEEN: &str = "notes_seen.txt";
 const REFINERY_JOBS: &str = "refinery_jobs.json";
+/// Your own countdown timers (Tools › Timers).
+const TIMERS: &str = "timers.json";
 /// RS scanning: signatures from the wiki, and the scans you made.
 const RS_TABLE: &str = "rs_signatures.json";
 const RS_LOG: &str = "rs_scans.json";
@@ -4224,6 +4226,22 @@ impl Engine {
 
     pub fn rs_clear_log(&self) -> Result<()> {
         self.store.save(RS_LOG, &Vec::<Value>::new())
+    }
+
+    /// Your countdown timers, newest first.
+    pub fn timers(&self) -> Vec<crate::timers::Timer> {
+        self.store.load(TIMERS)
+    }
+
+    /// Change the timers (add one, or pause / resume / restart / remove /
+    /// clear_done); returns the list as it is now.
+    pub fn timers_change(&self, f: impl FnOnce(&mut Vec<crate::timers::Timer>, i64) -> std::result::Result<(), String>) -> Result<Vec<crate::timers::Timer>> {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _g = LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let mut list: Vec<crate::timers::Timer> = self.store.load(TIMERS);
+        f(&mut list, chrono::Utc::now().timestamp_millis()).map_err(|e| anyhow!(e))?;
+        self.store.save(TIMERS, &list)?;
+        Ok(list)
     }
 
     pub fn refinery_jobs(&self) -> Value {

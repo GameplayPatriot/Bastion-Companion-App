@@ -513,6 +513,7 @@ function updateRail() {
   function hintsToday() { if (typeof CAL === "undefined" || !CAL.list) return ""; const today = dayKey(new Date()); const ev = CAL.list.find((e) => e.status !== "cancelled" && !e.all_day && (() => { const [a, b] = eventDays(e); return today >= a && today <= b; })()); return ev ? (new Date(ev.starts_at).getHours() >= 17 ? "tonight" : "today") : ""; }
   const ships = (S.state.hangar || S.hangar || []).length; if (ships) hints.hangar = `${ships} ship${ships === 1 ? "" : "s"}`;
   try { const n = RT.missions.filter((m) => m.on && !rtDelivered(m)).length; if (n) hints.routes = `${n} mission${n === 1 ? "" : "s"}`; } catch {}
+  try { const run = (TM.list || []).filter((t) => !tmDone(t) && !tmPaused(t)); if (run.length) hints.tools = `${run.length} running`; } catch {}
   if (typeof CAL !== "undefined" && CAL.list) {
     const today = dayKey(new Date());
     const todays = CAL.list.filter((e) => e.status !== "cancelled" && (() => { const [a, b] = eventDays(e); return today >= a && today <= b; })() && !e.all_day);
@@ -551,10 +552,11 @@ const NAVX = {
   pop: "", menu: false, wheel: false, wsec: "", fold: {}, built: false,
 };
 const NAV_SECS = [["pilot", "Pilot"], ["lookup", "Database"], ["industry", "Industrial"], ["org", "My org"], ["all", "Everyone"]]; // Calendar is a button in the title bar
-const NAV_SUB = { dashboard: "Live status", transactions: "aUEC in and out", kills: "Deaths and kills", inventory: "Stored items", hangar: "Your ships", contracts: "Accepted and done", session: "This session", routes: "Plan runs",
+const NAV_SUB = { dashboard: "Live status", transactions: "aUEC in and out", kills: "Deaths and kills", inventory: "Stored items", hangar: "Your ships", contracts: "Accepted and done", session: "This session", routes: "Plan runs", tools: "Countdowns, sums",
   market: "Prices", dbships: "Specs", shop: "Where to buy", refinery: "Compare methods", codex: "Materials", reftimers: "Your orders", blueprints: "Crafting", cargo: "Layouts", keybinds: "Controls", wikelo: "Banu contracts",
   home: "Org news", crew: "Members", fleet: "Org ships", stats: "Org numbers", socialsettings: "What you share", trade: "Buy and sell", orgdir: "Directory", friends: "Your friends", calendar: "Events" };
 const NAV_ICON = {
+  tools: "M12 4a8 8 0 1 1 0 16a8 8 0 1 1 0-16M12 8v4l2.5 2.5M10 2h4",
   dashboard: "M4 16a8 8 0 0 1 16 0M12 16l4-5M3 20h18", transactions: "M4 8h13l-3-3M20 16H7l3 3",
   kills: "M12 3v4M12 17v4M3 12h4M17 12h4M12 8a4 4 0 1 1 0 8a4 4 0 1 1 0-8", inventory: "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8",
   hangar: "M3 10l9-6 9 6v10H3zM7 20v-6h10v6M7 17h10", contracts: "M8 3h8v3H8zM6 5H5v16h14V5h-1M9 11h6M9 15h4",
@@ -779,7 +781,7 @@ function afkChip() {
 // Ctrl K search: pages, commodities, refining, ships and items in one place
 // ---------------------------------------------------------------------------
 const PAL = { open: false, items: [], sel: 0, seq: 0, timer: null };
-const PAGE_WORDS = { kills: "kill feed deaths combat", transactions: "money wallet auec", hangar: "ships fleet", contracts: "contracts missions objectives hauling bounty delivery accepted completed failed", session: "session performance fps frame time gpu vram ping packet loss server shard activity mining", routes: "route planner hauling haul contracts missions delivery cargo stops pickup drop off", inventory: "items stash",
+const PAGE_WORDS = { tools: "timer timers countdown reminder calculator calc math sum split crew share scu cscu auec per hour", kills: "kill feed deaths combat", transactions: "money wallet auec", hangar: "ships fleet", contracts: "contracts missions objectives hauling bounty delivery accepted completed failed", session: "session performance fps frame time gpu vram ping packet loss server shard activity mining", routes: "route planner hauling haul contracts missions delivery cargo stops pickup drop off", inventory: "items stash",
   market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", wikelo: "wikelo banu emporium favors favor contracts trade special ships rewards goals dasi selo kinga", refinery: "refine ore yield calculator", codex: "mining codex minerals ores gems mine quantanium laranite agricium hadanite rock rs radar signature scan scanning calculator scan log", reftimers: "refinery timer timers orders jobs ready collect", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "navigation menu bottom tabs sidebar wheel rail layout touch screen touchscreen xeneon edge tablet second display options setup theme colours colors look terminal teal industrial mfd holo glass watchtower violet purple crimson red deep space black oled synthwave neon start-up startup splash loading screen ptu live eptu version channel", home: "org home social", crew: "members location social org", trade: "board buy sell listings wts wtb chat pickup social", calendar: "calendar events ops operations free fly patch ptu schedule rsvp social", fleet: "org fleet ships social", stats: "org stats leaderboard social", orgdir: "orgs org directory recruiting social", friends: "friends social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
 
 function openPalette(text = "") {
@@ -3580,6 +3582,8 @@ function rtForm() {
       el("button", { onclick: () => { RT.form = null; RT.formErr = ""; render(); } }, "Cancel")),
     el("datalist", { id: "rt-places" }, places.map((p) => el("option", { value: p.label }, [p.near, p.sys].filter(Boolean).join(" · ")))));
 }
+
+PAGES.tools = () => toolsPage();
 
 PAGES.routes = () => {
   if (!RT.places && !RT.loadingPlaces && !RT.placesErr) rtLoadPlaces();
@@ -7022,6 +7026,7 @@ const SOUNDS = {
   pickup: { label: "Item picked up", when: "You pick up an item a Wikelo goal needs", notes: [SN(0, 1319, .08, .8), SN(.07, 1760, .14, .7)] },
   friend: { label: "Friend or trade message", when: "A friend comes online, a friend request, or a trade reply", notes: [SN(0, 698, .1), SN(.09, 932, .22, .9)] },
   blueprint: { label: "Wanted blueprint", when: "A blueprint on your wanted list drops", notes: [SN(0, 880, .12), SN(.1, 1320, .22, .8)] },
+  timer: { label: "Timer finished", when: "One of your timers (Timers & Calculator) reaches zero", notes: [SN(0, 880, .12), SN(.16, 880, .12), SN(.32, 880, .12), SN(.5, 1175, .3)] },
   helmet: { label: "Helmet reminder", when: "You head out without your helmet on", notes: [SN(0, 523, .12), SN(.14, 523, .12), SN(.3, 392, .32, .9)] },
 };
 // Interface sounds: quieter, shorter, and off until turned on (Settings › Sounds).
@@ -8199,6 +8204,7 @@ const OVERLAY_KINDS = [
   ["set_done", "Armor set completed", ""],
   ["money", "aUEC in or out", "money_min"],
   ["refinery", "Refinery job ready", ""],
+  ["timer", "One of your timers finishes", "Set them in Pilot › Timers & Calculator or on the touch screen"],
   ["kills", "Kills and deaths", ""],
   ["armistice", "Entered or left Armistice", ""],
   ["quantum", "Quantum jump arrived", ""],
@@ -10355,6 +10361,12 @@ addEventListener("keydown", (e) => {
   $("#sm-btn")?.addEventListener("click", () => window.SM?.toggle());
   window.SM?.onChange(() => { smButton(); render(); });
   $("#cal-btn")?.addEventListener("click", () => go("calendar"));
+  // Timers: tick the Timers page, and say when one finishes (the overlay does too, in game).
+  if (!SIDE) setInterval(() => {
+    toolsTick();
+    for (const t of tmNewlyDone()) { toast(`Timer done: ${t.name}`, "good"); playSound("timer"); }
+  }, 1000);
+  if (!SIDE) tmWire(() => { if (S.page === "tools") toolsRedrawTimers(); });
   $("#touch-btn")?.addEventListener("click", (e) => touchClick(e.currentTarget));
   $("#touch-btn")?.addEventListener("contextmenu", (e) => { e.preventDefault(); touchClick(e.currentTarget, true); });
   await api.listen("core", (e) => onCore(e.payload));
