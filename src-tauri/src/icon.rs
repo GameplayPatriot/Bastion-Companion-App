@@ -18,6 +18,7 @@ fn png(theme: &str) -> &'static [u8] {
         "crimson" => include_bytes!("../icons/themes/crimson.png"),
         "deepspace" => include_bytes!("../icons/themes/deepspace.png"),
         "synthwave" => include_bytes!("../icons/themes/synthwave.png"),
+        "spartan" => include_bytes!("../icons/themes/spartan.png"),
         _ => include_bytes!("../icons/themes/default.png"),
     }
 }
@@ -35,6 +36,7 @@ fn ico(theme: &str) -> &'static [u8] {
         "crimson" => include_bytes!("../icons/themes/crimson.ico"),
         "deepspace" => include_bytes!("../icons/themes/deepspace.ico"),
         "synthwave" => include_bytes!("../icons/themes/synthwave.ico"),
+        "spartan" => include_bytes!("../icons/themes/spartan.ico"),
         _ => include_bytes!("../icons/themes/default.ico"),
     }
 }

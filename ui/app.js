@@ -6742,6 +6742,7 @@ const THEMES = [
   { id: "violet", name: "Midnight Violet", sub: "Deep purple", sw: ["#0d0a1a", "#221a47", "#a77bff"] },
   { id: "crimson", name: "Crimson Night", sub: "Black and red, high contrast", sw: ["#050505", "#1a1a1c", "#ff3347"] },
   { id: "deepspace", name: "Deep Space", sub: "True black for OLED screens", sw: ["#000000", "#141414", "#e8eef7"] },
+  { id: "spartan", name: "Spartan", sub: "Black, deep red and gold", sw: ["#070605", "#c8102e", "#d4af37"] },
   { id: "synthwave", name: "Synthwave", sub: "Neon pink and cyan on purple", sw: ["#120724", "#2a1352", "#ff4fd8"] },
   // Only for the org admin (Bastion knows by the in-game handle, like the admin tools).
   { id: "gp", name: "GP", sub: "Your logo's blue and yellow · only you see this", sw: ["#05060d", "#5468f2", "#faf950"], admin: true },

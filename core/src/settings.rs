@@ -40,7 +40,7 @@ pub struct Settings {
     /// What the window's X does: "quit", "minimize" or "tray".
     pub close_action: String,
     /// The look: one of THEMES (default, terminal, teal, industrial, mfd,
-    /// holo, watchtower, violet, crimson, deepspace, synthwave).
+    /// holo, watchtower, violet, crimson, spartan, deepspace, synthwave).
     pub theme: String,
     /// The app icon (taskbar, tray, windows, shortcuts) takes the theme's colours.
     pub icon_follows_theme: bool,
@@ -109,7 +109,7 @@ pub struct Settings {
 pub const SPLASHES: [&str; 5] = ["shield", "boot", "checklist", "preflight", "off"];
 
 /// The themes Bastion has; anything else falls back to the default.
-pub const THEMES: [&str; 12] = ["default", "terminal", "teal", "industrial", "mfd", "holo", "watchtower", "violet", "crimson", "deepspace", "synthwave", "gp"];
+pub const THEMES: [&str; 13] = ["default", "terminal", "teal", "industrial", "mfd", "holo", "watchtower", "violet", "crimson", "spartan", "deepspace", "synthwave", "gp"];
 /// Themes only the org admin can pick (and only the admin's copy shows):
 /// "gp", the GP logo's blue and yellow.
 pub const ADMIN_THEMES: [&str; 1] = ["gp"];
