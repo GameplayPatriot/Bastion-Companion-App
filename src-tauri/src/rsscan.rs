@@ -36,6 +36,36 @@ pub fn monitor_key(m: &tauri::Monitor) -> String {
     format!("{}@{}x{}", crate::windows::monitor_id(m), m.size().width, m.size().height)
 }
 
+/// The display to read and its saved frame. The saved name comes first; when
+/// Windows has renamed the display since (\\.\DISPLAY1 can come back as
+/// DISPLAY6 after sleep, a driver update or plugging in another screen), a
+/// frame saved for a display of the same size is used instead, as long as only
+/// one display has that size.
+fn find_region(mons: &[tauri::Monitor], regions: &std::collections::BTreeMap<String, ScanRegion>) -> Option<(tauri::Monitor, ScanRegion, bool)> {
+    let keys: Vec<String> = mons.iter().map(monitor_key).collect();
+    let (i, k, exact) = pick_frame(&keys, regions.keys())?;
+    Some((mons[i].clone(), regions[&k], exact))
+}
+
+/// Which display (by index) and which saved frame key; `true` when the names match.
+fn pick_frame<'a>(displays: &[String], saved: impl Iterator<Item = &'a String> + Clone) -> Option<(usize, String, bool)> {
+    if let Some(i) = displays.iter().position(|d| saved.clone().any(|k| k == d)) {
+        return Some((i, displays[i].clone(), true));
+    }
+    let size = |k: &str| k.rsplit_once('@').map(|(_, s)| s.to_string()).unwrap_or_default();
+    for (i, d) in displays.iter().enumerate() {
+        let sz = size(d);
+        if sz.is_empty() || displays.iter().filter(|o| size(o) == sz).count() != 1 {
+            continue;
+        }
+        let same: Vec<&String> = saved.clone().filter(|k| size(k) == sz).collect();
+        if same.len() == 1 {
+            return Some((i, same[0].clone(), false));
+        }
+    }
+    None
+}
+
 // ---------------------------------------------------------------------------
 // Screen copy and text recognition (Windows)
 // ---------------------------------------------------------------------------
@@ -398,12 +428,27 @@ pub fn start(app: AppHandle) {
         .spawn(move || {
             let (mut last_seen, mut last_sent, mut sent_at) = (None::<u32>, None::<u32>, std::time::Instant::now());
             let (mut scanning_since, mut read_any, mut warned) = (None::<std::time::Instant>, false, false);
+            let mut seen_this: Option<Vec<String>> = None;
+            let mut off_noted = false;
             loop {
                 std::thread::sleep(std::time::Duration::from_millis(500));
                 let e = engine(&app);
                 let rs = e.settings().rs_scan;
-                if !rs.read_screen || rs.regions.is_empty() || !e.rs_scanning() {
+                let scanning = e.rs_scanning();
+                // Scanning with reading off or no frame picked: say so once, for bug reports.
+                if scanning && (!rs.read_screen || rs.regions.is_empty()) && !off_noted {
+                    off_noted = true;
+                    pi_core::applog::info(if rs.read_screen { "RS scan: scanning, but no scan window is picked yet" } else { "RS scan: scanning, but \"Read the scan window\" is off in Settings › Mining" });
+                }
+                if !scanning {
+                    off_noted = false;
+                }
+                if !rs.read_screen || rs.regions.is_empty() || !scanning {
+                    if scanning_since.is_some() && seen_this.is_some() {
+                        pi_core::applog::info(if read_any { "RS scan: stopped scanning" } else { "RS scan: stopped scanning; no number read this time" });
+                    }
                     scanning_since = None;
+                    seen_this = None;
                     last_seen = None;
                     continue;
                 }
@@ -424,15 +469,37 @@ pub fn start(app: AppHandle) {
                 });
                 // The display whose size has a saved frame.
                 let Ok(mons) = app.available_monitors() else { continue };
-                let Some((m, r)) = mons.iter().find_map(|m| rs.regions.get(&monitor_key(m)).map(|r| (m.clone(), *r))) else {
+                let Some((m, r, exact)) = find_region(&mons, &rs.regions) else {
                     if !warned && since.elapsed().as_secs() > 20 {
                         warned = true;
+                        let have: Vec<String> = mons.iter().map(monitor_key).collect();
+                        let saved: Vec<&String> = rs.regions.keys().collect();
+                        pi_core::applog::info(&format!("RS scan: no saved frame fits these displays {have:?} (saved for {saved:?})"));
                         e.rs_unreadable();
                     }
                     continue;
                 };
+                if seen_this.is_none() {
+                    pi_core::applog::info(&format!("RS scan: scanning; reading {} ({}×{} at {},{}){}", monitor_key(&m), r.w, r.h, r.x, r.y,
+                        if exact { "" } else { ", a frame saved under another name for this size" }));
+                    seen_this = Some(Vec::new());
+                }
                 let p = *m.position();
-                let value = capture(p.x + r.x, p.y + r.y, r.w, r.h).and_then(|px| read_pixels(r.w, r.h, &px)).ok().and_then(|t| pi_core::rs::digits(&t));
+                let read = capture(p.x + r.x, p.y + r.y, r.w, r.h).and_then(|px| read_pixels(r.w, r.h, &px));
+                let value = read.as_ref().ok().and_then(|t| pi_core::rs::digits(t));
+                // What it read when that wasn't a number: the first few of each scan go to
+                // the log (only the text in your frame), so a bug report shows why.
+                if value.is_none() {
+                    if let Some(list) = seen_this.as_mut() {
+                        if list.len() < 5 {
+                            let what = match &read { Ok(t) => format!("text {:?}", t.trim().chars().take(40).collect::<String>()), Err(err) => format!("error {err}") };
+                            if !list.contains(&what) {
+                                pi_core::applog::info(&format!("RS scan: no number in the frame: {what}"));
+                                list.push(what);
+                            }
+                        }
+                    }
+                }
                 match value {
                     Some(v) => {
                         read_any = true;
@@ -459,6 +526,20 @@ pub fn start(app: AppHandle) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn renamed_display_still_finds_its_frame() {
+        let k = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let saved = k(&["\\\\.\\DISPLAY6@2560x1440"]);
+        // Same name: that one.
+        assert_eq!(super::pick_frame(&k(&["\\\\.\\DISPLAY2@1920x1080", "\\\\.\\DISPLAY6@2560x1440"]), saved.iter()), Some((1, saved[0].clone(), true)));
+        // Windows renamed it: the one display of that size.
+        assert_eq!(super::pick_frame(&k(&["\\\\.\\DISPLAY1@2560x1440", "\\\\.\\DISPLAY2@1920x1080"]), saved.iter()), Some((0, saved[0].clone(), false)));
+        // Two displays of that size: can't tell which, so none.
+        assert_eq!(super::pick_frame(&k(&["\\\\.\\DISPLAY1@2560x1440", "\\\\.\\DISPLAY3@2560x1440"]), saved.iter()), None);
+        // No display of that size.
+        assert_eq!(super::pick_frame(&k(&["\\\\.\\DISPLAY1@1920x1080"]), saved.iter()), None);
+    }
+
     #[test]
     fn makes_text_dark_on_light_and_bigger() {
         let px = [255u8, 255, 255, 255, 0, 0, 0, 255]; // a white and a black pixel

@@ -137,6 +137,8 @@ function rsSettingsGroup(s, commit) {
   return sgroup("RS scanning", [
     srow("Read the scan window", swR("read_screen", "Read the scan window", false),
       "While your seat is in Scanning and the ship is in NAV or SCM, Bastion reads just the small frame over the HUD's signature number (Windows text recognition) and says what the rocks are. Off: type signatures in the Mining codex's RS calculator instead"),
+    regions.length && !r.read_screen ? el("div", { class: "banner warn", style: "margin:8px 12px" }, "Your scan window is saved but reading is off, so scans aren't read. ",
+      el("button", { class: "small primary", onclick: () => { r.read_screen = true; commit("Read the scan window"); render(); } }, "Turn reading on")) : null,
     srow("Scan window", el("div", { class: "row", style: "gap:6px;flex-wrap:wrap" }, monSel,
       el("button", { class: "primary", onclick: () => call("rs_pick_start", { monitor: monSel.value }).catch((e) => toast(String(e), "error")) }, "Pick the area…")),
       "Shows a still of that display: drag the frame over the signature readout and Bastion checks it can read it. You set it once for each screen size"),
