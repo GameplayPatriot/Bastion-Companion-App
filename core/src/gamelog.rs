@@ -51,6 +51,9 @@ pub enum LogEvent {
     Clock { first: String, last: String },
     /// The game said it's quitting.
     GameQuit { at: String },
+    /// `<Join PU> address[…] port[…] shard[pub_use1b_13165946_490]`: you joined a server.
+    /// Only the shard name is read, never the address.
+    ShardJoin { at: String, shard: String },
     /// Since 4.4 the game logs no kill lines; deaths are pieced together from these.
     /// "Standby, Local Emergency Services Are En Route" (English game text): you're downed.
     Downed { at: String },
@@ -260,6 +263,11 @@ pub fn parse_line(line: &str) -> Option<LogEvent> {
     // Deaths since 4.4 (no kill lines): cheap checks first, these are rare.
     if line.contains("Emergency Services Are En Route") && DOWNED.is_match(line) {
         return Some(LogEvent::Downed { at: at() });
+    }
+    if line.contains("<Join PU>") {
+        if let Some(s) = line.split("shard[").nth(1).and_then(|r| r.split(']').next()).map(str::trim).filter(|s| !s.is_empty()) {
+            return Some(LogEvent::ShardJoin { at: at(), shard: s.to_string() });
+        }
     }
     if line.contains("OnClientSpawned] Spawned!") {
         return Some(LogEvent::Spawned { at: at() });
@@ -593,6 +601,16 @@ fn read_range(path: &PathBuf, from: u64, to: u64) -> std::io::Result<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reads_the_shard_not_the_address() {
+        let l = "<2026-12-15T15:51:43.439Z> <Join PU> address[136.107.206.206] port[64352] shard[pub_use1b_13165946_490]";
+        match parse_line(l) {
+            Some(LogEvent::ShardJoin { at, shard }) => { assert_eq!(shard, "pub_use1b_13165946_490"); assert!(at.starts_with("2026-12-15T15:51:43")); }
+            other => panic!("{other:?}"),
+        }
+        assert!(parse_line("<2026-12-15T15:51:43.439Z> <Join PU> address[1.2.3.4] port[1]").is_none());
+    }
+
     #[test]
     fn ship_channels() {
         use super::{parse_line, LogEvent};

@@ -10510,8 +10510,71 @@ PAGES.session = () => {
       el("div", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, "Only you see this. The game's telemetry stays on your PC.")]);
   return el("div", { class: "rt" },
     el("div", {}, el("h1", { style: "margin:0" }, "Session"), el("div", { class: "faint" }, se.live ? "This session: " + fmtMins((Date.now() - new Date(se.started_at)) / 60e3) : "Not playing right now")),
-    el("div", { class: "ses-grid" }, perfCard, actCard, serverCard));
+    el("div", { class: "ses-grid" }, perfCard, actCard, serverCard),
+    shardHistoryCard(se));
 };
+
+// ---- Session › Server history (Game.log's "Join PU" lines; the shard name only) ----
+const SH = { list: null, at: 0, more: false, scanning: false };
+function shLoad(force) {
+  if (!force && SH.list && Date.now() - SH.at < 15000) return;
+  SH.at = Date.now();
+  call("shard_history").then((l) => { const was = JSON.stringify(SH.list); SH.list = l || []; if (S.page === "session" && JSON.stringify(SH.list) !== was) render(); }).catch(() => { SH.list = SH.list || []; });
+}
+// "pub_use1b_13165946_490" → { region: "US East", zone: "use1b", id: "13165946_490" }
+function shParts(shard) {
+  const b = String(shard || "").split("_");
+  const zone = b.length > 2 ? b[1] : "", id = b.length > 2 ? b.slice(2).join("_") : String(shard || "");
+  const z = zone.toLowerCase();
+  const region = [["use", "US East"], ["usw", "US West"], ["usc", "US Central"], ["euw", "EU West"], ["euc", "EU Central"], ["eun", "EU North"], ["apse", "Asia Pacific"], ["apne", "Asia Pacific"], ["aps", "Asia Pacific"], ["sae", "South America"]].find(([p]) => z.startsWith(p))?.[1] || "";
+  return { region, zone, id };
+}
+function shardHistoryCard(se) {
+  shLoad();
+  const list = (SH.list || []).filter((j) => !j.channel || j.channel === (S.state?.channel || "LIVE"));
+  const hide = window.SM?.hides?.("location");
+  const name = (shard) => (hide ? "Server hidden" : shard);
+  const copy = (shard) => el("button", { class: "link sh-copy", title: "Copy the server name", "aria-label": `Copy ${name(shard)}`, onclick: () => { navigator.clipboard?.writeText(shard).then(() => toast("Server name copied", "good")).catch(() => {}); } }, "Copy");
+  const sessionStart = se.started_at ? new Date(se.started_at).toISOString() : null;
+  const scanBtn = el("button", { class: "small", disabled: SH.scanning, onclick: async () => {
+    SH.scanning = true; render();
+    try { const r = await call("shard_scan"); toast(r.added ? `Found ${r.added} more server joins in ${r.logs} logs` : `Checked ${r.logs} logs: nothing new`, "good"); } catch (e) { toast(String(e), "error"); }
+    SH.scanning = false; shLoad(true); render();
+  } }, SH.scanning ? "Looking…" : "Look through old logs");
+  const head = el("div", { class: "sh-head" }, el("div", { class: "rt-k" }, "Server history"), el("span", { class: "grow" }), scanBtn);
+  if (SH.list == null) return el("div", { class: "card sh" }, head, el("div", { class: "faint" }, "Loading…"));
+  if (!list.length) return el("div", { class: "card sh" }, head, el("div", { class: "faint" }, "No servers yet. Bastion notes the server (shard) each time you join one, from Game.log."));
+  const cur = list[0], prev = list[1];
+  const cp = shParts(cur.shard);
+  const times = (shard) => list.filter((j) => j.shard === shard).length;
+  const now = se.live && (!sessionStart || cur.at >= sessionStart);
+  const top = el("div", { class: "sh-now" },
+    el("div", {},
+      el("div", { class: "faint" }, now ? "On now" : "Last server"),
+      el("div", { class: "sh-big mono", ...(hide ? {} : { "data-no-tr": "" }) }, name(cur.shard)),
+      el("div", { class: "faint" }, cp.region ? [el("span", {}, cp.region), " · "] : null, el("span", {}, `Joined ${fmtDay(cur.at)} ${fmtTime(cur.at)}`))),
+    el("div", { class: "sh-badges" },
+      prev ? (prev.shard === cur.shard ? el("span", { class: "sh-badge same" }, "Same server as before") : el("span", { class: "sh-badge new" }, "New server")) : null,
+      times(cur.shard) > 1 ? el("span", { class: "sh-badge" }, `Been here ${times(cur.shard)} times`) : null,
+      hide ? null : copy(cur.shard)));
+  const rows = list.slice(0, SH.more ? 300 : 25);
+  let lastDay = "";
+  const table = el("div", { class: "sh-list", role: "list" }, rows.map((j, i) => {
+    const day = fmtDay(j.at), p = shParts(j.shard), before = list[i + 1];
+    const out = [];
+    if (day !== lastDay) { lastDay = day; out.push(el("div", { class: "sh-day" }, day)); }
+    out.push(el("div", { class: "sh-row" + (sessionStart && j.at >= sessionStart && se.live ? " cur" : ""), role: "listitem" },
+      el("span", { class: "sh-time faint" }, fmtTime(j.at)),
+      el("span", { class: "sh-name mono", ...(hide ? {} : { "data-no-tr": "" }) }, name(j.shard)),
+      el("span", { class: "sh-region faint" }, p.region),
+      before && before.shard === j.shard ? el("span", { class: "sh-badge same" }, "Same as before") : before ? el("span", { class: "sh-badge new" }, "Changed") : el("span"),
+      hide ? el("span") : copy(j.shard)));
+    return out;
+  }));
+  return el("div", { class: "card sh" }, head, top, table,
+    list.length > 25 ? el("button", { class: "link", onclick: () => { SH.more = !SH.more; render(); } }, SH.more ? "Show fewer" : `Show all ${Math.min(list.length, 300)}`) : null,
+    el("div", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, "From Game.log's server joins: only the server's name is kept, never its address. Only you see this."));
+}
 
 // ---------------------------------------------------------------------------
 // Pilot › Contracts: what you've taken this game session (from Game.log, plus

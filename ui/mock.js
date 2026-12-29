@@ -694,6 +694,19 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     },
     quit_for_update: () => null,
     finished_update: () => (window.MOCK_UPDATED ? { version: "0.1.27", freed: "1.2 GB", notes: ["New updater window", "Branded installer", "Start with Windows option in Settings"], earlier: [{ version: "0.1.26", notes: ["Older change one", "Older change two"] }] } : null),
+    // Server history (Session page): a morning of server-hopping.
+    shard_history: () => {
+      const h = (m) => new Date(Date.now() - m * 60e3).toISOString();
+      return [
+        { at: h(4), shard: "pub_use1b_13165946_490", channel: "LIVE" },
+        { at: h(22), shard: "pub_use1b_13165946_490", channel: "LIVE" },
+        { at: h(41), shard: "pub_use1c_13170002_112", channel: "LIVE" },
+        { at: h(65), shard: "pub_euw1a_13158810_33", channel: "LIVE" },
+        { at: h(60 * 26), shard: "pub_use1b_13165946_490", channel: "LIVE" },
+        { at: h(60 * 27), shard: "pub_usw2a_13140211_9", channel: "LIVE" },
+      ];
+    },
+    shard_scan: () => ({ logs: 14, added: 0 }),
     // Your timers, kept in this browser (?timers adds three samples).
     timers_list: () => mockTimers(),
     timer_add: ({ name, seconds }) => {

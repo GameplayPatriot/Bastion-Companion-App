@@ -26,6 +26,7 @@ pub mod places;
 pub mod rs;
 pub mod schema;
 pub mod settings;
+pub mod shards;
 pub mod ships;
 pub mod stash;
 pub mod store;

@@ -1,4 +1,7 @@
 {
+  "0.4.4-beta.14": [
+    "Session › Server history: every server (shard) you join, like pub_use1b_13165946_490, with the time, its region and whether it's the same server as before, so you can server-hop and know when you're back on the one you want. It fills in from your saved game logs too, and there's a Copy button for sharing it with friends"
+  ],
   "0.4.4-beta.13": [
     "New page: Pilot › Timers & Calculator. Start your own countdowns (type 25, 1h30 or 1:30:00, or tap a quick time), pause, restart or clear them, and get a sound and a message when one ends",
     "The calculator understands how the game writes numbers (1.2M, 850k, 1,250,000) and percentages, keeps a short history, and comes with Star Citizen helpers: SCU ⇄ cSCU, aUEC an hour (it can use this session) and splitting a payout between the crew",

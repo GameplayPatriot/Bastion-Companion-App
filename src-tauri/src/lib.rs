@@ -287,6 +287,17 @@ fn remove_refinery_quote(engine: Eng, id: String) -> Res<()> {
 }
 
 #[tauri::command]
+fn shard_history(engine: Eng) -> Value {
+    serde_json::to_value(engine.shard_history()).unwrap_or_default()
+}
+
+#[tauri::command]
+async fn shard_scan(engine: Eng<'_>) -> Res<Value> {
+    let e = engine.inner().clone();
+    tokio::task::spawn_blocking(move || e.scan_shard_logs()).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 fn timers_list(engine: Eng) -> Value {
     serde_json::to_value(engine.timers()).unwrap_or_default()
 }
@@ -1468,6 +1479,8 @@ pub fn run() {
             item_image,
             refinery_jobs,
             timers_list,
+            shard_history,
+            shard_scan,
             timer_add,
             timer_act,
             refinery_quotes,
