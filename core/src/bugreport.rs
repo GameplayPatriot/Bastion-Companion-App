@@ -206,7 +206,7 @@ pub fn screenshots_zip(what: &str, shots: &[Vec<u8>]) -> Result<Vec<u8>> {
 
 /// Overlay alerts made from telemetry, or that can be (contracts come from
 /// either it or Game.log). The rest come from Game.log or Bastion itself.
-const TELEMETRY_ALERTS: [&str; 9] = ["money", "armistice", "quantum", "crimestat", "shield_face", "hull_low", "master_mode", "contract_new", "objective"];
+const TELEMETRY_ALERTS: [&str; 10] = ["money", "armistice", "quantum", "crimestat", "shield_face", "hull_low", "master_mode", "gear_down", "contract_new", "objective"];
 
 /// A line of Bastion's own log that was made from the game's telemetry: your
 /// balance, health, ship, or an overlay alert about them. Kept on the PC.

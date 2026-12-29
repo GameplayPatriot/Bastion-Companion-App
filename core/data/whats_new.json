@@ -1,7 +1,8 @@
 {
   "0.4.4-beta.11": [
     "Bastion now speaks Russian. It follows your Windows language, or pick Русский in Settings › Appearance › Language. Ship, place and ore names stay in English, like in the game",
-    "Inventory type filters, Wikelo's Emporium locations and blueprint grades are now translated too"
+    "Inventory type filters, Wikelo's Emporium locations and blueprint grades are now translated too",
+    "New overlay alert: Landing gear still down. If you've been flying faster than 30 m/s for 10 seconds with the gear out, Bastion reminds you once. Turn it on or off in Settings › In-game overlay (needs the newer telemetry)"
   ],
   "0.4.4-beta.10": [
     "RS scanning reads the HUD number properly now: the radar's bright bezel lines that run through the digits are taken out before Windows reads it, and the pin icon in front of the number no longer gets mixed in",

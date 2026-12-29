@@ -23,6 +23,7 @@ function el(tag, props, ...kids) {
 const ICONS = {
   scan: '<path d="M12 12l6-6M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5"/><circle cx="12" cy="12" r="1.2"/>',
   check: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/>',
+  gear: '<circle cx="7" cy="18" r="2.5"/><circle cx="17" cy="18" r="2.5"/><path d="M7 15.5V9l5-4 5 4v6.5"/><path d="M3 9h18"/>',
   hull: '<path d="M4 15l2-6h12l2 6"/><path d="M3 15h18l-2 4H5z"/><path d="M12 9V5"/>',
   calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
   chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
@@ -320,6 +321,7 @@ function newerAlerts(a, b) {
     popup("objective", { icon: "check", color: "green", kicker: "Contract", title: cb.total && cb.done >= cb.total ? "All objectives done" : `Objective ${cb.done} of ${cb.total} done`,
       sub: cb.objective ? "Next: " + cb.objective : cb.title, pill: `Objective ${cb.done}/${cb.total}`, pillSub: cb.title, sm_sub: cb.objective ? "places" : "" });
   }
+  gearCheck(b);
   const sa = a.ship, sb = b.ship;
   if (sa && sb) {
     // A shield face dropped to nothing.
@@ -340,6 +342,25 @@ function newerAlerts(a, b) {
     // NAV / SCM / Stealth.
     if (sa.mode && sb.mode && sa.mode !== sb.mode)
       popup("master_mode", { icon: "target", color: "blue", kicker: "Ship mode", title: `${sb.mode} mode`, sub: sb.mode === "NAV" ? "Shields and weapons are off for speed" : "", pill: `${sb.mode} mode` });
+  }
+}
+
+// Landing gear still down after take-off: once you've been flying with the
+// gear out, above GEAR_SPEED m/s, for GEAR_SECONDS. Once per take-off: it
+// resets when the gear goes up, you land, or you leave the ship.
+const GEAR_SPEED = 30, GEAR_SECONDS = 10;
+let gearSince = 0, gearTold = false;
+function gearCheck(snap) {
+  const s = snap && snap.ship;
+  const out = s && s.gear === "Deployed" && s.landed === false;
+  if (!out) { gearSince = 0; if (!s || s.landed || s.gear === "Retracted" || s.gear === "Retracting") gearTold = false; return; }
+  const q = s.quantum && s.quantum.state;
+  if ((s.speed || 0) < GEAR_SPEED || q === "Aligning" || q === "Traveling") { gearSince = 0; return; }
+  if (!gearSince) gearSince = Date.now();
+  if (!gearTold && Date.now() - gearSince >= GEAR_SECONDS * 1000) {
+    gearTold = true;
+    popup("gear_down", { icon: "gear", color: "amber", kicker: "Landing gear", title: "Landing gear is still down",
+      sub: "Raise it now that you're flying", pill: "Gear still down" });
   }
 }
 

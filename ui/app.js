@@ -8181,6 +8181,7 @@ const OVERLAY_NEWER = [
   ["shield_face", "A shield face goes down", ""],
   ["hull_low", "Hull drops below 25%", ""],
   ["master_mode", "Ship switches NAV / SCM / Stealth", ""],
+  ["gear_down", "Landing gear still down after take-off", "Once you're flying faster than 30 m/s for 10 seconds with the gear out"],
 ];
 const OVERLAY_SOCIAL = [
   ["reminder", "Event reminder (30 min before)", ""],
