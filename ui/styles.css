@@ -2836,3 +2836,8 @@ body.dk-see .dk-rb small { color: var(--dk-ink); text-shadow: 0 1px 2px #000, 0 
 .dw-link { cursor: pointer; }
 .bpl-subs { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 6px; }
 .fab-chips .bpl-subs { flex-basis: 100%; margin: 6px 0 0; }
+
+/* Calendar lives in the title bar: a dot when something is on today. */
+.cal-btn { position: relative; }
+.cal-btn .cal-dot { position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 99px; background: var(--accent-main); box-shadow: 0 0 0 2px var(--bar); }
+.cal-btn .cal-dot[hidden] { display: none; }

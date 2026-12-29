@@ -540,7 +540,7 @@ fn streamer_set(app: tauri::AppHandle, on: bool) -> serde_json::Value {
     streamer::set(&app, on, "button")
 }
 
-/// The language the windows show ("en", "es", "de", "fr"): the tray menu and
+/// The language the windows show ("en", "es", "de", "fr", "ru"): the tray menu and
 /// Windows notifications follow it.
 #[tauri::command]
 fn set_language(app: tauri::AppHandle, engine: Eng, lang: String) {

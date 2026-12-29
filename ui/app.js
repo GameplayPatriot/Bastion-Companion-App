@@ -506,6 +506,8 @@ function updateRail() {
   document.querySelectorAll(".pn-badge").forEach((b) => { const n = badges[b.dataset.badge] || 0; b.hidden = !n; b.textContent = n > 99 ? "99+" : String(n); });
   const dots = { pilot: !!badges.kills, all: !!badges.trade, cal: !!hintsToday() };
   document.querySelectorAll("#sections [data-section]").forEach((b) => { const d = b.querySelector(".rail-dot"); if (d) d.hidden = !dots[b.dataset.section] || S.section === b.dataset.section; });
+  const calBtn = $("#cal-btn");
+  if (calBtn) { const onCal = S.page === "calendar"; calBtn.classList.toggle("active", onCal); calBtn.setAttribute("aria-current", onCal ? "page" : "false"); const d = calBtn.querySelector(".cal-dot"); if (d) d.hidden = !dots.cal || onCal; }
   // Hints: ships in your hangar, today's events.
   const hints = {};
   function hintsToday() { if (typeof CAL === "undefined" || !CAL.list) return ""; const today = dayKey(new Date()); const ev = CAL.list.find((e) => e.status !== "cancelled" && !e.all_day && (() => { const [a, b] = eventDays(e); return today >= a && today <= b; })()); return ev ? (new Date(ev.starts_at).getHours() >= 17 ? "tonight" : "today") : ""; }
@@ -548,7 +550,7 @@ const NAVX = {
   grid: (() => { try { return localStorage.getItem("bastion.navGrid") === "1"; } catch { return false; } })(),
   pop: "", menu: false, wheel: false, wsec: "", fold: {}, built: false,
 };
-const NAV_SECS = [["pilot", "Pilot"], ["lookup", "Database"], ["industry", "Industrial"], ["org", "My org"], ["all", "Everyone"], ["cal", "Calendar"]];
+const NAV_SECS = [["pilot", "Pilot"], ["lookup", "Database"], ["industry", "Industrial"], ["org", "My org"], ["all", "Everyone"]]; // Calendar is a button in the title bar
 const NAV_SUB = { dashboard: "Live status", transactions: "aUEC in and out", kills: "Deaths and kills", inventory: "Stored items", hangar: "Your ships", contracts: "Accepted and done", session: "This session", routes: "Plan runs",
   market: "Prices", dbships: "Specs", shop: "Where to buy", refinery: "Compare methods", codex: "Materials", reftimers: "Your orders", blueprints: "Crafting", cargo: "Layouts", keybinds: "Controls", wikelo: "Banu contracts",
   home: "Org news", crew: "Members", fleet: "Org ships", stats: "Org numbers", socialsettings: "What you share", trade: "Buy and sell", orgdir: "Directory", friends: "Your friends", calendar: "Events" };
@@ -661,7 +663,7 @@ function renderNavX() {
   ensureNavX();
   if (!NAVX.built) return;
   const style = NAVX.style, cur = SECTION_OF[S.page];
-  const crumb = S.page === "settings" ? "Settings" : cur ? `${(NAV_SECS.find(([k]) => k === cur) || [, ""])[1]} › ${navLabel(S.page)}` : navLabel(S.page || "dashboard");
+  const crumb = S.page === "settings" ? "Settings" : cur && NAV_SECS.some(([k]) => k === cur) ? `${(NAV_SECS.find(([k]) => k === cur) || [, ""])[1]} › ${navLabel(S.page)}` : navLabel(S.page || "dashboard");
   setKids($("#nx-crumb"), crumb);
   const mb = $("#nx-menu-btn");
   setKids(mb, navSvg("M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z", 16), el("span", {}, "Menu"));
@@ -2334,7 +2336,7 @@ function inventoryView(inv) {
   const typeChips = el("div", { class: "inv-types", role: "group", "aria-label": "Type" },
     el("button", { class: "inv-type" + (!type ? " on" : ""), "aria-pressed": String(!type), onclick: () => { S.ui.invType = ""; redraw(); } }, `All types ${searched.length}`),
     INV_TYPES.filter(([k]) => counts[k] || type === k).map(([k, label]) =>
-      el("button", { class: "inv-type" + (type === k ? " on" : ""), "aria-pressed": String(type === k), onclick: () => { S.ui.invType = type === k ? "" : k; redraw(); } }, invIcon(k, 14), `${label} ${counts[k] || 0}`)));
+      el("button", { class: "inv-type" + (type === k ? " on" : ""), "aria-pressed": String(type === k), onclick: () => { S.ui.invType = type === k ? "" : k; redraw(); } }, invIcon(k, 14), el("span", {}, label), " " + (counts[k] || 0))));
 
   const historyCard = !pick && inv.history.length ? el("details", { class: "card flush inv-history" },
     el("summary", {}, el("h2", { style: "display:inline" }, "Recent moves")),
@@ -7361,7 +7363,7 @@ function settingsView(s) {
           srow("Language", el("select", { "aria-label": "Language", "data-no-tr": "", onchange: (e) => I.set(e.target.value) },
             ["auto", ...I.langs].map((l) => el("option", { value: l, selected: l === I.pick },
               l === "auto" ? `${I.tr("Automatic")} (${I.names[I.lang]})` : I.names[l]))),
-            "Spanish, German and French are machine-assisted translations. Game names (ships, places, ores) stay in English, like in the game"),
+            "Spanish, German, French and Russian are machine-assisted translations. Game names (ships, places, ores) stay in English, like in the game"),
         ]) : null,
         dashStyleGroup(),
         sgroup("Theme", [el("div", { class: "set-pad" }, el("div", { class: "theme-pick", role: "radiogroup", "aria-label": "Theme" },
@@ -8181,6 +8183,7 @@ const OVERLAY_NEWER = [
   ["shield_face", "A shield face goes down", ""],
   ["hull_low", "Hull drops below 25%", ""],
   ["master_mode", "Ship switches NAV / SCM / Stealth", ""],
+  ["gear_down", "Landing gear still down after take-off", "Once you're flying faster than 30 m/s for 10 seconds with the gear out"],
 ];
 const OVERLAY_SOCIAL = [
   ["reminder", "Event reminder (30 min before)", ""],
@@ -10351,6 +10354,7 @@ addEventListener("keydown", (e) => {
   if ($("#sections")) showSection(SECTION_OF[S.page] || "pilot");
   $("#sm-btn")?.addEventListener("click", () => window.SM?.toggle());
   window.SM?.onChange(() => { smButton(); render(); });
+  $("#cal-btn")?.addEventListener("click", () => go("calendar"));
   $("#touch-btn")?.addEventListener("click", (e) => touchClick(e.currentTarget));
   $("#touch-btn")?.addEventListener("contextmenu", (e) => { e.preventDefault(); touchClick(e.currentTarget, true); });
   await api.listen("core", (e) => onCore(e.payload));

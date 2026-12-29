@@ -454,6 +454,8 @@ fn ship(state: &Value) -> Option<Value> {
         "quantum_fuel": ins.and_then(|i| ratio(i.get("quantumFuel"))),
         "speed": ins.and_then(|i| i.get("speed")).and_then(as_f64),
         "landed": crate::json::get_path(v, &["flight", "state", "isLanded"]).and_then(|b| b.as_bool()),
+        // Landing gear: "Retracted", "Deploying", "Deployed" or "Retracting".
+        "gear": enum_word(crate::json::get_path(v, &["flight", "state", "gear"]), "VEHICLE_COMPONENT_DEPLOYMENT_STATE_"),
     }))
 }
 
@@ -686,6 +688,17 @@ mod ptu_probe {
 mod frame_tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn landing_gear_state() {
+        let mut raw = Value::Null;
+        merge_message(&mut raw, &json!({"vehicle": {"state": {"name": "Drake Cutlass Black",
+            "flight": {"instruments": {"speed": 80.0}, "state": {"isLanded": false, "gear": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED"}}}}}), true);
+        let sh = snapshot_from_state(&raw).ship.unwrap();
+        assert_eq!((sh["gear"].as_str(), sh["landed"].as_bool()), (Some("Deployed"), Some(false)));
+        merge_message(&mut raw, &json!({"vehicle": {"state": {"flight": {"state": {"gear": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED"}}}}}), true);
+        assert_eq!(snapshot_from_state(&raw).ship.unwrap()["gear"], "Retracted");
+    }
 
     #[test]
     fn whole_frames_replace_and_zeros_stick() {
