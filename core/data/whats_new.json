@@ -1,4 +1,8 @@
 {
+  "0.4.4-beta.12": [
+    "RS scanning keeps working when Windows renames your display (that can happen after sleep, a driver update or plugging in another screen): the scan window saved for that screen size is used",
+    "Settings › Mining now warns you when a scan window is saved but reading is turned off, with a button to turn it back on. Bug reports also say what the scan window read, so misreads are easier to fix"
+  ],
   "0.4.4-beta.11": [
     "Bastion now speaks Russian. It follows your Windows language, or pick Русский in Settings › Appearance › Language. Ship, place and ore names stay in English, like in the game",
     "Calendar has moved to the title bar: the calendar button next to Search. A dot on it means something's on today",
