@@ -520,7 +520,7 @@ pub const OVERLAY_EVENTS: [(&str, &str); 25] = [
     ("shield_face", "compact"),
     ("hull_low", "banner"),
     ("master_mode", "off"),
-    ("gear_down", "banner"),
+    ("gear_down", "off"),
     // Social Tools
     ("reminder", "card"),
     ("event_moved", "banner"),

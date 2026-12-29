@@ -506,6 +506,8 @@ function updateRail() {
   document.querySelectorAll(".pn-badge").forEach((b) => { const n = badges[b.dataset.badge] || 0; b.hidden = !n; b.textContent = n > 99 ? "99+" : String(n); });
   const dots = { pilot: !!badges.kills, all: !!badges.trade, cal: !!hintsToday() };
   document.querySelectorAll("#sections [data-section]").forEach((b) => { const d = b.querySelector(".rail-dot"); if (d) d.hidden = !dots[b.dataset.section] || S.section === b.dataset.section; });
+  const calBtn = $("#cal-btn");
+  if (calBtn) { const onCal = S.page === "calendar"; calBtn.classList.toggle("active", onCal); calBtn.setAttribute("aria-current", onCal ? "page" : "false"); const d = calBtn.querySelector(".cal-dot"); if (d) d.hidden = !dots.cal || onCal; }
   // Hints: ships in your hangar, today's events.
   const hints = {};
   function hintsToday() { if (typeof CAL === "undefined" || !CAL.list) return ""; const today = dayKey(new Date()); const ev = CAL.list.find((e) => e.status !== "cancelled" && !e.all_day && (() => { const [a, b] = eventDays(e); return today >= a && today <= b; })()); return ev ? (new Date(ev.starts_at).getHours() >= 17 ? "tonight" : "today") : ""; }
@@ -548,7 +550,7 @@ const NAVX = {
   grid: (() => { try { return localStorage.getItem("bastion.navGrid") === "1"; } catch { return false; } })(),
   pop: "", menu: false, wheel: false, wsec: "", fold: {}, built: false,
 };
-const NAV_SECS = [["pilot", "Pilot"], ["lookup", "Database"], ["industry", "Industrial"], ["org", "My org"], ["all", "Everyone"], ["cal", "Calendar"]];
+const NAV_SECS = [["pilot", "Pilot"], ["lookup", "Database"], ["industry", "Industrial"], ["org", "My org"], ["all", "Everyone"]]; // Calendar is a button in the title bar
 const NAV_SUB = { dashboard: "Live status", transactions: "aUEC in and out", kills: "Deaths and kills", inventory: "Stored items", hangar: "Your ships", contracts: "Accepted and done", session: "This session", routes: "Plan runs",
   market: "Prices", dbships: "Specs", shop: "Where to buy", refinery: "Compare methods", codex: "Materials", reftimers: "Your orders", blueprints: "Crafting", cargo: "Layouts", keybinds: "Controls", wikelo: "Banu contracts",
   home: "Org news", crew: "Members", fleet: "Org ships", stats: "Org numbers", socialsettings: "What you share", trade: "Buy and sell", orgdir: "Directory", friends: "Your friends", calendar: "Events" };
@@ -661,7 +663,7 @@ function renderNavX() {
   ensureNavX();
   if (!NAVX.built) return;
   const style = NAVX.style, cur = SECTION_OF[S.page];
-  const crumb = S.page === "settings" ? "Settings" : cur ? `${(NAV_SECS.find(([k]) => k === cur) || [, ""])[1]} › ${navLabel(S.page)}` : navLabel(S.page || "dashboard");
+  const crumb = S.page === "settings" ? "Settings" : cur && NAV_SECS.some(([k]) => k === cur) ? `${(NAV_SECS.find(([k]) => k === cur) || [, ""])[1]} › ${navLabel(S.page)}` : navLabel(S.page || "dashboard");
   setKids($("#nx-crumb"), crumb);
   const mb = $("#nx-menu-btn");
   setKids(mb, navSvg("M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z", 16), el("span", {}, "Menu"));
@@ -10352,6 +10354,7 @@ addEventListener("keydown", (e) => {
   if ($("#sections")) showSection(SECTION_OF[S.page] || "pilot");
   $("#sm-btn")?.addEventListener("click", () => window.SM?.toggle());
   window.SM?.onChange(() => { smButton(); render(); });
+  $("#cal-btn")?.addEventListener("click", () => go("calendar"));
   $("#touch-btn")?.addEventListener("click", (e) => touchClick(e.currentTarget));
   $("#touch-btn")?.addEventListener("contextmenu", (e) => { e.preventDefault(); touchClick(e.currentTarget, true); });
   await api.listen("core", (e) => onCore(e.payload));
