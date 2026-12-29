@@ -121,6 +121,23 @@ const mockShare = { presence: true, fleet: true, stats: true };
   if (mq.has("ask")) mockLook.splash = mq.get("splash") || mockLook.splash;
   const iso = (msAgo) => new Date(now - msAgo).toISOString();
   const listeners = [];
+  function mockTimers() {
+    try {
+      const s = localStorage.getItem("mock.timers");
+      if (s) return JSON.parse(s);
+    } catch {}
+    const now = Date.now();
+    return mq.has("timers") ? [
+      { id: "s1", name: "Hangar mission", total_s: 1500, ends_at: now + 1080e3, created_at: now - 420e3 },
+      { id: "s2", name: "Drink water", total_s: 3600, left_s: 2400, created_at: now - 1200e3 },
+      { id: "s3", name: "Refuel at Everus", total_s: 600, ends_at: now - 60e3, created_at: now - 660e3 },
+    ] : [];
+  }
+  function mockTimersSave(l) {
+    try { localStorage.setItem("mock.timers", JSON.stringify(l)); } catch {}
+    setTimeout(() => emitNamed("timers", l), 0);
+    return l;
+  }
   const emit = (payload) => listeners.forEach((cb) => cb({ payload }));
   // Window events (touch screen opened or closed, a page asked for).
   const named = {};
@@ -230,7 +247,7 @@ const mockShare = { presence: true, fleet: true, stats: true };
     sounds: { on: true, volume: 60, style: "holo", idle: true, goal: true, pickup: true, friend: true, blueprint: true, ui: true },
     afk: { on: true, warn_min: 10, last_min: 15, alt_tabbed: true, stick: false, menus: true },
     overlay: { on: mq.has("overlay"), style: "card", corner: "top-right", banner_at: "top", seconds: 6, size: "medium", opacity: 90, hotkey: "Alt+Shift+O", session_bar: true, bar_at: "auto", game_front_only: true, clock: true, clock_format: "auto", clock_pos: "first", clock_utc: true, clock_keep: true, money_min: 1000, quantum_countdown: true, quantum_style: "top", perf_strip: false, wait_in_menus: true,
-      events: { blueprint: "default", wanted: "banner", set_done: "banner", money: "compact", refinery: "default", kills: "off", armistice: "off", quantum: "off", hourly: "off", contract_new: "card", objective: "card", crimestat: "card", shield_face: "compact", hull_low: "banner", master_mode: "off", gear_down: "off" } },
+      events: { blueprint: "default", wanted: "banner", set_done: "banner", money: "compact", refinery: "default", kills: "off", armistice: "off", quantum: "off", hourly: "off", contract_new: "card", objective: "card", crimestat: "card", shield_face: "compact", hull_low: "banner", master_mode: "off", gear_down: "off", timer: "banner" } },
     sc_path: "C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE", game_log_path: "", grpc_addr: "http://127.0.0.1:2942",
     schema_path: "", uex_token: "", telemetry_enabled: true, telemetry_passphrases: {}, gamelog_enabled: true, org_name: "Patriot Industries", game_version: "",
   };
@@ -677,6 +694,28 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     },
     quit_for_update: () => null,
     finished_update: () => (window.MOCK_UPDATED ? { version: "0.1.27", freed: "1.2 GB", notes: ["New updater window", "Branded installer", "Start with Windows option in Settings"], earlier: [{ version: "0.1.26", notes: ["Older change one", "Older change two"] }] } : null),
+    // Your timers, kept in this browser (?timers adds three samples).
+    timers_list: () => mockTimers(),
+    timer_add: ({ name, seconds }) => {
+      if (!(seconds > 0 && seconds <= 7 * 86400)) throw new Error("A timer can be from 1 second to 7 days");
+      const l = mockTimers(), now = Date.now();
+      l.unshift({ id: "t" + now, name: String(name || "").replace(/\s+/g, " ").trim().slice(0, 40) || "Timer", total_s: seconds, ends_at: now + seconds * 1000, created_at: now });
+      return mockTimersSave(l.slice(0, 30));
+    },
+    timer_act: ({ id, act }) => {
+      const now = Date.now();
+      let l = mockTimers();
+      if (act === "clear_done") l = l.filter((t) => !(t.ends_at && t.ends_at <= now));
+      else {
+        const t = l.find((x) => x.id === id);
+        if (!t) throw new Error("That timer is gone");
+        if (act === "pause" && t.ends_at > now) { t.left_s = Math.ceil((t.ends_at - now) / 1000); delete t.ends_at; }
+        if (act === "resume" && t.left_s != null) { t.ends_at = now + t.left_s * 1000; delete t.left_s; }
+        if (act === "restart") { delete t.left_s; t.ends_at = now + t.total_s * 1000; }
+        if (act === "remove") l = l.filter((x) => x !== t);
+      }
+      return mockTimersSave(l);
+    },
     // The ring dock: ?jobs adds two tracked refinery jobs (one ready).
     refinery_jobs: () => (mq.has("jobs") ? [
       { id: "j1", terminal: "CRU-L1", summary: "Agricium", minutes: 40, started_at: Date.now() / 1000 - 45 * 60 },
@@ -852,7 +891,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       const h = handlers[cmd];
       setTimeout(() => (h ? res(h(args || {})) : rej("Unknown command " + cmd)), 60);
     }),
-    listen: async (name, cb) => { (name === "release" ? releaseListeners : name.startsWith("touch") || name.startsWith("rs-") || name.startsWith("dock-") || name === "auth-changed" || name === "streamer" ? (named[name] = named[name] || []) : listeners).push(cb); },
+    listen: async (name, cb) => { (name === "release" ? releaseListeners : name.startsWith("touch") || name.startsWith("rs-") || name.startsWith("dock-") || name === "auth-changed" || name === "streamer" || name === "timers" ? (named[name] = named[name] || []) : listeners).push(cb); },
     emit: (name, payload) => emitNamed(name, payload),
   };
 

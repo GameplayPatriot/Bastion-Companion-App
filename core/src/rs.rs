@@ -157,8 +157,18 @@ pub fn match_value(table: &Table, value: u32, tolerance: f64) -> Value {
 pub fn digits(text: &str) -> Option<u32> {
     // Text recognition sometimes reads HUD digits as look-alike letters
     // ("1O,84O", "l2 840"): next to a digit, read those as digits.
-    let raw: Vec<char> = text.chars().collect();
     let look = |c: char| match c { 'O' | 'o' | 'D' | 'Q' => Some('0'), 'l' | 'I' | '|' | 'i' | '!' => Some('1'), 'S' | 's' => Some('5'), 'B' => Some('8'), 'Z' | 'z' => Some('2'), _ => None };
+    // A whole word shaped like a grouped number ("z,ooo", "l2.84O") is one,
+    // even with no real digit in it: 2,000.
+    let grouped = |w: &str| {
+        let m: String = w.chars().map(|c| if c.is_ascii_digit() || c == ',' || c == '.' { c } else { look(c).unwrap_or('x') }).collect();
+        let parts: Vec<&str> = m.split([',', '.']).collect();
+        let ok = parts.len() >= 2 && (1..=3).contains(&parts[0].len()) && parts[1..].iter().all(|p| p.len() == 3)
+            && parts.iter().all(|p| p.chars().all(|c| c.is_ascii_digit()));
+        ok.then_some(m)
+    };
+    let text: String = text.split(' ').map(|w| grouped(w).unwrap_or_else(|| w.to_string())).collect::<Vec<_>>().join(" ");
+    let raw: Vec<char> = text.chars().collect();
     let fixed: String = raw.iter().enumerate().map(|(i, &c)| {
         let near = |j: Option<usize>| j.and_then(|j| raw.get(j)).is_some_and(|n| n.is_ascii_digit());
         match look(c) {
@@ -207,6 +217,12 @@ mod tests {
         assert_eq!(digits("9 12.000"), Some(12000));
         assert_eq!(digits("\" 9 15,600 ."), Some(15600));
         assert_eq!(digits("9S 12000"), Some(12000));
+        // A grouped number read entirely as letters, after the pin icon.
+        assert_eq!(digits("2 z,ooo"), Some(2000));
+        assert_eq!(digits("9 z,ooo"), Some(2000));
+        assert_eq!(digits("q lz,ooo"), Some(12000));
+        // Words without that shape stay words.
+        assert_eq!(digits("Zoo"), None);
     }
 
     fn table() -> Table {

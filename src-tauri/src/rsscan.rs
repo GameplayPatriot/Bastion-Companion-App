@@ -275,19 +275,19 @@ fn big(w: u32, h: u32, grey: &[u8], k: u32) -> (u32, u32, Vec<u8>) {
 /// Read the frame: each cleaned-up copy in turn until one gives a number.
 #[cfg(windows)]
 fn read_pixels(w: u32, h: u32, bgra: &[u8]) -> Result<String, String> {
-    let mut last = Err("Nothing to read".to_string());
+    // No number from any method: what each one read, for the log.
+    let (mut texts, mut err) = (Vec::new(), None);
     for (nw, nh, p) in variants(w, h, bgra) {
         match win::ocr(nw, nh, &p) {
             Ok(text) if pi_core::rs::digits(&text).is_some() => return Ok(text),
-            Ok(text) => last = Ok(text),
-            Err(e) => {
-                if last.is_err() {
-                    last = Err(e);
-                }
-            }
+            Ok(text) => texts.push(text.trim().to_string()),
+            Err(e) => err = err.or(Some(e)),
         }
     }
-    last
+    if texts.iter().all(|t| t.is_empty()) {
+        return match err { Some(e) if texts.is_empty() => Err(e), _ => Ok(String::new()) };
+    }
+    Ok(texts.join(" | "))
 }
 
 #[cfg(not(windows))]
@@ -487,12 +487,19 @@ pub fn start(app: AppHandle) {
                 let p = *m.position();
                 let read = capture(p.x + r.x, p.y + r.y, r.w, r.h).and_then(|px| read_pixels(r.w, r.h, &px));
                 let value = read.as_ref().ok().and_then(|t| pi_core::rs::digits(t));
+                if let (Some(v), Some(list)) = (value, seen_this.as_mut()) {
+                    let what = format!("read {v}");
+                    if list.len() < 8 && !list.contains(&what) {
+                        pi_core::applog::info(&format!("RS scan: {what} (from {:?})", read.as_ref().map(|t| t.trim().chars().take(40).collect::<String>()).unwrap_or_default()));
+                        list.push(what);
+                    }
+                }
                 // What it read when that wasn't a number: the first few of each scan go to
                 // the log (only the text in your frame), so a bug report shows why.
                 if value.is_none() {
                     if let Some(list) = seen_this.as_mut() {
-                        if list.len() < 5 {
-                            let what = match &read { Ok(t) => format!("text {:?}", t.trim().chars().take(40).collect::<String>()), Err(err) => format!("error {err}") };
+                        if list.len() < 8 {
+                            let what = match &read { Ok(t) => format!("text {:?}", t.trim().chars().take(120).collect::<String>()), Err(err) => format!("error {err}") };
                             if !list.contains(&what) {
                                 pi_core::applog::info(&format!("RS scan: no number in the frame: {what}"));
                                 list.push(what);

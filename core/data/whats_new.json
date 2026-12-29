@@ -1,4 +1,10 @@
 {
+  "0.4.4-beta.13": [
+    "New page: Pilot › Timers & Calculator. Start your own countdowns (type 25, 1h30 or 1:30:00, or tap a quick time), pause, restart or clear them, and get a sound and a message when one ends",
+    "The calculator understands how the game writes numbers (1.2M, 850k, 1,250,000) and percentages, keeps a short history, and comes with Star Citizen helpers: SCU ⇄ cSCU, aUEC an hour (it can use this session) and splitting a payout between the crew",
+    "Touch screen: new Timers and Calculator panels. The overlay shows your next timer on the session bar and a banner when one ends (Settings › In-game overlay)",
+    "RS scanning reads numbers that come through entirely as look-alike letters (\"z,ooo\" is 2,000), and bug reports show what each of Bastion's reading methods saw"
+  ],
   "0.4.4-beta.12": [
     "RS scanning keeps working when Windows renames your display (that can happen after sleep, a driver update or plugging in another screen): the scan window saved for that screen size is used",
     "Settings › Mining now warns you when a scan window is saved but reading is turned off, with a button to turn it back on. Bug reports also say what the scan window read, so misreads are easier to fix"

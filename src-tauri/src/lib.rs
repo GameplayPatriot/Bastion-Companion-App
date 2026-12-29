@@ -287,6 +287,31 @@ fn remove_refinery_quote(engine: Eng, id: String) -> Res<()> {
 }
 
 #[tauri::command]
+fn timers_list(engine: Eng) -> Value {
+    serde_json::to_value(engine.timers()).unwrap_or_default()
+}
+
+/// Every window keeps its timers from the "timers" event.
+fn timers_changed(app: &tauri::AppHandle, list: Vec<pi_core::timers::Timer>) -> Value {
+    let v = serde_json::to_value(list).unwrap_or_default();
+    let _ = app.emit("timers", v.clone());
+    v
+}
+
+#[tauri::command]
+fn timer_add(app: tauri::AppHandle, engine: Eng, name: String, seconds: u64) -> Res<Value> {
+    let list = engine.timers_change(|l, now| pi_core::timers::add(l, pi_core::store::new_id(), &name, seconds, now).map(|_| ())).map_err(err)?;
+    pi_core::applog::info(&format!("Timer started: {} ({} s)", pi_core::timers::clean_name(&name), seconds));
+    Ok(timers_changed(&app, list))
+}
+
+#[tauri::command]
+fn timer_act(app: tauri::AppHandle, engine: Eng, id: String, act: String) -> Res<Value> {
+    let list = engine.timers_change(|l, now| pi_core::timers::act(l, &id, &act, now)).map_err(err)?;
+    Ok(timers_changed(&app, list))
+}
+
+#[tauri::command]
 fn refinery_jobs(engine: Eng) -> Value {
     engine.refinery_jobs()
 }
@@ -1442,6 +1467,9 @@ pub fn run() {
             ship_image,
             item_image,
             refinery_jobs,
+            timers_list,
+            timer_add,
+            timer_act,
             refinery_quotes,
             add_refinery_quote,
             remove_refinery_quote,
