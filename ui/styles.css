@@ -2914,3 +2914,21 @@ body.dk-see .dk-rb small { color: var(--dk-ink); text-shadow: 0 1px 2px #000, 0 
 .tvp-calc-keys .tvb { min-height: 0; min-width: 0; padding: 0; font-size: 1.1em; }
 .tvp-calc-keys .tvb.op { color: var(--accent-main); }
 .tvp-calc-keys .tvb.eq { grid-column: span 2; background: var(--accent-main); border-color: var(--accent-main); color: var(--on-accent); }
+
+/* Session › Server history */
+.sh { margin-top: 14px; display: grid; gap: 12px; }
+.sh-head { display: flex; align-items: center; gap: 10px; }
+.sh-now { display: flex; gap: 16px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); }
+.sh-big { font-size: calc(20px * var(--ts, 1)); font-weight: 700; margin: 2px 0; overflow-wrap: anywhere; }
+.sh-badges { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.sh-badge { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 99px; font-size: calc(11.5px * var(--ts, 1)); font-weight: 600; border: 1px solid var(--line-2); color: var(--muted); white-space: nowrap; }
+.sh-badge.same { color: var(--green); border-color: var(--green); }
+.sh-badge.new { color: var(--amber); border-color: var(--amber); }
+.sh-list { display: grid; }
+.sh-day { font-size: calc(11.5px * var(--ts, 1)); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 10px 0 4px; }
+.sh-row { display: grid; grid-template-columns: 76px minmax(0, 1fr) minmax(90px, auto) minmax(90px, auto) auto; gap: 10px; align-items: center; padding: 6px 4px; border-bottom: 1px solid var(--line-soft); font-size: calc(13px * var(--ts, 1)); }
+.sh-row.cur { box-shadow: inset 3px 0 0 var(--accent-main); padding-left: 10px; }
+.sh-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-copy { font-size: calc(12px * var(--ts, 1)); }
+@media (max-width: 760px) { .sh-row { grid-template-columns: 64px minmax(0, 1fr) auto; } .sh-region, .sh-row .sh-copy { display: none; } }
+.sh-row .sh-badge { justify-self: start; }

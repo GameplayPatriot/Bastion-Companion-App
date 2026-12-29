@@ -204,6 +204,8 @@ const NOTES_SEEN: &str = "notes_seen.txt";
 const REFINERY_JOBS: &str = "refinery_jobs.json";
 /// Your own countdown timers (Tools › Timers).
 const TIMERS: &str = "timers.json";
+/// Servers (shards) you've joined, from Game.log (Session › Server history).
+const SHARDS: &str = "shards.json";
 /// RS scanning: signatures from the wiki, and the scans you made.
 const RS_TABLE: &str = "rs_signatures.json";
 const RS_LOG: &str = "rs_scans.json";
@@ -1848,6 +1850,16 @@ impl Engine {
                 }
                 drop(lv);
                 self.publish();
+            }
+            LogEvent::ShardJoin { at, shard } => {
+                let ch = self.channel();
+                let mut list: Vec<crate::shards::Join> = self.acct().load(SHARDS);
+                if crate::shards::record(&mut list, &at, &shard, &ch) {
+                    let _ = self.acct().save(SHARDS, &list);
+                    if !self.is_replaying() {
+                        applog::info(&format!("Joined server {shard}"));
+                    }
+                }
             }
             LogEvent::GameQuit { at } => {
                 *self.log_vehicle.lock().unwrap() = None;
@@ -3879,6 +3891,15 @@ impl Engine {
         if self.names.is_offline() {
             return;
         }
+        // Once per account and channel: servers joined before Bastion kept a history.
+        let sflag = self.acct().path(&format!("shards_scanned_v1_{}", self.channel()));
+        if !sflag.exists() {
+            let me = Arc::clone(self);
+            rt.spawn_blocking(move || {
+                me.scan_shard_logs();
+                let _ = std::fs::write(&sflag, "1");
+            });
+        }
         // Once: pick up blueprints received before Bastion watched for them.
         let flag = self.acct().path("blueprints_scanned_v1");
         if !flag.exists() {
@@ -3974,6 +3995,47 @@ impl Engine {
         let added = self.kills.lock().unwrap().len().saturating_sub(before);
         applog::info(&format!("Combat: scanned {read} logs for deaths, {added} new"));
         self.emit(CoreEvent::Resync);
+        json!({ "logs": read, "added": added })
+    }
+
+    /// Look through Game.log and its backups (this channel's) for servers
+    /// you joined while this account was logged in. Safe to run again.
+    pub fn scan_shard_logs(&self) -> Value {
+        let ch = self.channel();
+        let log = self.install_dir(&ch).map(|d| d.join("Game.log")).unwrap_or_else(|| self.settings.read().unwrap().game_log());
+        let mut files = vec![log.clone()];
+        if let Some(dir) = log.parent().map(|d| d.join("logbackups")) {
+            if let Ok(rd) = std::fs::read_dir(&dir) {
+                files.extend(rd.flatten().map(|e| e.path()).filter(|p| p.extension().and_then(|x| x.to_str()).is_some_and(|x| x.eq_ignore_ascii_case("log"))));
+            }
+        }
+        let owner = self.log_owner();
+        let mut list: Vec<crate::shards::Join> = self.acct().load(SHARDS);
+        let (mut read, mut added) = (0usize, 0usize);
+        for f in files {
+            let Ok(bytes) = std::fs::read(&f) else { continue };
+            read += 1;
+            let mut who: Option<String> = None;
+            for line in String::from_utf8_lossy(&bytes).lines() {
+                if line.contains("Login Success") {
+                    if let Some(crate::gamelog::LogEvent::Login { handle }) = crate::gamelog::parse_line(line) {
+                        who = Some(handle);
+                    }
+                    continue;
+                }
+                if !line.contains("<Join PU>") { continue; }
+                if let Some(k) = owner.as_ref() {
+                    if !k(who.as_deref()) { continue; }
+                }
+                if let Some(crate::gamelog::LogEvent::ShardJoin { at, shard }) = crate::gamelog::parse_line(line) {
+                    if crate::shards::record(&mut list, &at, &shard, &ch) { added += 1; }
+                }
+            }
+        }
+        if added > 0 {
+            let _ = self.acct().save(SHARDS, &list);
+        }
+        applog::info(&format!("Servers: scanned {read} logs, {added} new joins"));
         json!({ "logs": read, "added": added })
     }
 
@@ -4226,6 +4288,11 @@ impl Engine {
 
     pub fn rs_clear_log(&self) -> Result<()> {
         self.store.save(RS_LOG, &Vec::<Value>::new())
+    }
+
+    /// Servers you've joined, newest first.
+    pub fn shard_history(&self) -> Vec<crate::shards::Join> {
+        self.acct().load(SHARDS)
     }
 
     /// Your countdown timers, newest first.
