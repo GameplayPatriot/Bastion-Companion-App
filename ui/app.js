@@ -2334,7 +2334,7 @@ function inventoryView(inv) {
   const typeChips = el("div", { class: "inv-types", role: "group", "aria-label": "Type" },
     el("button", { class: "inv-type" + (!type ? " on" : ""), "aria-pressed": String(!type), onclick: () => { S.ui.invType = ""; redraw(); } }, `All types ${searched.length}`),
     INV_TYPES.filter(([k]) => counts[k] || type === k).map(([k, label]) =>
-      el("button", { class: "inv-type" + (type === k ? " on" : ""), "aria-pressed": String(type === k), onclick: () => { S.ui.invType = type === k ? "" : k; redraw(); } }, invIcon(k, 14), `${label} ${counts[k] || 0}`)));
+      el("button", { class: "inv-type" + (type === k ? " on" : ""), "aria-pressed": String(type === k), onclick: () => { S.ui.invType = type === k ? "" : k; redraw(); } }, invIcon(k, 14), el("span", {}, label), " " + (counts[k] || 0))));
 
   const historyCard = !pick && inv.history.length ? el("details", { class: "card flush inv-history" },
     el("summary", {}, el("h2", { style: "display:inline" }, "Recent moves")),
@@ -7361,7 +7361,7 @@ function settingsView(s) {
           srow("Language", el("select", { "aria-label": "Language", "data-no-tr": "", onchange: (e) => I.set(e.target.value) },
             ["auto", ...I.langs].map((l) => el("option", { value: l, selected: l === I.pick },
               l === "auto" ? `${I.tr("Automatic")} (${I.names[I.lang]})` : I.names[l]))),
-            "Spanish, German and French are machine-assisted translations. Game names (ships, places, ores) stay in English, like in the game"),
+            "Spanish, German, French and Russian are machine-assisted translations. Game names (ships, places, ores) stay in English, like in the game"),
         ]) : null,
         dashStyleGroup(),
         sgroup("Theme", [el("div", { class: "set-pad" }, el("div", { class: "theme-pick", role: "radiogroup", "aria-label": "Theme" },

@@ -9,7 +9,7 @@
 // dictionary, so they stay as they are. Anything inside [data-no-tr] is left
 // alone too.
 (() => {
-  const LANGS = ["en", "es", "de", "fr"];
+  const LANGS = ["en", "es", "de", "fr", "ru"];
   const KEY = "bastion.lang";
   let pick = "auto";
   try { pick = localStorage.getItem(KEY) || "auto"; } catch (e) {}
@@ -162,7 +162,7 @@
     lang,
     pick,
     langs: LANGS,
-    names: { auto: "Automatic", en: "English", es: "Español", de: "Deutsch", fr: "Français" },
+    names: { auto: "Automatic", en: "English", es: "Español", de: "Deutsch", fr: "Français", ru: "Русский" },
     tr,
     /// Called by i18n/<lang>.js with its dictionary.
     load(dict) {

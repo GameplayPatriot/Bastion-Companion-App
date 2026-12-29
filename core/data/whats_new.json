@@ -1,4 +1,8 @@
 {
+  "0.4.4-beta.11": [
+    "Bastion now speaks Russian. It follows your Windows language, or pick Русский in Settings › Appearance › Language. Ship, place and ore names stay in English, like in the game",
+    "Inventory type filters, Wikelo's Emporium locations and blueprint grades are now translated too"
+  ],
   "0.4.4-beta.10": [
     "RS scanning reads the HUD number properly now: the radar's bright bezel lines that run through the digits are taken out before Windows reads it, and the pin icon in front of the number no longer gets mixed in",
     "The signature values for every ore are fetched when Bastion starts and when you start scanning, not only when you open the RS calculator"
