@@ -27,12 +27,14 @@ const DK_ICONS = {
   fuel: '<path d="M5 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h14M15 9h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V8l-3-3"/>',
   media: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
   scan: '<path d="M12 12l6-6M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5"/><circle cx="12" cy="12" r="1.2"/>',
+  tmr: '<path d="M12 6a7 7 0 1 1 0 14a7 7 0 1 1 0-14M12 10v3.5l2.2 1.6M10 2.5h4M18.5 6.5l1.5-1.5"/>',
+  calc: '<path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 6.5h8v3H8zM8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/>',
   find: '<path d="M11 4a7 7 0 1 1 0 14a7 7 0 1 1 0-14M20 20l-4-4"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/>',
   gear: '<path d="M12 9a3 3 0 1 1 0 6a3 3 0 1 1 0-6M19 12l2-1-1-3-2 .3-1.5-1.5L17 5l-3-1-1 2h-2l-1-2-3 1 .5 2L6 8.5 4 8 3 11l2 1-2 1 1 3 2-.3 1.5 1.5L7 19l3 1 1-2h2l1 2 3-1-.5-2 1.5-1.5 2 .3 1-3z"/>',
 };
-const DK_NAMES = { media: "Now playing", scan: "RS scan", qt: "Quantum", job: "Contract", ref: "Refinery", fuel: "Fuel", find: "Search Bastion", bell: "Alerts", gear: "Dock settings" };
-const DK_COLORS = { media: "#3ccf8e", scan: "#5fc8ff", qt: "#c58bf2", job: "#7fb0ff", ref: "#3ccf8e", fuel: "#f0b341", find: "var(--dk-ink)", bell: "var(--dk-mut)", gear: "var(--dk-mut)" };
+const DK_NAMES = { media: "Now playing", scan: "RS scan", qt: "Quantum", job: "Contract", ref: "Refinery", fuel: "Fuel", tmr: "Timers", calc: "Calculator", find: "Search Bastion", bell: "Alerts", gear: "Dock settings" };
+const DK_COLORS = { media: "#3ccf8e", scan: "#5fc8ff", qt: "#c58bf2", job: "#7fb0ff", ref: "#3ccf8e", fuel: "#f0b341", tmr: "#ff9f5a", calc: "#9fb4d9", find: "var(--dk-ink)", bell: "var(--dk-mut)", gear: "var(--dk-mut)" };
 
 function dkIcon(k, size = 17) {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -75,6 +77,7 @@ function dkAlerts() {
   if (seated && dkPct01(s.ship.hydrogen) != null && dkPct01(s.ship.hydrogen) < 20) out.push({ id: "h2", tone: "warn", title: `Hydrogen at ${dkPct01(s.ship.hydrogen)}%`, sub: "Refuel at the next stop" });
   if (seated && dkPct01(s.ship.quantum_fuel) != null && dkPct01(s.ship.quantum_fuel) < 20) out.push({ id: "qf", tone: "warn", title: `Quantum fuel at ${dkPct01(s.ship.quantum_fuel)}%`, sub: "May not reach far destinations" });
   if (s.contract?.ends_at) { const min = (s.contract.ends_at - Date.now()) / 60e3; if (min > 0 && min < 15) out.push({ id: "cend:" + s.contract.id, tone: "warn", title: `Contract ends in ${Math.ceil(min)} min`, sub: s.contract.title || "" }); }
+  if (typeof TM !== "undefined") for (const t of TM.list || []) if (tmDone(t) && Date.now() - t.ends_at < 10 * 60e3) out.push({ id: "tmr:" + t.id + ":" + t.ends_at, tone: "good", title: `Timer done: ${t.name}`, sub: "" });
   if (s.crime_stat > 0) out.push({ id: "cs" + s.crime_stat, tone: "bad", title: `CrimeStat ${s.crime_stat}`, sub: "Security will look for you" });
   const h = S.helmet || S.state?.helmet;
   if (h && (h.at === "hip" || h.at === "off") && s.armistice === true && h.remind) out.push({ id: "helmet", tone: "warn", title: h.at === "hip" ? "Helmet on your hip" : "No helmet", sub: h.remind });
@@ -179,6 +182,13 @@ function dkRings() {
     { k: "ref", show: jobs.length > 0, pct: ready ? 100 : Math.round(jobs[0]?.pct || 0), hint: ready ? "READY" : jobs[0] ? fmtDur(jobs[0].left / 60) : "", label: ready ? `Refinery, ${ready} ready` : "Refinery" },
     { k: "fuel", show: h2 != null, pct: h2 || 0, hint: h2 != null ? `H₂ ${h2}` : "", label: h2 != null ? `Fuel, hydrogen ${h2}%` : "Fuel" },
     (() => { const m = DK.media, p = dkMediaPos(); return { k: "media", show: !!m, pct: m && p.len ? Math.round((p.pos / p.len) * 100) : 0, hint: m ? (m.playing ? dkMin(p.pos) : "PAUSED") : "", label: m ? `${m.player || "Music"}: ${m.title}${m.artist ? " by " + m.artist : ""}. ${m.playing ? "Playing" : "Paused"}` : "Now playing" }; })(),
+    (() => {
+      if (DK.set?.timers === false || typeof tmSorted !== "function") return { k: "tmr", show: false };
+      const list = tmSorted(), next = list.find((t) => !tmDone(t) && !tmPaused(t)), done = list.filter((t) => tmDone(t)).length;
+      return { k: "tmr", show: true, pct: next ? Math.round(100 - (tmLeft(next) / next.total_s) * 100) : 0, hint: next ? tmClock(tmLeft(next)) : done ? "DONE" : "",
+        badge: done || "", label: next ? `Timers, ${next.name} in ${tmClock(tmLeft(next))}` : "Timers" };
+    })(),
+    { k: "calc", show: DK.set?.calc !== false, pct: 0, hint: "", label: "Calculator" },
     { k: "find", show: true, pct: 0, hint: "", label: "Search Bastion" },
     { sep: true },
     { k: "bell", show: true, pct: 0, hint: "", badge: alerts.length || "", label: alerts.length ? `Alerts, ${alerts.length}` : "Alerts" },
@@ -244,11 +254,85 @@ function dkPanelBody(k) {
     if (!a.length) return dkNone("Nothing needs you right now.");
     return dkSec(el("div", { class: "dk-alerts" }, a.map((x) => el("div", { class: "dk-alert " + x.tone }, el("b", {}, x.title), x.sub ? el("span", {}, x.sub) : null))));
   }
+  if (k === "tmr") return dkTimersBody();
+  if (k === "calc") return dkCalcBody();
   if (k === "scan") return dkScanBody();
   if (k === "media") return dkMediaBody();
   if (k === "gear") return dkGearBody();
   if (k === "find") return dkSearchBody();
   return null;
+}
+
+// Timers: your countdowns (tap to pause or resume), quick starts, and your own.
+function dkTimersBody() {
+  const list = tmSorted();
+  const rows = list.slice(0, 5).map((t) => {
+    const done = tmDone(t), paused = tmPaused(t), left = tmLeft(t);
+    return el("div", { class: "dk-job dk-tm" + (done ? " done" : "") },
+      el("div", { class: "dk-r" },
+        el("button", { class: "dk-tm-name", title: done ? "Restart" : paused ? "Resume" : "Pause", onclick: () => tmAct(t.id, done ? "restart" : paused ? "resume" : "pause").then(() => dkPaint(true)) },
+          el("span", { "data-no-tr": "" }, t.name)),
+        el("span", { class: done ? "good" : "mono" }, done ? "Done" : (paused ? "⏸ " : "") + tmClock(left)),
+        el("button", { class: "dk-x", "aria-label": `Remove ${t.name}`, onclick: () => tmAct(t.id, "remove").then(() => dkPaint(true)) }, "✕")),
+      dkBar(done ? 100 : 100 - (left / t.total_s) * 100, done ? "#3ccf8e" : paused ? "#8ea0bf" : "#ff9f5a"));
+  });
+  const name = el("input", { class: "dk-q dk-tm-in", type: "text", maxlength: "40", placeholder: "Name", value: DK.tmName || "", "aria-label": "Timer name" });
+  const len = el("input", { class: "dk-q dk-tm-in", type: "text", placeholder: "25 or 1h30", value: DK.tmLen || "", "aria-label": "How long" });
+  const start = async () => {
+    const secs = tmParse(len.value);
+    if (!secs) { len.focus(); len.classList.add("bad"); return; }
+    if (await tmAdd(name.value, secs)) { DK.tmName = ""; DK.tmLen = ""; dkTyping(false); name.blur(); len.blur(); dkPaint(true); }
+  };
+  for (const inp of [name, len]) {
+    inp.addEventListener("mousedown", () => { if (!DK.typing) dkTyping(true); });
+    inp.addEventListener("focus", () => { if (!DK.typing) dkTyping(true); });
+    inp.addEventListener("input", () => { DK.tmName = name.value; DK.tmLen = len.value; len.classList.remove("bad"); });
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); dkTyping(false); inp.blur(); }
+      if (e.key === "Enter") { e.preventDefault(); if (inp === name) len.focus(); else start(); }
+    });
+  }
+  return [
+    list.length ? dkSec(rows, list.length > 5 ? el("div", { class: "dk-sub" }, `+${list.length - 5} more in Bastion`) : null) : dkNone("No timers yet."),
+    dkSec(dkLab("QUICK"), el("div", { class: "dk-chips" }, [[5, "5 min"], [10, "10 min"], [15, "15 min"], [30, "30 min"], [60, "1 h"]].map(([m, l]) =>
+      el("button", { class: "dk-chip", onclick: () => tmAdd(l, m * 60).then(() => dkPaint(true)) }, l)))),
+    dkSec(dkLab("YOUR OWN"), el("div", { class: "dk-tm-add" }, name, len, el("button", { class: "dk-chip q", onclick: start }, "Start"))),
+    el("div", { class: "dk-sec dk-foot" }, "Enter starts it · Esc gives the game its keys back"),
+  ];
+}
+
+// Calculator: the same one as Bastion's (1.2M, 850k, %). Click the box to type.
+function dkCalcBody() {
+  DK.calc = DK.calc || { expr: "" };
+  const C = DK.calc;
+  const input = el("input", { class: "dk-q dk-calc-in", type: "text", value: C.expr, placeholder: "1.2M ÷ 4", "aria-label": "Sum", autocomplete: "off", spellcheck: "false" });
+  const out = el("div", { class: "dk-big dk-calc-out" });
+  const sub = el("div", { class: "dk-sub dk-calc-sub" });
+  const show = () => {
+    const r = calcTry(C.expr);
+    out.textContent = r.v != null ? calcFmt(r.v) : C.expr.trim() ? (r.err || "…") : C.last != null ? calcFmt(C.last) : "0";
+    out.classList.toggle("bad", !!r.err);
+    sub.textContent = r.v != null ? calcShort(r.v) : "";
+  };
+  const press = (k) => {
+    const r = calcKey(C.expr, k);
+    if (r.done != null) { calcRemember(r.from, r.done); C.last = r.done; }
+    C.expr = r.expr; input.value = C.expr; show();
+  };
+  input.addEventListener("mousedown", () => { if (!DK.typing) dkTyping(true); });
+  input.addEventListener("focus", () => { if (!DK.typing) dkTyping(true); });
+  input.addEventListener("input", () => { C.expr = input.value; show(); });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); dkTyping(false); input.blur(); }
+    if (e.key === "Enter") { e.preventDefault(); press("eq"); }
+  });
+  show();
+  return [
+    dkSec(input, out, sub),
+    dkSec(el("div", { class: "dk-calc-keys" }, CALC_KEYS.map(([label, k]) =>
+      el("button", { class: "dk-ck" + (k === "eq" ? " eq" : /[÷×−+%]/.test(label) ? " op" : ""), "aria-label": { clear: "Clear", back: "Delete", eq: "Equals" }[k] || label, onclick: () => press(k || label) }, label)))),
+    el("div", { class: "dk-sec dk-foot" }, "Click the box to type · Esc gives the game its keys back"),
+  ];
 }
 
 // Quick settings, right in the dock. Everything else is in Bastion's Settings.
@@ -273,6 +357,8 @@ function dkGearBody() {
     dkSec(pick("Edge", "edge", [["left", "Left"], ["right", "Right"], ["top", "Top"], ["bottom", "Bottom"]]),
       pick("Along it", "align", horiz ? [["start", "Left"], ["center", "Middle"], ["end", "Right"]] : [["start", "Top"], ["center", "Middle"], ["end", "Bottom"]])),
     dkSec(pick("Media ring", "media", [["off", "Off"], ["music", "Music apps"], ["any", "Any player"]])),
+    dkSec(el("div", { class: "dk-r" }, el("span", {}, "Timers ring"), el("button", { class: "dk-tog" + (d.timers !== false ? " on" : ""), role: "switch", "aria-checked": String(d.timers !== false), "aria-label": "Timers ring", onclick: () => put({ timers: d.timers === false }) }, d.timers !== false ? "On" : "Off")),
+      el("div", { class: "dk-r" }, el("span", {}, "Calculator ring"), el("button", { class: "dk-tog" + (d.calc !== false ? " on" : ""), role: "switch", "aria-checked": String(d.calc !== false), "aria-label": "Calculator ring", onclick: () => put({ calc: d.calc === false }) }, d.calc !== false ? "On" : "Off"))),
     dkSec(tog("See-through bar", "see_through"), tog("Numbers under rings", "hints"), tog("Keep empty rings", "keep_empty"), tog("Open by itself", "auto_open")),
     dkSec(el("div", { class: "dk-r" }, el("span", {}, "Solid"),
       el("input", { type: "range", min: "30", max: "100", step: "5", value: String(d.opacity ?? 90), "aria-label": "How solid", class: "dk-range",
@@ -394,7 +480,7 @@ function dkApplyLook() {
 function dkToggle(k) {
   clearTimeout(DK.autoTimer);
   DK.auto = false;
-  if (DK.open === "find" && k !== "find" && DK.typing) dkTyping(false);
+  if (["find", "tmr", "calc"].includes(DK.open) && k !== DK.open && DK.typing) dkTyping(false);
   DK.open = DK.open === k ? null : k;
   dkPaint(true);
 }
@@ -444,8 +530,8 @@ function dkPaint(force) {
   if (DK.open && !keep && rings.some((r) => r.k === DK.open && !r.show)) DK.open = null;
   const visible = rings.filter((r) => r.sep || r.show || keep);
   const sig = JSON.stringify([visible.map((r) => [r.k, r.pct, r.hint, r.badge, r.show]), DK.open]);
-  const typing = DK.open === "find" && document.activeElement?.closest?.(".dk-panel");
-  if (!force && sig === dkSig && DK.open !== "qt" && DK.open !== "ref" && DK.open !== "job") return;
+  const typing = ["find", "tmr", "calc"].includes(DK.open) && document.activeElement?.closest?.(".dk-panel");
+  if (!force && sig === dkSig && DK.open !== "qt" && DK.open !== "ref" && DK.open !== "job" && DK.open !== "tmr") return;
   if (DK.open === "scan" && !force && sig === dkSig) return;
   dkSig = sig;
   const bar = el("div", { class: "dk-bar-wrap", role: "toolbar", "aria-label": "Bastion ring dock", "aria-orientation": DK.set?.edge === "top" || DK.set?.edge === "bottom" ? "horizontal" : "vertical" },
@@ -455,7 +541,7 @@ function dkPaint(force) {
     const cur = DK.root.querySelector(".dk-panel");
     // Search and settings don't follow the game: keep them as they are
     // (and the search box with what's typed in it).
-    if (cur && DK.panelFor === DK.open && (typing || DK.open === "find" || (DK.open === "scan" && !force) || (DK.open === "gear" && !force))) {
+    if (cur && DK.panelFor === DK.open && (typing || DK.open === "find" || DK.open === "calc" || (DK.open === "scan" && !force) || (DK.open === "gear" && !force))) {
       panel = cur;
     } else {
       const head = el("div", { class: "dk-ph" }, dkIcon(DK.open, 14), el("span", {}, (DK.open === "media" && DK.media?.player ? `NOW PLAYING · ${DK.media.player}` : DK_NAMES[DK.open]).toUpperCase()), el("button", { class: "dk-x", "aria-label": "Close", onclick: () => dkToggle(DK.open) }, "✕"));
@@ -513,6 +599,7 @@ async function dockStart() {
   DK.qt.was = dkQt().traveling;
   setInterval(async () => { S.refJobs = (await call("refinery_jobs").catch(() => S.refJobs)) || []; dkPaint(false); }, 30000);
   setInterval(() => dkPaint(false), 1000); // countdowns
+  tmWire(() => dkPaint(false));
   await api.listen("dock-settings", async () => {
     DK.set = (await call("get_settings").catch(() => ({}))).dock || DK.set;
     dkApplyLook();
