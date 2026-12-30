@@ -852,7 +852,7 @@ function afkChip() {
 // ---------------------------------------------------------------------------
 const PAL = { open: false, items: [], sel: 0, seq: 0, timer: null };
 const PAGE_WORDS = { loadouts: "loadout build fitting erkul dps components weapons shields power plant cooler quantum drive", tools: "timer timers countdown reminder calculator calc math sum split crew share scu cscu auec per hour", kills: "kill feed deaths combat", transactions: "money wallet auec", hangar: "ships fleet", contracts: "contracts missions objectives hauling bounty delivery accepted completed failed", session: "session performance fps frame time gpu vram ping packet loss server shard activity mining", routes: "route planner hauling haul contracts missions delivery cargo stops pickup drop off", inventory: "items stash",
-  market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", wikelo: "wikelo banu emporium favors favor contracts trade special ships rewards goals dasi selo kinga", refinery: "refine ore yield calculator", codex: "mining codex minerals ores gems mine quantanium laranite agricium hadanite rock rs radar signature scan scanning calculator scan log", reftimers: "refinery timer timers orders jobs ready collect", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "navigation menu bottom tabs sidebar wheel rail layout touch screen touchscreen xeneon edge tablet second display options setup theme colours colors look terminal teal industrial mfd holo glass watchtower violet purple crimson red deep space black oled synthwave neon start-up startup splash loading screen ptu live eptu version channel", home: "org home social", crew: "members location social org", trade: "board buy sell listings wts wtb chat pickup social", calendar: "calendar events ops operations free fly patch ptu schedule rsvp social", fleet: "org fleet ships social", stats: "org stats leaderboard social", orgdir: "orgs org directory recruiting social", friends: "friends social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
+  market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", wikelo: "wikelo banu emporium favors favor contracts trade special ships rewards goals dasi selo kinga", refinery: "refine ore yield calculator", codex: "mining codex minerals ores gems mine quantanium laranite agricium hadanite rock rs radar signature scan scanning calculator scan log", reftimers: "refinery timer timers orders jobs ready collect", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "navigation menu bottom tabs sidebar wheel rail layout touch screen touchscreen xeneon edge tablet second display options setup theme colours colors look terminal teal industrial mfd holo glass watchtower violet purple crimson ratjack grey gray red bomb squad bombsquad teal deep space black oled synthwave neon start-up startup splash loading screen ptu live eptu version channel", home: "org home social", crew: "members location social org", trade: "board buy sell listings wts wtb chat pickup social", calendar: "calendar events ops operations free fly patch ptu schedule rsvp social", fleet: "org fleet ships social", stats: "org stats leaderboard social", orgdir: "orgs org directory recruiting social", friends: "friends social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
 
 function openPalette(text = "") {
   const back = $("#palette");
@@ -6811,9 +6811,10 @@ const THEMES = [
   { id: "holo", name: "Holo Glass", sub: "Frosted blue, like a wrist screen", sw: ["#061423", "#11294a", "#5cc8ff"] },
   { id: "watchtower", name: "WatchTower", sub: "Terminal green on black, gold accents", sw: ["#020602", "#0a1d0f", "#e8b931"] },
   { id: "violet", name: "Midnight Violet", sub: "Deep purple", sw: ["#0d0a1a", "#221a47", "#a77bff"] },
-  { id: "crimson", name: "Crimson Night", sub: "Black and red, high contrast", sw: ["#050505", "#1a1a1c", "#ff3347"] },
+  { id: "crimson", name: "Ratjack", sub: "Black, steel grey and red", sw: ["#060606", "#55585d", "#e0242f"] },
   { id: "deepspace", name: "Deep Space", sub: "True black for OLED screens", sw: ["#000000", "#141414", "#e8eef7"] },
   { id: "spartan", name: "Spartan", sub: "Black, deep red and gold", sw: ["#070605", "#c8102e", "#d4af37"] },
+  { id: "bombsquad", name: "Bomb Squad", sub: "Black, teal and purple", sw: ["#050608", "#14c8b4", "#a97cff"] },
   { id: "synthwave", name: "Synthwave", sub: "Neon pink and cyan on purple", sw: ["#120724", "#2a1352", "#ff4fd8"] },
   // Only for the org admin (Bastion knows by the in-game handle, like the admin tools).
   { id: "gp", name: "GP", sub: "Your logo's blue and yellow · only you see this", sw: ["#05060d", "#5468f2", "#faf950"], admin: true },
@@ -6893,27 +6894,32 @@ function tourSteps() {
     el("span", { class: "set-mark " + (ok ? "ok" : "todo"), "aria-hidden": "true" }, ok ? "✓" : "!"),
     el("div", { class: "grow" }, el("b", {}, title), el("div", { class: "set-sub" }, sub)), action || null);
   const bullet = (icon, title, text) => el("div", { class: "tour-bullet" }, setIcon(icon, 18), el("div", {}, el("b", {}, title), el("div", { class: "set-sub" }, text)));
+  // A small "try it" action inside a step: does one harmless thing so you see it work.
+  const tryIt = (label, fn) => el("button", { class: "small tour-try", onclick: async (e) => { const b = e.currentTarget; b.disabled = true; try { await fn(); b.textContent = "✓ " + label; } catch { b.disabled = false; } } }, label);
+  const I = window.BastionI18n;
+  const lang = I?.pick || "auto";
   return [
+    // 1. Welcome, and the language first so the rest reads right.
     { kind: "modal", label: "Welcome", body: () => [
       el("div", { class: "tour-hero" }, el("span", { class: "tour-shield", "aria-hidden": "true" }), el("h2", { id: "tour-title" }, "Welcome to Bastion"),
-        el("div", { class: "set-sub" }, "Your Star Citizen companion: where you are, your wallet, deaths and ships, blueprints, cargo, refinery jobs and more.")),
+        el("div", { class: "set-sub" }, "Your Star Citizen companion: where you are, your wallet, ships and loadouts, blueprints, mining scans, cargo, timers and more.")),
+      I ? el("div", { class: "tour-langs", role: "radiogroup", "aria-label": "Language" },
+        ["auto", ...I.langs].map((l) => el("button", { class: "tour-lang" + (l === lang ? " on" : ""), role: "radio", "aria-checked": String(l === lang), ...(l === "auto" ? {} : { "data-no-tr": "" }),
+          onclick: () => { if (l === lang) return; try { sessionStorage.setItem("bastion.tourAt", "1"); } catch {} I.set(l); } }, I.names[l] || l))) : null,
       el("div", { class: "tour-bullets" },
-        bullet("setup", "It reads, it never touches", "Bastion reads the game's own log and telemetry. No injection, nothing in the game's memory."),
-        bullet("data", "Stays on your PC", "Your history and settings live on this computer. The game's telemetry never leaves it. Social Tools are optional and only share what you turn on."),
-        el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:8px;line-height:1.45" }, "Bastion is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games. Questions or privacy requests: Report a bug, or an issue on Bastion's GitHub page."),
-        bullet("help", "About two minutes", "A quick check of your setup, then a short look around.")),
+        bullet("setup", "It reads, it never touches", "Bastion reads the game's own log and telemetry. No injection, nothing in the game's memory, never a key pressed for you."),
+        bullet("data", "Stays on your PC", "Your history and settings live on this computer. Social Tools are optional and only share what you turn on."),
+        bullet("help", "About three minutes", "Your setup and your look first, then a short look around. Skip any time; replay it from Settings › Help.")),
+      el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:8px;line-height:1.45" }, "Bastion is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games."),
     ], next: "Start the tour", skip: "Skip, I'll explore" },
+    // 2. Game check.
     { kind: "modal", label: "Setup", body: () => {
       const st = S.state || {};
       const tel = st.statuses?.telemetry;
       const telOn = st.schema_ready && (!tel || tel.state === "connected");
       const fix = el("button", { class: "primary", onclick: async (e) => {
         const b = e.currentTarget; b.disabled = true; b.textContent = "Turning it on…";
-        try {
-          await call("enable_game_telemetry");
-          S.state = await call("get_state"); updateStatus();
-          toast("Telemetry is set up", "good");
-        } catch (x) { toast(String(x), "error"); }
+        try { await call("enable_game_telemetry"); S.state = await call("get_state"); updateStatus(); toast("Telemetry is set up", "good"); } catch {}
         drawTour();
       } }, "Turn it on");
       const installs = st.installs || [];
@@ -6923,73 +6929,147 @@ function tourSteps() {
         tick(installs.length > 0, installs.length ? "Star Citizen found" : "Star Citizen not found", installs.length ? installs.map((i) => i.channel).join(" and ") + " · " + (installs[0].dir || "") : "Choose the game folder in Settings › Setup",
           installs.length ? null : el("button", { onclick: () => { endTour(true); goSettings("setup"); } }, "Choose")),
         tick(!!st.handle, st.handle ? `Your handle: ${st.handle}` : "Your handle", st.handle ? "Read from Game.log" : "Found the first time you play with Bastion open"),
-        tick(!!telOn, telOn ? "Telemetry on" : "Telemetry is off", telOn ? "Live location, aUEC and your ship" : "For live location, aUEC and your ship. Bastion turns it on in the game, then reads its format", telOn ? null : fix),
+        tick(!!telOn, telOn ? "Telemetry on" : "Telemetry is off", telOn ? "Live location, aUEC, your ship, shields and more" : "For live location, aUEC and your ship. Bastion turns it on in the game, then reads its format", telOn ? null : fix),
+        tick(true, "Hotkeys work in game", "Alt+Shift+P for the ring dock, Alt+Shift+S for streamer mode. If you run the game as administrator, run Bastion that way too."),
         el("div", { class: "set-sub", style: "margin-top:8px" }, "You can change any of this later in Settings › Setup."),
       ];
     } },
+    // 3. Look: theme, dashboard style, start-up screen.
     { kind: "modal", label: "Make it yours", body: () => {
       const theme = document.documentElement.dataset.theme || "default";
+      const cur = typeof dashStyle === "function" ? dashStyle() : "classic";
       return [
         el("h2", { id: "tour-title" }, "Make it yours"),
-        el("div", { class: "set-sub", style: "margin-bottom:8px" }, "Pick a look and a start-up screen. Both can be changed in Settings › Appearance."),
+        el("div", { class: "set-sub", style: "margin-bottom:8px" }, "A look, a Dashboard and a start-up screen. All of them can be changed in Settings › Appearance."),
         el("div", { class: "theme-pick", role: "radiogroup", "aria-label": "Theme" },
           themeList().map((th) => el("button", { class: "theme-opt" + (th.id === theme ? " on" : ""), role: "radio", "aria-checked": String(th.id === theme),
             onclick: () => { applyTheme(th.id); call("set_theme", { theme: th.id }).catch(() => {}); if (S.state) S.state.theme = th.id; drawTour(); } },
             el("span", { class: "theme-sw", "aria-hidden": "true" }, th.sw.map((c) => el("i", { style: `background:${c}` }))), el("b", {}, th.name), el("small", {}, th.sub)))),
-        el("div", { class: "row", style: "justify-content:space-between;align-items:baseline;margin-top:12px" }, el("b", {}, "Start-up screen"),
+        typeof DASH_STYLES !== "undefined" ? [el("b", { style: "display:block;margin-top:14px" }, "Dashboard"),
+          el("div", { class: "tour-dash", role: "radiogroup", "aria-label": "Dashboard style" }, DASH_STYLES.map((d) =>
+            el("button", { class: "theme-opt" + (d.id === cur ? " on" : ""), role: "radio", "aria-checked": String(d.id === cur), onclick: () => { store.set("bastion.dashStyle", d.id); drawTour(); } },
+              el("b", {}, d.name), el("small", {}, d.desc))))] : null,
+        el("div", { class: "row", style: "justify-content:space-between;align-items:baseline;margin-top:14px" }, el("b", {}, "Start-up screen"),
           el("button", { class: "small ghost", disabled: (S.state?.splash || "shield") === "off", onclick: () => call("preview_splash", { style: S.state?.splash || "shield" }).catch(() => {}) }, "Preview")),
         splashPicker(S.state?.splash || "shield", async (id) => { await chooseSplash(id); drawTour(); }),
       ];
     }, wide: true },
-    { kind: "spot", page: "dashboard", target: ".dash-now", title: "Where you are, live",
-      text: "The Dashboard follows you: where you are, Armistice, your wallet through the session and your ship. It comes from the game's telemetry, or from Game.log when you open your inventory." },
-    { kind: "spot", page: "dashboard", target: "#nav, #nx-bottom, #nx-side, #nx-menu-btn, #nx-wheel-btn", title: "Your history",
-      text: "Transactions keeps every aUEC change. The Kill Feed has your deaths, revives and ships lost. Inventory and Hangar show what you own and where it is." },
+    // 4. Streaming.
+    { kind: "modal", label: "Streaming", body: () => {
+      const sm = S.settings?.streamer || {};
+      const save = async (patch) => {
+        try { const s = await call("get_settings"); s.streamer = { ...(s.streamer || {}), ...patch }; await call("save_settings", { settings: s }); S.settings = s; } catch {}
+        drawTour();
+      };
+      const streams = TOUR.streams;
+      return [
+        el("h2", { id: "tour-title" }, "Do you stream or record?"),
+        el("div", { class: "set-sub", style: "margin-bottom:10px" }, "Streamer mode hides what viewers shouldn't see, everywhere Bastion draws: where you are, quantum destinations, your ship, aUEC, your handle and friends' names."),
+        el("div", { class: "row", style: "gap:8px" },
+          el("button", { class: streams === true ? "primary" : "", onclick: () => { TOUR.streams = true; save({ auto_obs: true }); } }, "Yes, I stream"),
+          el("button", { class: streams === false ? "primary" : "", onclick: () => { TOUR.streams = false; drawTour(); } }, "No")),
+        streams === true ? el("div", { class: "tour-bullets", style: "margin-top:12px" },
+          tick(sm.auto_obs !== false, "Turns on by itself", "When OBS Studio, Streamlabs or XSplit opens. Bastion only checks which programs are running.",
+            el("button", { class: "small", onclick: () => save({ auto_obs: sm.auto_obs === false }) }, sm.auto_obs === false ? "Turn on" : "Turn off")),
+          tick(true, `Or press ${sm.hotkey || "Alt+Shift+S"}`, "Also in game. The red button in the title bar shows it's on."),
+          el("button", { class: "small", style: "justify-self:start", onclick: () => { endTour(true); goSettings("streamer"); } }, "Choose what to hide")) : null,
+        streams === false ? el("div", { class: "set-sub", style: "margin-top:12px" }, "No problem. It's in Settings › Streamer mode if you ever need it.") : null,
+      ];
+    } },
+    // 5–11. A look around, on the real pages.
+    { kind: "spot", page: "dashboard", target: ".dash-now, .hud, .dw-grid, .dash", title: "Your Dashboard",
+      text: "Where you are, Armistice, your wallet through the session, your ship and what just happened. It follows you live from the game's telemetry and Game.log." },
     { kind: "spot", target: "#search-btn", title: "Search everything · Ctrl+K",
-      text: "Items, ships, commodities, blueprints and pages, from anywhere in the app. Try a weapon you're after." },
-    { kind: "spot", page: "blueprints", target: ".bpl-tabs, #nav a[data-page=blueprints]", title: "Blueprint library",
-      text: "Every craftable blueprint, sorted into categories, with what you own. Star the ones you want and Bastion shows which contracts give the most of them." },
-    { kind: "spot", page: "dashboard", target: "#touch-btn", title: "Touch screen and overlay",
-      text: "The touch screen puts a dashboard or your own cockpit on a second display. The in-game overlay shows pop-ups over the game itself; turn it on in Settings when you're ready.",
-      extra: () => el("button", { class: "small", style: "margin-top:10px", onclick: () => { endTour(true); goSettings("overlay"); } }, "Overlay settings") },
+      text: "Items, ships, commodities, blueprints and pages, from anywhere in the app, with prices and where to buy.",
+      extra: () => tryIt("Try it", () => {
+        // Step aside while the search is open, then come back to the tour.
+        if (TOUR.root) TOUR.root.hidden = true;
+        openPalette("Panther");
+        const back = setInterval(() => { if (!PAL.open || !TOUR.root) { clearInterval(back); if (TOUR.root) { TOUR.root.hidden = false; drawTour(); } } }, 300);
+      }) },
+    { kind: "spot", target: "#cal-btn", title: "Calendar",
+      text: "Star Citizen events and your org's ops. A dot on it means something's on today, and Bastion can remind you before it starts." },
+    { kind: "spot", page: "tools", target: ".tools-grid", title: "Timers & Calculator",
+      text: "Your own countdowns, and a calculator that understands 1.2M and 850k, with crew splits and aUEC an hour. Timers also show on the overlay, the ring dock and the touch screen.",
+      extra: () => tryIt("Start a 1-minute test timer", () => tmAdd("Tour test", 60)) },
+    { kind: "spot", page: "loadouts", target: ".lo-grid", title: "Ship loadouts",
+      text: "Pick a ship, swap weapons, shields, power, coolers and quantum drive, and see DPS, shields, power and range change. Save builds, compare them and share them as a code." },
+    { kind: "spot", page: "blueprints", target: ".bpl-tabs, .bpl", title: "Blueprints and crafting",
+      text: "Every craftable blueprint with what you own. Star the ones you want and Bastion shows which contracts give the most of them, and pings you when one drops." },
+    { kind: "spot", page: "session", target: ".sh, .ses-grid", title: "Session and server history",
+      text: "Your frame rate and ping, what you did this session, and every server you joined, so you know when a server hop put you back where you wanted." },
+    // 12. Over the game.
     { kind: "modal", label: "While you fly", body: () => [
       el("h2", { id: "tour-title" }, "While you fly"),
-      el("div", { class: "set-sub", style: "margin-bottom:8px" }, "A few things that sit over the game, so you don't have to tab out. None of them show until you open or set them up."),
+      el("div", { class: "set-sub", style: "margin-bottom:8px" }, "Things that sit over the game, so you don't have to tab out. None of them show until you set them up."),
       el("div", { class: "tour-bullets" },
-        bullet("window", "Ring dock", "A slim bar of rings at the edge of your screen: quantum travel with its countdown, contracts, refinery jobs and search. Alt+Shift+P shows or hides it, also in game."),
-        bullet("mining", "RS scanning", "Draw a box once around the RS number on your scanner, and Bastion names the rock in scan mode: in the overlay, the dock, the touch screen or here. No scanning? The Codex has a calculator to type it in."),
-        bullet("sounds", "Music on the dock", "When Spotify or YouTube Music plays, a ring with the album cover joins the dock, with previous, play/pause and next.")),
-      el("div", { class: "row", style: "gap:8px;margin-top:12px" },
-        el("button", { class: "small", onclick: () => { endTour(true); goSettings("window"); } }, "Ring dock settings"),
-        el("button", { class: "small", onclick: () => { endTour(true); goSettings("mining"); } }, "Set up RS scanning")),
+        bullet("overlay", "In-game overlay", "Pop-ups over the game: blueprints, aUEC, ships lost, quantum arrival, your timers. Clicks go straight through to the game."),
+        bullet("window", "Ring dock", "A slim bar of rings at the screen's edge: quantum countdown, contracts, refinery, timers, a calculator and search. Alt+Shift+P."),
+        bullet("mining", "RS scanning", "Draw a box once around the RS number on your scanner, and Bastion names the rocks while you scan."),
+        bullet("window", "Touch screen", "A dashboard or your own cockpit of buttons and MFDs on a tablet or second screen.")),
+      el("div", { class: "row", style: "gap:8px;margin-top:12px;flex-wrap:wrap" },
+        el("button", { class: "small", onclick: () => { endTour(true); goSettings("overlay"); } }, "Overlay settings"),
+        el("button", { class: "small", onclick: () => { endTour(true); goSettings("mining"); } }, "Set up RS scanning"),
+        el("button", { class: "small", onclick: () => { endTour(true); openTouchEditor(); } }, "Set up the touch screen")),
     ] },
+    // 13. Done.
     { kind: "modal", label: "Done", body: () => {
       const nxt = (icon, title, sub, label, fn) => el("div", { class: "tour-next" }, setIcon(icon, 19),
         el("div", { class: "grow" }, el("b", {}, title), el("div", { class: "set-sub" }, sub)), el("button", { onclick: fn }, label));
       return [
         el("div", { class: "tour-hero" }, el("span", { class: "tour-done", "aria-hidden": "true" }, "✓"), el("h2", { id: "tour-title" }, "You're set"),
-          el("div", { class: "set-sub" }, "Start the game and Bastion fills in as you play. A few things worth trying:")),
+          el("div", { class: "set-sub" }, "Start the game and Bastion fills in as you play. A few places to start:")),
         el("div", { class: "tour-nexts" },
-          nxt("overlay", "Pop-ups over the game", "Blueprints, ships lost, aUEC and more, while you play", "Turn on", () => { endTour(true); goSettings("overlay"); }),
-          nxt("window", "Touch screen", "A dashboard or your own cockpit on a second display", "Set up", () => { endTour(true); openTouchEditor(); }),
-          nxt("mining", "RS scanning", "Name rocks from the scanner's RS number, set up once", "Set up", () => { endTour(true); goSettings("mining"); }),
-          nxt("data", "Blueprint library", "Star the ones you want; see which contracts give them", "Open", () => { endTour(true); go("blueprints"); })),
-        el("div", { class: "set-sub", style: "text-align:center;margin-top:10px" }, "Replay this tour any time from Settings › Help & diagnostics."),
+          nxt("overlay", "Pop-ups over the game", "Turn on the overlay for alerts while you play", "Turn on", () => { endTour(true); goSettings("overlay"); }),
+          nxt("data", "Ship loadouts", "Try a build for a ship you fly", "Open", () => { endTour(true); go("loadouts"); }),
+          nxt("mining", "RS scanning", "Name rocks from the scanner's RS number", "Set up", () => { endTour(true); goSettings("mining"); }),
+          nxt("data", "Blueprint library", "Star the ones you want", "Open", () => { endTour(true); go("blueprints"); })),
+        el("div", { class: "set-sub", style: "text-align:center;margin-top:10px" }, "Replay this tour any time from Settings › Help & diagnostics. After an update, Bastion offers a short tour of what's new."),
       ];
     }, next: "Finish", back: true, noSkip: true },
+  ];
+}
+
+// After an update: spotlights on what's new, by the version it came in.
+// Shown from the "Updated to …" window when the update brought any of these.
+const TOUR_NEW = [
+  { v: "0.4.4-beta.13", page: "tools", target: ".tools-grid", title: "Timers & Calculator", text: "Your own countdowns and a calculator that understands 1.2M and 850k, with Star Citizen helpers. Pilot › Timers & Calculator." },
+  { v: "0.4.4-beta.14", page: "session", target: ".sh", title: "Server history", text: "Every server you join, with whether it's the same one as before. Session page." },
+  { v: "0.4.4-beta.15", target: "#cal-btn", title: "Calendar moved here", text: "The calendar is now a button in the title bar. A dot means something's on today." },
+  { v: "0.4.4-beta.16", page: "loadouts", target: ".lo-grid", title: "Ship loadouts", text: "Swap a ship's parts and see DPS, shields, power and quantum change. Save, compare and share builds. Database › Loadouts." },
+  { v: "0.4.4-beta.17", page: "settings", target: ".set-cats, .set-nav", title: "Recent problems", text: "Errors now have a short code, and Settings › Help › Recent problems lists them, with a button to send a bug report." },
+  { v: "0.4.4-beta.19", target: "#search-btn", title: "A new tour", text: "New players get a fresh tour of Bastion. Replay it any time from Settings › Help." },
+];
+// "0.4.4-beta.13" → comparable numbers ([0,4,4,13]; a release sorts after its betas).
+function verKey(v) {
+  const m = /^(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?/.exec(String(v || "").replace(/^v/, ""));
+  return m ? [+m[1], +m[2], +m[3], m[4] == null ? 1e6 : +m[4]] : [0, 0, 0, 0];
+}
+const verCmp = (a, b) => { const x = verKey(a), y = verKey(b); for (let i = 0; i < 4; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
+// The new-feature spotlights for an update from `from` (exclusive) to `to` (inclusive).
+function tourNewSteps(from, to) {
+  const spots = TOUR_NEW.filter((t) => verCmp(t.v, to) <= 0 && (!from || verCmp(t.v, from) > 0));
+  if (!spots.length) return [];
+  return [
+    { kind: "modal", label: "New", body: () => [el("div", { class: "tour-hero" }, el("span", { class: "tour-shield", "aria-hidden": "true" }), el("h2", { id: "tour-title" }, "New in this update"),
+      el("div", { class: "set-sub" }, spots.length === 1 ? "One new thing to show you." : `${spots.length} new things to show you.`))], next: "Show me", skip: "Not now" },
+    ...spots.map((t) => ({ kind: "spot", page: t.page, target: t.target, title: t.title, text: t.text })),
   ];
 }
 
 function startTour(opts = {}) {
   endTour(false);
   TOUR.opts = opts;
-  TOUR.steps = tourSteps();
+  TOUR.steps = opts.steps || tourSteps();
   TOUR.i = 0;
+  // Back after picking a language (the window reloads): carry on from the next step.
+  try { const at = +sessionStorage.getItem("bastion.tourAt"); if (at && !opts.steps) { TOUR.i = Math.min(at, TOUR.steps.length - 1); } sessionStorage.removeItem("bastion.tourAt"); } catch {}
   TOUR.returnPage = S.page;
   TOUR.root = el("div", { class: "tour-root" });
   document.body.append(TOUR.root);
   TOUR.onResize = () => drawTour();
   TOUR.onKey = (e) => {
+    if (TOUR.root?.hidden) return; // stepped aside (a try-it is open)
     if (e.key === "Escape") { e.preventDefault(); endTour(true); }
     else if (e.key === "ArrowRight" && !e.target.closest?.("input,select,textarea")) { e.preventDefault(); tourMove(1); }
     else if (e.key === "ArrowLeft" && !e.target.closest?.("input,select,textarea")) { e.preventDefault(); tourMove(-1); }
@@ -8178,7 +8258,15 @@ async function showWhatsNew() {
      // Versions skipped over since the last notes shown.
      ...(w.earlier || []).filter((e) => (e.notes || []).length).map((e) => el("details", { class: "upd-box" },
        el("summary", { class: "label" }, `Also new since your last update · ${e.version}`), el("ul", {}, e.notes.map((n) => el("li", {}, n)))))],
-    [el("span", { class: "grow" }), el("button", { class: "primary", onclick: closeUpdater }, "Got it")], true);
+    [el("span", { class: "grow" }),
+     (() => {
+       // The oldest version this update covers: the last notes shown were before it.
+       const from = (w.earlier || []).map((e) => e.version).concat(w.version).sort(verCmp)[0];
+       const prev = w.from || TOUR_NEW.map((t) => t.v).filter((v) => verCmp(v, from) < 0).pop() || null;
+       const steps = tourNewSteps(prev, w.version);
+       return steps.length ? el("button", { onclick: () => { closeUpdater(); startTour({ steps }); } }, "Show me what's new") : null;
+     })(),
+     el("button", { class: "primary", onclick: closeUpdater }, "Got it")], true);
   document.body.append(node);
 }
 

@@ -1,4 +1,10 @@
 {
+  "0.4.4-beta.19": [
+    "A new tour for new players: pick your language first, check your setup, choose a theme, Dashboard style and start-up screen, set up streamer mode if you stream, then a look around the newer pages (Timers & Calculator, Loadouts, Server history and more), with a few things to try along the way",
+    "After an update, the \"Updated\" window offers \"Show me what's new\": a short tour of the new features since your last version",
+    "New theme: Bomb Squad, black with teal and purple",
+    "Crimson Night is now Ratjack: black, steel grey and red, with a new icon. If you used Crimson Night, you're switched over automatically"
+  ],
   "0.4.4-beta.18": [
     "RS scanning catches more scans and fewer wrong ones. When Windows misreads a digit (a 7 as a 1, or a 1 as an \"i\"), Bastion tries the look-alike and uses it if that's a known signature. It votes over the last few seconds instead of needing the same number twice in a row, shows a known signature straight away, and waits for three matching readings before saying \"No match\"",
     "Bug reports include the RS signature values Bastion knows, so a \"No match\" can be checked against them"

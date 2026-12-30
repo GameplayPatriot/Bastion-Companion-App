@@ -2164,7 +2164,7 @@ html:not([lang="en"]) .nx-tab-set { width: auto; min-width: 76px; padding: 0 10p
 
 /* ======================================================================
    0.4.3-beta.5 themes: Holo Glass, WatchTower, Midnight Violet,
-   Crimson Night, Deep Space, Synthwave
+   Ratjack, Deep Space, Synthwave
    ====================================================================== */
 html[data-theme="holo"] {
   --radius: 14px;
@@ -2210,16 +2210,46 @@ html[data-theme="violet"] {
   --green: #5fe3a8; --green-soft: rgba(95, 227, 168, .13); --amber: #ffc857;
 }
 
+/* Ratjack (id "crimson", so saved settings keep working): black, steel grey and red.
+   Grey for edges and headings, red only for what you press and what matters. */
 html[data-theme="crimson"] {
   --radius: 3px;
-  --bg: #050505; --bg-2: #0a0a0b; --bg-deep: #000000; --bar: #0b0b0c;
-  --panel: #0f0f10; --panel-2: #1a1a1c; --line: #33282a; --line-2: #5a3a3e; --line-3: #47302f; --line-soft: #241c1d;
-  --text: #f2f2f2; --text-2: #d9d4d4; --muted: #b3aaaa; --faint: #7d7474;
-  --accent-main: #ff3347; --on-accent: #ffffff; --accent: #ff3347;
-  --red: #ff3347; --red-soft: rgba(255, 51, 71, .16); --neg: #ff5a6a;
-  --blue: #6fa8ff; --blue-soft: rgba(111, 168, 255, .14);
+  --bg: #060606; --bg-2: #0b0b0c; --bg-deep: #000000; --bar: #0d0d0e;
+  --panel: #131415; --panel-2: #1f2022; --line: #2e3033; --line-2: #55585d; --line-3: #404246; --line-soft: #202123;
+  --text: #f1f1f1; --text-2: #d4d5d7; --muted: #a4a7ab; --faint: #6f7276;
+  --accent-main: #e0242f; --on-accent: #ffffff; --accent: #ff3b44;
+  --red: #ff3b44; --red-soft: rgba(255, 59, 68, .16); --neg: #ff5a62;
+  --blue: #b9bec5; --blue-soft: rgba(185, 190, 197, .13);
   --green: #4ee08f; --green-soft: rgba(78, 224, 143, .13); --amber: #ffc233;
+  --rj-grey: #9aa0a8; --rj-steel: rgba(154, 160, 168, .22);
 }
+html[data-theme="crimson"] :is(h1, h2, .brand-word, .nx-word) { color: #c9ccd1; letter-spacing: .03em; }
+html[data-theme="crimson"] h1 { text-transform: uppercase; letter-spacing: .07em; }
+html[data-theme="crimson"] :is(.card, .soc-list, .soc-side, .fab-panel, .dash-now, .qa, .cg-tile, .tvp) { box-shadow: inset 0 1px 0 var(--rj-steel); background-image: linear-gradient(180deg, rgba(255, 255, 255, .025), transparent 40%); }
+html[data-theme="crimson"] :is(.tvp-lab, .dk-lab) { color: var(--rj-grey); }
+html[data-theme="crimson"] .brand-mark { color: var(--accent-main); }
+html[data-theme="crimson"] :is(button.primary, .pagenav a.active) { box-shadow: 0 0 0 1px rgba(0, 0, 0, .6), 0 0 10px rgba(224, 36, 47, .3); }
+
+/* Bomb Squad: black, teal and purple. Teal for what you press and live numbers,
+   purple for headings and edges. */
+html[data-theme="bombsquad"] {
+  --radius: 4px;
+  --bg: #050608; --bg-2: #090b0e; --bg-deep: #020203; --bar: #0b0c11;
+  --panel: #0f1116; --panel-2: #181b24; --line: #272a3a; --line-2: #4b3f7a; --line-3: #3a3360; --line-soft: #1c1e2a;
+  --text: #eef3f5; --text-2: #d0dade; --muted: #9eabb3; --faint: #687680;
+  --accent-main: #14c8b4; --on-accent: #02110f; --accent: #2fe0cb;
+  --red: #ff5470; --red-soft: rgba(255, 84, 112, .15); --neg: #ff6a83;
+  --blue: #a97cff; --blue-soft: rgba(169, 124, 255, .14);
+  --green: #3ee89a; --green-soft: rgba(62, 232, 154, .13); --amber: #ffc857;
+  --bs-purple: #a97cff; --bs-purple-soft: rgba(169, 124, 255, .32);
+}
+html[data-theme="bombsquad"] :is(h1, h2, .brand-word, .nx-word) { color: var(--bs-purple); letter-spacing: .03em; }
+html[data-theme="bombsquad"] h1 { text-transform: uppercase; letter-spacing: .07em; }
+html[data-theme="bombsquad"] :is(.card, .soc-list, .soc-side, .fab-panel, .dash-now, .qa, .cg-tile, .tvp) { box-shadow: inset 0 1px 0 var(--bs-purple-soft); }
+html[data-theme="bombsquad"] :is(.stat .value, .tools-t-left, .tools-out, .sh-big, .tvp-big.num) { color: var(--accent); }
+html[data-theme="bombsquad"] :is(.tvp-lab, .dk-lab) { color: var(--bs-purple); }
+html[data-theme="bombsquad"] .brand-mark { color: var(--accent-main); }
+html[data-theme="bombsquad"] :is(button.primary, .pagenav a.active) { border: 1px solid var(--bs-purple); box-shadow: 0 0 0 1px rgba(0, 0, 0, .6), 0 0 12px rgba(20, 200, 180, .3); }
 
 /* Spartan: black, deep red and gold. Gold for headings, numbers and edges; red for what you press. */
 html[data-theme="spartan"] {
@@ -3035,3 +3065,12 @@ body.dk-see .dk-rb small { color: var(--dk-ink); text-shadow: 0 1px 2px #000, 0 
 .prob-code { color: var(--amber); font-size: calc(12.5px * var(--ts, 1)); padding-top: 1px; }
 .prob-main b { display: block; font-weight: 500; overflow-wrap: anywhere; font-size: calc(13px * var(--ts, 1)); }
 .prob-main small { font-size: calc(12px * var(--ts, 1)); }
+
+/* Tour: languages, dashboard styles, try-it buttons */
+.tour-langs { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 12px 0 4px; }
+.tour-lang { padding: 5px 12px; border-radius: 99px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); cursor: pointer; font-size: calc(12.5px * var(--ts, 1)); }
+.tour-lang.on { border-color: var(--accent-main); background: var(--accent-main); color: var(--on-accent, #fff); }
+.tour-dash { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
+.tour-dash .theme-opt { text-align: left; align-items: flex-start; }
+.tour-dash .theme-opt small { white-space: normal; line-height: 1.35; }
+.tour-try { margin-top: 10px; }
