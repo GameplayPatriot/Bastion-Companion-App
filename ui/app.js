@@ -7935,7 +7935,7 @@ function openBugReport(opts = {}) {
           el("label", { class: "br-opt" + (signedIn ? "" : " off") }, named, el("span", {}, el("b", {}, "Include my name so the developer can reply"),
             el("small", { class: "faint" }, signedIn ? "Off: the report is anonymous. You still see its status here either way" : "Sign in to Social Tools to include your name. Anonymous reports still show their status here")))),
         el("div", {}, el("b", {}, "Included"),
-          el("ul", { class: "br-list" }, el("li", {}, "Bastion's log (last 7 days), without its telemetry lines"), el("li", {}, "The end of Game.log (last 3,000 lines)"), el("li", {}, "Bastion and game versions"), el("li", {}, "Settings, with tokens, names and folders removed"))),
+          el("ul", { class: "br-list" }, el("li", {}, "Bastion's log (last 7 days), without its telemetry lines"), el("li", {}, "The end of Game.log (last 3,000 lines)"), el("li", {}, "Bastion and game versions"), el("li", {}, "Settings, with tokens, names and folders removed"), el("li", {}, "Up to 6 pictures of your RS scan window, from times it couldn't read the number (only that small box, with the logs)"))),
         el("div", {}, el("b", {}, "Taken out"), el("div", { class: "br-chips" },
           chip("Your handle → Player"), chip("Player and account IDs"), chip("Other players → Player2, Player3…"), chip("Windows user name"), chip("IP addresses"), chip("Your org's name"), chip("Emails and login tokens"), chip("UEX token"), chip("Discord IDs"), chip("Anything from the game's telemetry: aUEC, ship, shields, location")))),
       el("div", { class: "br-col", style: "min-width:0" },

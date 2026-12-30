@@ -272,28 +272,88 @@ fn big(w: u32, h: u32, grey: &[u8], k: u32) -> (u32, u32, Vec<u8>) {
     (nw, nh, out)
 }
 
-/// Read the frame: each cleaned-up copy in turn until one gives a number.
+/// Read the frame: what each cleaned-up copy reads as (empty ones left out).
+/// All of them are read, since one copy often gets a digit another misses.
 #[cfg(windows)]
-fn read_pixels(w: u32, h: u32, bgra: &[u8]) -> Result<String, String> {
-    // No number from any method: what each one read, for the log.
-    let (mut texts, mut err) = (Vec::new(), None);
+fn read_pixels(w: u32, h: u32, bgra: &[u8]) -> Result<Vec<String>, String> {
+    let (mut texts, mut err, mut any) = (Vec::new(), None, false);
     for (nw, nh, p) in variants(w, h, bgra) {
         match win::ocr(nw, nh, &p) {
-            Ok(text) if pi_core::rs::digits(&text).is_some() => return Ok(text),
-            Ok(text) => texts.push(text.trim().to_string()),
+            Ok(text) => {
+                any = true;
+                let t = text.trim().to_string();
+                if !t.is_empty() && !texts.contains(&t) {
+                    texts.push(t);
+                }
+            }
             Err(e) => err = err.or(Some(e)),
         }
     }
-    if texts.iter().all(|t| t.is_empty()) {
-        return match err { Some(e) if texts.is_empty() => Err(e), _ => Ok(String::new()) };
+    match err {
+        Some(e) if !any => Err(e),
+        _ => Ok(texts),
     }
-    Ok(texts.join(" | "))
 }
 
 #[cfg(not(windows))]
-fn read_pixels(w: u32, h: u32, bgra: &[u8]) -> Result<String, String> {
+fn read_pixels(w: u32, h: u32, bgra: &[u8]) -> Result<Vec<String>, String> {
     let _ = variants(w, h, bgra);
     Err("The scan window works on Windows only".into())
+}
+
+/// One frame from what its copies read: a clean known signature if any copy
+/// has one; else the put-right values most copies agree on; else the first
+/// plain number.
+fn frame_reading(table: &pi_core::rs::Table, texts: &[String], tolerance: f64) -> Option<(pi_core::rs::Reading, String)> {
+    use pi_core::rs::{resolve, Reading};
+    let all: Vec<(Reading, &String)> = texts.iter().filter_map(|t| resolve(table, t, tolerance).map(|r| (r, t))).collect();
+    if let Some((r, t)) = all.iter().find(|(r, _)| r.known && !r.fixed) {
+        return Some((r.clone(), (*t).clone()));
+    }
+    let fixed: Vec<&(Reading, &String)> = all.iter().filter(|(r, _)| r.fixed).collect();
+    if !fixed.is_empty() {
+        let mut vals: Vec<u32> = fixed.iter().flat_map(|(r, _)| r.values.clone()).collect();
+        vals.sort_unstable();
+        vals.dedup();
+        let n = |v: &u32| fixed.iter().filter(|(r, _)| r.values.contains(v)).count();
+        let top = vals.iter().map(n).max().unwrap_or(0);
+        let values: Vec<u32> = vals.into_iter().filter(|v| n(v) == top).take(6).collect();
+        return Some((Reading { values, known: true, fixed: true }, fixed[0].1.clone()));
+    }
+    all.into_iter().next().map(|(r, t)| (r, t.clone()))
+}
+
+/// A few frames the scanner couldn't read cleanly, kept (only your scan
+/// window, nothing else on screen) so a bug report can show what it saw.
+const FRAMES_KEPT: usize = 6;
+fn keep_frame(dir: &std::path::Path, slot: usize, w: u32, h: u32, bgra: &[u8], note: &str) {
+    let dir = dir.join("rs_frames");
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let mut rgba = bgra[..(w * h * 4) as usize].to_vec();
+    for px in rgba.chunks_exact_mut(4) {
+        px.swap(0, 2);
+        px[3] = 255;
+    }
+    let mut bytes = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut bytes, w, h);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        let Ok(mut wr) = enc.write_header() else { return };
+        if wr.write_image_data(&rgba).is_err() {
+            return;
+        }
+    }
+    let name = format!("frame-{}.png", slot + 1);
+    let _ = std::fs::write(dir.join(&name), bytes);
+    // An index: which frame read as what.
+    let idx = dir.join("frames.txt");
+    let mut lines: Vec<String> = std::fs::read_to_string(&idx).unwrap_or_default().lines().filter(|l| !l.starts_with(&format!("{name}:"))).map(String::from).collect();
+    lines.push(format!("{name}: {} {}", chrono::Local::now().format("%Y-%m-%d %H:%M:%S"), note));
+    lines.sort();
+    let _ = std::fs::write(idx, lines.join("\n") + "\n");
 }
 
 #[cfg(windows)]
@@ -389,7 +449,14 @@ pub fn pick_read(region: ScanRegion) -> serde_json::Value {
     let Some((w, h, px)) = crop(st, &region) else { return serde_json::json!({ "error": "The frame is off the screen" }) };
     drop(g);
     match read_pixels(w, h, &px) {
-        Ok(text) => serde_json::json!({ "text": text.trim(), "value": pi_core::rs::digits(&text) }),
+        Ok(texts) => {
+            // The copy that gives a number, else what they all read.
+            let hit = texts.iter().find_map(|t| pi_core::rs::digits(t).map(|v| (t.clone(), v)));
+            match hit {
+                Some((t, v)) => serde_json::json!({ "text": t, "value": v }),
+                None => serde_json::json!({ "text": texts.join(" | "), "value": null }),
+            }
+        }
         Err(e) => serde_json::json!({ "error": e }),
     }
 }
@@ -428,7 +495,8 @@ pub fn start(app: AppHandle) {
         .spawn(move || {
             let (mut last_sent, mut sent_at) = (None::<u32>, std::time::Instant::now());
             // Recent readings (last few seconds), to vote: text recognition misreads now and then.
-            let mut votes: std::collections::VecDeque<(std::time::Instant, u32)> = std::collections::VecDeque::new();
+            let mut votes: std::collections::VecDeque<(std::time::Instant, pi_core::rs::Reading)> = std::collections::VecDeque::new();
+            let (mut kept_slot, mut kept_at) = (0usize, None::<std::time::Instant>);
             // The signature values, reloaded every few seconds while scanning (a refresh can add more).
             let mut table: Option<(std::time::Instant, pi_core::rs::Table)> = None;
             let (mut scanning_since, mut read_any, mut warned) = (None::<std::time::Instant>, false, false);
@@ -489,34 +557,31 @@ pub fn start(app: AppHandle) {
                     seen_this = Some(Vec::new());
                 }
                 let p = *m.position();
-                let read = capture(p.x + r.x, p.y + r.y, r.w, r.h).and_then(|px| read_pixels(r.w, r.h, &px));
-                let raw = read.as_ref().ok().and_then(|t| pi_core::rs::digits(t));
+                let px = capture(p.x + r.x, p.y + r.y, r.w, r.h);
+                let read = px.as_ref().map_err(|e| e.clone()).and_then(|px| read_pixels(r.w, r.h, px));
                 if table.as_ref().is_none_or(|(at, _)| at.elapsed().as_secs() > 10) {
                     table = Some((std::time::Instant::now(), e.rs_signatures()));
                 }
-                // A misread digit (1 for 7, "i" for 1…) is put right when that makes it a known signature.
-                let (value, known) = match (raw, table.as_ref()) {
-                    (Some(v), Some((_, t))) => {
-                        let (b, k) = pi_core::rs::best_reading(t, read.as_deref().unwrap_or(""), v, rs.tolerance);
-                        (Some(b), k)
-                    }
-                    (v, _) => (v, false),
-                };
-                if let (Some(v), Some(list)) = (value, seen_this.as_mut()) {
-                    let what = format!("read {v}");
+                let empty = pi_core::rs::Table::default();
+                let t = table.as_ref().map(|(_, t)| t).unwrap_or(&empty);
+                // Misread digits (1 for 7, "0,s70" for 3,570…) are put right when that makes a known signature.
+                let frame = read.as_ref().ok().and_then(|texts| frame_reading(t, texts, rs.tolerance));
+                let shown_text = |texts: &Vec<String>| texts.join(" | ").chars().take(120).collect::<String>();
+                if let (Some((rd, text)), Some(list)) = (frame.as_ref(), seen_this.as_mut()) {
+                    let what = format!("read {:?}", rd.values);
                     if list.len() < 12 && !list.contains(&what) {
-                        let fixed = if raw != Some(v) { format!(", read as {}", raw.unwrap_or(0)) } else { String::new() };
-                        pi_core::applog::info(&format!("RS scan: {what}{fixed}{} (from {:?})", if known { ", a known signature" } else { "" },
-                            read.as_ref().map(|t| t.trim().chars().take(40).collect::<String>()).unwrap_or_default()));
+                        let how = if rd.known && rd.fixed { ", could be these known signatures" } else if rd.known { ", a known signature" } else { "" };
+                        let vals = rd.values.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(" or ");
+                        pi_core::applog::info(&format!("RS scan: read {vals}{how} (from {:?})", text.chars().take(40).collect::<String>()));
                         list.push(what);
                     }
                 }
                 // What it read when that wasn't a number: the first few of each scan go to
                 // the log (only the text in your frame), so a bug report shows why.
-                if value.is_none() {
+                if frame.is_none() {
                     if let Some(list) = seen_this.as_mut() {
                         if list.len() < 8 {
-                            let what = match &read { Ok(t) => format!("text {:?}", t.trim().chars().take(120).collect::<String>()), Err(err) => format!("error {err}") };
+                            let what = match &read { Ok(t) => format!("text {:?}", shown_text(t)), Err(err) => format!("error {err}") };
                             if !list.contains(&what) {
                                 pi_core::applog::info(&format!("RS scan: no number in the frame: {what}"));
                                 list.push(what);
@@ -524,22 +589,33 @@ pub fn start(app: AppHandle) {
                         }
                     }
                 }
-                match value {
-                    Some(v) => {
+                // Keep a picture of a frame that wasn't read cleanly, now and then.
+                let clean = frame.as_ref().is_some_and(|(rd, _)| rd.known && !rd.fixed);
+                if !clean && kept_at.is_none_or(|at: std::time::Instant| at.elapsed().as_secs() >= 3) {
+                    if let (Ok(px), Ok(texts)) = (px.as_ref(), read.as_ref()) {
+                        let note = match &frame { Some((rd, _)) => format!("read {:?} from {:?}", rd.values, shown_text(texts)), None => format!("no number: {:?}", shown_text(texts)) };
+                        keep_frame(&e.data_dir(), kept_slot, r.w, r.h, px, &note);
+                        kept_slot = (kept_slot + 1) % FRAMES_KEPT;
+                        kept_at = Some(std::time::Instant::now());
+                    }
+                }
+                match frame {
+                    Some((rd, _)) => {
                         read_any = true;
                         let now = std::time::Instant::now();
-                        votes.push_back((now, v));
+                        votes.push_back((now, rd));
                         while votes.front().is_some_and(|(t, _)| now.duration_since(*t).as_millis() > 4000) {
                             votes.pop_front();
                         }
-                        let same = votes.iter().filter(|(_, x)| *x == v).count();
-                        // How sure before showing it: a known signature read as it is, at once; one
-                        // put right from a misread, twice; anything else (no match), three times.
-                        let need = if known && raw == Some(v) { 1 } else if known { 2 } else { 3 };
-                        if same >= need && (last_sent != Some(v) || sent_at.elapsed().as_secs() > 30) {
-                            last_sent = Some(v);
-                            sent_at = now;
-                            e.rs_scan(v, "screen");
+                        // How sure before showing it: a known signature read cleanly, at once; one
+                        // put right, in two frames (more than any other); anything else, three.
+                        let frames: Vec<pi_core::rs::Reading> = votes.iter().map(|(_, r)| r.clone()).collect();
+                        if let Some((v, _)) = pi_core::rs::agree(&frames) {
+                            if last_sent != Some(v) || sent_at.elapsed().as_secs() > 30 {
+                                last_sent = Some(v);
+                                sent_at = now;
+                                e.rs_scan(v, "screen");
+                            }
                         }
                     }
                     None => {

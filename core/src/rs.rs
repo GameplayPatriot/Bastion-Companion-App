@@ -194,6 +194,158 @@ pub fn best_reading(table: &Table, text: &str, read: u32, tolerance: f64) -> (u3
     if hits.len() == 1 { (hits[0], true) } else { (read, false) }
 }
 
+/// What each character read from the HUD could really be. A real digit is
+/// itself; a letter is the digits it's mistaken for; anything else unknown.
+fn could_be(c: char) -> Option<&'static [u8]> {
+    Some(match c {
+        '0' => b"0", '1' => b"1", '2' => b"2", '3' => b"3", '4' => b"4",
+        '5' => b"5", '6' => b"6", '7' => b"7", '8' => b"8", '9' => b"9",
+        'o' | 'O' | 'D' | 'Q' | 'U' | 'u' => b"0836",
+        's' | 'S' | '$' => b"568",
+        'l' | 'I' | 'i' | '|' | '!' | '\'' | '`' | 'j' | 'J' | 'f' | 'r' => b"17",
+        't' | 'T' | 'v' | 'V' | 'y' | 'Y' | '/' | '?' => b"71",
+        'z' | 'Z' => b"2",
+        'B' | '&' => b"83",
+        'e' | 'E' | 'c' | 'C' => b"6830",
+        'g' | 'q' => b"9",
+        'b' | 'G' => b"60",
+        'a' | 'A' | 'h' => b"4",
+        'n' => b"0",
+        _ => return None,
+    })
+}
+
+/// Known signatures a badly read grouped number could be: in "0,s7t" or
+/// "o,sve" each letter stands for the digits it looks like, a first digit
+/// read as 0 could be any digit, and one unreadable mark could be any digit.
+/// Only words shaped like a grouped number (1–3 then groups of 3), or 4–5
+/// marks with at least two real digits, are tried. Every match is a known
+/// signature (exactly, or within the tolerance).
+pub fn pattern_values(table: &Table, text: &str, tolerance: f64) -> Vec<u32> {
+    let mut hits: Vec<u32> = Vec::new();
+    if table.sigs.is_empty() {
+        return hits;
+    }
+    for word in text.split(|c: char| c.is_whitespace()) {
+        let word = word.trim_matches(|c: char| matches!(c, '"' | '(' | ')' | ':' | ';'));
+        let groups: Vec<&str> = word.split([',', '.']).collect();
+        let grouped = groups.len() >= 2 && (1..=3).contains(&groups[0].chars().count()) && groups[1..].iter().all(|g| g.chars().count() == 3);
+        let flat = groups.len() == 1 && (4..=5).contains(&word.chars().count()) && word.chars().filter(|c| c.is_ascii_digit()).count() >= 2;
+        if !grouped && !flat {
+            continue;
+        }
+        let marks: Vec<char> = groups.concat().chars().collect();
+        if marks.len() < 4 || marks.iter().all(|c| c.is_ascii_digit()) {
+            continue;
+        }
+        let mut sets: Vec<Vec<u8>> = Vec::new();
+        let mut unknown = 0;
+        for (i, c) in marks.iter().enumerate() {
+            let set: Vec<u8> = match could_be(*c) {
+                // A first digit can't be 0: read as 0 or o, it's really another digit.
+                Some(d) if i == 0 && d.iter().all(|x| *x == b'0' || !c.is_ascii_digit()) && (*c == '0' || d.contains(&b'0')) => b"123456789".to_vec(),
+                Some(d) => d.to_vec(),
+                None => {
+                    unknown += 1;
+                    b"0123456789".to_vec()
+                }
+            };
+            sets.push(set);
+        }
+        let combos: usize = sets.iter().map(|s| s.len()).product();
+        if unknown > 1 || combos > 20_000 {
+            continue;
+        }
+        let mut idx = vec![0usize; sets.len()];
+        'all: loop {
+            let digits: String = idx.iter().zip(&sets).map(|(i, s)| s[*i] as char).collect();
+            if !digits.starts_with('0') {
+                if let Ok(v) = digits.parse::<u32>() {
+                    if !hits.contains(&v) && match_value(table, v, tolerance).get("best").is_some_and(|b| !b.is_null()) {
+                        hits.push(v);
+                    }
+                }
+            }
+            for k in (0..idx.len()).rev() {
+                idx[k] += 1;
+                if idx[k] < sets[k].len() {
+                    continue 'all;
+                }
+                idx[k] = 0;
+            }
+            break;
+        }
+    }
+    hits
+}
+
+/// One frame's text, read as a signature.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reading {
+    /// The plain reading if it's a known signature or nothing better was
+    /// found; else the known signatures it could be (at most six), any of
+    /// which the next frames can confirm.
+    pub values: Vec<u32>,
+    /// The values are known signatures.
+    pub known: bool,
+    /// They had to be put right from what was read.
+    pub fixed: bool,
+}
+
+/// One frame's text, read as a signature. The plain reading wins when it's
+/// known; else the known values that a misread digit (see `alternatives`)
+/// or a badly read grouped number (see `pattern_values`) could be, when
+/// there are six or fewer; else the plain reading as it is.
+pub fn resolve(table: &Table, text: &str, tolerance: f64) -> Option<Reading> {
+    let plain = digits(text);
+    let known = |v: u32| match_value(table, v, tolerance).get("best").is_some_and(|b| !b.is_null());
+    // "0,s10" reads plainly as 510, but the 0 before the comma says a digit was lost.
+    let lost_lead = text.split_whitespace().any(|w| {
+        let g: Vec<&str> = w.split([',', '.']).collect();
+        g.len() >= 2 && matches!(g[0], "0" | "o" | "O")
+    });
+    if let Some(v) = plain {
+        if known(v) && !lost_lead {
+            return Some(Reading { values: vec![v], known: true, fixed: false });
+        }
+    }
+    let mut hits: Vec<u32> = plain.map(|v| alternatives(text, v).into_iter().filter(|a| known(*a)).collect()).unwrap_or_default();
+    for v in pattern_values(table, text, tolerance) {
+        if !hits.contains(&v) {
+            hits.push(v);
+        }
+    }
+    if (1..=6).contains(&hits.len()) {
+        hits.sort_unstable();
+        return Some(Reading { values: hits, known: true, fixed: true });
+    }
+    plain.map(|v| Reading { values: vec![v], known: false, fixed: false })
+}
+
+/// Pick what a few seconds of frames agree on. Each frame gives the values it
+/// could be; a value counts once per frame. A known signature read cleanly
+/// is shown at once; a put-right one needs two frames and more frames than
+/// any other put-right value; an unknown number needs three frames.
+pub fn agree(frames: &[Reading]) -> Option<(u32, bool)> {
+    let last = frames.last()?;
+    if last.known && !last.fixed {
+        return Some((last.values[0], true));
+    }
+    let count = |v: u32, fixed: bool| frames.iter().filter(|f| f.fixed == fixed && f.known == fixed && f.values.contains(&v)).count()
+        + frames.iter().filter(|f| f.known && !f.fixed && f.values.contains(&v)).count() * usize::from(fixed);
+    if last.fixed {
+        let mut best: Vec<(usize, u32)> = last.values.iter().map(|v| (count(*v, true), *v)).collect();
+        best.sort_by(|a, b| b.cmp(a));
+        let top = best[0];
+        if top.0 >= 2 && best.get(1).is_none_or(|b| b.0 < top.0) {
+            return Some((top.1, true));
+        }
+        return None;
+    }
+    let v = last.values[0];
+    (frames.iter().filter(|f| !f.known && f.values == [v]).count() >= 3).then_some((v, false))
+}
+
 /// Digits in a line of text read from the screen: "17,080" or "RS 17080" → 17080.
 /// Only a run of 3 to 7 digits (with thousands separators) counts.
 pub fn digits(text: &str) -> Option<u32> {
@@ -280,6 +432,38 @@ mod tests {
         assert!(alternatives("i 7.200", 7200).contains(&17200));
     }
 
+    #[test]
+    fn badly_read_grouped_numbers_find_the_known_signature() {
+        let mut t = table();
+        t.merge("y", vec![Sig { name: "Borase (Ore)".into(), signature: 3570, kind: "ship".into(), min: None, max: None }], 1);
+        let r = |s: &str| resolve(&t, s, 0.0).unwrap();
+        // 3,570 with the 3 read as 0 / o and the 5 as s: a few known values it could be.
+        let a = r("9 0,s70");
+        assert!(a.known && a.fixed && a.values.contains(&3570), "{a:?}");
+        let b = r("Q 3,s7o");
+        assert!(b.values.contains(&3570), "{b:?}");
+        // Two frames that could each be 3,570 or 8,570 (Aluminum ×2) don't pick one.
+        let c = r("Q o,s7o");
+        assert!(c.values.contains(&3570) && c.values.contains(&8570), "{c:?}");
+        assert_eq!(agree(&[a.clone(), c.clone()]), None);
+        // Read cleanly: kept, not "put right".
+        assert_eq!(r("9 3,570"), Reading { values: vec![3570], known: true, fixed: false });
+        assert_eq!(r("9 17,200").values, vec![17200]);
+        // Old fixes still work.
+        assert_eq!(r("9 11,200"), Reading { values: vec![17200], known: true, fixed: true });
+        // Nothing it could be: the plain reading, not known.
+        assert_eq!(r("999"), Reading { values: vec![999], known: false, fixed: false });
+        assert_eq!(resolve(&t, "hello", 0.0), None);
+        assert!(pattern_values(&t, "Solo Tool", 0.0).is_empty());
+        // Frames agree on the value they share.
+        assert_eq!(agree(&[a.clone()]), None);
+        assert_eq!(agree(&[a.clone(), b.clone()]), Some((3570, true)));
+        // A clean known reading shows at once; an unknown number needs three.
+        assert_eq!(agree(&[r("9 3,570")]), Some((3570, true)));
+        assert_eq!(agree(&[r("999"), r("999")]), None);
+        assert_eq!(agree(&[r("999"), r("999"), r("999")]), Some((999, false)));
+    }
+
     fn table() -> Table {
         let mut t = Table::default();
         let s = |n: &str, v: u32| Sig { name: n.into(), signature: v, kind: "ship".into(), min: Some(4), max: Some(6) };
@@ -328,3 +512,4 @@ mod tests {
         assert_eq!(digits(""), None);
     }
 }
+
