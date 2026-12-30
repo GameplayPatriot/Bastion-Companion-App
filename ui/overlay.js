@@ -191,6 +191,8 @@ const SOCIAL_LOOK = {
   friend_req: ["people", "green", "Friend request"],
   join_req: ["people", "amber", "Join request"],
   friend_online: ["people", "green", "Friend online"],
+  party_req: ["people", "blue", "Party request"],
+  party_yes: ["people", "green", "Party up"],
   afk: ["clock", "amber", "AFK warning"],
   afk_last: ["clock", "red", "Last AFK warning"],
   helmet: ["shield", "amber", "Helmet reminder"],
@@ -200,6 +202,7 @@ const SOCIAL_PLAIN = {
   reminder: ["An event is starting soon", "Open Bastion to see which"], event_moved: ["An event changed", "Open Bastion to see which"],
   trade_msg: ["New message", "Open Bastion to see who"], friend_req: ["New friend request", "Open Bastion to see who"],
   join_req: ["New join request", "Open Bastion to see who"], friend_online: ["A friend came online", ""],
+  party_req: ["A friend wants to party up", "Answer in Bastion or the ring dock"], party_yes: ["A friend is up for a party", "Invite them in game"],
 };
 function onSocial(ev) {
   const [ic, color, kicker] = SOCIAL_LOOK[ev.alert] || ["people", "blue", "Bastion"];

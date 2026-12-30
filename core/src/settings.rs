@@ -520,7 +520,7 @@ pub struct Overlay {
     pub upgraded: u32,
 }
 
-pub const OVERLAY_EVENTS: [(&str, &str); 26] = [
+pub const OVERLAY_EVENTS: [(&str, &str); 28] = [
     // Contracts (Game.log, and the newer telemetry)
     ("contract_new", "card"),
     ("objective", "card"),
@@ -537,6 +537,8 @@ pub const OVERLAY_EVENTS: [(&str, &str); 26] = [
     ("friend_req", "compact"),
     ("join_req", "card"),
     ("friend_online", "off"),
+    ("party_req", "card"),
+    ("party_yes", "card"),
     ("blueprint", "default"),
     ("wanted", "banner"),
     ("set_done", "banner"),

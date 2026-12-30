@@ -192,7 +192,7 @@ function dkRings() {
     { k: "calc", show: DK.set?.calc !== false, pct: 0, hint: "", label: "Calculator" },
     (() => {
       if (DK.set?.friends === false) return { k: "frd", show: false };
-      const f = DK.friends?.data, all = f?.friends || [], on = all.filter((m) => m.online).length, asks = (f?.incoming || []).length;
+      const f = DK.friends?.data, all = f?.friends || [], on = all.filter((m) => m.online).length, asks = (f?.incoming || []).length + (DK.friends?.data ? partyOpen().incoming.length : 0);
       return { k: "frd", show: true, pct: all.length ? Math.round((on / all.length) * 100) : 0, hint: f ? `${on} ON` : "", badge: asks || "",
         label: f ? `Friends, ${on} of ${all.length} online${asks ? `, ${asks} request${asks === 1 ? "" : "s"}` : ""}` : "Friends" };
     })(),
@@ -277,6 +277,17 @@ async function dkFriendsLoad() {
   if (DK.set?.friends === false) return;
   try { DK.friends = { data: await sc("friends_list"), at: Date.now() }; }
   catch (e) { DK.friends = { err: String(e), at: Date.now() }; }
+  if (DK.friends.data) await dkPartyLoad();
+  dkPaint(DK.open === "frd");
+}
+// Party requests: every 20 seconds (they last 10 minutes). A new one opens
+// the Friends ring by itself (when "Open by itself" is on).
+async function dkPartyLoad() {
+  if (DK.set?.friends === false || !DK.friends?.data) return;
+  const before = new Set(partyOpen().incoming.map((r) => r.id)), first = !PARTY.primed;
+  await partyLoad(false);
+  const fresh = partyOpen().incoming.filter((r) => !before.has(r.id));
+  if (fresh.length && !first && DK.started) dkAutoOpen("frd");
   dkPaint(DK.open === "frd");
 }
 function dkFriendsBody() {
@@ -288,14 +299,32 @@ function dkFriendsBody() {
   const all = F.data.friends || [], asks = F.data.incoming || [];
   const st = (m) => (m.online === "game" ? "game" : m.online === "app" ? "app" : "off");
   const COL = { game: "#3ccf8e", app: "#5fa8ff", off: "var(--dk-mut)" };
-  const row = (m) => el("button", { class: "dk-hit dk-frd", onclick: () => open({ kind: "member", id: m.id }) },
-    el("span", { class: "dk-hit-l" }, el("b", {}, el("i", { class: "dk-frd-dot", style: `background:${COL[st(m)]}` }), el("span", { "data-no-tr": "", ...smA("friend", "Friend") }, m.name))),
-    el("span", { class: "dk-hit-r" }, st(m) === "off" && m.seen_at ? ago(m.seen_at) : ""));
+  const act = (fn) => async () => { await fn(); dkPaint(true); };
+  // A friend's party state: ask (if they're online), asked (tap to take it back), their answer.
+  const party = (m) => {
+    const r = partySent(m.id);
+    if (r?.answer === "yes") return el("span", { class: "dk-chip good", title: `Invite ${m.name} in game` }, "Up for it");
+    if (r?.answer === "no") return el("span", { class: "dk-chip" }, "Not now");
+    if (r) return el("button", { class: "dk-chip q", title: "Take the request back", onclick: act(() => partyCancel(r)) }, "Asked ✕");
+    return st(m) === "off" ? null : el("button", { class: "dk-chip", title: `Ask ${m.name} to party up`, onclick: act(() => partyAsk(m)) }, "Party?");
+  };
+  const row = (m) => el("div", { class: "dk-frd-row" },
+    el("button", { class: "dk-hit dk-frd", onclick: () => open({ kind: "member", id: m.id }) },
+      el("span", { class: "dk-hit-l" }, el("b", {}, el("i", { class: "dk-frd-dot", style: `background:${COL[st(m)]}` }), el("span", { "data-no-tr": "", ...smA("friend", "Friend") }, m.name))),
+      el("span", { class: "dk-hit-r" }, st(m) === "off" && m.seen_at ? ago(m.seen_at) : "")),
+    party(m));
+  const partyIn = partyOpen().incoming;
+  const asked = partyIn.length ? dkSec(dkLab("PARTY REQUESTS", "cy"), partyIn.map((r) => el("div", { class: "dk-party" },
+    el("div", { class: "dk-r" }, el("b", { "data-no-tr": "", ...smA("friend", "Friend") }, r.from?.name || "A friend"), el("span", { class: "mono" }, ago(r.at))),
+    r.note ? el("div", { class: "dk-sub", "data-no-tr": "" }, r.note) : el("div", { class: "dk-sub" }, "wants to party up"),
+    el("div", { class: "dk-chips" }, el("button", { class: "dk-chip q", onclick: act(() => partyAnswer(r, true)) }, "I'm in"), el("button", { class: "dk-chip", onclick: act(() => partyAnswer(r, false)) }, "Not now")))),
+    el("div", { class: "dk-sub" }, "Saying yes tells them; they invite you in game.")) : null;
   const group = (title, list, max) => list.length ? dkSec(el("div", { class: "dk-lab" }, el("span", {}, title), " · ", el("span", {}, String(list.length))), list.slice(0, max).map(row),
     list.length > max ? el("div", { class: "dk-sub" }, `+${list.length - max} more in Bastion`) : null) : null;
   const inGame = all.filter((m) => st(m) === "game"), app = all.filter((m) => st(m) === "app");
   const off = all.filter((m) => st(m) === "off").sort((a, b) => String(b.seen_at || "").localeCompare(String(a.seen_at || "")));
   return [
+    asked,
     asks.length ? dkSec(el("button", { class: "dk-link", onclick: () => open({ kind: "friends" }) }, el("span", {}, asks.length === 1 ? "1 friend request" : `${asks.length} friend requests`), " · ", el("span", {}, "answer in Bastion"))) : null,
     all.length ? null : dkNone("No friends yet. Add someone by their RSI handle in Bastion."),
     group("IN GAME", inGame, 8), group("BASTION OPEN", app, 6), group("OFFLINE", off, 4),
@@ -646,6 +675,7 @@ async function dockStart() {
   // Friends: about once a minute, the same as Bastion's own check.
   dkFriendsLoad();
   setInterval(dkFriendsLoad, 60000);
+  setInterval(dkPartyLoad, 20000);
   tmWire(() => dkPaint(false));
   await api.listen("dock-settings", async () => {
     DK.set = (await call("get_settings").catch(() => ({}))).dock || DK.set;

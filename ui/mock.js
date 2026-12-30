@@ -87,6 +87,7 @@ const mockShare = { presence: true, fleet: true, stats: true };
     { id: "u5", name: "QuietOne", verified: true, online: null, seen_at: null, place: null, ship: null, activity: null, rank: null, role: "member" },
   ];
   const mockFriends = { friends: [{ id: "f1", name: "Wren_Atlas", avatar: "https://cdn.discordapp.com/avatars/demo/a.png", online: "game", seen_at: seen(1) }, { id: "f2", name: "Kestrel_Rae", online: null, seen_at: seen(900) }], incoming: [{ id: "f3", name: "Juno_Varga", at: seen(45) }], outgoing: [] };
+  const mockParty = { incoming: [{ id: 7, from: { id: "f3", name: "Juno_Vex" }, note: "Bunker run?", at: seen(1) }], outgoing: [] };
   const mockDir = [
     { sid: "PATRIOT", name: "Patriot Industries", blurb: "Industry, hauling and the odd bunker. Relaxed, organised ops.", recruiting: true, playtimes: "Americas evenings", focus: "Industry and hauling", members: 5, mine: true, asked: false },
     { sid: "HAULERS", name: "Galactic Haulers Guild", blurb: "Cargo runs, trade loops and convoy escorts.", recruiting: true, playtimes: "Any time zone", focus: "Trading", members: 31, mine: false, asked: false },
@@ -621,6 +622,10 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
         { name: "NovaHex", id: "u3", missions: 9, kills: 0, deaths: 1, hours: 11.2 }] };
       if (name === "member_profile") { const m = mockCrew.find((x) => x.id === a.p_user) || mockCrew[0]; return { ...m, bio: "Hauler and part-time medic.", joined: "2026-12-05T00:00:00Z", friend: false, orgs: [{ sid: "PATRIOT", name: "Patriot Industries", rank: m.rank }], ships: ["Drake Caterpillar", "Crusader C2 Hercules"], stats: { missions: 31, kills: 4, deaths: 2, hours: 22.5 }, events: 6, posts: [{ id: 11, kind: "wts", item: "Gold", price: 6050 }] }; }
       if (name === "friends_list") return mockFriends;
+      if (name === "party_list") return mockParty;
+      if (name === "party_ask") { const f = mockFriends.friends.find((x) => x.id === a.p_user); mockParty.outgoing = mockParty.outgoing.filter((r) => r.to.id !== a.p_user); mockParty.outgoing.unshift({ id: Date.now(), to: { id: a.p_user, name: f?.name || "?" }, note: a.p_note || "", at: new Date().toISOString(), answer: null }); return 1; }
+      if (name === "party_answer") { mockParty.incoming = mockParty.incoming.filter((r) => r.id !== a.p_id); return null; }
+      if (name === "party_cancel") { mockParty.outgoing = mockParty.outgoing.filter((r) => r.id !== a.p_id); return null; }
       if (name === "friend_request") { mockFriends.outgoing.push({ id: "x" + Date.now(), name: a.p_handle, at: new Date().toISOString() }); return null; }
       if (name === "friend_answer") { const i = mockFriends.incoming.findIndex((r) => r.id === a.p_user); if (i >= 0) { const r = mockFriends.incoming.splice(i, 1)[0]; if (a.p_accept) mockFriends.friends.push({ id: r.id, name: r.name, online: "app", seen_at: new Date().toISOString() }); } else { mockFriends.friends = mockFriends.friends.filter((f) => f.id !== a.p_user); mockFriends.outgoing = mockFriends.outgoing.filter((f) => f.id !== a.p_user); } return null; }
       if (name === "org_directory") return mockDir.filter((o) => !a.p_q || (o.name + o.blurb).toLowerCase().includes(a.p_q.toLowerCase()));
