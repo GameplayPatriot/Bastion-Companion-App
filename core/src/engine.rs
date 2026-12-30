@@ -4256,6 +4256,11 @@ impl Engine {
     }
 
     /// What a signature is, without keeping it (the codex calculator as you type).
+    /// The signature values on this PC (for the scan window's reading).
+    pub fn rs_signatures(&self) -> crate::rs::Table {
+        self.store.load(RS_TABLE)
+    }
+
     pub fn rs_match(&self, value: u32) -> Value {
         let t: crate::rs::Table = self.store.load(RS_TABLE);
         crate::rs::match_value(&t, value, self.settings().rs_scan.tolerance)

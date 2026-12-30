@@ -330,6 +330,14 @@ pub fn export(inputs: &Inputs, out: &Path) -> Result<PathBuf> {
         add("telemetry fields.txt", text.as_bytes())?;
     }
     add(&format!("Game.log (last {GAME_LOG_LINES} lines).txt"), c.game_log.as_bytes())?;
+    // The RS signature values Bastion knows (from the Star Citizen Wiki), so a
+    // "No match" can be checked: names and numbers only.
+    let rs: crate::rs::Table = std::fs::read(inputs.data_dir.join("rs_signatures.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    if !rs.sigs.is_empty() {
+        let mut lines: Vec<String> = rs.sigs.iter().map(|s| format!("{:>7}  {} ({})", s.signature, s.name, s.kind)).collect();
+        lines.sort();
+        add("RS signatures.txt", format!("RS signature values Bastion knows ({}), one rock each:\n\n{}\n", lines.len(), lines.join("\n")).as_bytes())?;
+    }
     for (name, text) in &c.app_logs {
         add(&format!("bastion-log/{name}"), text.as_bytes())?;
     }
