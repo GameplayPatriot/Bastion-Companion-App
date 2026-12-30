@@ -1,5 +1,7 @@
 {
   "0.4.4-beta.21": [
+    "Dashboard: \"Your party\" shows who's in your in-game party, read from Game.log as people join and leave, with friends' and org-mates' status. Also a widget for Make your own",
+    "Bug reports now also take out names in the game's \"has joined the party\" / \"has left the party\" lines",
     "Fixed: friends could show as \"Bastion open\" while they were in game. When the game started, Bastion could miss that Game.log had been replaced and kept the last session marked as ended"
   ],
   "0.4.4-beta.20": [

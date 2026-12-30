@@ -54,6 +54,12 @@ pub enum LogEvent {
     /// `<Join PU> address[…] port[…] shard[pub_use1b_13165946_490]`: you joined a server.
     /// Only the shard name is read, never the address.
     ShardJoin { at: String, shard: String },
+    /// Your in-game party: `<name> has joined the party.` / `has left the party.`
+    /// (the second line of the "New Member Joined" / "Member Left" notices).
+    /// `id` is the notice's number: the game repeats each notice, sometimes
+    /// out of order, so each is counted once. No name: you left, or the party
+    /// ended.
+    Party { at: String, name: Option<String>, joined: bool, id: Option<u32> },
     /// Since 4.4 the game logs no kill lines; deaths are pieced together from these.
     /// "Standby, Local Emergency Services Are En Route" (English game text): you're downed.
     Downed { at: String },
@@ -231,10 +237,28 @@ static NAV_SHIP: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"\| (?P<c>[A-Z][A-Za-z0-9]*_[A-Za-z0-9_]+?)_(?P<id>\d{9,})\[(?P<id2>\d+)\]").unwrap());
 static NUM_SUFFIX: Lazy<Regex> = Lazy::new(|| Regex::new(r"_\d{6,}$").unwrap());
 
+static PARTY_MEMBER: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r#"^<(?P<ts>[^>]+)>\s+(?P<n>[A-Za-z0-9_\-]{2,32}) has (?P<w>joined|left) the party\.(?::\s*"\s*\[(?P<id>\d+)\])?"#).unwrap()
+});
+static PARTY_GONE: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r#"(?i)^<(?P<ts>[^>]+)>\s+(?:You have left the party|You have been (?:removed|kicked) from the party|(?:The )?party (?:has been )?disbanded)\b(?:[^\[]*\[(?P<id>\d+)\])?"#).unwrap()
+});
+
 pub fn parse_line(line: &str) -> Option<LogEvent> {
     if line.contains("<SystemQuit>") || line.contains("CSystem::Quit") {
         let at = TS.captures(line).map(|t| t[1].to_string()).unwrap_or_else(|| chrono::Utc::now().to_rfc3339());
         return Some(LogEvent::GameQuit { at });
+    }
+    if let Some(c) = PARTY_MEMBER.captures(line) {
+        return Some(LogEvent::Party {
+            at: c["ts"].to_string(),
+            name: Some(c["n"].to_string()),
+            joined: &c["w"] == "joined",
+            id: c.name("id").and_then(|m| m.as_str().parse().ok()),
+        });
+    }
+    if let Some(c) = PARTY_GONE.captures(line) {
+        return Some(LogEvent::Party { at: c["ts"].to_string(), name: None, joined: false, id: c.name("id").and_then(|m| m.as_str().parse().ok()) });
     }
     if let Some(c) = DEATH.captures(line) {
         let at = TS
@@ -866,6 +890,18 @@ mod tests {
             Some(LogEvent::GameVersion { ref build, .. }) if build == "13220821"));
         let qi = "<2026-12-11T10:23:33.723Z> [Notice] <Query Inventory> Request[3] Inventory[204727352568:Location:2147648880] [Team_CoreGameplayFeatures][Inventory]";
         assert_eq!(parse_line(qi), Some(LogEvent::InvQuery { at: "2026-12-11T10:23:33.723Z".into(), inventory: "204727352568:Location:2147648880".into() }));
+    }
+
+    #[test]
+    fn reads_party_changes() {
+        let j = r#"<2026-12-30T19:33:40.041Z> Avidicus has joined the party.: " [94] to queue. New queue size: 2, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"#;
+        assert_eq!(parse_line(j), Some(LogEvent::Party { at: "2026-12-30T19:33:40.041Z".into(), name: Some("Avidicus".into()), joined: true, id: Some(94) }));
+        let l = r#"<2026-12-30T19:33:28.157Z> Avidicus has left the party.: " [93]"#;
+        assert_eq!(parse_line(l), Some(LogEvent::Party { at: "2026-12-30T19:33:28.157Z".into(), name: Some("Avidicus".into()), joined: false, id: Some(93) }));
+        let gone = r#"<2026-12-30T19:40:00.000Z> You have left the party.: " [95]"#;
+        assert_eq!(parse_line(gone), Some(LogEvent::Party { at: "2026-12-30T19:40:00.000Z".into(), name: None, joined: false, id: Some(95) }));
+        // The notice's first line isn't a party change by itself.
+        assert_eq!(parse_line(r#"<2026-12-30T19:33:40.041Z> [Notice] <SHUDEvent_OnNotification> Added notification "New Member Joined"#), None);
     }
 
     #[tokio::test]

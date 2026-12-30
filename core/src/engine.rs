@@ -396,6 +396,9 @@ pub struct Engine {
     /// Telemetry sends nothing for ground vehicles, and keeps its last ship
     /// after you get out, so this fills in for both.
     log_vehicle: Mutex<Option<(String, bool)>>,
+    /// Your in-game party this session, from Game.log: (name, joined at), and
+    /// the notices already counted.
+    party: Mutex<(Vec<(String, String)>, std::collections::HashSet<u32>)>,
     /// AFK warning: where it stands now (see afk_tick).
     afk_state: Mutex<AfkState>,
     /// Where your helmet is, from Game.log.
@@ -536,6 +539,7 @@ impl Engine {
             snapshot: Mutex::new(Snapshot::default()),
             log_loc: Mutex::new(LogLocation::default()),
             log_vehicle: Mutex::new(None),
+            party: Mutex::new((Vec::new(), std::collections::HashSet::new())),
             afk_state: Mutex::new(AfkState::default()),
             helmet: Mutex::new(HelmetState::default()),
             session: Mutex::new(SessionInfo::default()),
@@ -1853,6 +1857,31 @@ impl Engine {
                 drop(lv);
                 self.publish();
             }
+            LogEvent::Party { at, name, joined, id } => {
+                let changed = {
+                    let mut p = self.party.lock().unwrap();
+                    if id.is_some_and(|i| !p.1.insert(i)) {
+                        false
+                    } else {
+                        let me = self.handle().unwrap_or_default();
+                        match name {
+                            None => { let had = !p.0.is_empty(); p.0.clear(); had }
+                            Some(n) if n.eq_ignore_ascii_case(&me) => false,
+                            Some(n) => {
+                                let at_ = p.0.iter().position(|(x, _)| x.eq_ignore_ascii_case(&n));
+                                match (joined, at_) {
+                                    (true, None) => { p.0.push((n, at)); true }
+                                    (false, Some(i)) => { p.0.remove(i); true }
+                                    _ => false,
+                                }
+                            }
+                        }
+                    }
+                };
+                if changed {
+                    self.publish();
+                }
+            }
             LogEvent::ShardJoin { at, shard } => {
                 let ch = self.channel();
                 let mut list: Vec<crate::shards::Join> = self.acct().load(SHARDS);
@@ -1891,6 +1920,7 @@ impl Engine {
                 self.record_session();
                 *self.log_loc.lock().unwrap() = LogLocation::default();
                 *self.log_vehicle.lock().unwrap() = None;
+                *self.party.lock().unwrap() = Default::default();
                 *self.session.lock().unwrap() = SessionInfo::default();
                 self.gear.lock().unwrap().clear();
                 self.contracts.lock().unwrap().clear();
@@ -3041,6 +3071,7 @@ impl Engine {
             "handle": self.handle(),
             "session_net": session_net,
             "session": session_v,
+            "party": self.party.lock().unwrap().0.iter().map(|(n, at)| json!({ "name": n, "since": at })).collect::<Vec<_>>(),
             "play_total_minutes": play_total,
             "play_estimated": self.play.lock().unwrap().estimate_minutes > 0,
             "org_name": self.settings.read().unwrap().org_name,
