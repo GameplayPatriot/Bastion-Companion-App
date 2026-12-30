@@ -505,6 +505,11 @@ pub async fn run(path: PathBuf, tx: UnboundedSender<LogEvent>, cancel: Cancellat
     let mut first_ts: Option<String> = None;
     let mut last_ts = String::new();
     let mut sent_min = String::new();
+    // The start of the file being read, to notice a new Game.log that's
+    // already longer than the old one (the length alone misses that).
+    let mut head: Vec<u8> = Vec::new();
+    // The file went away after being read: when it's back, it's a new session.
+    let mut lost = false;
     loop {
         match std::fs::metadata(&path) {
             Ok(meta) => {
@@ -513,7 +518,14 @@ pub async fn run(path: PathBuf, tx: UnboundedSender<LogEvent>, cancel: Cancellat
                     let _ = tx.send(status(SourceState::Connected, format!("Reading {}", path.display())));
                     found = Some(true);
                 }
-                if len < pos {
+                // A new log: shorter than what was read, back after going
+                // missing (the game moves the old one to logbackups), or
+                // starting differently from the one being read.
+                let differs = pos > 0 && !head.is_empty() && len >= head.len() as u64
+                    && read_range(&path, 0, head.len() as u64).is_ok_and(|b| b != head);
+                let back = std::mem::take(&mut lost);
+                if len < pos || differs || back {
+                    head.clear();
                     // The game recreated the log: a new session.
                     pos = 0;
                     carry.clear();
@@ -532,6 +544,9 @@ pub async fn run(path: PathBuf, tx: UnboundedSender<LogEvent>, cancel: Cancellat
                     }
                     let to = (pos + CHUNK).min(len);
                     let Ok(chunk) = read_range(&path, pos, to) else { break };
+                    if head.len() < 128 && pos < 128 {
+                        head.extend(chunk.iter().take(128 - head.len()));
+                    }
                     pos = to;
                     carry.extend_from_slice(&chunk);
                     let mut start = 0;
@@ -580,8 +595,12 @@ pub async fn run(path: PathBuf, tx: UnboundedSender<LogEvent>, cancel: Cancellat
                     ));
                     found = Some(false);
                 }
+                if pos > 0 {
+                    lost = true;
+                }
                 pos = 0;
                 carry.clear();
+                head.clear();
             }
         }
         tokio::select! {
@@ -847,6 +866,38 @@ mod tests {
             Some(LogEvent::GameVersion { ref build, .. }) if build == "13220821"));
         let qi = "<2026-12-11T10:23:33.723Z> [Notice] <Query Inventory> Request[3] Inventory[204727352568:Location:2147648880] [Team_CoreGameplayFeatures][Inventory]";
         assert_eq!(parse_line(qi), Some(LogEvent::InvQuery { at: "2026-12-11T10:23:33.723Z".into(), inventory: "204727352568:Location:2147648880".into() }));
+    }
+
+    #[tokio::test]
+    async fn a_longer_new_log_or_one_back_after_going_missing_is_a_new_session() {
+        for missing in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("Game.log");
+            std::fs::write(&path, "<2026-12-10T20:00:00.000Z> Login Success - Handle[A]\n").unwrap();
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+            let cancel = CancellationToken::new();
+            let task = tokio::spawn(run(path.clone(), tx, cancel.clone()));
+            let mut got = Vec::new();
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(6);
+            let mut step = 0;
+            while tokio::time::Instant::now() < deadline && !got.contains(&LogEvent::NewSession) {
+                if let Ok(Some(ev)) = tokio::time::timeout(Duration::from_millis(700), rx.recv()).await {
+                    got.push(ev);
+                }
+                if step == 0 && got.iter().any(|e| matches!(e, LogEvent::Login { .. })) {
+                    if missing {
+                        std::fs::remove_file(&path).unwrap();
+                        tokio::time::sleep(Duration::from_millis(1200)).await;
+                    }
+                    // The new log is already longer than the old one.
+                    std::fs::write(&path, format!("<2026-12-11T09:00:00.000Z> New run {}\n", "x".repeat(200))).unwrap();
+                    step = 1;
+                }
+            }
+            cancel.cancel();
+            let _ = task.await;
+            assert!(got.contains(&LogEvent::NewSession), "missing={missing}");
+        }
     }
 
     #[tokio::test]

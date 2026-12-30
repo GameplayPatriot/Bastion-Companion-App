@@ -952,6 +952,7 @@ BastionI18n.load({
 "First warning after": "Première alerte après",
 "Fixed": "Fixe",
 "Fixed in next version": "Corrigé dans la prochaine version",
+"Fixed: friends could show as \"Bastion open\" while they were in game. When the game started, Bastion could miss that Game.log had been replaced and kept the last session marked as ended": "Corrigé : des amis pouvaient apparaître « Bastion ouvert » alors qu'ils étaient en jeu. Au lancement du jeu, Bastion pouvait ne pas voir que Game.log avait été remplacé et considérait la dernière session comme terminée",
 "Fleet": "Flotte",
 "Flicker on": "Scintillement",
 "Flight": "Vol",

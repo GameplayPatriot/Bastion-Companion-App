@@ -3552,6 +3552,10 @@ impl Engine {
         self.settle_claim_guess();
         let running = crate::playtime::game_running(&self.game_log());
         let was = self.game_running.swap(running, std::sync::atomic::Ordering::Relaxed);
+        // The game just started: a session is going, whatever an earlier quit said.
+        if running && !was {
+            self.session.lock().unwrap().ended = false;
+        }
         let live = self.session_live();
         let record = {
             let mut se = self.session.lock().unwrap();
