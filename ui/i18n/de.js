@@ -3199,6 +3199,7 @@ BastionI18n.load({
 "When I reach a Wikelo Emporium": "Wenn ich ein Wikelo Emporium erreiche",
 "When Spotify or YouTube Music plays, a ring with the album cover joins the dock, with previous, play/pause and next.": "Wenn Spotify oder YouTube Music läuft, kommt ein Ring mit dem Albumcover in die Leiste, mit Zurück, Wiedergabe/Pause und Weiter.",
 "When Star Citizen is in front and you haven't pressed a key or moved the mouse for a while": "Wenn Star Citizen im Vordergrund ist und du eine Weile keine Taste gedrückt oder die Maus bewegt hast",
+"When a UEX price or item lookup fails, Bastion now notes what it asked for and what UEX answered, so a bug report shows why": "Wenn eine UEX-Preis- oder Artikelabfrage fehlschlägt, notiert Bastion jetzt, was es gefragt und was UEX geantwortet hat, damit ein Fehlerbericht den Grund zeigt",
 "When a goal is ready to turn in": "Wenn ein Ziel abgabebereit ist",
 "When a ship you called arrives at the pad or hangar": "Wenn ein gerufenes Schiff am Landeplatz oder im Hangar ankommt",
 "When my ship is delivered": "Wenn mein Schiff geliefert wird",

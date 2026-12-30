@@ -3259,6 +3259,7 @@ BastionI18n.load({
 "When I reach a Wikelo Emporium": "Когда я прибываю в Wikelo Emporium",
 "When Spotify or YouTube Music plays, a ring with the album cover joins the dock, with previous, play/pause and next.": "Когда играет Spotify или YouTube Music, на панели появляется кольцо с обложкой и кнопками «назад», «пауза» и «вперёд».",
 "When Star Citizen is in front and you haven't pressed a key or moved the mouse for a while": "Когда Star Citizen на переднем плане, а вы давно не нажимали клавиш и не двигали мышь",
+"When a UEX price or item lookup fails, Bastion now notes what it asked for and what UEX answered, so a bug report shows why": "Когда запрос цен или предметов в UEX не удаётся, Bastion теперь записывает, что он спросил и что ответил UEX, чтобы отчёт об ошибке показывал причину",
 "When a goal is ready to turn in": "Когда цель готова к сдаче",
 "When a ship you called arrives at the pad or hangar": "Когда вызванный корабль прибывает на площадку или в ангар",
 "When my ship is delivered": "Когда мой корабль доставлен",

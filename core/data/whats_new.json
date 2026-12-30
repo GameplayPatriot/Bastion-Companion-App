@@ -1,7 +1,8 @@
 {
   "0.4.4-beta.17": [
     "Hotkeys for the overlay, ring dock, touch screen and streamer mode now work while Star Citizen is in front. The game switches off other programs' hotkeys, so Bastion now listens for its own key combinations while the game is in front, the way voice chat apps do push-to-talk. Keys are only compared with your hotkeys: never blocked, changed, kept or sent anywhere",
-    "Loadouts, Cargo Grids and ship pictures find ships again: the Star Citizen Wiki stopped answering Bastion's ship search (\"404 Not Found\"), so Bastion now asks for the ship by name directly"
+    "Loadouts, Cargo Grids and ship pictures find ships again: the Star Citizen Wiki stopped answering Bastion's ship search (\"404 Not Found\"), so Bastion now asks for the ship by name directly",
+    "When a UEX price or item lookup fails, Bastion now notes what it asked for and what UEX answered, so a bug report shows why"
   ],
   "0.4.4-beta.16": [
     "New page: Database › Loadouts, a ship loadout calculator. Pick a ship (with its picture), swap its weapons, missiles, shields, power plant, coolers and quantum drive, and see burst and sustained DPS, alpha, missile damage, shield HP and regen, power and cooling use, quantum speed, spool and range, and what the new parts cost and where to buy them",
