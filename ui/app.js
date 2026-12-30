@@ -365,7 +365,7 @@ function adminSection() {
 const soonToast = () => toast("Social Tools isn't available right now.");
 
 function go(page) {
-  if (page === "database") page = S.db?.mode === "ships" ? "dbships" : "shop"; // old name
+  if (page === "database" || page === "dbships" || page === "shop") { if (S.db) S.db.tile = page === "dbships" ? "ships" : page === "shop" ? (S.db.tile && S.db.tile !== "ships" ? S.db.tile : "weapons") : S.db.tile; page = "lookup"; } // old names
   if (!socialOpen() && isSocial(SECTION_OF[page])) { soonToast(); if (!S.page || isSocial(SECTION_OF[S.page])) page = "dashboard"; else return; }
   if (S.page !== page) { if (S.page) uiSound("tab"); S.prevPage = S.page; }
   S.page = page;
@@ -622,7 +622,7 @@ const NAVX = {
 };
 const NAV_SECS = [["pilot", "Pilot"], ["lookup", "Database"], ["industry", "Industrial"], ["org", "My org"], ["all", "Everyone"]]; // Calendar is a button in the title bar
 const NAV_SUB = { dashboard: "Live status", transactions: "aUEC in and out", kills: "Deaths and kills", inventory: "Stored items", hangar: "Your ships", contracts: "Accepted and done", session: "This session", routes: "Plan runs", tools: "Countdowns, sums",
-  market: "Prices", dbships: "Specs", shop: "Where to buy", refinery: "Compare methods", codex: "Materials", reftimers: "Your orders", blueprints: "Crafting", cargo: "Layouts", loadouts: "Ship builds", keybinds: "Controls", wikelo: "Banu contracts",
+  market: "Prices", lookup: "Ships, parts, gear", dbships: "Specs", shop: "Where to buy", refinery: "Compare methods", codex: "Materials", reftimers: "Your orders", blueprints: "Crafting", cargo: "Layouts", loadouts: "Ship builds", keybinds: "Controls", wikelo: "Banu contracts",
   home: "Org news", crew: "Members", fleet: "Org ships", stats: "Org numbers", socialsettings: "What you share", trade: "Buy and sell", orgdir: "Directory", friends: "Your friends", calendar: "Events" };
 const NAV_ICON = {
   loadouts: "M12 3l8 4v5c0 5-3.5 8-8 9c-4.5-1-8-4-8-9V7zM8 12h8M12 8v8",
@@ -631,7 +631,7 @@ const NAV_ICON = {
   kills: "M12 3v4M12 17v4M3 12h4M17 12h4M12 8a4 4 0 1 1 0 8a4 4 0 1 1 0-8", inventory: "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8",
   hangar: "M3 10l9-6 9 6v10H3zM7 20v-6h10v6M7 17h10", contracts: "M8 3h8v3H8zM6 5H5v16h14V5h-1M9 11h6M9 15h4",
   session: "M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18M12 7v5l3 2", routes: "M5 20a2 2 0 1 0 0-4a2 2 0 1 0 0 4M19 8a2 2 0 1 0 0-4a2 2 0 1 0 0 4M7 18h6a3 3 0 0 0 0-6h-2a3 3 0 0 1 0-6h6",
-  market: "M4 20V11M10 20V4M16 20v-7M3 20h18", dbships: "M12 2c3 3 4 7 3 12H9C8 9 9 5 12 2zM9 14l-3 3v3l3-2M15 14l3 3v3l-3-2M12 8a1.5 1.5 0 1 1 0 3a1.5 1.5 0 1 1 0-3",
+  market: "M4 20V11M10 20V4M16 20v-7M3 20h18", lookup: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14a3 3 0 1 0 .01 0M19.2 19.2L21 21", dbships: "M12 2c3 3 4 7 3 12H9C8 9 9 5 12 2zM9 14l-3 3v3l3-2M15 14l3 3v3l-3-2M12 8a1.5 1.5 0 1 1 0 3a1.5 1.5 0 1 1 0-3",
   shop: "M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2", refinery: "M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7.5 15h9",
   blueprints: "M6 3h9l4 4v14H6zM15 3v4h4M9 12h6M9 16h6", cargo: "M4 4h16v16H4zM4 12h16M12 4v16",
   keybinds: "M3 7h18v10H3zM6.5 10.5h1M10 10.5h1M13.5 10.5h1M17 10.5h.5M7 14h10", wikelo: "M4 9l2-5h12l2 5M4 9h16v11H4zM9 20v-6h6v6M4 9c0 1.7 1.3 3 3 3s3-1.3 3-3c0 1.7 1.3 3 2 3s2-1.3 2-3c0 1.7 1.3 3 3 3s3-1.3 3-3", home: "M4 11l8-7 8 7v9h-5v-6H9v6H4z",
@@ -852,7 +852,7 @@ function afkChip() {
 // ---------------------------------------------------------------------------
 const PAL = { open: false, items: [], sel: 0, seq: 0, timer: null };
 const PAGE_WORDS = { loadouts: "loadout build fitting erkul dps components weapons shields power plant cooler quantum drive", tools: "timer timers countdown reminder calculator calc math sum split crew share scu cscu auec per hour", kills: "kill feed deaths combat", transactions: "money wallet auec", hangar: "ships fleet", contracts: "contracts missions objectives hauling bounty delivery accepted completed failed", session: "session performance fps frame time gpu vram ping packet loss server shard activity mining", routes: "route planner hauling haul contracts missions delivery cargo stops pickup drop off", inventory: "items stash",
-  market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", wikelo: "wikelo banu emporium favors favor contracts trade special ships rewards goals dasi selo kinga", refinery: "refine ore yield calculator", codex: "mining codex minerals ores gems mine quantanium laranite agricium hadanite rock rs radar signature scan scanning calculator scan log", reftimers: "refinery timer timers orders jobs ready collect", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "navigation menu bottom tabs sidebar wheel rail layout touch screen touchscreen xeneon edge tablet second display options setup theme colours colors look terminal teal industrial mfd holo glass watchtower violet purple crimson ratjack grey gray red bomb squad bombsquad teal deep space black oled synthwave neon start-up startup splash loading screen ptu live eptu version channel", home: "org home social", crew: "members location social org", trade: "board buy sell listings wts wtb chat pickup social", calendar: "calendar events ops operations free fly patch ptu schedule rsvp social", fleet: "org fleet ships social", stats: "org stats leaderboard social", orgdir: "orgs org directory recruiting social", friends: "friends social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
+  market: "market commodity prices trade buy sell", lookup: "lookup ships ship parts components weapons armor clothing gear misc items shop buy stats specs editions teach's executive wikelo database wiki", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", wikelo: "wikelo banu emporium favors favor contracts trade special ships rewards goals dasi selo kinga", refinery: "refine ore yield calculator", codex: "mining codex minerals ores gems mine quantanium laranite agricium hadanite rock rs radar signature scan scanning calculator scan log", reftimers: "refinery timer timers orders jobs ready collect", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "navigation menu bottom tabs sidebar wheel rail layout touch screen touchscreen xeneon edge tablet second display options setup theme colours colors look terminal teal industrial mfd holo glass watchtower violet purple crimson ratjack grey gray red bomb squad bombsquad teal deep space black oled synthwave neon start-up startup splash loading screen ptu live eptu version channel", home: "org home social", crew: "members location social org", trade: "board buy sell listings wts wtb chat pickup social", calendar: "calendar events ops operations free fly patch ptu schedule rsvp social", fleet: "org fleet ships social", stats: "org stats leaderboard social", orgdir: "orgs org directory recruiting social", friends: "friends social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
 
 function openPalette(text = "") {
   const back = $("#palette");
@@ -963,10 +963,9 @@ function openCatalogItem(it) {
   if (!S.db.tabs.some((t) => t.id === id)) {
     S.db.tabs.push({ id, kind: "item", item: { name: it.name, company_name: it.manufacturer, uuid: it.uuid }, name: it.name, cat: it.kind ? it.kind.replace(/([a-z])([A-Z])/g, "$1 $2") : "" });
   }
-  S.db.mode = /armor|clothing|helmet|undersuit/i.test(it.kind || "") ? "armor"
-    : /weapon|gun|magazine|ammo|attachment|missile|grenade|knife/i.test(it.kind || "") ? "weapons" : "items";
+  S.db.tile = lkTileOf(it.kind || it.name);
   S.db.active = id;
-  go(S.db.mode === "ships" ? "dbships" : "shop");
+  go("lookup");
 }
 
 // Themed tooltips: any element with a title shows this instead of the plain
@@ -2556,7 +2555,7 @@ function marketHead() {
   const v = S.ui.marketView || "prices";
   return head("Commodities", v === "estimate" ? "What your cargo would sell for, and where" : "Where to buy and sell each commodity, from UEX Corp community data",
     seg([["prices", "Prices"], ["estimate", "Sale estimate"]], v, (x) => { S.ui.marketView = x; render(); }),
-    el("button", { onclick: () => { S.db.mode = "items"; S.db.active = "browse"; go("shop"); } }, "Items, weapons & armor → Shop"));
+    el("button", { onclick: () => { S.db.tile = "weapons"; S.db.active = "browse"; go("lookup"); } }, "Items, weapons & armor → Lookup"));
 }
 
 // ---------------------------------------------------------------------------
@@ -2911,18 +2910,19 @@ async function openShipInDatabase(name) {
   const v = all.find((x) => normName(x.name_full || x.name) === n) || all.find((x) => normName(x.name) === n)
     || all.find((x) => n.endsWith(" " + normName(x.name)));
   if (!v) { toast(`Couldn't find ${name} in the ship list`, "error"); return; }
-  S.db.mode = "ships";
+  S.db.tile = "ships";
   const id = "s" + v.id;
   if (!S.db.tabs.some((t) => t.id === id)) S.db.tabs.push({ id, kind: "ship", ship: v, name: v.name_full || v.name });
   S.db.active = id;
-  go(S.db.mode === "ships" ? "dbships" : "shop");
+  go("lookup");
 }
 
 // One ship's tab: picture, Wikelo, where to buy and rent.
 function shipDetail(v) {
   const detail = el("div", {}, el("div", { class: "card empty" }, "Loading…"));
   (async () => {
-    const imgP = pictureFor(call("ship_image", { name: v.name || v.name_full })
+    // The Bastion team's picture (Lookup edits) wins over the Wiki's.
+    const imgP = v._pic ? pictureFor(Promise.resolve(v._pic)) : pictureFor(call("ship_image", { name: v.name || v.name_full })
       .then((u) => u || (v.name_full && v.name_full !== v.name ? call("ship_image", { name: v.name_full }) : "")));
     const [buy, rent, img] = await Promise.all([
       // A new ship Bastion adds itself has no UEX id to look prices up with.
@@ -2936,6 +2936,8 @@ function shipDetail(v) {
     const owned = (S.fleet.owned || []).some((o) => normName(o.name) === normName(v.name_full || v.name));
     const wik = wikeloFor(v);
     const facts = [v.type ? [v.type, "Type"] : null, v.role ? [v.role, "Role"] : null, v.scu ? [fmt(v.scu), "Cargo (SCU)"] : null, v.crew ? [v.crew, "Crew"] : null, v.pad_type ? [v.pad_type, "Landing pad"] : null].filter(Boolean);
+    // The team's stats: same name replaces, new ones are added.
+    for (const [k, val] of Object.entries(v._stats || {})) { const f = facts.find((x) => x[1].toLowerCase() === k.toLowerCase()); if (f) f[0] = val; else facts.push([val, k]); }
     setKids(detail, el("div", { class: "grid" },
       el("div", { class: "card" },
         el("div", { class: "row", style: "align-items:flex-start;gap:18px;flex-wrap:wrap" },
@@ -2947,8 +2949,9 @@ function shipDetail(v) {
               wik.length ? el("span", { class: "badge amber" }, "Wikelo reward") : null,
               owned ? el("span", { class: "badge green" }, "In your hangar") : null,
               v.bastion_extra ? el("span", { class: "badge", title: "UEX doesn't list this yet, so Bastion adds it. Crew, cargo and prices fill in once UEX has it." }, "New: details to come") : null),
+            v._desc ? el("div", { class: "db-desc" }, v._desc) : null,
             facts.length ? el("div", { class: "db-stats" }, facts.map(([v2, lbl]) => el("div", { class: "db-stat" }, el("div", { class: "v" }, v2), el("div", { class: "label" }, lbl)))) : null)),
-        img ? el("div", { class: "faint", style: "font-size:calc(11px * var(--ts, 1));margin-top:8px" }, "Picture: Star Citizen Wiki") : null),
+        img ? el("div", { class: "faint", style: "font-size:calc(11px * var(--ts, 1));margin-top:8px" }, v._pic ? "Picture: Bastion" : "Picture: Star Citizen Wiki") : null),
       wik.length ? el("div", { class: "card flush" },
         el("h2", {}, "Earn it from Wikelo"),
         el("table", {},
@@ -3162,13 +3165,104 @@ function dbPriceTable(title, rows, key, asc) {
       : el("div", { class: "empty" }, "No reported prices."));
 }
 
-// Database › Ships and Database › Shop share one page with two modes.
-PAGES.dbships = () => { S.db.mode = "ships"; return dbPage(); };
-PAGES.shop = () => { if (S.db.mode === "ships") S.db.mode = "items"; return dbPage(); };
-PAGES.database = PAGES.shop; // old name
+// ---------------------------------------------------------------------------
+// Database › Lookup: every ship, ship part, weapon, armor piece, outfit and
+// gadget on one page. Seven tiles pick where to look; the search under them
+// looks everywhere. Ships and vehicles come from UEX (with Wikelo's list from
+// the Star Citizen Wiki), items from UEX's categories and the Wiki. The
+// Bastion team's edits (name, text, stats, editions, places, pictures, and
+// entries the sources don't have yet) come from Bastion's server and show
+// for everyone over that data. Each thing opens in its own tab.
+// ---------------------------------------------------------------------------
+const LK_TILES = [
+  ["ships", "Ships", "M12 2.5L14 8L21 11.5L14 12.8L13 19.5L11 19.5L10 12.8L3 11.5L10 8Z M10.5 21.5H13.5"],
+  ["parts", "Ship parts", "M12 8.5a3.5 3.5 0 1 0 0.01 0Z M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"],
+  ["weapons", "Weapons", "M2 10H16L21 9V12L16 13H11L9 17H6.5L7.5 13H2Z M8 10V8H13V10"],
+  ["armor", "Armor", "M12 2.5L19 5.5V11C19 16 16 19.5 12 21.5C8 19.5 5 16 5 11V5.5Z M12 2.5V21.5 M5 10H19"],
+  ["clothing", "Clothing", "M8 3L12 5.5L16 3L21 7.5L18.5 10V21H5.5V10L3 7.5Z M12 5.5V21"],
+  ["gear", "Gear", "M8 6V4.5C8 3.7 8.7 3 9.5 3H14.5C15.3 3 16 3.7 16 4.5V6 M4 6H20V20H4Z M12 10V16M9 13H15"],
+  ["misc", "Misc", "M4 4H10.5V10.5H4Z M13.5 4H20V10.5H13.5Z M4 13.5H10.5V20H4Z M13.5 13.5H20V20H13.5Z"],
+];
+// Which tile a UEX category (or a Wiki item kind) belongs on.
+function lkTileOf(text) {
+  const s = String(text || "").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+  if (/liver|paint|decor|flair|poster|trophy|plant|figurine|hangar/.test(s)) return "misc";
+  if (/vehicle|\bship|cooler|power ?plant|shield gen|quantum|radar|turret|missile|torpedo|\bbomb|mining (laser|module|head)|salvage|tractor|fuel|life support|countermeasure|\bemp\b|qed|jump drive|flight blade/.test(s)) return "parts";
+  if (/undersuit|armou?r|helmet/.test(s)) return "armor";
+  if (/weapon|\bgun|rifle|pistol|smg|shotgun|sniper|launcher|grenade|knife|melee|magazine|ammo|attachment|optic|barrel|scope|compensator|suppressor/.test(s)) return "weapons";
+  if (/cloth|jacket|shirt|pants|legwear|footwear|shoe|boot|\bhat|glove|eyewear|coat|dress|hoodie/.test(s)) return "clothing";
+  if (/medic|med ?pen|food|drink|tool|gadget|multi|utility|backpack|container|consumable|flare|beacon|hack|tractor beam/.test(s)) return "gear";
+  return "misc";
+}
+// Ship editions with their own names: Teach's Specials, Executive, Wikelo…
+const LK_SPECIAL = /teach|executive|wikelo|best in show|\bedition\b|\bpirate\b|citizencon|emerald|\bwb\b/i;
+const lkKind = (name) => /teach/i.test(name) ? "Teach's Special" : /executive/i.test(name) ? "Executive" : /wikelo/i.test(name) ? "Wikelo"
+  : /best in show/i.test(name) ? "Best in Show" : /pirate/i.test(name) ? "Pirate" : "Special edition";
+const LK = { edits: null, at: 0, bps: null, edit: false };
+// A stroked SVG icon from one path.
+function lkIcon(d, px, sw = 2) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", width: px, height: px, fill: "none", stroke: "currentColor", "stroke-width": sw, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })) svg.setAttribute(k, String(v));
+  const path = document.createElementNS(NS, "path"); path.setAttribute("d", d); svg.append(path);
+  return svg;
+}
+const lkShipKey = (v) => "ship:" + normName(v.name_full || v.name);
+const lkItemKey = (x) => "item:" + (x.uuid ? String(x.uuid).toLowerCase() : normName(x.name));
+const lkE = (key) => (LK.edits && LK.edits[key]) || {};
+async function lkLoadEdits(force) {
+  if (!force && LK.edits && Date.now() - LK.at < 10 * 60e3) return LK.edits;
+  LK.edits = await call("lookup_edits").catch(() => LK.edits || {}) || {};
+  LK.at = Date.now();
+  return LK.edits;
+}
+async function lkLoadBps() {
+  if (!LK.bps) LK.bps = ((await call("blueprints").catch(() => null)) || {}).items || [];
+  return LK.bps;
+}
+// The blueprint that makes this item, if any.
+const lkBp = (name) => (LK.bps || []).find((b) => normName(b.name) === normName(name));
+function lkOpenBp(b) {
+  BP.mode = "craft"; BP.sel = b.uuid; BP.view = "detail";
+  go("blueprints");
+}
+// A picture id for a ship (item pictures are kept by game id; ships use one
+// made from their name, so Bastion's server can keep their pictures too).
+async function lkShipPicId(name) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("bastion-ship:" + normName(name)));
+  const h = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
+}
+async function lkSave(key, data) {
+  const clean = JSON.parse(JSON.stringify(data, (k, v) => (v === "" || (Array.isArray(v) && !v.length) ? undefined : v)));
+  const saved = await call("lookup_edit_save", { key, data: Object.keys(clean).length ? clean : null });
+  await lkLoadEdits(true);
+  return saved;
+}
+// What a page carries from the Bastion team: a note box, extra stats and places.
+function lkExtras(key) {
+  const E = lkE(key);
+  const places = E.places || [];
+  return [
+    E.note ? el("div", { class: "lk-note" }, el("b", {}, "From Bastion: "), el("span", {}, E.note)) : null,
+    places.length ? el("div", { class: "card flush" }, el("h2", {}, "Other ways to get it"),
+      el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "How"), el("th", {}, "Where"), el("th", { class: "num" }, "Price or cost"))),
+        el("tbody", {}, places.map((p) => el("tr", {}, el("td", {}, p.how || ""), el("td", {}, p.where || ""), el("td", { class: "num" }, p.price || "")))))) : null,
+  ];
+}
+const lkEditButton = (open) => (canAdmin() ? el("button", { class: "lk-editbtn", onclick: open, title: "Only you see this: changes show for everyone" },
+  lkIcon("M4 20h4L19 9l-4-4L4 16z M14 6l4 4", 15), "Edit page") : null);
+
+// Old names: Database › Ships and Database › Shop open Lookup on their tile.
+PAGES.lookup = () => dbPage();
+PAGES.dbships = () => { S.db.tile = "ships"; return dbPage(); };
+PAGES.shop = () => { if (S.db.tile === "ships") S.db.tile = "weapons"; return dbPage(); };
+PAGES.database = PAGES.lookup;
 
 function dbPage() {
   const D = S.db;
+  D.tile ||= "ships";
+  D.sub ||= {};
   const tabsBar = el("div", { class: "db-tabs", role: "tablist" });
   const body = el("div");
 
@@ -3176,150 +3270,403 @@ function dbPage() {
     if (!D.tabs.some((t) => t.id === it.id)) D.tabs.push(it);
     D.active = it.id;
     show();
+    document.querySelector(".db-tabs")?.scrollIntoView({ block: "nearest" });
   };
   const closeTab = (id) => {
     D.tabs = D.tabs.filter((t) => t.id !== id);
     if (D.active === id) D.active = "browse";
     show();
   };
-  const mine = (t) => (t.kind === "ship") === (D.mode === "ships");
-  if (D.active !== "browse" && !D.tabs.some((t) => t.id === D.active && mine(t))) D.active = "browse";
+  if (D.active !== "browse" && !D.tabs.some((t) => t.id === D.active)) D.active = "browse";
   const drawTabs = () => setKids(tabsBar,
     el("button", { class: "db-tab" + (D.active === "browse" ? " on" : ""), role: "tab", onclick: () => { D.active = "browse"; show(); } }, "☰  Browse"),
-    D.tabs.filter(mine).map((t) => el("div", { class: "db-tab" + (D.active === t.id ? " on" : "") },
-      el("button", { class: "db-tab-open", role: "tab", title: t.name, onclick: () => { D.active = t.id; show(); } }, t.name),
+    D.tabs.map((t) => el("div", { class: "db-tab" + (D.active === t.id ? " on" : "") + (t.kind === "edit" ? " edit" : "") },
+      el("button", { class: "db-tab-open", role: "tab", title: t.name, onclick: () => { D.active = t.id; show(); } }, t.kind === "edit" ? "✎ " + t.name : t.name),
       el("button", { class: "db-tab-x", "aria-label": "Close " + t.name, onclick: () => closeTab(t.id) }, "×"))));
   const show = () => {
     drawTabs();
     const t = D.tabs.find((x) => x.id === D.active);
-    setKids(body, t ? (t.kind === "ship" ? shipDetail(t.ship) : itemView(t)) : D.mode === "ships" ? shipBrowse() : browseView());
+    setKids(body, !t ? browse() : t.kind === "ship" ? shipPage(t) : t.kind === "edit" ? editPage(t) : t.kind === "extra" ? extraPage(t) : itemView(t));
   };
+  const openShip = (v) => openItem({ id: "s" + (v.id ?? normName(v.name_full || v.name)), kind: "ship", ship: v, name: lkE(lkShipKey(v)).name || v.name_full || v.name });
+  const openEdit = (key, base) => openItem({ id: "e:" + key, kind: "edit", key, base, name: base.name });
 
-  // ---- Browse: categories on the left, the category's items on the right ----
-  const browseView = () => {
+  // ---- Browse: tiles, search, categories on the left, the list ----
+  const browse = () => {
+    const tiles = el("div", { class: "lk-tiles", role: "tablist", "aria-label": "What to look up" });
+    const q = el("input", { class: "lk-search", type: "search", value: D.lq || "", placeholder: "Search every ship, part, weapon, armor, outfit and gadget…", "aria-label": "Search everything" });
+    const searchLab = el("div", { class: "label" }, "Search everything");
     const tree = el("div", { class: "card db-tree" }, el("div", { class: "empty" }, "Loading…"));
     const listHead = el("div", { class: "db-list-head" });
-    const list = el("div", { class: "db-list" }, el("div", { class: "empty" }, "Pick a category."));
-    const search = el("input", { placeholder: "Search this category…", value: D.query, class: "grow" });
-    let items = [];
+    const list = el("div", { class: "db-list" }, el("div", { class: "empty" }, "Loading…"));
+    const editBar = el("div");
+    let cats = [], vehicles = [], hits = null, items = [], seq = 0;
 
-    const drawList = () => {
-      const q = search.value.trim().toLowerCase();
-      D.query = search.value;
-      const groups = groupEditions(items).filter((g) => !q || `${g.base} ${g.maker} ${g.editions.map((e) => e.label).join(" ")}`.toLowerCase().includes(q));
-      if (!groups.length) return setKids(list, el("div", { class: "empty" }, items.length ? "Nothing matches your search." : "No items in this category."));
-      setKids(list, groups.map((g) => {
-        const id = "g" + D.cat[mode] + ":" + g.maker + "|" + g.base;
-        const thumb = el("div", { class: "db-thumb" }, el("span", { class: "db-thumb-ph" }));
-        if (g.thumbUuid) { thumb.dataset.uuid = g.thumbUuid; thumbSeen.observe(thumb); }
-        const isOpen = D.tabs.some((t) => t.id === id);
-        const n = g.editions.length;
-        return el("button", { class: "db-row" + (isOpen ? " open" : ""), onclick: () => openItem({ id, kind: "item", group: g, sel: 0, name: g.base, cat: D.catLabel[mode] }) },
+    const adminEdit = () => canAdmin() && LK.edit;
+    const visible = (key) => adminEdit() || !lkE(key).hide;
+    const inHangar = (v) => (S.fleet.owned || []).some((o) => normName(o.name) === normName(v.name_full || v.name));
+    const special = (v) => LK_SPECIAL.test(v.name_full || v.name);
+    const ground = (v) => /ground|vehicle/i.test(v.type || "") && !/ship/i.test(v.type || "") || v.is_ground_vehicle === 1;
+    const extras = () => Object.entries(LK.edits || {}).filter(([k, e]) => k.startsWith("extra:") && e && e.name).map(([k, e]) => ({ key: k, ...e }));
+    // Other editions of a base ship (UEX's, plus ones the team added).
+    const editionsOf = (v) => {
+      const base = normName(v.name_full || v.name);
+      const fromUex = vehicles.filter((x) => x !== v && special(x) && normName(x.name_full || x.name).startsWith(base + " ")).map((x) => lkKind(x.name_full || x.name));
+      const fromEdits = (lkE(lkShipKey(v)).editions || []).map((e) => e.kind || e.name);
+      return [...new Set([...fromUex, ...fromEdits])];
+    };
+
+    const shipSubs = () => [["all", "All ships"], ["special", "Special editions"], ["wikelo", "Wikelo rewards"], ["hangar", "In your hangar"], ["ground", "Ground vehicles"]];
+    const makers = () => [...new Set(vehicles.map((x) => x.company_name || "Other"))].sort();
+    const tileCats = (t) => cats.filter((c) => lkTileOf(`${c.section} ${c.name}`) === t);
+
+    // Rows: one button per thing, with a Blueprint link and (editing) Edit.
+    const row = ({ key, name, maker, thumb, badges = [], open, bp, edit, sub }) => {
+      const E = lkE(key);
+      const hidden = E.hide;
+      return el("div", { class: "lk-row" + (hidden ? " hid" : "") },
+        el("button", { class: "db-row grow", onclick: open },
           thumb,
           el("span", { class: "grow", style: "min-width:0" },
-            el("span", { class: "db-name" }, g.base),
-            el("span", { class: "db-maker" }, g.maker)),
-          n > 1 ? el("span", { class: "badge", title: g.editions.map((e) => e.label).join(", ") }, `${n} editions`) : null,
-          isOpen ? el("span", { class: "faint", style: "font-size:calc(12px * var(--ts, 1))" }, "Open") : null,
-          el("span", { class: "faint" }, "›"));
-      }));
+            el("span", { class: "db-name" }, E.name || name),
+            el("span", { class: "db-maker" }, E.maker || maker || ""),
+            sub && sub.length ? el("span", { class: "lk-eds" }, sub) : null),
+          badges,
+          adminEdit() && Object.keys(E).length ? el("span", { class: "badge amber", title: "Changed for Bastion" }, hidden ? "Hidden" : "Edited") : null,
+          el("span", { class: "faint" }, "›")),
+        bp ? el("button", { class: "lk-bp", title: bp.owned ? "You own this blueprint" : "Blueprint: not owned yet", onclick: () => lkOpenBp(bp) },
+          lkIcon("M4 4H16L20 8V20H4Z M8 9H14M8 13H16", 14), "Blueprint") : null,
+        adminEdit() && edit ? el("button", { class: "lk-editbtn small", onclick: edit, "aria-label": "Edit " + name }, "Edit") : null);
     };
-    search.addEventListener("input", drawList);
+    const shipThumb = (v) => {
+      const box = el("div", { class: "db-thumb wide" }, el("span", { class: "db-thumb-ph" }));
+      const E = lkE(lkShipKey(v));
+      if (E.pic) thumbPicture(E.pic, 320).then((d) => { if (d && box.isConnected) setKids(box, el("img", { src: d, alt: "", draggable: "false" })); });
+      else { box.dataset.ship = v.name || v.name_full; shipThumbSeen.observe(box); }
+      return box;
+    };
+    const itemThumb = (uuid) => {
+      const box = el("div", { class: "db-thumb" }, el("span", { class: "db-thumb-ph" }));
+      if (uuid) { box.dataset.uuid = uuid; thumbSeen.observe(box); }
+      return box;
+    };
+    const shipRow = (v) => {
+      const key = lkShipKey(v), w = wikeloFor(v).length, eds = special(v) ? [] : editionsOf(v);
+      return row({ key, name: v.name_full || v.name, maker: v.company_name, thumb: shipThumb(v), open: () => openShip(v),
+        sub: eds.length ? [el("span", {}, "Also:"), " ", el("span", { "data-no-tr": "" }, eds.join(" · "))] : "",
+        badges: [special(v) ? el("span", { class: "badge blue" }, lkKind(v.name_full || v.name)) : null, w ? el("span", { class: "badge amber" }, "Wikelo") : null, inHangar(v) ? el("span", { class: "badge green" }, "Hangar") : null],
+        edit: () => openEdit(key, { kind: "ship", name: v.name_full || v.name, maker: v.company_name || "", role: v.role || v.type || "", ship: v }) });
+    };
+    const extraRow = (x) => row({ key: x.key, name: x.name, maker: x.maker, thumb: x.kind === "ship" ? shipThumb({ name: x.name }) : itemThumb(""),
+      badges: [el("span", { class: "badge" }, x.edition || "Added by Bastion")], open: () => openItem({ id: x.key, kind: "extra", key: x.key, name: x.name }),
+      edit: () => openEdit(x.key, { kind: x.kind || "item", name: x.name, extra: true }) });
+    const groupRow = (g, catLabel) => {
+      const x0 = g.editions[0].x, key = lkItemKey(x0), n = g.editions.length;
+      const id = "g:" + g.maker + "|" + g.base;
+      return row({ key, name: g.base, maker: g.maker, thumb: itemThumb(g.thumbUuid), bp: lkBp(g.base) || lkBp(x0.name),
+        badges: [n > 1 ? el("span", { class: "badge", title: g.editions.map((e) => e.label).join(", ") }, `${n} editions`) : null],
+        open: () => openItem({ id, kind: "item", group: g, sel: 0, name: lkE(key).name || g.base, cat: catLabel }),
+        edit: () => openEdit(key, { kind: "item", name: g.base, maker: g.maker, uuid: x0.uuid, item: x0 }) });
+    };
 
-    const mode = D.mode;
-    const pickCat = async (c) => {
-      D.cat[mode] = c.id; D.catLabel[mode] = `${c.section} › ${c.name}`;
-      tree.querySelectorAll(".db-cat").forEach((b) => b.classList.toggle("on", b.dataset.id === String(c.id)));
+    const drawTiles = () => {
+      const searching = !!hits;
+      setKids(tiles, LK_TILES.map(([id, name, d]) => {
+        const n = searching ? hits.filter((h) => h.tile === id).length : null;
+        const on = searching ? D.only === id : D.tile === id;
+        return el("button", { class: "lk-tile" + (on ? " on" : "") + (searching && !n ? " dim" : ""), role: "tab", "aria-selected": String(on),
+          onclick: () => {
+            if (searching) D.only = D.only === id ? null : id;
+            else {
+              D.tile = id; D.only = null;
+              if (id !== "ships" && !D.sub[id]) { const first = tileCats(id).sort((a, b) => a.section.localeCompare(b.section) || a.name.localeCompare(b.name))[0]; if (first) D.sub[id] = first.id; }
+            }
+            drawAll();
+          } },
+          lkIcon(d, 40, 1.5),
+          el("b", {}, name),
+          el("span", { class: "mono faint" }, searching ? (n === 1 ? "1 match" : `${n} matches`) : ""));
+      }));
+      setKids(searchLab, searching ? (D.only ? [el("span", {}, LK_TILES.find((t) => t[0] === D.only)[1]), " · ", el("span", {}, "click the tile again to search everything")] : [el("span", {}, "Searching everything"), " · ", el("span", {}, "click a tile to look in one place")]) : "Search everything");
+    };
+
+    const drawTree = () => {
+      if (hits) return setKids(tree, el("div", { class: "db-sec", style: "cursor:default" }, "Search"), el("div", { class: "empty", style: "text-align:left;padding:6px 10px" }, "Results from every tile. Clear the search to browse."));
+      if (D.tile === "ships") {
+        const cur = D.sub.ships || "all";
+        const pick = (k) => { D.sub.ships = k; drawTree(); drawList(); };
+        return setKids(tree,
+          shipSubs().map(([k, l]) => el("button", { class: "db-cat top" + (cur === k ? " on" : ""), onclick: () => pick(k) }, l)),
+          el("div", { class: "db-sec", style: "cursor:default" }, "Manufacturers"),
+          makers().map((m) => el("button", { class: "db-cat" + (cur === "m:" + m ? " on" : ""), onclick: () => pick("m:" + m) }, m)));
+      }
+      const tc = tileCats(D.tile);
+      const sections = [...new Set(tc.map((c) => c.section))].sort();
+      D.open ||= {};
+      if (sections.length && !sections.some((x) => D.open[x])) D.open[sections[0]] = true;
+      const cur = D.sub[D.tile];
+      const extrasHere = extras().filter((x) => x.kind !== "ship" && (x.tile || "misc") === D.tile);
+      setKids(tree,
+        sections.map((sec) => [
+          sections.length > 1 ? el("button", { class: "db-sec", onclick: () => { D.open[sec] = !D.open[sec]; drawTree(); } }, (D.open[sec] ? "▾ " : "▸ ") + sec) : null,
+          D.open[sec] || sections.length === 1 ? tc.filter((c) => c.section === sec).sort((a, b) => a.name.localeCompare(b.name)).map((c) =>
+            el("button", { class: "db-cat" + (cur === c.id ? " on" : ""), onclick: () => { D.sub[D.tile] = c.id; drawTree(); drawList(); } }, c.name)) : null]),
+        extrasHere.length ? el("button", { class: "db-cat top" + (cur === "extras" ? " on" : ""), onclick: () => { D.sub[D.tile] = "extras"; drawTree(); drawList(); } }, "Added by Bastion") : null,
+        !tc.length && !extrasHere.length ? el("div", { class: "empty" }, "Nothing here yet.") : null);
+    };
+
+    const drawList = async () => {
+      const my = ++seq;
+      if (hits) {
+        const shown = hits.filter((h) => !D.only || h.tile === D.only);
+        setKids(listHead, el("div", { class: "label" }, "Search"), el("div", { class: "db-cat-title" }, el("span", {}, shown.length === 1 ? "1 match" : `${shown.length} matches`), " · ", el("span", { "data-no-tr": "" }, `“${D.lq.trim()}”`)));
+        return setKids(list, shown.length ? shown.map((h) => h.row()) : el("div", { class: "empty" }, "Nothing matches. Search looks at names and makers in every tile."));
+      }
+      if (D.tile === "ships") {
+        const f = D.sub.ships || "all";
+        const label = f.startsWith("m:") ? f.slice(2) : shipSubs().find((x) => x[0] === f)[1];
+        let shown = vehicles.filter((v) => visible(lkShipKey(v)) && (f === "all" ? !special(v) : f === "special" ? special(v) : f === "wikelo" ? wikeloFor(v).length : f === "hangar" ? inHangar(v) : f === "ground" ? ground(v) : (v.company_name || "Other") === f.slice(2)));
+        const added = extras().filter((x) => x.kind === "ship" && (f === "all" || (f === "special" && x.edition)));
+        setKids(listHead, el("div", { class: "label" }, "Ships and vehicles"), el("div", { class: "db-cat-title" }, `${label} · ${shown.length + added.length}`));
+        return setKids(list, shown.length || added.length ? [...shown.map(shipRow), ...added.map(extraRow)] : el("div", { class: "empty" }, f === "hangar" ? "No ships in your hangar list yet." : "No ships here."));
+      }
+      const cid = D.sub[D.tile];
+      if (cid === "extras") {
+        const xs = extras().filter((x) => x.kind !== "ship" && (x.tile || "misc") === D.tile);
+        setKids(listHead, el("div", { class: "label" }, LK_TILES.find((t) => t[0] === D.tile)[1]), el("div", { class: "db-cat-title" }, `Added by Bastion · ${xs.length}`));
+        return setKids(list, xs.map(extraRow));
+      }
+      const c = cats.find((x) => x.id === cid);
+      if (!c) { setKids(listHead); return setKids(list, el("div", { class: "empty" }, "Pick a category on the left.")); }
       setKids(listHead, el("div", { class: "label" }, c.section), el("div", { class: "db-cat-title" }, c.name));
       loading(list);
       try {
         items = ((await uexCached("items", { id_category: String(c.id) })) || []).slice().sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-        if (D.cat[mode] === c.id) drawList();
-      } catch (e) { setKids(list, el("div", { class: "empty" }, String(e))); }
+        if (my !== seq) return;
+        const groups = groupEditions(items).filter((g) => visible(lkItemKey(g.editions[0].x)));
+        setKids(listHead, el("div", { class: "label" }, c.section), el("div", { class: "db-cat-title" }, `${c.name} · ${groups.length}`));
+        setKids(list, groups.length ? groups.map((g) => groupRow(g, `${c.section} › ${c.name}`)) : el("div", { class: "empty" }, "No items in this category."));
+      } catch (e) { if (my === seq) setKids(list, el("div", { class: "empty" }, String(e))); }
     };
 
-    uexCached("categories").then((all) => {
-      const cats = (all || []).filter((c) => c.type === "item" && catMode(c) === mode);
-      const sections = [...new Set(cats.map((c) => c.section))].sort();
-      if (sections.length && !sections.some((x) => D.open[x])) D.open[sections[0]] = true;
-      const draw = () => setKids(tree, sections.map((sec) => [
-        el("button", { class: "db-sec", onclick: () => { D.open[sec] = !D.open[sec]; draw(); } }, (D.open[sec] ? "▾ " : "▸ ") + sec),
-        D.open[sec] ? cats.filter((c) => c.section === sec).sort((a, b) => a.name.localeCompare(b.name)).map((c) =>
-          el("button", { class: "db-cat" + (D.cat[mode] === c.id ? " on" : ""), "data-id": String(c.id), onclick: () => { D.query = ""; search.value = ""; pickCat(c); } }, c.name)) : null,
-      ]));
-      draw();
-      const cur = cats.find((c) => c.id === D.cat[mode]);
-      if (cur) pickCat(cur);
-      else if (!cats.length) setKids(tree, el("div", { class: "empty" }, "No categories."));
-    }).catch((e) => setKids(tree, el("div", { class: "empty" }, String(e))));
+    // Search: ships (UEX), items (the Wiki's list), and the team's added entries.
+    const runSearch = async () => {
+      const text = (D.lq || "").trim();
+      if (!text) { hits = null; D.only = null; return drawAll(); }
+      const my = ++seq, ql = text.toLowerCase();
+      const found = await call("search_items", { query: text, limit: 50 }).catch(() => []);
+      if (my !== seq) return;
+      const has = (s) => String(s || "").toLowerCase().includes(ql);
+      const out = [];
+      for (const v of vehicles) if (visible(lkShipKey(v)) && (has(v.name_full || v.name) || has(v.company_name) || has(lkE(lkShipKey(v)).name))) out.push({ tile: "ships", name: v.name_full || v.name, row: () => shipRow(v) });
+      for (const it of found || []) {
+        const key = lkItemKey(it);
+        if (!visible(key)) continue;
+        out.push({ tile: lkTileOf(it.kind || it.name), name: it.name, row: () => row({ key, name: it.name, maker: it.manufacturer, thumb: itemThumb(it.uuid), bp: lkBp(it.name),
+          badges: [el("span", { class: "badge" }, LK_TILES.find((t) => t[0] === lkTileOf(it.kind || it.name))[1])],
+          open: () => openItem({ id: "u:" + it.uuid, kind: "item", item: { name: it.name, company_name: it.manufacturer, uuid: it.uuid }, name: lkE(key).name || it.name, cat: it.kind ? it.kind.replace(/([a-z])([A-Z])/g, "$1 $2") : "" }),
+          edit: () => openEdit(key, { kind: "item", name: it.name, maker: it.manufacturer || "", uuid: it.uuid, item: { name: it.name, uuid: it.uuid } }) }) });
+      }
+      for (const x of extras()) if (has(x.name) || has(x.maker)) out.push({ tile: x.kind === "ship" ? "ships" : x.tile || "misc", name: x.name, row: () => extraRow(x) });
+      const rank = (n) => (n.toLowerCase().startsWith(ql) ? 0 : 1);
+      hits = out.sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name));
+      if (D.only && !hits.some((h) => h.tile === D.only)) D.only = null;
+      drawAll();
+    };
+    let tmr = 0;
+    q.addEventListener("input", () => { D.lq = q.value; clearTimeout(tmr); tmr = setTimeout(runSearch, 220); });
+    q.addEventListener("keydown", (e) => { if (e.key === "Escape" && q.value) { e.stopPropagation(); q.value = ""; D.lq = ""; runSearch(); } });
 
-    return el("div", { class: "db-browse" },
-      tree,
-      el("div", { class: "card flush db-items" },
-        el("div", { class: "row", style: "padding:14px 16px;border-bottom:1px solid var(--line)" }, el("div", { class: "grow" }, listHead), search),
-        list,
-        el("div", { class: "faint", style: "font-size:calc(11.5px * var(--ts, 1));padding:8px 16px;border-top:1px solid var(--line)" },
-          "Pictures and stats: Star Citizen Wiki · Prices: UEX Corp · Click an item to open it in its own tab")));
+    const drawEditBar = () => setKids(editBar, adminEdit() ? el("div", { class: "lk-editbar" },
+      el("b", {}, "Edit mode"),
+      el("span", { class: "grow" }, "Edit on any row changes its name, text, stats, editions, places and pictures. Changes show for everyone, over the Wiki's own data."),
+      el("button", { class: "small", onclick: () => {
+        const tile = hits ? (D.only || "misc") : D.tile;
+        const key = "extra:" + Math.random().toString(36).slice(2, 10);
+        openEdit(key, { kind: tile === "ships" ? "ship" : "item", tile, name: "New entry", extra: true });
+      } }, "+ Add something missing"),
+      el("button", { class: "small ghost", onclick: () => openItem({ id: "e:history", kind: "edit", key: null, base: { name: "All changes" }, name: "All changes" }) }, "All changes")) : null);
+    const drawAll = () => { drawTiles(); drawTree(); drawList(); drawEditBar(); };
+
+    Promise.all([uexCached("categories"), uexCached("vehicles"), loadWikelo(), lkLoadEdits(), lkLoadBps()]).then(([c, v]) => {
+      cats = (c || []).filter((x) => x.type === "item");
+      vehicles = (v || []).slice().sort((a, b) => (a.name_full || a.name).localeCompare(b.name_full || b.name, undefined, { numeric: true }));
+      S.vehicles = vehicles;
+      if (D.tile !== "ships" && !D.sub[D.tile]) { const first = tileCats(D.tile).sort((a, b) => a.section.localeCompare(b.section) || a.name.localeCompare(b.name))[0]; if (first) D.sub[D.tile] = first.id; }
+      if (D.lq) runSearch(); else drawAll();
+    }).catch((e) => setKids(list, el("div", { class: "empty" }, String(e))));
+    drawTiles();
+
+    return el("div", { class: "lk" },
+      tiles,
+      el("label", { class: "lk-searchwrap" }, searchLab, q),
+      editBar,
+      el("div", { class: "db-browse" },
+        tree,
+        el("div", { class: "card flush db-items" },
+          el("div", { class: "row", style: "padding:14px 16px;border-bottom:1px solid var(--line)" }, el("div", { class: "grow" }, listHead)),
+          list,
+          el("div", { class: "faint", style: "font-size:calc(11.5px * var(--ts, 1));padding:8px 16px;border-top:1px solid var(--line)" },
+            "Pictures and stats: Star Citizen Wiki, plus the Bastion team's edits · Prices: UEX Corp · Wikelo list: Star Citizen Wiki · Click anything to open it in its own tab"))));
   };
 
-  // ---- Ships: makers on the left, ships on the right ----
-  const shipBrowse = () => {
-    const tree = el("div", { class: "card db-tree" }, el("div", { class: "empty" }, "Loading…"));
-    const listHead = el("div", { class: "db-list-head" });
-    const list = el("div", { class: "db-list" }, el("div", { class: "empty" }, "Loading ships…"));
-    const search = el("input", { placeholder: "Search ships…", value: D.shipQuery || "", class: "grow" });
-    let all = [];
-    const filters = [["all", "All ships"], ["wikelo", "Wikelo rewards"], ["hangar", "In your hangar"]];
-    const inHangar = (v) => (S.fleet.owned || []).some((o) => normName(o.name) === normName(v.name_full || v.name));
+  // ---- A ship's tab: the existing page, plus the team's edits ----
+  const shipPage = (t) => {
+    const v = t.ship, key = lkShipKey(v), E = lkE(key);
+    const vv = { ...v, name_full: E.name || v.name_full || v.name, company_name: E.maker || v.company_name, role: E.role || v.role, _pic: E.pic, _desc: E.desc, _stats: E.stats };
+    const related = (S.vehicles || []).filter((x) => x !== v && normName(x.name_full || x.name).startsWith(normName(v.name_full || v.name) + " "));
+    const eds = [...related.map((x) => ({ name: x.name_full || x.name, kind: lkKind(x.name_full || x.name), v: x })), ...(E.editions || [])];
+    return el("div", { class: "grid" },
+      el("div", { class: "row", style: "justify-content:flex-end;gap:8px" }, lkEditButton(() => openEdit(key, { kind: "ship", name: v.name_full || v.name, maker: v.company_name || "", role: v.role || v.type || "", ship: v }))),
+      shipDetail(vv),
+      eds.length ? el("div", { class: "card" }, el("h2", {}, "Editions"),
+        el("div", { class: "lk-edlist" }, eds.map((e) => el("button", { class: "lk-ed", disabled: !e.v, onclick: () => e.v && openShip(e.v) },
+          el("b", {}, e.name), el("span", { class: "faint" }, [e.kind, e.diff].filter(Boolean).join(" · ")))))) : null,
+      lkExtras(key));
+  };
 
-    const drawList = () => {
-      D.shipQuery = search.value;
-      const q = search.value.trim().toLowerCase();
-      const f = D.shipFilter;
-      const shown = all.filter((v) =>
-        (f === "all" || (f === "wikelo" && wikeloFor(v).length) || (f === "hangar" && inHangar(v)) || (f.startsWith("m:") && (v.company_name || "Other") === f.slice(2))) &&
-        (!q || `${v.name_full || v.name} ${v.company_name || ""}`.toLowerCase().includes(q)));
-      const label = f.startsWith("m:") ? f.slice(2) : (filters.find((x) => x[0] === f) || filters[0])[1];
-      setKids(listHead, el("div", { class: "label" }, "Ships"), el("div", { class: "db-cat-title" }, `${label} · ${shown.length}`));
-      if (!shown.length) return setKids(list, el("div", { class: "empty" }, "No ships match."));
-      setKids(list, shown.map((v) => {
-        const id = "s" + v.id;
-        const thumb = el("div", { class: "db-thumb wide" }, el("span", { class: "db-thumb-ph" }));
-        thumb.dataset.ship = v.name || v.name_full;
-        shipThumbSeen.observe(thumb);
-        const isOpen = D.tabs.some((t) => t.id === id);
-        return el("button", { class: "db-row" + (isOpen ? " open" : ""), onclick: () => openItem({ id, kind: "ship", ship: v, name: v.name_full || v.name }) },
-          thumb,
-          el("span", { class: "grow", style: "min-width:0" },
-            el("span", { class: "db-name" }, v.name_full || v.name),
-            el("span", { class: "db-maker" }, v.company_name || "")),
-          wikeloFor(v).length ? el("span", { class: "badge amber" }, "Wikelo") : null,
-          inHangar(v) ? el("span", { class: "badge green" }, "Hangar") : null,
-          el("span", { class: "faint" }, "›"));
-      }));
+  // ---- Something the team added that the sources don't have ----
+  const extraPage = (t) => {
+    const E = lkE(t.key);
+    const box = el("div", { class: "db-pic" }, el("span", { class: "db-thumb-ph" }));
+    if (E.pic) picture(E.pic).then((d) => { if (d && box.isConnected) setKids(box, el("img", { src: d, alt: E.name || "", draggable: "false" })); });
+    const stats = Object.entries(E.stats || {});
+    return el("div", { class: "grid" },
+      el("div", { class: "card db-head" },
+        el("div", { class: "row", style: "align-items:flex-start;gap:18px;flex-wrap:wrap" },
+          box,
+          el("div", { class: "grow", style: "min-width:240px" },
+            el("div", { class: "label" }, [E.kind === "ship" ? "Ships" : (LK_TILES.find((x) => x[0] === E.tile) || [0, "Misc"])[1], E.edition].filter(Boolean).join(" › ")),
+            el("div", { class: "db-title" }, E.name || t.name),
+            el("div", { class: "sub", style: "margin:0" }, [E.maker, E.role].filter(Boolean).join(" · ")),
+            el("span", { class: "badge", style: "margin-top:8px" }, "Added by Bastion"),
+            E.desc ? el("div", { class: "db-desc" }, E.desc) : null),
+          lkEditButton(() => openEdit(t.key, { kind: E.kind || "item", name: E.name, extra: true }))),
+        stats.length ? el("div", { class: "db-stats" }, stats.map(([k, val]) => el("div", { class: "db-stat" }, el("div", { class: "v" }, val), el("div", { class: "label" }, k)))) : null),
+      lkExtras(t.key));
+  };
+
+  // ---- The editor (admin) ----
+  const editPage = (t) => {
+    if (!t.key) return historyView(null);
+    const base = t.base, E0 = lkE(t.key);
+    t.draft ||= JSON.parse(JSON.stringify(E0));
+    const d = t.draft;
+    if (base.extra) { d.kind ||= base.kind; d.tile ||= base.tile || (base.kind === "ship" ? "ships" : "misc"); if (!d.name && base.name !== "New entry") d.name = base.name; }
+    d.stats ||= {}; d.editions ||= []; d.places ||= [];
+    t.tab ||= "Details";
+    const wrap = el("div", { class: "grid" });
+    const field = (label, k, opts = {}) => {
+      const inp = el(opts.area ? "textarea" : "input", { value: d[k] || "", placeholder: opts.ph || "", rows: opts.area ? 4 : undefined, oninput: (e) => { d[k] = e.target.value; } });
+      if (opts.area) inp.value = d[k] || "";
+      return el("label", { class: "lk-field" + (opts.wide ? " wide" : "") }, el("span", { class: "label" }, label), inp, opts.wiki ? el("span", { class: "faint lk-wiki" }, el("span", {}, "Wiki:"), " ", el("span", { "data-no-tr": "" }, opts.wiki)) : null);
     };
-    search.addEventListener("input", drawList);
-
-    Promise.all([uexCached("vehicles"), loadWikelo()]).then(([v]) => {
-      all = (v || []).slice().sort((a, b) => (a.name_full || a.name).localeCompare(b.name_full || b.name, undefined, { numeric: true }));
-      S.vehicles = all;
-      const makers = [...new Set(all.map((x) => x.company_name || "Other"))].sort();
-      const pick = (f) => { D.shipFilter = f; drawTree(); drawList(); };
-      const drawTree = () => setKids(tree,
-        filters.map(([k, lbl]) => el("button", { class: "db-cat top" + (D.shipFilter === k ? " on" : ""), onclick: () => pick(k) }, lbl)),
-        el("div", { class: "db-sec", style: "cursor:default" }, "Manufacturers"),
-        makers.map((m) => el("button", { class: "db-cat" + (D.shipFilter === "m:" + m ? " on" : ""), onclick: () => pick("m:" + m) }, m)));
-      drawTree();
-      drawList();
-    }).catch((e) => setKids(list, el("div", { class: "empty" }, String(e))));
-
-    return el("div", { class: "db-browse" },
-      tree,
-      el("div", { class: "card flush db-items" },
-        el("div", { class: "row", style: "padding:14px 16px;border-bottom:1px solid var(--line)" }, el("div", { class: "grow" }, listHead), search),
-        list,
-        el("div", { class: "faint", style: "font-size:calc(11.5px * var(--ts, 1));padding:8px 16px;border-top:1px solid var(--line)" },
-          "Pictures: Star Citizen Wiki · Prices: UEX Corp · Wikelo list: Star Citizen Wiki · Click a ship to open it in its own tab")));
+    const check = (label, k) => el("label", { class: "row", style: "gap:8px" }, el("input", { type: "checkbox", checked: !!d[k], onchange: (e) => { d[k] = e.target.checked; } }), label);
+    const listEditor = (arr, cols, blank, addLabel) => {
+      const box = el("div", { class: "lk-list" });
+      const draw = () => setKids(box, arr.map((r, i) => el("div", { class: "lk-lrow" },
+        cols.map(([k, ph, opts]) => opts ? el("select", { "aria-label": ph, onchange: (e) => { r[k] = e.target.value; } }, opts.map((o) => el("option", { value: o, selected: (r[k] || opts[0]) === o }, o)))
+          : el("input", { value: r[k] || "", placeholder: ph, "aria-label": ph, oninput: (e) => { r[k] = e.target.value; } })),
+        el("button", { class: "small ghost", "aria-label": "Remove", onclick: () => { arr.splice(i, 1); draw(); } }, "Remove"))),
+        el("button", { class: "small", onclick: () => { arr.push({ ...blank }); draw(); } }, addLabel));
+      draw();
+      return box;
+    };
+    const tabs = base.extra ? ["Details", "Stats", "Where to get it", "Picture", "History"] : base.kind === "ship" ? ["Details", "Stats", "Editions", "Where to get it", "Picture", "History"] : ["Details", "Stats", "Where to get it", "Picture", "History"];
+    const panel = () => {
+      if (t.tab === "Details") return el("div", { class: "card lk-form" },
+        field("Name shown", "name", { wiki: base.extra ? "" : base.name, ph: base.extra ? "Its name" : base.name }),
+        field("Maker", "maker", { wiki: base.extra ? "" : base.maker, ph: base.maker || "" }),
+        base.kind === "ship" || base.extra ? field(base.kind === "ship" ? "Role" : "Type", "role", { wiki: base.role || "", ph: base.role || "" }) : null,
+        base.extra ? el("label", { class: "lk-field" }, el("span", { class: "label" }, "Tile"),
+          el("select", { onchange: (e) => { d.tile = e.target.value; d.kind = e.target.value === "ships" ? "ship" : "item"; } }, LK_TILES.map(([id, n]) => el("option", { value: id, selected: d.tile === id }, n)))) : null,
+        base.extra && (d.kind === "ship") ? field("Edition (Teach's Special, Executive, Wikelo…)", "edition", { ph: "Leave empty for a standard ship" }) : null,
+        field("Description", "desc", { area: true, wide: true, ph: base.extra ? "What it is" : "Leave empty to keep the Wiki's text" }),
+        field("Your note on the page", "note", { wide: true, ph: "Shown in a box marked as from Bastion" }),
+        el("div", { class: "lk-field wide" }, el("span", { class: "label" }, "Tags"), el("div", { class: "row", style: "gap:18px;flex-wrap:wrap" }, check("Hide from Lookup", "hide"), check("Pledge store only", "pledge"))));
+      if (t.tab === "Stats") {
+        const rows = Object.entries(d.stats).map(([k, v]) => ({ k, v }));
+        const box = el("div", { class: "lk-list" });
+        const sync = () => { d.stats = Object.fromEntries(rows.filter((r) => r.k.trim()).map((r) => [r.k.trim(), r.v])); };
+        const draw = () => setKids(box, rows.map((r, i) => el("div", { class: "lk-lrow" },
+          el("input", { value: r.k, placeholder: "Stat (e.g. Cargo, SCM speed)", "aria-label": "Stat", oninput: (e) => { r.k = e.target.value; sync(); } }),
+          el("input", { value: r.v, placeholder: "Value (e.g. 46 SCU)", "aria-label": "Value", oninput: (e) => { r.v = e.target.value; sync(); } }),
+          el("button", { class: "small ghost", onclick: () => { rows.splice(i, 1); sync(); draw(); } }, "Remove"))),
+          el("button", { class: "small", onclick: () => { rows.push({ k: "", v: "" }); draw(); } }, "+ Add a stat"));
+        draw();
+        return el("div", { class: "card" }, el("div", { class: "sub" }, base.extra ? "Stats shown on the page." : "Stats you set here show on the page in place of the Wiki's (same name) or next to them (a new one). Leave a stat out to keep the Wiki's value."), box);
+      }
+      if (t.tab === "Editions") return el("div", { class: "card" }, el("div", { class: "sub" }, "Editions UEX already lists show by themselves. Add the ones it doesn't have, like a Teach's Special or an Executive edition; each shows on this ship's page and in Special editions."),
+        listEditor(d.editions, [["name", "Edition name"], ["kind", "Kind", ["Teach's Special", "Executive", "Wikelo", "Best in Show", "Pirate", "Other"]], ["diff", "What's different"]], { name: "", kind: "Teach's Special", diff: "" }, "+ Add an edition"));
+      if (t.tab === "Where to get it") return el("div", { class: "card" }, el("div", { class: "sub" }, "Shop prices come from UEX by themselves. Add the places UEX doesn't know: Teach's, Executive hangars, Wikelo contracts, loot, events."),
+        listEditor(d.places, [["how", "How", ["Shop", "Teach's Special", "Executive hangar", "Wikelo contract", "Loot", "Event", "Pledge store", "Other"]], ["where", "Where"], ["price", "Price or cost"]], { how: "Shop", where: "", price: "" }, "+ Add a place"));
+      if (t.tab === "Picture") {
+        if (base.kind === "item" && base.uuid && !base.extra) return el("div", { class: "card" }, el("div", { class: "sub" }, "Your picture replaces the Wiki's for everyone. Use your own screenshots."), itemPictureTools(base.uuid, base.name, false, () => {}));
+        const input = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp", style: "display:none", onchange: async (e) => {
+          const f = e.target.files && e.target.files[0]; e.target.value = "";
+          if (!f) return;
+          if (f.size > 20 * 1024 * 1024) return toast("That file is over 20 MB. Pick a smaller picture.", "error");
+          try {
+            toast("Uploading the picture…");
+            const id = await lkShipPicId(t.key);
+            d.pic = await call("item_picture_upload", { uuid: id, name: d.name || base.name, data: await shrinkToWebp(f) });
+            toast("Picture uploaded. Save to put it on the page.", "good"); drawPanel();
+          } catch (x) { toast(String(x), "error"); }
+        } });
+        const prev = el("div", { class: "db-pic" }, el("span", { class: "db-thumb-ph" }));
+        if (d.pic) picture(d.pic).then((u) => { if (u && prev.isConnected) setKids(prev, el("img", { src: u, alt: "", draggable: "false" })); });
+        return el("div", { class: "card" }, el("div", { class: "sub" }, "Your picture replaces the Wiki's for everyone. Use your own screenshots."),
+          el("div", { class: "row", style: "gap:14px;align-items:flex-start;margin-top:10px" }, prev,
+            el("div", { class: "grid", style: "gap:8px" }, input, el("button", { onclick: () => input.click() }, d.pic ? "Replace picture" : "Add picture"),
+              d.pic ? el("button", { class: "ghost", onclick: () => { delete d.pic; drawPanel(); } }, "Use the Wiki's picture") : null)));
+      }
+      return historyView(t.key);
+    };
+    const panelBox = el("div");
+    const drawPanel = () => setKids(panelBox, panel());
+    const tabBar = el("div", { class: "lk-etabs", role: "tablist" });
+    const drawTabs2 = () => setKids(tabBar, tabs.map((x) => el("button", { role: "tab", class: x === t.tab ? "on" : "", "aria-selected": String(x === t.tab), onclick: () => { t.tab = x; drawTabs2(); drawPanel(); } }, x)));
+    drawTabs2(); drawPanel();
+    const save = async () => {
+      if (base.extra && !(d.name || "").trim()) return toast("Give it a name first.", "error");
+      try {
+        await lkSave(t.key, d);
+        toast("Saved. Everyone sees it the next time Lookup loads.", "good");
+        t.draft = null;
+        // Back to the page it edits (open fresh, so it shows the changes), or the list.
+        D.tabs = D.tabs.filter((x) => x.id !== t.id);
+        const page = D.tabs.find((x) => (x.kind === "ship" && lkShipKey(x.ship) === t.key) || (x.kind === "extra" && x.key === t.key) || (x.kind === "item" && x.group && lkItemKey(x.group.editions[0].x) === t.key));
+        if (page) page.name = d.name || page.name;
+        D.active = page ? page.id : "browse";
+        show();
+      } catch (x) { toast(String(x), "error"); }
+    };
+    const revert = async () => {
+      if (!confirm(base.extra ? `Delete ${d.name || "this entry"} from Lookup?` : `Put ${base.name} back to the Wiki's data? Your edits to it are removed (History can bring them back).`)) return;
+      try { await lkSave(t.key, {}); toast(base.extra ? "Deleted" : "Back to the Wiki's data", "good"); closeTab(t.id); } catch (x) { toast(String(x), "error"); }
+    };
+    setKids(wrap,
+      el("div", { class: "card lk-ehead" },
+        el("div", { class: "grow" }, el("div", { class: "label" }, base.extra ? "Add to Lookup" : "Edit page"), el("div", { class: "db-title" }, (d.name || base.name)),
+          el("div", { class: "sub", style: "margin:0" }, "What you change here shows for everyone using Bastion, over the Star Citizen Wiki's data. Needs two-step sign-in.")),
+        Object.keys(E0).length ? el("button", { class: "ghost", onclick: revert }, base.extra ? "Delete entry" : "Use the Wiki's data") : null,
+        el("button", { class: "ghost", onclick: () => { t.draft = null; closeTab(t.id); } }, "Discard"),
+        el("button", { class: "primary", onclick: save }, "Save for everyone")),
+      tabBar, panelBox);
+    return wrap;
+  };
+  const historyView = (key) => {
+    const box = el("div", { class: "card" }, el("div", { class: "empty" }, "Loading changes…"));
+    call("lookup_edit_history", { key }).then((rows) => {
+      const label = (k) => k.replace(/^(ship|item|extra):/, "");
+      setKids(box, el("h2", {}, key ? "Changes to this page" : "All Lookup changes"),
+        (rows || []).length ? el("div", { class: "lk-hist" }, rows.map((h) => el("div", { class: "lk-lrow" },
+          el("span", { class: "mono faint" }, when(h.at)),
+          el("b", {}, h.by || "Someone"),
+          el("span", { class: "grow" }, (key ? "" : (h.after?.name || h.before?.name || label(h.key)) + ": ") + (h.after ? (h.before ? "Changed" : "Added") : "Put back to the Wiki's data")),
+          el("button", { class: "small ghost", onclick: async () => { try { await call("lookup_edit_undo", { id: h.id }); await lkLoadEdits(true); toast("Undone", "good"); show(); } catch (x) { toast(String(x), "error"); } } }, "Undo")))) : el("div", { class: "empty" }, "No changes yet."));
+    }).catch((x) => setKids(box, el("div", { class: "empty" }, String(x))));
+    return box;
   };
 
   // ---- One item's tab ----
@@ -3328,6 +3675,7 @@ function dbPage() {
     const eds = t.group.editions;
     const ed = eds[Math.min(t.sel || 0, eds.length - 1)];
     const x = ed.x;
+    const key = lkItemKey(eds[0].x), E = lkE(key);
     const edToggle = eds.length > 1
       ? el("div", { class: "db-editions" },
           el("span", { class: "label", style: "margin-right:4px" }, "Edition"),
@@ -3345,11 +3693,17 @@ function dbPage() {
       if (r && r.image) picture(r.image).then((d) => { if (d) setKids(pic, el("img", { src: d, alt: x.name, draggable: "false" })); });
       setKids(picTools, itemPictureTools(x.uuid, x.name, !!(r && r.ours), () => show()));
       if (!inf) {
+        if (E.desc) setKids(desc, E.desc);
+        if (E.stats) setKids(stats, Object.entries(E.stats).map(([k, v]) => el("div", { class: "db-stat ours" }, el("div", { class: "v" }, v), el("div", { class: "label" }, k))));
         if (x.uuid) setKids(info, el("div", { class: "empty" }, "The Star Citizen Wiki has no details for this item yet."));
         return;
       }
-      setKids(desc, inf.desc || "");
-      setKids(stats, (inf.stats || []).map((s) => el("div", { class: "db-stat" + (s.hi ? " hi" : "") }, el("div", { class: "v" }, s.value), el("div", { class: "label" }, s.label))));
+      setKids(desc, E.desc || inf.desc || "");
+      // The team's stats win over the Wiki's of the same name; new ones go after.
+      const own = { ...(E.stats || {}) };
+      const list = (inf.stats || []).map((s) => (own[s.label] != null ? (() => { const v = own[s.label]; delete own[s.label]; return { ...s, value: v, ours: true }; })() : s));
+      for (const [k, v] of Object.entries(own)) list.push({ label: k, value: v, ours: true });
+      setKids(stats, list.map((s) => el("div", { class: "db-stat" + (s.hi ? " hi" : "") + (s.ours ? " ours" : ""), title: s.ours ? "Set by the Bastion team" : null }, el("div", { class: "v" }, s.value), el("div", { class: "label" }, s.label))));
       setKids(info,
         (inf.chips || []).map((g) => el("div", {}, el("h2", {}, g.title), el("div", { class: "db-chips" }, g.items.map((c) => el("span", { class: "db-chip" }, c))))),
         (inf.details || []).length ? el("div", {}, el("h2", {}, "Details"),
@@ -3366,21 +3720,24 @@ function dbPage() {
           el("div", { style: "display:grid;gap:8px;justify-items:start" }, pic, picTools),
           el("div", { class: "grow", style: "min-width:240px" },
             el("div", { class: "label" }, t.cat || ""),
-            el("div", { class: "db-title" }, t.group.base),
+            el("div", { class: "db-title" }, E.name || t.group.base),
             el("div", { class: "sub", style: "margin:0" }, [x.company_name || "", eds.length > 1 ? ed.label + " edition" : ""].filter(Boolean).join(" · ")),
             edToggle,
             desc),
-          el("button", { onclick: () => { D.active = "browse"; show(); } }, "Back to list")),
+          el("div", { class: "grid", style: "gap:8px;justify-items:end" },
+            el("button", { onclick: () => { D.active = "browse"; show(); } }, "Back to list"),
+            lkBp(t.group.base) || lkBp(x.name) ? el("button", { class: "lk-bp", onclick: () => lkOpenBp(lkBp(t.group.base) || lkBp(x.name)) }, "Open blueprint") : null,
+            lkEditButton(() => openEdit(key, { kind: "item", name: t.group.base, maker: x.company_name || "", uuid: eds[0].x.uuid, item: eds[0].x })))),
         stats),
+      lkExtras(key),
       el("div", { class: "db-cols" }, info, prices));
   };
 
   show();
   return el("div", {},
-    D.mode === "ships"
-      ? head("Ships", "Every ship and vehicle: pictures, stats, and where to buy or rent")
-      : head("Shop", "Weapons, armor, clothing and gear: what it is and where to buy it",
-          seg([["items", "Items"], ["armor", "Armor"], ["weapons", "Weapons"]], D.mode, (v) => { D.mode = v; D.active = "browse"; render(); })),
+    head("Lookup", "Every ship, ship part, weapon, armor piece, outfit and gadget: what it is, how it compares, where to get it",
+      canAdmin() ? el("button", { class: LK.edit ? "lk-editbtn on" : "lk-editbtn", role: "switch", "aria-checked": String(!!LK.edit), title: "Only you see this: fix names, stats and pictures for everyone",
+        onclick: () => { LK.edit = !LK.edit; D.active = "browse"; render(); } }, LK.edit ? "Editing · done" : "Edit (admin)") : null),
     tabsBar,
     body);
 }
@@ -7089,6 +7446,8 @@ function tourSteps() {
     { kind: "spot", page: "tools", target: ".tools-grid", title: "Timers & Calculator",
       text: "Your own countdowns, and a calculator that understands 1.2M and 850k, with crew splits and aUEC an hour. Timers also show on the overlay, the ring dock and the touch screen.",
       extra: () => tryIt("Start a 1-minute test timer", () => tmAdd("Tour test", 60)) },
+    { kind: "spot", page: "lookup", target: ".lk-tiles", title: "Lookup",
+      text: "Every ship and every edition, ship parts, weapons, armor, clothing and gear in one place: what it is, how it compares and where to get it. Pick a tile, or search everything under them." },
     { kind: "spot", page: "loadouts", target: ".lo-grid", title: "Ship loadouts",
       text: "Pick a ship, swap weapons, shields, power, coolers and quantum drive, and see DPS, shields, power and range change. Save builds, compare them and share them as a code." },
     { kind: "spot", page: "blueprints", target: ".bpl-tabs, .bpl", title: "Blueprints and crafting",
@@ -7102,7 +7461,7 @@ function tourSteps() {
       el("div", { class: "tour-bullets" },
         bullet("overlay", "In-game overlay", "Pop-ups over the game: blueprints, aUEC, ships lost, quantum arrival, your timers. Clicks go straight through to the game."),
         bullet("window", "Ring dock", "A slim bar of rings at the screen's edge: quantum countdown, contracts, refinery, timers, a calculator and search. Alt+Shift+P."),
-        bullet("mining", "RS scanning", "Draw a box once around the RS number on your scanner, and Bastion names the rocks while you scan."),
+        bullet("mining", "RS scanning (beta)", "Draw a box once around the RS number on your scanner, and Bastion names the rocks while you scan. Still being tuned."),
         bullet("window", "Touch screen", "A dashboard or your own cockpit of buttons and MFDs on a tablet or second screen.")),
       el("div", { class: "row", style: "gap:8px;margin-top:12px;flex-wrap:wrap" },
         el("button", { class: "small", onclick: () => { endTour(true); goSettings("overlay"); } }, "Overlay settings"),
@@ -7119,7 +7478,7 @@ function tourSteps() {
         el("div", { class: "tour-nexts" },
           nxt("overlay", "Pop-ups over the game", "Turn on the overlay for alerts while you play", "Turn on", () => { endTour(true); goSettings("overlay"); }),
           nxt("data", "Ship loadouts", "Try a build for a ship you fly", "Open", () => { endTour(true); go("loadouts"); }),
-          nxt("mining", "RS scanning", "Name rocks from the scanner's RS number", "Set up", () => { endTour(true); goSettings("mining"); }),
+          nxt("mining", "RS scanning (beta)", "Name rocks from the scanner's RS number", "Set up", () => { endTour(true); goSettings("mining"); }),
           nxt("data", "Blueprint library", "Star the ones you want", "Open", () => { endTour(true); go("blueprints"); })),
         el("div", { class: "set-sub", style: "text-align:center;margin-top:10px" }, "Replay this tour any time from Settings › Help & diagnostics. After an update, Bastion offers a short tour of what's new."),
       ];
@@ -7136,6 +7495,7 @@ const TOUR_NEW = [
   { v: "0.4.4-beta.16", page: "loadouts", target: ".lo-grid", title: "Ship loadouts", text: "Swap a ship's parts and see DPS, shields, power and quantum change. Save, compare and share builds. Database › Loadouts." },
   { v: "0.4.4-beta.17", page: "settings", target: ".set-cats, .set-nav", title: "Recent problems", text: "Errors now have a short code, and Settings › Help › Recent problems lists them, with a button to send a bug report." },
   { v: "0.4.4-beta.19", target: "#search-btn", title: "A new tour", text: "New players get a fresh tour of Bastion. Replay it any time from Settings › Help." },
+  { v: "0.4.4", page: "lookup", target: ".lk-tiles", title: "Lookup", text: "Ships and Shop are now one Lookup page: pick a tile, or search everything under them. Every ship edition is here, and anything craftable links to its blueprint. Database › Lookup." },
 ];
 // "0.4.4-beta.13" → comparable numbers ([0,4,4,13]; a release sorts after its betas).
 function verKey(v) {
@@ -8472,7 +8832,7 @@ const OVERLAY_KINDS = [
   ["hourly", "Every hour played", ""],
   ["update", "A Bastion update is ready", ""],
   ["helmet", "Helmet reminder (no helmet on, or it's on your hip)", ""],
-  ["rs_scan", "RS scan result (set up in Settings › Mining)", ""],
+  ["rs_scan", "RS scan result (beta; set up in Settings › Mining)", ""],
 ];
 function overlayCard(s) {
   const o = s.overlay = { events: {}, ...(s.overlay || {}) };

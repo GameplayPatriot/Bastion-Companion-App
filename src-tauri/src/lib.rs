@@ -620,6 +620,39 @@ async fn item_picture_remove(auth: AuthState<'_>, engine: Eng<'_>, uuid: String)
     Ok(())
 }
 
+/// Lookup edits from Bastion's server (public), page key → data.
+#[tauri::command]
+async fn lookup_edits() -> Res<serde_json::Value> {
+    server::lookup_edits().await.map_err(err)
+}
+
+/// Admin: save a Lookup page's edits (null puts it back to the Wiki's data).
+#[tauri::command]
+async fn lookup_edit_save(auth: AuthState<'_>, engine: Eng<'_>, key: String, data: serde_json::Value) -> Res<serde_json::Value> {
+    if !engine.admin_allowed() {
+        return Err("Only the Bastion team can edit Lookup pages.".into());
+    }
+    server::lookup_edit(auth.inner(), "lookup_edit_set", serde_json::json!({ "p_key": key, "p_data": data })).await.map_err(err)
+}
+
+/// Admin: a Lookup page's change history (all pages with no key).
+#[tauri::command]
+async fn lookup_edit_history(auth: AuthState<'_>, engine: Eng<'_>, key: Option<String>) -> Res<serde_json::Value> {
+    if !engine.admin_allowed() {
+        return Err("Only the Bastion team can see Lookup changes.".into());
+    }
+    server::lookup_edit(auth.inner(), "lookup_edit_history", serde_json::json!({ "p_key": key })).await.map_err(err)
+}
+
+/// Admin: undo one Lookup change.
+#[tauri::command]
+async fn lookup_edit_undo(auth: AuthState<'_>, engine: Eng<'_>, id: i64) -> Res<serde_json::Value> {
+    if !engine.admin_allowed() {
+        return Err("Only the Bastion team can undo Lookup changes.".into());
+    }
+    server::lookup_edit(auth.inner(), "lookup_edit_undo", serde_json::json!({ "p_id": id })).await.map_err(err)
+}
+
 /// Streamer mode: on or off, why, and what it hides.
 #[tauri::command]
 fn streamer_status(app: tauri::AppHandle) -> serde_json::Value {
@@ -1647,6 +1680,10 @@ pub fn run() {
             set_theme,
             set_language,
             item_picture_upload,
+            lookup_edits,
+            lookup_edit_save,
+            lookup_edit_history,
+            lookup_edit_undo,
             item_picture_remove,
             set_nav,
             set_admin_mode,
