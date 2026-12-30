@@ -1,4 +1,12 @@
 {
+  "0.4.4": [
+    "Lookup: Ships and Shop are now one page in Database. Seven tiles (Ships, Ship parts, Weapons, Armor, Clothing, Gear, Misc) pick where to look, and the search bar under them searches everything at once",
+    "Every ship edition is in Lookup: Special editions lists Teach's Specials, Executive, Best in Show and Wikelo versions, and each ship shows its other editions",
+    "Anything craftable in Lookup has a Blueprint button that opens it on the Blueprints page",
+    "The Bastion team can now fix ship and item pages for everyone: names, descriptions, stats, editions, places to get things, and pictures, over the Star Citizen Wiki's data",
+    "RS scanning is marked Beta: it's still being tuned and can misread a number now and then. It stays available; if it gets one wrong, send a bug report from Bastion",
+    "Since 0.4.3: a new tour, Timers & Calculator, ship loadouts, the Friends ring and party requests, your party on the Dashboard, server history, in-game hotkeys, Recent problems, Russian, and the Spartan, Bomb Squad and Ratjack themes"
+  ],
   "0.4.4-beta.22": [
     "Fixed: the start-up screen could stay up on a slow start. Bastion now checks it closed and closes it again, and the screen closes itself once Bastion is open",
     "Fixed: Preview for start-up screens (Settings › Appearance) did nothing"

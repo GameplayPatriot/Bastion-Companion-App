@@ -330,7 +330,9 @@ const mockShare = { presence: true, fleet: true, stats: true };
       { ...term("ArcCorp Mining Area 045", "ArcCorp Mining Area 045", "Wala"), price_buy: 2310, scu_buy: 950 },
       { ...term("Admin - Shubin SMCa-6", "Shubin Mining Facility SMCa-6", "Daymar"), price_buy: 2355, scu_buy: 420 },
     ],
-    categories: [{ id: 10, type: "item", section: "Personal Weapons", name: "Rifles" }, { id: 11, type: "item", section: "Armor", name: "Torso" }, { id: 12, type: "item", section: "Armor", name: "Helmets" }, { id: 13, type: "item", section: "Utility", name: "Medical" }],
+    categories: [{ id: 10, type: "item", section: "Personal Weapons", name: "Rifles" }, { id: 11, type: "item", section: "Armor", name: "Torso" }, { id: 12, type: "item", section: "Armor", name: "Helmets" }, { id: 13, type: "item", section: "Utility", name: "Medical" },
+      { id: 14, type: "item", section: "Vehicle Weapons", name: "Guns" }, { id: 15, type: "item", section: "Systems", name: "Coolers" }, { id: 16, type: "item", section: "Systems", name: "Quantum Drives" },
+      { id: 17, type: "item", section: "Clothing", name: "Jackets" }, { id: 18, type: "item", section: "Liveries", name: "Ship Paints" }],
     items: [{ id: 100, name: "BEHR P4-AR Rifle", company_name: "Behring", uuid: "4fd61c96-a486-4c6d-99dd-96a0722b0f37" }, { id: 101, name: "KSAR Karna Rifle", company_name: "Kastak Arms" },
       { id: 102, name: "BEHR P4-AR Rifle Blacklist", company_name: "Behring", uuid: "9aded579-9c99-4c61-8f70-d0f5c1b177c8" },
       { id: 103, name: "BEHR P4-AR Rifle Boneyard", company_name: "Behring", uuid: "251ad133-22e6-4ee1-9df0-4c503fb043f9" },
@@ -343,6 +345,9 @@ const mockShare = { presence: true, fleet: true, stats: true };
       { id: 3, name: "Carrack", name_full: "Anvil Carrack", company_name: "Anvil Aerospace", scu: 456, crew: "4-6", pad_type: "L" },
       { id: 4, name: "Arrow", name_full: "Anvil Arrow", company_name: "Anvil Aerospace", scu: 0, crew: "1", pad_type: "XS" },
       { id: 5, name: "Freelancer MAX", name_full: "MISC Freelancer MAX", company_name: "MISC", scu: 120, crew: "1-2", pad_type: "M" },
+      { id: 6, name: "Cutlass Black Best In Show Edition", name_full: "Drake Cutlass Black Best In Show Edition", company_name: "Drake Interplanetary", scu: 46, crew: "1-3", pad_type: "S" },
+      { id: 7, name: "Cutlass Black Teach's Special", name_full: "Drake Cutlass Black Teach's Special", company_name: "Drake Interplanetary", scu: 46, crew: "1-3", pad_type: "S" },
+      { id: 8, name: "Cyclone", name_full: "Tumbril Cyclone", company_name: "Tumbril", type: "Ground vehicle", scu: 1, crew: "1-2" },
     ],
     vehicles_purchases_prices: [{ ...term("Astro Armada", "Area18", "ArcCorp"), price_buy: 2335000 }, { ...term("New Deal", "Lorville", "Hurston"), price_buy: 2360400 }],
     refineries_methods: [[1,"Cormack","COR",1,2,3],[2,"Dinyx Solventation","DIN",3,1,1],[3,"Electrostarolysis","EST",2,2,2],[4,"Gaskin Process","GAS",2,3,3],[5,"Pyrometric Chromalysis","PYR",3,3,1],[6,"Kazen Winnowing","KZW",1,2,2],[7,"Thermonatic Deposition","TND",2,2,1],[8,"Ferron Exchange","FRX",3,2,1],[9,"XCR Reaction","XCR",1,3,3]]
@@ -362,6 +367,15 @@ const mockShare = { presence: true, fleet: true, stats: true };
 
   let updStart = 0;
 const mockCargoLocal = {};
+const mockLk = { n: 2, edits: {
+  "ship:drake cutlass black": { note: "The Teach's Special has a darker paint and an extra missile rack.", stats: { "Quantum range": "182 Gm" },
+    editions: [{ name: "Cutlass Black Teach's Special", kind: "Teach's Special", diff: "Darker paint, extra missile rack" }],
+    places: [{ how: "Teach's Special", where: "Teach's Ship Shop, Levski · Nyx", price: "2,640,000 aUEC" }] },
+  "extra:demo1": { kind: "ship", tile: "ships", name: "Cutlass Black Executive", maker: "Drake Interplanetary", edition: "Executive", desc: "The Executive edition, with its own paint and interior.", places: [{ how: "Executive hangar", where: "Executive hangar, Pyro", price: "Not sold" }] },
+}, hist: [
+  { id: 2, key: "extra:demo1", before: null, after: { name: "Cutlass Black Executive" }, at: new Date(Date.now() - 3600e3).toISOString(), by: "GameplayPatriot" },
+  { id: 1, key: "ship:drake cutlass black", before: null, after: { note: "…" }, at: new Date(Date.now() - 86400e3).toISOString(), by: "GameplayPatriot" },
+] };
 const mockBpOwned = {};
 const mockBpReceived = ["Morozov-SH Arms", "Helix II Mining Laser"];
 const mockBpWanted = { "bp-arrow": true, "bp-adp-a": true, "bp-shield": true, "bp-arbor": true, "bp-moro-l": true };
@@ -730,6 +744,11 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     ship_image: ({ name }) => (/cutlass|carrack|gladius/i.test(name) ? "https://media.starcitizen.tools/demo/" + name.split(" ").pop().toLowerCase() + ".webp" : ""),
     pictures_size: () => 3_400_000,
     item_picture_upload: ({ uuid, data }) => { (window.MOCK_PICS = window.MOCK_PICS || {})[uuid] = data; return data; },
+    lookup_edits: () => JSON.parse(JSON.stringify(mockLk.edits)),
+    lookup_edit_save: ({ key, data }) => { const before = mockLk.edits[key] || null; if (data) mockLk.edits[key] = data; else delete mockLk.edits[key];
+      mockLk.hist.unshift({ id: ++mockLk.n, key, before, after: data || null, at: new Date().toISOString(), by: "GameplayPatriot" }); return data || {}; },
+    lookup_edit_history: ({ key }) => mockLk.hist.filter((h) => !key || h.key === key),
+    lookup_edit_undo: ({ id }) => { const h = mockLk.hist.find((x) => x.id === id); if (h) { if (h.before) mockLk.edits[h.key] = h.before; else delete mockLk.edits[h.key]; } return {}; },
     item_picture_remove: ({ uuid }) => { if (window.MOCK_PICS) delete window.MOCK_PICS[uuid]; return null; },
     item_info: ({ uuid }) => (uuid ? { ours: !!(window.MOCK_PICS || {})[uuid], image: (window.MOCK_PICS || {})[uuid] || "https://media.starcitizen.tools/demo/p4ar.webp", info: {
       kind: "weapon", desc: "Demo description from the Star Citizen Wiki.", version: "4.10.3-LIVE",

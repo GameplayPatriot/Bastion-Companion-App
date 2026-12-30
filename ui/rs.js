@@ -134,7 +134,9 @@ function rsSettingsGroup(s, commit) {
   const monSel = el("select", { "aria-label": "Display to pick the scan window on" }, el("option", { value: "" }, "Main display"));
   call("list_monitors").then((mons) => setKids(monSel, el("option", { value: "" }, "Main display"), mons.map((m) => el("option", { value: m.id }, monLabel(m))))).catch(() => {});
   const where = (k) => { const size = k.split("@")[1]; return size ? size.replace("x", " × ") : k; };
-  return sgroup("RS scanning", [
+  return sgroup("RS scanning · Beta", [
+    el("div", { class: "banner", style: "margin:8px 12px" }, el("b", {}, "Beta. "),
+      "RS scanning is still being tuned. It reads most scans, but it can misread a number now and then, and some ships' scanners are harder to read than others. If it gets one wrong, send a bug report from Bastion: it includes pictures of your scan window, which is how it gets better."),
     srow("Read the scan window", swR("read_screen", "Read the scan window", false),
       "While your seat is in Scanning and the ship is in NAV or SCM, Bastion reads just the small frame over the HUD's signature number (Windows text recognition) and says what the rocks are. Off: type signatures in the Mining codex's RS calculator instead"),
     regions.length && !r.read_screen ? el("div", { class: "banner warn", style: "margin:8px 12px" }, "Your scan window is saved but reading is off, so scans aren't read. ",

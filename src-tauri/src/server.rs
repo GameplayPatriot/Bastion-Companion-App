@@ -415,6 +415,23 @@ pub async fn item_pictures() -> Result<std::collections::HashMap<String, String>
     Ok(out)
 }
 
+/// Lookup edits (the Bastion team's changes to ship and item pages): page
+/// key → its data. Public, no sign-in.
+pub async fn lookup_edits() -> Result<Value, String> {
+    public_rpc("lookup_edits_list", json!({})).await
+}
+
+/// Staff: save, list or undo Lookup edits. Needs two-step.
+pub async fn lookup_edit(auth: &Auth, name: &str, args: Value) -> Result<Value, String> {
+    if !["lookup_edit_set", "lookup_edit_history", "lookup_edit_undo"].contains(&name) {
+        return Err("Unknown Lookup action".into());
+    }
+    if auth.status().level.as_deref() != Some("aal2") {
+        return Err("Enter your two-step code first (Social Tools sign-in).".into());
+    }
+    auth.rpc(name, args).await
+}
+
 fn picture_url(id: &str, version: i64) -> String {
     format!("{}{}.webp?v={version}", pi_core::images::ITEM_PICTURES, id.to_ascii_lowercase())
 }
