@@ -229,6 +229,7 @@ const WIDGETS = {
   quantum: { name: "Quantum", size: [1, 1], make: (p) => wQuantum(p.s) },
   refinery: { name: "Refinery", size: [1, 1], make: () => wRefinery() },
   clock: { name: "Clock", size: [1, 1], make: () => wClock() },
+  party: { name: "Your party", size: [2, 2], make: () => partySec(true) },
 };
 const wEmpty = (h, t) => el("div", { class: "now-sec" }, el("div", { class: "now-h" }, h), el("div", { class: "faint" }, t));
 function wQuantum(s) {

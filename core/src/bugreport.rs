@@ -31,6 +31,7 @@ static NAME_SOURCES: Lazy<Vec<Regex>> = Lazy::new(|| {
         r"channel '[^':]+ : (?P<n>[A-Za-z0-9_\-]{3,32})'",
         r"\((?P<n>[A-Za-z0-9_\-]{3,32}) → ",
         r" → (?P<n>[A-Za-z0-9_\-]{3,32}),",
+        r"(?m)^(?:<[^>]+>\s+)?(?P<n>[A-Za-z0-9_\-]{3,32}) has (?:joined|left) the party",
     ]
     .iter()
     .map(|r| Regex::new(r).unwrap())
@@ -365,6 +366,16 @@ pub fn export(inputs: &Inputs, out: &Path) -> Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn takes_out_party_members_names() {
+        let log = "<2026-12-30T19:33:40.041Z> [Notice] <SHUDEvent_OnNotification> Added notification \"New Member Joined\n<2026-12-30T19:33:40.041Z> Avidicus has joined the party.: \" [94] to queue.\n";
+        let mut a = Anonymizer::new(Some("GameplayPatriot"), &[], None);
+        a.learn(log);
+        let out = a.clean(log);
+        assert!(!out.contains("Avidicus"), "{out}");
+        assert!(out.contains("Player2 has joined the party"), "{out}");
+    }
 
     #[test]
     fn takes_out_names_numbers_paths_and_addresses() {

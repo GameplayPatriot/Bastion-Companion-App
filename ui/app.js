@@ -1556,9 +1556,28 @@ function dashParts() {
   const welcome = el("div", { class: "row", style: "justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap" },
     el("h1", { style: "margin:0" }, s.player_name || S.state.handle ? ["Welcome back, ", el("span", smA("handle"), s.player_name || S.state.handle)] : "Dashboard"),
     el("div", { class: "row", style: "gap:12px" }, S.state.org_name ? el("span", { class: "faint" }, S.state.org_name) : null, dashStylePick()));
+  const party = partySec();
   return { s, se, k, d, hours, live, net, perHour, short, dur, banners: [releaseBanner() || updateBanner(), banner, checkinNote()],
-    where, contract, wallet, ship, crime: telePaused() ? null : crimeSec(s), vitals: vit, quick, combat, session, txs, feed, welcome,
+    where, contract, wallet, ship, crime: telePaused() ? null : crimeSec(s), vitals: vit, quick, combat, session, txs, feed, welcome, party,
     gear: () => gearCard(S.state.gear) };
+}
+
+// Your in-game party, from Game.log ("New Member Joined" / "Member Left"):
+// who's in it this session. Friends and org-mates show their Bastion status
+// too. Only people who joined or left while the game was logging show up.
+function partySec(always = false) {
+  const list = S.state?.party || [];
+  if (!list.length && !always) return null;
+  const known = [...(LIVE.friends?.friends || []), ...(LIVE.crew || [])];
+  const st = (n) => { const m = known.find((x) => String(x.name || "").toLowerCase() === n.toLowerCase()); return m ? statusOf(m) : null; };
+  return el("div", { class: "now-sec party-sec" },
+    el("div", { class: "now-h" }, el("span", {}, "Your party"), list.length ? [" · ", el("span", {}, String(list.length + 1))] : null),
+    list.length ? el("div", { class: "party-list" }, list.map((m) => {
+      const s = st(m.name);
+      return el("div", { class: "party-m" }, el("i", { class: "soc-dot", style: `background:${s ? STATUS_TXT[s][1] : "var(--faint)"}` }),
+        el("b", { "data-no-tr": "", ...smA("friend", "Party member") }, m.name),
+        el("small", { class: "faint" }, s && s !== "off" ? STATUS_TXT[s][0] : "joined " + when(m.since)));
+    })) : el("div", { class: "faint" }, "Not in a party. Party members show here as they join."));
 }
 
 PAGES.dashboard = () => {
@@ -1570,7 +1589,7 @@ PAGES.dashboard = () => {
   return el("div", {},
     ...p.banners,
     el("div", { class: "dash" },
-      el("aside", { class: "dash-now" }, p.where, p.contract, p.wallet, p.ship, p.crime, p.vitals),
+      el("aside", { class: "dash-now" }, p.where, p.contract, p.wallet, p.ship, p.party, p.crime, p.vitals),
       el("div", { class: "dash-main" },
         p.welcome,
         p.quick,

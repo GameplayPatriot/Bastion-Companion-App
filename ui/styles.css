@@ -3085,3 +3085,10 @@ button.linkish { all: unset; cursor: pointer; text-decoration: underline; }
 .tour-dash .theme-opt { text-align: left; align-items: flex-start; }
 .tour-dash .theme-opt small { white-space: normal; line-height: 1.35; }
 .tour-try { margin-top: 10px; }
+
+/* Your party (Dashboard) */
+.party-list { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.party-m { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; }
+.party-m .soc-dot { position: static; width: 8px; height: 8px; border: 0; }
+.party-m b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.party-m small { white-space: nowrap; font-size: calc(11.5px * var(--ts, 1)); }
