@@ -2721,6 +2721,9 @@ body.dk-see .dk-rb small { color: var(--dk-ink); text-shadow: 0 1px 2px #000, 0 
 .dk-glab { padding: 8px 12px 2px; margin: 0; }
 .dk-hit { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 12px; font-size: calc(12.5px * var(--ts, 1)); }
 .dk-hit:hover { background: #16264a; }
+.dk-hit.dk-frd { padding: 5px 2px; border-radius: 6px; }
+.dk-frd b { display: flex; align-items: center; gap: 7px; font-weight: 600; }
+.dk-frd-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
 .dk-hit-l { display: flex; flex-direction: column; min-width: 0; }
 .dk-hit-l b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dk-hit-l small { color: var(--dk-faint); font-size: calc(11px * var(--ts, 1)); }

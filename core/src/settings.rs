@@ -266,6 +266,8 @@ pub struct Dock {
     pub timers: bool,
     /// The Calculator ring.
     pub calc: bool,
+    /// The Friends ring (who's in game or has Bastion open; needs Social Tools).
+    pub friends: bool,
 }
 
 impl Dock {
@@ -295,6 +297,7 @@ impl Default for Dock {
             media: "music".into(),
             timers: true,
             calc: true,
+            friends: true,
         }
     }
 }
