@@ -1,4 +1,10 @@
 {
+  "0.4.4-beta.20": [
+    "Ring dock: a Friends ring, like the Timers and Calculator ones. It shows how many friends are online, who's in game, who has Bastion open and who's offline, with friend requests on it; tap a friend to open them in Bastion. Turn it off in the dock's settings",
+    "Party requests: ask an online friend \"Party up?\" from the Friends page or the ring dock's Friends ring. They get a pop-up and answer \"I'm in\" or \"Not now\"; when they say yes, you're told so you can invite them in game. Requests end after 10 minutes. Bastion only passes the question and answer: the party is made in game",
+    "The RS scanner reads Golem-style and other hard-to-read numbers better: it now tries every cleaned-up copy of the frame, works out what a number with misread letters (like \"0,s70\") could be from the known signatures, and waits for two frames to agree",
+    "Bug reports now include up to 6 pictures of your RS scan window from times it couldn't read the number, so misreads can be fixed (only that small box, and only with the logs)"
+  ],
   "0.4.4-beta.19": [
     "A new tour for new players: pick your language first, check your setup, choose a theme, Dashboard style and start-up screen, set up streamer mode if you stream, then a look around the newer pages (Timers & Calculator, Loadouts, Server history and more), with a few things to try along the way",
     "After an update, the \"Updated\" window offers \"Show me what's new\": a short tour of the new features since your last version",

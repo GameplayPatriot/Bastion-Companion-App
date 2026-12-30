@@ -338,6 +338,20 @@ pub fn export(inputs: &Inputs, out: &Path) -> Result<PathBuf> {
         lines.sort();
         add("RS signatures.txt", format!("RS signature values Bastion knows ({}), one rock each:\n\n{}\n", lines.len(), lines.join("\n")).as_bytes())?;
     }
+    // Frames the RS scanner couldn't read cleanly: only the scan window the
+    // player picked (the signature number), with what each read as.
+    // Sent only with the logs.
+    if let Ok(rd) = std::fs::read_dir(inputs.data_dir.join("rs_frames")).map_err(|_| ()).and_then(|r| if c.app_logs.is_empty() { Err(()) } else { Ok(r) }) {
+        let mut files: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "png" || x == "txt")).collect();
+        files.sort();
+        for f in files.into_iter().take(8) {
+            if let (Some(name), Ok(b)) = (f.file_name().and_then(|n| n.to_str()), std::fs::read(&f)) {
+                if b.len() < 2_000_000 {
+                    add(&format!("RS frames/{name}"), &b)?;
+                }
+            }
+        }
+    }
     for (name, text) in &c.app_logs {
         add(&format!("bastion-log/{name}"), text.as_bytes())?;
     }

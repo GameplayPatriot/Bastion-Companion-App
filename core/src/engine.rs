@@ -2663,7 +2663,7 @@ impl Engine {
 
     /// A Social Tools alert for the overlay. Only known alerts, short text.
     pub fn overlay_social(&self, alert: &str, title: &str, sub: &str, pill: &str, pill_sub: &str) {
-        const SOCIAL: [&str; 6] = ["reminder", "event_moved", "trade_msg", "friend_req", "join_req", "friend_online"];
+        const SOCIAL: [&str; 8] = ["reminder", "event_moved", "trade_msg", "friend_req", "join_req", "friend_online", "party_req", "party_yes"];
         if !SOCIAL.contains(&alert) {
             return;
         }

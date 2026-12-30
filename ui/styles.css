@@ -2721,6 +2721,17 @@ body.dk-see .dk-rb small { color: var(--dk-ink); text-shadow: 0 1px 2px #000, 0 
 .dk-glab { padding: 8px 12px 2px; margin: 0; }
 .dk-hit { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 12px; font-size: calc(12.5px * var(--ts, 1)); }
 .dk-hit:hover { background: #16264a; }
+.dk-hit.dk-frd { padding: 5px 2px; border-radius: 6px; }
+.dk-frd b { display: flex; align-items: center; gap: 7px; font-weight: 600; }
+.dk-frd-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.dk-frd-row { display: flex; align-items: center; gap: 6px; }
+.dk-frd-row .dk-hit { flex: 1; min-width: 0; }
+.dk-frd-row .dk-chip { flex: none; }
+.dk-chip.good { color: #3ccf8e; border-color: rgba(60, 207, 142, .45); }
+.dk-party { display: flex; flex-direction: column; gap: 4px; padding: 6px 0; border-bottom: 1px solid var(--dk-line); }
+.dk-party:last-of-type { border-bottom: 0; }
+.party-card { border-color: color-mix(in srgb, var(--blue) 45%, var(--line)); }
+button.linkish { all: unset; cursor: pointer; text-decoration: underline; }
 .dk-hit-l { display: flex; flex-direction: column; min-width: 0; }
 .dk-hit-l b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dk-hit-l small { color: var(--dk-faint); font-size: calc(11px * var(--ts, 1)); }

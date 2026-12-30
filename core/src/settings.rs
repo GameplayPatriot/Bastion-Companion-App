@@ -266,6 +266,8 @@ pub struct Dock {
     pub timers: bool,
     /// The Calculator ring.
     pub calc: bool,
+    /// The Friends ring (who's in game or has Bastion open; needs Social Tools).
+    pub friends: bool,
 }
 
 impl Dock {
@@ -295,6 +297,7 @@ impl Default for Dock {
             media: "music".into(),
             timers: true,
             calc: true,
+            friends: true,
         }
     }
 }
@@ -517,7 +520,7 @@ pub struct Overlay {
     pub upgraded: u32,
 }
 
-pub const OVERLAY_EVENTS: [(&str, &str); 26] = [
+pub const OVERLAY_EVENTS: [(&str, &str); 28] = [
     // Contracts (Game.log, and the newer telemetry)
     ("contract_new", "card"),
     ("objective", "card"),
@@ -534,6 +537,8 @@ pub const OVERLAY_EVENTS: [(&str, &str); 26] = [
     ("friend_req", "compact"),
     ("join_req", "card"),
     ("friend_online", "off"),
+    ("party_req", "card"),
+    ("party_yes", "card"),
     ("blueprint", "default"),
     ("wanted", "banner"),
     ("set_done", "banner"),

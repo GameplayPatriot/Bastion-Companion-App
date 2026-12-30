@@ -28,13 +28,14 @@ const DK_ICONS = {
   media: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
   scan: '<path d="M12 12l6-6M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5"/><circle cx="12" cy="12" r="1.2"/>',
   tmr: '<path d="M12 6a7 7 0 1 1 0 14a7 7 0 1 1 0-14M12 10v3.5l2.2 1.6M10 2.5h4M18.5 6.5l1.5-1.5"/>',
+  frd: '<path d="M9 11a3.5 3.5 0 1 0 0-7a3.5 3.5 0 1 0 0 7zM2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.3a3.5 3.5 0 0 1 0 6.4M18.5 14.8c1.7.8 2.7 2.5 3 5.2"/>',
   calc: '<path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 6.5h8v3H8zM8.5 13h.01M12 13h.01M15.5 13h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/>',
   find: '<path d="M11 4a7 7 0 1 1 0 14a7 7 0 1 1 0-14M20 20l-4-4"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/>',
   gear: '<path d="M12 9a3 3 0 1 1 0 6a3 3 0 1 1 0-6M19 12l2-1-1-3-2 .3-1.5-1.5L17 5l-3-1-1 2h-2l-1-2-3 1 .5 2L6 8.5 4 8 3 11l2 1-2 1 1 3 2-.3 1.5 1.5L7 19l3 1 1-2h2l1 2 3-1-.5-2 1.5-1.5 2 .3 1-3z"/>',
 };
-const DK_NAMES = { media: "Now playing", scan: "RS scan", qt: "Quantum", job: "Contract", ref: "Refinery", fuel: "Fuel", tmr: "Timers", calc: "Calculator", find: "Search Bastion", bell: "Alerts", gear: "Dock settings" };
-const DK_COLORS = { media: "#3ccf8e", scan: "#5fc8ff", qt: "#c58bf2", job: "#7fb0ff", ref: "#3ccf8e", fuel: "#f0b341", tmr: "#ff9f5a", calc: "#9fb4d9", find: "var(--dk-ink)", bell: "var(--dk-mut)", gear: "var(--dk-mut)" };
+const DK_NAMES = { media: "Now playing", scan: "RS scan", qt: "Quantum", job: "Contract", ref: "Refinery", fuel: "Fuel", tmr: "Timers", calc: "Calculator", frd: "Friends", find: "Search Bastion", bell: "Alerts", gear: "Dock settings" };
+const DK_COLORS = { media: "#3ccf8e", scan: "#5fc8ff", qt: "#c58bf2", job: "#7fb0ff", ref: "#3ccf8e", fuel: "#f0b341", tmr: "#ff9f5a", calc: "#9fb4d9", frd: "#e48ad6", find: "var(--dk-ink)", bell: "var(--dk-mut)", gear: "var(--dk-mut)" };
 
 function dkIcon(k, size = 17) {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -189,6 +190,12 @@ function dkRings() {
         badge: done || "", label: next ? `Timers, ${next.name} in ${tmClock(tmLeft(next))}` : "Timers" };
     })(),
     { k: "calc", show: DK.set?.calc !== false, pct: 0, hint: "", label: "Calculator" },
+    (() => {
+      if (DK.set?.friends === false) return { k: "frd", show: false };
+      const f = DK.friends?.data, all = f?.friends || [], on = all.filter((m) => m.online).length, asks = (f?.incoming || []).length + (DK.friends?.data ? partyOpen().incoming.length : 0);
+      return { k: "frd", show: true, pct: all.length ? Math.round((on / all.length) * 100) : 0, hint: f ? `${on} ON` : "", badge: asks || "",
+        label: f ? `Friends, ${on} of ${all.length} online${asks ? `, ${asks} request${asks === 1 ? "" : "s"}` : ""}` : "Friends" };
+    })(),
     { k: "find", show: true, pct: 0, hint: "", label: "Search Bastion" },
     { sep: true },
     { k: "bell", show: true, pct: 0, hint: "", badge: alerts.length || "", label: alerts.length ? `Alerts, ${alerts.length}` : "Alerts" },
@@ -256,11 +263,73 @@ function dkPanelBody(k) {
   }
   if (k === "tmr") return dkTimersBody();
   if (k === "calc") return dkCalcBody();
+  if (k === "frd") return dkFriendsBody();
   if (k === "scan") return dkScanBody();
   if (k === "media") return dkMediaBody();
   if (k === "gear") return dkGearBody();
   if (k === "find") return dkSearchBody();
   return null;
+}
+
+// Friends: who's in game, who has Bastion open, and who's offline (names
+// only, never where they are). Tap one to open them in Bastion.
+async function dkFriendsLoad() {
+  if (DK.set?.friends === false) return;
+  try { DK.friends = { data: await sc("friends_list"), at: Date.now() }; }
+  catch (e) { DK.friends = { err: String(e), at: Date.now() }; }
+  if (DK.friends.data) await dkPartyLoad();
+  dkPaint(DK.open === "frd");
+}
+// Party requests: every 20 seconds (they last 10 minutes). A new one opens
+// the Friends ring by itself (when "Open by itself" is on).
+async function dkPartyLoad() {
+  if (DK.set?.friends === false || !DK.friends?.data) return;
+  const before = new Set(partyOpen().incoming.map((r) => r.id)), first = !PARTY.primed;
+  await partyLoad(false);
+  const fresh = partyOpen().incoming.filter((r) => !before.has(r.id));
+  if (fresh.length && !first && DK.started) dkAutoOpen("frd");
+  dkPaint(DK.open === "frd");
+}
+function dkFriendsBody() {
+  const F = DK.friends;
+  const open = (target) => api.invoke("dock_open_in_main", { target }).catch(() => {});
+  if (!F) return dkNone("Loading…");
+  if (!F.data) return [dkNone("Sign in to Social Tools in Bastion to see your friends here."),
+    el("div", { class: "dk-sec" }, el("button", { class: "dk-link", onclick: () => open({ kind: "friends" }) }, "Open Friends in Bastion"))];
+  const all = F.data.friends || [], asks = F.data.incoming || [];
+  const st = (m) => (m.online === "game" ? "game" : m.online === "app" ? "app" : "off");
+  const COL = { game: "#3ccf8e", app: "#5fa8ff", off: "var(--dk-mut)" };
+  const act = (fn) => async () => { await fn(); dkPaint(true); };
+  // A friend's party state: ask (if they're online), asked (tap to take it back), their answer.
+  const party = (m) => {
+    const r = partySent(m.id);
+    if (r?.answer === "yes") return el("span", { class: "dk-chip good", title: `Invite ${m.name} in game` }, "Up for it");
+    if (r?.answer === "no") return el("span", { class: "dk-chip" }, "Not now");
+    if (r) return el("button", { class: "dk-chip q", title: "Take the request back", onclick: act(() => partyCancel(r)) }, "Asked ✕");
+    return st(m) === "off" ? null : el("button", { class: "dk-chip", title: `Ask ${m.name} to party up`, onclick: act(() => partyAsk(m)) }, "Party?");
+  };
+  const row = (m) => el("div", { class: "dk-frd-row" },
+    el("button", { class: "dk-hit dk-frd", onclick: () => open({ kind: "member", id: m.id }) },
+      el("span", { class: "dk-hit-l" }, el("b", {}, el("i", { class: "dk-frd-dot", style: `background:${COL[st(m)]}` }), el("span", { "data-no-tr": "", ...smA("friend", "Friend") }, m.name))),
+      el("span", { class: "dk-hit-r" }, st(m) === "off" && m.seen_at ? ago(m.seen_at) : "")),
+    party(m));
+  const partyIn = partyOpen().incoming;
+  const asked = partyIn.length ? dkSec(dkLab("PARTY REQUESTS", "cy"), partyIn.map((r) => el("div", { class: "dk-party" },
+    el("div", { class: "dk-r" }, el("b", { "data-no-tr": "", ...smA("friend", "Friend") }, r.from?.name || "A friend"), el("span", { class: "mono" }, ago(r.at))),
+    r.note ? el("div", { class: "dk-sub", "data-no-tr": "" }, r.note) : el("div", { class: "dk-sub" }, "wants to party up"),
+    el("div", { class: "dk-chips" }, el("button", { class: "dk-chip q", onclick: act(() => partyAnswer(r, true)) }, "I'm in"), el("button", { class: "dk-chip", onclick: act(() => partyAnswer(r, false)) }, "Not now")))),
+    el("div", { class: "dk-sub" }, "Saying yes tells them; they invite you in game.")) : null;
+  const group = (title, list, max) => list.length ? dkSec(el("div", { class: "dk-lab" }, el("span", {}, title), " · ", el("span", {}, String(list.length))), list.slice(0, max).map(row),
+    list.length > max ? el("div", { class: "dk-sub" }, `+${list.length - max} more in Bastion`) : null) : null;
+  const inGame = all.filter((m) => st(m) === "game"), app = all.filter((m) => st(m) === "app");
+  const off = all.filter((m) => st(m) === "off").sort((a, b) => String(b.seen_at || "").localeCompare(String(a.seen_at || "")));
+  return [
+    asked,
+    asks.length ? dkSec(el("button", { class: "dk-link", onclick: () => open({ kind: "friends" }) }, el("span", {}, asks.length === 1 ? "1 friend request" : `${asks.length} friend requests`), " · ", el("span", {}, "answer in Bastion"))) : null,
+    all.length ? null : dkNone("No friends yet. Add someone by their RSI handle in Bastion."),
+    group("IN GAME", inGame, 8), group("BASTION OPEN", app, 6), group("OFFLINE", off, 4),
+    el("div", { class: "dk-sec" }, el("button", { class: "dk-link", onclick: () => open({ kind: "friends" }) }, "Open Friends in Bastion")),
+  ];
 }
 
 // Timers: your countdowns (tap to pause or resume), quick starts, and your own.
@@ -358,7 +427,8 @@ function dkGearBody() {
       pick("Along it", "align", horiz ? [["start", "Left"], ["center", "Middle"], ["end", "Right"]] : [["start", "Top"], ["center", "Middle"], ["end", "Bottom"]])),
     dkSec(pick("Media ring", "media", [["off", "Off"], ["music", "Music apps"], ["any", "Any player"]])),
     dkSec(el("div", { class: "dk-r" }, el("span", {}, "Timers ring"), el("button", { class: "dk-tog" + (d.timers !== false ? " on" : ""), role: "switch", "aria-checked": String(d.timers !== false), "aria-label": "Timers ring", onclick: () => put({ timers: d.timers === false }) }, d.timers !== false ? "On" : "Off")),
-      el("div", { class: "dk-r" }, el("span", {}, "Calculator ring"), el("button", { class: "dk-tog" + (d.calc !== false ? " on" : ""), role: "switch", "aria-checked": String(d.calc !== false), "aria-label": "Calculator ring", onclick: () => put({ calc: d.calc === false }) }, d.calc !== false ? "On" : "Off"))),
+      el("div", { class: "dk-r" }, el("span", {}, "Calculator ring"), el("button", { class: "dk-tog" + (d.calc !== false ? " on" : ""), role: "switch", "aria-checked": String(d.calc !== false), "aria-label": "Calculator ring", onclick: () => put({ calc: d.calc === false }) }, d.calc !== false ? "On" : "Off")),
+      el("div", { class: "dk-r" }, el("span", {}, "Friends ring"), el("button", { class: "dk-tog" + (d.friends !== false ? " on" : ""), role: "switch", "aria-checked": String(d.friends !== false), "aria-label": "Friends ring", onclick: () => put({ friends: d.friends === false }).then(dkFriendsLoad) }, d.friends !== false ? "On" : "Off"))),
     dkSec(tog("See-through bar", "see_through"), tog("Numbers under rings", "hints"), tog("Keep empty rings", "keep_empty"), tog("Open by itself", "auto_open")),
     dkSec(el("div", { class: "dk-r" }, el("span", {}, "Solid"),
       el("input", { type: "range", min: "30", max: "100", step: "5", value: String(d.opacity ?? 90), "aria-label": "How solid", class: "dk-range",
@@ -463,6 +533,8 @@ function dockOpenInMain(t) {
   else if (t.kind === "keys") { S.kb.q = t.q || ""; go("keybinds"); }
   else if (t.kind === "inventory") go("inventory");
   else if (t.kind === "settings") goSettings("window");
+  else if (t.kind === "friends") go("friends");
+  else if (t.kind === "member" && t.id) openMember(t.id);
 }
 
 // ---------------------------------------------------------------------------
@@ -482,6 +554,7 @@ function dkToggle(k) {
   DK.auto = false;
   if (["find", "tmr", "calc"].includes(DK.open) && k !== DK.open && DK.typing) dkTyping(false);
   DK.open = DK.open === k ? null : k;
+  if (DK.open === "frd" && Date.now() - (DK.friends?.at || 0) > 20000) dkFriendsLoad();
   dkPaint(true);
 }
 
@@ -599,6 +672,10 @@ async function dockStart() {
   DK.qt.was = dkQt().traveling;
   setInterval(async () => { S.refJobs = (await call("refinery_jobs").catch(() => S.refJobs)) || []; dkPaint(false); }, 30000);
   setInterval(() => dkPaint(false), 1000); // countdowns
+  // Friends: about once a minute, the same as Bastion's own check.
+  dkFriendsLoad();
+  setInterval(dkFriendsLoad, 60000);
+  setInterval(dkPartyLoad, 20000);
   tmWire(() => dkPaint(false));
   await api.listen("dock-settings", async () => {
     DK.set = (await call("get_settings").catch(() => ({}))).dock || DK.set;
