@@ -553,9 +553,10 @@ const NAVX = {
 };
 const NAV_SECS = [["pilot", "Pilot"], ["lookup", "Database"], ["industry", "Industrial"], ["org", "My org"], ["all", "Everyone"]]; // Calendar is a button in the title bar
 const NAV_SUB = { dashboard: "Live status", transactions: "aUEC in and out", kills: "Deaths and kills", inventory: "Stored items", hangar: "Your ships", contracts: "Accepted and done", session: "This session", routes: "Plan runs", tools: "Countdowns, sums",
-  market: "Prices", dbships: "Specs", shop: "Where to buy", refinery: "Compare methods", codex: "Materials", reftimers: "Your orders", blueprints: "Crafting", cargo: "Layouts", keybinds: "Controls", wikelo: "Banu contracts",
+  market: "Prices", dbships: "Specs", shop: "Where to buy", refinery: "Compare methods", codex: "Materials", reftimers: "Your orders", blueprints: "Crafting", cargo: "Layouts", loadouts: "Ship builds", keybinds: "Controls", wikelo: "Banu contracts",
   home: "Org news", crew: "Members", fleet: "Org ships", stats: "Org numbers", socialsettings: "What you share", trade: "Buy and sell", orgdir: "Directory", friends: "Your friends", calendar: "Events" };
 const NAV_ICON = {
+  loadouts: "M12 3l8 4v5c0 5-3.5 8-8 9c-4.5-1-8-4-8-9V7zM8 12h8M12 8v8",
   tools: "M12 4a8 8 0 1 1 0 16a8 8 0 1 1 0-16M12 8v4l2.5 2.5M10 2h4",
   dashboard: "M4 16a8 8 0 0 1 16 0M12 16l4-5M3 20h18", transactions: "M4 8h13l-3-3M20 16H7l3 3",
   kills: "M12 3v4M12 17v4M3 12h4M17 12h4M12 8a4 4 0 1 1 0 8a4 4 0 1 1 0-8", inventory: "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8",
@@ -781,7 +782,7 @@ function afkChip() {
 // Ctrl K search: pages, commodities, refining, ships and items in one place
 // ---------------------------------------------------------------------------
 const PAL = { open: false, items: [], sel: 0, seq: 0, timer: null };
-const PAGE_WORDS = { tools: "timer timers countdown reminder calculator calc math sum split crew share scu cscu auec per hour", kills: "kill feed deaths combat", transactions: "money wallet auec", hangar: "ships fleet", contracts: "contracts missions objectives hauling bounty delivery accepted completed failed", session: "session performance fps frame time gpu vram ping packet loss server shard activity mining", routes: "route planner hauling haul contracts missions delivery cargo stops pickup drop off", inventory: "items stash",
+const PAGE_WORDS = { loadouts: "loadout build fitting erkul dps components weapons shields power plant cooler quantum drive", tools: "timer timers countdown reminder calculator calc math sum split crew share scu cscu auec per hour", kills: "kill feed deaths combat", transactions: "money wallet auec", hangar: "ships fleet", contracts: "contracts missions objectives hauling bounty delivery accepted completed failed", session: "session performance fps frame time gpu vram ping packet loss server shard activity mining", routes: "route planner hauling haul contracts missions delivery cargo stops pickup drop off", inventory: "items stash",
   market: "market commodity prices trade buy sell", dbships: "ship lookup stats specs database", shop: "items armor weapons clothing gear buy shop database", keybinds: "keys keybinds controls bindings joystick hotas hosas stick keyboard", wikelo: "wikelo banu emporium favors favor contracts trade special ships rewards goals dasi selo kinga", refinery: "refine ore yield calculator", codex: "mining codex minerals ores gems mine quantanium laranite agricium hadanite rock rs radar signature scan scanning calculator scan log", reftimers: "refinery timer timers orders jobs ready collect", blueprints: "crafting craft fabricator dismantle recipes", cargo: "scu grid boxes containers hauling", settings: "navigation menu bottom tabs sidebar wheel rail layout touch screen touchscreen xeneon edge tablet second display options setup theme colours colors look terminal teal industrial mfd holo glass watchtower violet purple crimson red deep space black oled synthwave neon start-up startup splash loading screen ptu live eptu version channel", home: "org home social", crew: "members location social org", trade: "board buy sell listings wts wtb chat pickup social", calendar: "calendar events ops operations free fly patch ptu schedule rsvp social", fleet: "org fleet ships social", stats: "org stats leaderboard social", orgdir: "orgs org directory recruiting social", friends: "friends social", socialsettings: "discord social settings roles", profile: "profile account picture avatar rsi verify handle two-step 2fa authenticator authy sign in sign out" };
 
 function openPalette(text = "") {
@@ -3584,6 +3585,7 @@ function rtForm() {
 }
 
 PAGES.tools = () => toolsPage();
+PAGES.loadouts = () => loadoutsPage();
 
 PAGES.routes = () => {
   if (!RT.places && !RT.loadingPlaces && !RT.placesErr) rtLoadPlaces();

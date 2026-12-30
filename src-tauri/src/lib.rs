@@ -287,6 +287,36 @@ fn remove_refinery_quote(engine: Eng, id: String) -> Res<()> {
 }
 
 #[tauri::command]
+async fn loadout_ship(engine: Eng<'_>, name: String, refresh: Option<bool>) -> Res<Value> {
+    engine.loadouts.ship(&name, refresh.unwrap_or(false)).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn loadout_parts(engine: Eng<'_>, kind: String, refresh: Option<bool>) -> Res<Value> {
+    engine.loadouts.parts(&kind, refresh.unwrap_or(false)).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn loadout_part(engine: Eng<'_>, uuid: String) -> Res<Value> {
+    engine.loadouts.part(&uuid).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn loadouts_saved(engine: Eng) -> Value {
+    Value::Array(engine.loadouts.saved())
+}
+
+#[tauri::command]
+fn loadout_save(engine: Eng, loadout: Value) -> Res<Value> {
+    engine.loadouts.save(&loadout).map_err(err)
+}
+
+#[tauri::command]
+fn loadout_delete(engine: Eng, id: String) -> Res<()> {
+    engine.loadouts.delete(&id).map_err(err)
+}
+
+#[tauri::command]
 fn shard_history(engine: Eng) -> Value {
     serde_json::to_value(engine.shard_history()).unwrap_or_default()
 }
@@ -1480,6 +1510,12 @@ pub fn run() {
             refinery_jobs,
             timers_list,
             shard_history,
+            loadout_ship,
+            loadout_parts,
+            loadout_part,
+            loadouts_saved,
+            loadout_save,
+            loadout_delete,
             shard_scan,
             timer_add,
             timer_act,
