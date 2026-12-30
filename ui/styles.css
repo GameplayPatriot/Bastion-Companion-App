@@ -3035,3 +3035,12 @@ body.dk-see .dk-rb small { color: var(--dk-ink); text-shadow: 0 1px 2px #000, 0 
 .prob-code { color: var(--amber); font-size: calc(12.5px * var(--ts, 1)); padding-top: 1px; }
 .prob-main b { display: block; font-weight: 500; overflow-wrap: anywhere; font-size: calc(13px * var(--ts, 1)); }
 .prob-main small { font-size: calc(12px * var(--ts, 1)); }
+
+/* Tour: languages, dashboard styles, try-it buttons */
+.tour-langs { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 12px 0 4px; }
+.tour-lang { padding: 5px 12px; border-radius: 99px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); cursor: pointer; font-size: calc(12.5px * var(--ts, 1)); }
+.tour-lang.on { border-color: var(--accent-main); background: var(--accent-main); color: var(--on-accent, #fff); }
+.tour-dash { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
+.tour-dash .theme-opt { text-align: left; align-items: flex-start; }
+.tour-dash .theme-opt small { white-space: normal; line-height: 1.35; }
+.tour-try { margin-top: 10px; }
