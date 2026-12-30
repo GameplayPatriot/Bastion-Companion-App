@@ -180,6 +180,10 @@ impl Cargo {
     }
 
     async fn fetch(&self, name: &str) -> anyhow::Result<Value> {
+        // By name in the address first: the Wiki's name filter has started answering 404.
+        if let Some(d) = crate::loadout::vehicle_by_name(&self.http, name).await {
+            return Ok(cargo_of(&d));
+        }
         let v: Value = self.http.get(VEHICLES_URL).query(&[("filter[name]", name), ("page[size]", "10")])
             .send().await?.error_for_status()?.json().await?;
         let list = v.get("data").and_then(|d| d.as_array()).cloned().unwrap_or_default();

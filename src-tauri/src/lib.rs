@@ -14,6 +14,7 @@ mod windows;
 mod rsscan;
 mod media;
 mod streamer;
+mod gamekeys;
 
 type Eng<'a> = State<'a, Arc<Engine>>;
 type Res<T> = Result<T, String>;
@@ -1444,6 +1445,7 @@ pub fn run() {
                 engine.start_catalog();
                 engine.start_blueprints(false);
             });
+            gamekeys::start(app.handle());
             if let Err(e) = windows::register_hotkey(app.handle()) {
                 eprintln!("{e}");
             }
