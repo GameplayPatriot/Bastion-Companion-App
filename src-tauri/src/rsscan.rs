@@ -426,7 +426,11 @@ pub fn start(app: AppHandle) {
     std::thread::Builder::new()
         .name("rs-scan".into())
         .spawn(move || {
-            let (mut last_seen, mut last_sent, mut sent_at) = (None::<u32>, None::<u32>, std::time::Instant::now());
+            let (mut last_sent, mut sent_at) = (None::<u32>, std::time::Instant::now());
+            // Recent readings (last few seconds), to vote: text recognition misreads now and then.
+            let mut votes: std::collections::VecDeque<(std::time::Instant, u32)> = std::collections::VecDeque::new();
+            // The signature values, reloaded every few seconds while scanning (a refresh can add more).
+            let mut table: Option<(std::time::Instant, pi_core::rs::Table)> = None;
             let (mut scanning_since, mut read_any, mut warned) = (None::<std::time::Instant>, false, false);
             let mut seen_this: Option<Vec<String>> = None;
             let mut off_noted = false;
@@ -449,7 +453,7 @@ pub fn start(app: AppHandle) {
                     }
                     scanning_since = None;
                     seen_this = None;
-                    last_seen = None;
+                    votes.clear();
                     continue;
                 }
                 if scanning_since.is_none() {
@@ -486,11 +490,24 @@ pub fn start(app: AppHandle) {
                 }
                 let p = *m.position();
                 let read = capture(p.x + r.x, p.y + r.y, r.w, r.h).and_then(|px| read_pixels(r.w, r.h, &px));
-                let value = read.as_ref().ok().and_then(|t| pi_core::rs::digits(t));
+                let raw = read.as_ref().ok().and_then(|t| pi_core::rs::digits(t));
+                if table.as_ref().is_none_or(|(at, _)| at.elapsed().as_secs() > 10) {
+                    table = Some((std::time::Instant::now(), e.rs_signatures()));
+                }
+                // A misread digit (1 for 7, "i" for 1…) is put right when that makes it a known signature.
+                let (value, known) = match (raw, table.as_ref()) {
+                    (Some(v), Some((_, t))) => {
+                        let (b, k) = pi_core::rs::best_reading(t, read.as_deref().unwrap_or(""), v, rs.tolerance);
+                        (Some(b), k)
+                    }
+                    (v, _) => (v, false),
+                };
                 if let (Some(v), Some(list)) = (value, seen_this.as_mut()) {
                     let what = format!("read {v}");
-                    if list.len() < 8 && !list.contains(&what) {
-                        pi_core::applog::info(&format!("RS scan: {what} (from {:?})", read.as_ref().map(|t| t.trim().chars().take(40).collect::<String>()).unwrap_or_default()));
+                    if list.len() < 12 && !list.contains(&what) {
+                        let fixed = if raw != Some(v) { format!(", read as {}", raw.unwrap_or(0)) } else { String::new() };
+                        pi_core::applog::info(&format!("RS scan: {what}{fixed}{} (from {:?})", if known { ", a known signature" } else { "" },
+                            read.as_ref().map(|t| t.trim().chars().take(40).collect::<String>()).unwrap_or_default()));
                         list.push(what);
                     }
                 }
@@ -510,16 +527,22 @@ pub fn start(app: AppHandle) {
                 match value {
                     Some(v) => {
                         read_any = true;
-                        // The same number twice in a row, and new (or a while since): a scan.
-                        if last_seen == Some(v) && (last_sent != Some(v) || sent_at.elapsed().as_secs() > 30) {
+                        let now = std::time::Instant::now();
+                        votes.push_back((now, v));
+                        while votes.front().is_some_and(|(t, _)| now.duration_since(*t).as_millis() > 4000) {
+                            votes.pop_front();
+                        }
+                        let same = votes.iter().filter(|(_, x)| *x == v).count();
+                        // How sure before showing it: a known signature read as it is, at once; one
+                        // put right from a misread, twice; anything else (no match), three times.
+                        let need = if known && raw == Some(v) { 1 } else if known { 2 } else { 3 };
+                        if same >= need && (last_sent != Some(v) || sent_at.elapsed().as_secs() > 30) {
                             last_sent = Some(v);
-                            sent_at = std::time::Instant::now();
+                            sent_at = now;
                             e.rs_scan(v, "screen");
                         }
-                        last_seen = Some(v);
                     }
                     None => {
-                        last_seen = None;
                         if !read_any && !warned && since.elapsed().as_secs() > 45 {
                             warned = true;
                             e.rs_unreadable();

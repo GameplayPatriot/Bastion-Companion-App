@@ -1,4 +1,8 @@
 {
+  "0.4.4-beta.18": [
+    "RS scanning catches more scans and fewer wrong ones. When Windows misreads a digit (a 7 as a 1, or a 1 as an \"i\"), Bastion tries the look-alike and uses it if that's a known signature. It votes over the last few seconds instead of needing the same number twice in a row, shows a known signature straight away, and waits for three matching readings before saying \"No match\"",
+    "Bug reports include the RS signature values Bastion knows, so a \"No match\" can be checked against them"
+  ],
   "0.4.4-beta.17": [
     "Bastion keeps track of problems now. Every error message, failed request and page error is written to the log with a short code (like E7F3A) that also shows at the end of the error message. Settings › Help › Recent problems lists the last 30 with a button to send a bug report, and bug reports start with that list, names and tokens taken out",
     "Hotkeys for the overlay, ring dock, touch screen and streamer mode now work while Star Citizen is in front. The game switches off other programs' hotkeys, so Bastion now listens for its own key combinations while the game is in front, the way voice chat apps do push-to-talk. Keys are only compared with your hotkeys: never blocked, changed, kept or sent anywhere",

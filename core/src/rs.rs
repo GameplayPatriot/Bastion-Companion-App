@@ -152,6 +152,48 @@ pub fn match_value(table: &Table, value: u32, tolerance: f64) -> Value {
     json!({ "value": value, "best": best, "others": others, "known": table.sigs.len() })
 }
 
+/// Other numbers a misread might really be, most likely first: a lone 1-like
+/// mark just before the number joined on ("i 7.200" → 17200), then one digit
+/// swapped for the one it's most often mistaken for (1↔7, 3↔8, 5↔6, 6↔8, 0↔8).
+/// Used only to find a known signature when the plain reading has none.
+pub fn alternatives(text: &str, read: u32) -> Vec<u32> {
+    let mut out: Vec<u32> = Vec::new();
+    let mut add = |v: u32| { if v != read && (100..=9_999_999).contains(&v) && !out.contains(&v) { out.push(v); } };
+    // A 1 read as a letter, cut off by a space: "i 7.200", "l 4,270".
+    let s = read.to_string();
+    for w in text.split_whitespace().collect::<Vec<_>>().windows(2) {
+        let lone = matches!(w[0], "i" | "l" | "I" | "|" | "!" | "1");
+        let next: String = w[1].chars().filter(|c| c.is_ascii_digit()).collect();
+        if lone && next == s {
+            if let Ok(v) = format!("1{s}").parse() { add(v); }
+        }
+    }
+    const SWAP: &[(char, char)] = &[('1', '7'), ('7', '1'), ('3', '8'), ('8', '3'), ('5', '6'), ('6', '5'), ('6', '8'), ('8', '6'), ('0', '8'), ('8', '0')];
+    let ch: Vec<char> = s.chars().collect();
+    for i in 0..ch.len() {
+        for (a, b) in SWAP {
+            if ch[i] == *a {
+                let mut t = ch.clone();
+                t[i] = *b;
+                if let Ok(v) = t.iter().collect::<String>().parse() { add(v); }
+            }
+        }
+    }
+    out
+}
+
+/// The reading to use: the plain one if it's a known signature, else the one
+/// alternative that is (only when exactly one is), else the plain one.
+/// Returns the value and whether it matched a known signature.
+pub fn best_reading(table: &Table, text: &str, read: u32, tolerance: f64) -> (u32, bool) {
+    let known = |v: u32| match_value(table, v, tolerance).get("best").is_some_and(|b| !b.is_null());
+    if known(read) {
+        return (read, true);
+    }
+    let hits: Vec<u32> = alternatives(text, read).into_iter().filter(|v| known(*v)).collect();
+    if hits.len() == 1 { (hits[0], true) } else { (read, false) }
+}
+
 /// Digits in a line of text read from the screen: "17,080" or "RS 17080" → 17080.
 /// Only a run of 3 to 7 digits (with thousands separators) counts.
 pub fn digits(text: &str) -> Option<u32> {
@@ -223,6 +265,19 @@ mod tests {
         assert_eq!(digits("q lz,ooo"), Some(12000));
         // Words without that shape stay words.
         assert_eq!(digits("Zoo"), None);
+    }
+
+    #[test]
+    fn misreads_find_the_known_signature() {
+        let t = table();
+        // 17,200 = Raw Ice ×4. A 7 read as a 1, and a 1 read as "i" before a space.
+        assert_eq!(best_reading(&t, "9 11,200", 11200, 0.0), (17200, true));
+        assert_eq!(best_reading(&t, "i 7.200", 7200, 0.0), (17200, true));
+        // Already known: kept.
+        assert_eq!(best_reading(&t, "9 17,080", 17080, 0.0), (17080, true));
+        // Nothing near: kept as read, not known.
+        assert_eq!(best_reading(&t, "999", 999, 0.0), (999, false));
+        assert!(alternatives("i 7.200", 7200).contains(&17200));
     }
 
     fn table() -> Table {
