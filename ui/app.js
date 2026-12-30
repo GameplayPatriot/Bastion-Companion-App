@@ -52,10 +52,76 @@ const ago = (iso) => {
   return Math.floor(s / 86400) + "d ago";
 };
 
-function toast(msg, kind = "") {
+// Settings › Help › Recent problems: the last 30, with codes, and a way to report them.
+function problemsSection() {
+  const box = el("div", { class: "prob-list" }, el("div", { class: "faint" }, "Loading…"));
+  const draw = (list) => {
+    PROB.count = list.length;
+    if (!list.length) { setKids(box, el("div", { class: "faint", style: "padding:10px 0" }, "No problems since Bastion started.")); return; }
+    setKids(box, list.map((p) => el("div", { class: "prob" },
+      el("span", { class: "prob-code mono", "data-no-tr": "" }, p.code),
+      el("span", { class: "prob-main" },
+        el("b", { "data-no-tr": "" }, p.text),
+        el("small", { class: "faint" }, el("span", {}, p.at), " · ", el("span", {}, { ui: "Error message", command: "Request failed", crash: "Page error" }[p.source] || p.source),
+          p.place ? [" · ", el("span", { "data-no-tr": "" }, p.place)] : null, p.count > 1 ? [" · ", el("span", {}, `${p.count} times`)] : null)))));
+  };
+  call("problems_list").then((l) => draw(l || [])).catch(() => draw([]));
+  return sgroup("Recent problems", [
+    box,
+    el("div", { class: "row", style: "gap:8px;margin-top:10px;flex-wrap:wrap" },
+      el("button", { class: "primary", onclick: () => api.invoke("open_report_window").catch(() => openBugReport({ inPage: true })) }, "Send a bug report"),
+      el("button", { onclick: async () => { const l = (await call("problems_list").catch(() => [])) || []; navigator.clipboard?.writeText(l.map((p) => `${p.code} ${p.at} [${p.source}] ${p.place}: ${p.text}`).join("\n")).then(() => toast("Problems copied", "good")).catch(() => {}); } }, "Copy the list"),
+      el("button", { class: "ghost", onclick: async () => { await call("problems_clear").catch(() => {}); draw([]); } }, "Clear"))],
+    "Every error Bastion showed you or ran into since it started, newest first. The code at the end of an error message is the one here. A bug report includes this list, with names and tokens taken out.");
+}
+
+// ---- Recent problems: every error shown, every failed request, the page breaking ----
+// Each gets a short code (E7F3A) on the message and in the log (Settings › Help › Recent problems).
+const PROB = { recent: new Map() };
+// Requests that fail as a matter of course (polling, "not saved yet"): not problems.
+const PROB_QUIET = new Set(["picture_saved", "overlay_ping", "streamer_status", "dock_typing", "touch_ping", "ui_problem", "problems_list"]);
+function probPlace() {
+  try {
+    if (typeof TOUCH !== "undefined" && TOUCH) return "touch screen";
+    if (typeof DOCK !== "undefined" && DOCK) return "ring dock";
+    if (typeof REPORT !== "undefined" && REPORT) return "bug report";
+    return S?.page === "settings" && S.ui?.setCat ? `settings › ${S.ui.setCat}` : S?.page || "";
+  } catch { return ""; }
+}
+// Note a problem; resolves to its code ("" if it couldn't be noted).
+function probRecord(source, text) {
+  const t = String(text || "").slice(0, 400);
+  if (!t) return Promise.resolve("");
+  const key = source + "|" + t;
+  const was = PROB.recent.get(key);
+  if (was && Date.now() - was.at < 10000) return was.code;
+  const code = Promise.resolve(api.invoke("ui_problem", { source, place: probPlace(), text: t })).catch(() => "");
+  PROB.recent.set(key, { at: Date.now(), code });
+  PROB.recent.set("any|" + String(text), { at: Date.now(), code });
+  if (PROB.recent.size > 200) PROB.recent.clear();
+  return code;
+}
+// The page breaking (a script error, or a failed request nothing caught).
+addEventListener("error", (e) => {
+  if (!e.message) return;
+  const file = String(e.filename || "").split("/").pop().split("?")[0];
+  probRecord("crash", `${e.message}${file ? ` (${file}:${e.lineno || 0})` : ""}`);
+});
+addEventListener("unhandledrejection", (e) => {
+  const r = e.reason, text = r && r.message ? r.message : String(r);
+  const seen = PROB.recent.get("any|" + text);
+  if (seen && Date.now() - seen.at < 15000) return; // a failed request already noted by call()
+  probRecord("crash", (r && r.stack ? String(r.stack).split("\n").slice(0, 2).join(" ") : text));
+});
+
+function toast(msg, kind = "", code) {
   if (typeof TOUCH !== "undefined" && (TOUCH || DOCK)) return; // the touch screen and ring dock stay clean
   const t = el("div", { class: "toast " + kind }, msg);
   $("#toast").append(t);
+  // An error message carries its problem code, so it can be pointed at.
+  if (kind === "error") {
+    Promise.resolve(code ?? probRecord("ui", String(msg))).then((c) => { if (c) t.append(el("span", { class: "toast-code", "data-no-tr": "", title: "Problem code: Settings › Help › Recent problems" }, " · " + c)); });
+  }
   if (typeof uiSound === "function") {
     const m = String(msg);
     uiSound(kind === "error" ? "error" : /\bcopied\b/i.test(m) ? "copy" : /\b(report|post|message) sent\b|\bsent\b/i.test(m) ? "sent"
@@ -68,7 +134,10 @@ async function call(cmd, args) {
   try {
     return await api.invoke(cmd, args);
   } catch (e) {
-    toast(String(e), "error");
+    // Which request failed and why (never what was sent: that can hold names or tokens).
+    const code = PROB_QUIET.has(cmd) ? "" : probRecord("command", `${cmd}: ${e && e.message ? e.message : String(e)}`);
+    PROB.recent.set("any|" + String(e), { at: Date.now(), code });
+    toast(String(e), "error", code);
     throw e;
   }
 }
@@ -7205,6 +7274,7 @@ function playNotes(c, list, style, level) {
 const SET_ICONS = {
   streamer: '<circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>',
   setup: '<path d="M4 12l5 5L20 6"/>',
+  problems: '<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4.5M12 17.5v.01"/>',
   look: '<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 000 17z" fill="currentColor"/>',
   nav: '<rect x="3" y="3.5" width="18" height="17" rx="2"/><path d="M3 16h18M8.5 16v4.5M15.5 16v4.5"/><rect x="9.5" y="9" width="5" height="4" rx="1"/>',
   overlay: '<rect x="3" y="4" width="18" height="13" rx="2"/><rect x="12" y="6.5" width="7" height="3.5" rx="1"/><path d="M8 21h8M12 17v4"/>',
@@ -7495,6 +7565,7 @@ function settingsView(s) {
       sgroup("Pictures for offline use", [offlinePicturesRow()], "Saves every item and ship picture so they show without internet. Pictures from the Star Citizen Wiki; they belong to Cloud Imperium Games."),
       sgroup("Saved files", [srow("Wiki pictures and lists", picturesRow(), "Downloaded again when needed")]),
     ] },
+    { id: "problems", label: "Recent problems", status: () => (PROB.count ? [String(PROB.count), "warn"] : null), draw: () => [problemsSection()] },
     { id: "help", label: "Help & diagnostics", draw: () => [
       sgroup("Help", [srow("Tour of Bastion", el("button", { onclick: () => startTour() }, "Replay the tour"), "Two minutes: setup, then a look around")]),
       diagnosticsSection(s),
@@ -7520,7 +7591,7 @@ function settingsView(s) {
   // One scrolling page: every section in order, a live index on the left,
   // filters for "Changed from default" and "Needs you", and a filter box.
   const GROUPS = [["Look & feel", ["look", "nav", "sounds"]], ["In the game", ["overlay", "streamer", "afk", "mining", "window"]],
-    ["Data & accounts", ["data", "updates"]], ["Help", ["setup", "help", "advanced"]], ["Only you", ["admin"]]];
+    ["Data & accounts", ["data", "updates"]], ["Help", ["setup", "problems", "help", "advanced"]], ["Only you", ["admin"]]];
   const groupOf = {};
   for (const [g, ids] of GROUPS) for (const id of ids) groupOf[id] = g;
   const ORDER = GROUPS.flatMap(([, ids]) => ids).map((id) => CATS.find((c) => c.id === id)).filter(Boolean);

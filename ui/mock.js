@@ -121,6 +121,7 @@ const mockShare = { presence: true, fleet: true, stats: true };
   if (mq.has("ask")) mockLook.splash = mq.get("splash") || mockLook.splash;
   const iso = (msAgo) => new Date(now - msAgo).toISOString();
   const listeners = [];
+  const MOCK_PROBS = mq.has("problems") ? [{ code: "E7F3A", at: "2026-12-29 19:41:07", source: "command", place: "shop", text: "uex: UEX error: requests_limit_reached", count: 2 }] : [];
   const MP = (uuid, name, type, size, grade, maker, extra, buy) => ({ uuid, name, type, sub_type: "UNDEFINED", size, grade, class: "Military", maker, ...extra, buy: buy || [] });
   const gun = (uuid, name, size, maker, burst, sus, alpha, pw, buy) => MP(uuid, name, "WeaponGun", size, "A", maker, { weapon: { damage: { burst, sustained: sus, alpha_total: alpha, energy: burst } }, use: { power: pw, coolant: pw } }, buy);
   const MOCK_PARTS = {
@@ -763,6 +764,15 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       return v;
     },
     loadout_delete: ({ id }) => { try { localStorage.setItem("mock.loadouts", JSON.stringify(JSON.parse(localStorage.getItem("mock.loadouts") || "[]").filter((x) => x.id !== id))); } catch {} return null; },
+    // Recent problems (Settings › Help)
+    ui_problem: ({ source, place, text }) => {
+      const code = "E" + Math.floor(Math.random() * 65536).toString(16).toUpperCase().padStart(4, "0");
+      MOCK_PROBS.unshift({ code, at: new Date().toISOString().slice(0, 19).replace("T", " "), source, place, text, count: 1 });
+      MOCK_PROBS.length = Math.min(MOCK_PROBS.length, 30);
+      return code;
+    },
+    problems_list: () => MOCK_PROBS.slice(),
+    problems_clear: () => { MOCK_PROBS.length = 0; return null; },
     // Server history (Session page): a morning of server-hopping.
     shard_history: () => {
       const h = (m) => new Date(Date.now() - m * 60e3).toISOString();

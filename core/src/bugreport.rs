@@ -313,7 +313,7 @@ pub fn export(inputs: &Inputs, out: &Path) -> Result<PathBuf> {
          Game: {}\n\
          Windows/OS: {} {}\n\
          Names and numbers taken out: {}\n\n\
-         What happened:\n{}\n",
+         What happened:\n{}\n\n{}",
         chrono::Local::now().format("%Y-%m-%d %H:%M %z"),
         inputs.app_version,
         if inputs.game_version.is_empty() { "unknown" } else { &inputs.game_version },
@@ -321,6 +321,7 @@ pub fn export(inputs: &Inputs, out: &Path) -> Result<PathBuf> {
         std::env::consts::ARCH,
         c.replaced,
         if what.is_empty() { "(not filled in)" } else { &what },
+        a.clean(&crate::problems::summary()),
     );
     add("report.txt", info.as_bytes())?;
     add("settings.json", serde_json::to_string_pretty(&inputs.settings_json)?.as_bytes())?;

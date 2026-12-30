@@ -1,5 +1,6 @@
 {
   "0.4.4-beta.17": [
+    "Bastion keeps track of problems now. Every error message, failed request and page error is written to the log with a short code (like E7F3A) that also shows at the end of the error message. Settings › Help › Recent problems lists the last 30 with a button to send a bug report, and bug reports start with that list, names and tokens taken out",
     "Hotkeys for the overlay, ring dock, touch screen and streamer mode now work while Star Citizen is in front. The game switches off other programs' hotkeys, so Bastion now listens for its own key combinations while the game is in front, the way voice chat apps do push-to-talk. Keys are only compared with your hotkeys: never blocked, changed, kept or sent anywhere",
     "Loadouts, Cargo Grids and ship pictures find ships again: the Star Citizen Wiki stopped answering Bastion's ship search (\"404 Not Found\"), so Bastion now asks for the ship by name directly",
     "When a UEX price or item lookup fails, Bastion now notes what it asked for and what UEX answered, so a bug report shows why"

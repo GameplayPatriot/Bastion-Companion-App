@@ -317,6 +317,23 @@ fn loadout_delete(engine: Eng, id: String) -> Res<()> {
     engine.loadouts.delete(&id).map_err(err)
 }
 
+/// A problem a window ran into (an error message, a failed request, the page
+/// breaking): noted with a code shown on the message and in the log.
+#[tauri::command]
+fn ui_problem(source: String, place: String, text: String) -> String {
+    pi_core::problems::record(&source, &place, &text)
+}
+
+#[tauri::command]
+fn problems_list() -> Value {
+    serde_json::to_value(pi_core::problems::list()).unwrap_or_default()
+}
+
+#[tauri::command]
+fn problems_clear() {
+    pi_core::problems::clear();
+}
+
 #[tauri::command]
 fn shard_history(engine: Eng) -> Value {
     serde_json::to_value(engine.shard_history()).unwrap_or_default()
@@ -1512,6 +1529,9 @@ pub fn run() {
             refinery_jobs,
             timers_list,
             shard_history,
+            ui_problem,
+            problems_list,
+            problems_clear,
             loadout_ship,
             loadout_parts,
             loadout_part,
