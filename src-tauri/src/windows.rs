@@ -1017,8 +1017,9 @@ const MIN_SPLASH: std::time::Duration = std::time::Duration::from_millis(1500);
 /// Open the start-up window. `preview` opens it as a short preview from Settings.
 pub fn open_splash(app: &AppHandle, style: &str, preview: bool) -> tauri::Result<()> {
     if let Some(w) = app.get_webview_window("splash") {
-        let _ = w.close();
+        let _ = w.destroy();
     }
+    PREVIEWING.store(preview, std::sync::atomic::Ordering::Relaxed);
     let url = format!("splash.html?style={style}{}", if preview { "&preview=1" } else { "" });
     tauri::WebviewWindowBuilder::new(app, "splash", tauri::WebviewUrl::App(url.into()))
         .title(crate::APP_NAME)
@@ -1119,17 +1120,40 @@ fn finish_start_up(app: &AppHandle) {
             tokio_sleep(wait.as_millis() as u64).await;
         }
         show_main_now(&h);
-        if let Some(w) = h.get_webview_window("splash") {
-            let _ = w.close();
-        }
+        SPLASH_DONE.store(true, std::sync::atomic::Ordering::Relaxed);
+        close_splash(&h);
         touch_at_start(&h);
         dock_at_start(&h);
+        // On a slow start the screen's page may still be loading, and a close
+        // then can be lost: check a few times and close it again.
+        for _ in 0..10 {
+            tokio_sleep(1000).await;
+            match h.get_webview_window("splash") {
+                Some(_) if !PREVIEWING.load(std::sync::atomic::Ordering::Relaxed) => {
+                    pi_core::applog::info("The start-up screen was still open; closing it again");
+                    close_splash(&h);
+                }
+                _ => break,
+            }
+        }
     });
 }
 
-/// Close a preview of the start-up screen.
+/// The main window is open (the start-up screen should be gone).
+static SPLASH_DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The start-up screen showing is a preview from Settings.
+static PREVIEWING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn splash_done() -> bool {
+    SPLASH_DONE.load(std::sync::atomic::Ordering::Relaxed) && !PREVIEWING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Close the start-up screen (or a preview of it). Destroyed rather than
+/// asked to close, so nothing can keep it open.
 pub fn close_splash(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("splash") {
-        let _ = w.close();
+        PREVIEWING.store(false, std::sync::atomic::Ordering::Relaxed);
+        if w.destroy().is_err() {
+            let _ = w.close();
+        }
     }
 }

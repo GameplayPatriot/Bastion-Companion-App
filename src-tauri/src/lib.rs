@@ -531,7 +531,7 @@ fn get_raw_telemetry(engine: Eng) -> Value {
 }
 
 #[tauri::command]
-fn app_ready(app: tauri::AppHandle) {
+async fn app_ready(app: tauri::AppHandle) {
     windows::app_ready(&app);
 }
 
@@ -560,8 +560,9 @@ fn set_splash(engine: Eng, splash: String) -> Res<String> {
     engine.set_splash(&splash).map_err(err)
 }
 
+// Async: making a window from a plain (blocking) command deadlocks on Windows.
 #[tauri::command]
-fn preview_splash(app: tauri::AppHandle, style: String) -> Res<()> {
+async fn preview_splash(app: tauri::AppHandle, style: String) -> Res<()> {
     if style == "off" {
         return Ok(());
     }
@@ -569,8 +570,15 @@ fn preview_splash(app: tauri::AppHandle, style: String) -> Res<()> {
 }
 
 #[tauri::command]
-fn close_splash(app: tauri::AppHandle) {
+async fn close_splash(app: tauri::AppHandle) {
     windows::close_splash(&app);
+}
+
+/// The start-up screen asks this while it shows: true once the main window is
+/// open, so a start-up screen that wasn't closed closes itself.
+#[tauri::command]
+fn splash_done() -> bool {
+    windows::splash_done()
 }
 
 #[tauri::command]
@@ -1681,6 +1689,7 @@ pub fn run() {
             set_splash,
             preview_splash,
             close_splash,
+            splash_done,
             finish_welcome,
             app_ready,
             save_settings,

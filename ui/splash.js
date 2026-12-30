@@ -77,8 +77,12 @@
       });
     }).catch(() => {});
   };
+  // The main window is open but this screen is still up (a close that was
+  // lost on a slow start): close it ourselves.
+  const selfClose = () => invoke("close_splash").catch(() => {}).finally(() => setTimeout(() => window.close(), 300));
   const poll = async () => {
     try {
+      if (await invoke("splash_done").catch(() => false)) return selfClose();
       const s = await invoke("get_state");
       ask(s);
       if (s.theme) document.documentElement.dataset.theme = s.theme;
