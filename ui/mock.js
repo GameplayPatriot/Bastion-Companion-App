@@ -545,6 +545,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     set_splash: ({ splash }) => { mockLook.splash = splash; return splash; },
     preview_splash: ({ style }) => { window.open(`splash.html?style=${style}&preview=1`, "splash", "width=640,height=400"); },
     close_splash: () => { window.close(); },
+    splash_done: () => false,
     finish_welcome: () => { mockLook.welcome_done = true; },
     app_ready: () => {},
     set_admin_mode: ({ on }) => { if (!mockAdmin.allowed) throw "Admin mode is only for the org admin"; mockAdmin.on = on; },

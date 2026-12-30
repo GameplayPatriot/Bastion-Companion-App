@@ -1,4 +1,8 @@
 {
+  "0.4.4-beta.22": [
+    "Fixed: the start-up screen could stay up on a slow start. Bastion now checks it closed and closes it again, and the screen closes itself once Bastion is open",
+    "Fixed: Preview for start-up screens (Settings › Appearance) did nothing"
+  ],
   "0.4.4-beta.21": [
     "Dashboard: \"Your party\" shows who's in your in-game party, read from Game.log as people join and leave, with friends' and org-mates' status. Also a widget for Make your own",
     "Bug reports now also take out names in the game's \"has joined the party\" / \"has left the party\" lines",
