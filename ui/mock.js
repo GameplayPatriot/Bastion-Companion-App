@@ -121,6 +121,63 @@ const mockShare = { presence: true, fleet: true, stats: true };
   if (mq.has("ask")) mockLook.splash = mq.get("splash") || mockLook.splash;
   const iso = (msAgo) => new Date(now - msAgo).toISOString();
   const listeners = [];
+  const MP = (uuid, name, type, size, grade, maker, extra, buy) => ({ uuid, name, type, sub_type: "UNDEFINED", size, grade, class: "Military", maker, ...extra, buy: buy || [] });
+  const gun = (uuid, name, size, maker, burst, sus, alpha, pw, buy) => MP(uuid, name, "WeaponGun", size, "A", maker, { weapon: { damage: { burst, sustained: sus, alpha_total: alpha, energy: burst } }, use: { power: pw, coolant: pw } }, buy);
+  const MOCK_PARTS = {
+    WeaponGun: [
+      gun("g-panther", "CF-337 Panther Repeater", 3, "Klaus & Werner", 1470, 751, 118, 1, [["Centermass - Area18", 36308], ["Ship Weapons - Stanton Gateway (Nyx)", 42715]]),
+      gun("g-attrition", "Attrition-3 Repeater", 3, "Hurston Dynamics", 1352, 1010, 97, 1, [["Cousin Crow's - Orison", 39100]]),
+      gun("g-m5a", "M5A Cannon", 3, "Behring", 1180, 902, 590, 1, [["Dumper's Depot - Area18", 31120]]),
+      gun("g-mantis", "Mantis GT-220 Gatling", 3, "Gallenson Tactical", 1094, 1094, 41, 1, [["Dumper's Depot - Lorville", 28900]]),
+      gun("g-revenant", "Revenant Gatling", 4, "Apocalypse Arms", 1610, 1610, 58, 1, []),
+    ],
+    Missile: [
+      MP("m-ignite", "Ignite II", "Missile", 2, "A", "Thermyte Concern", { missile: { damage_total: 3528, signal_type: "Infrared" } }, [["Centermass - Area18", 1200]]),
+      MP("m-dominator", "Dominator II", "Missile", 2, "A", "Talon", { missile: { damage_total: 3528, signal_type: "Electromagnetic" } }, [["Centermass - Area18", 1350]]),
+      MP("m-arrester", "Arrester III", "Missile", 3, "A", "Behring", { missile: { damage_total: 6160, signal_type: "Cross section" } }, []),
+    ],
+    Shield: [
+      MP("s-allstop", "AllStop", "Shield", 1, "C", "Gorgon Defender", { shield: { max_health: 3707, regen_rate: 782.6, regen_time: 4.74 }, use: { power: 3, coolant: 3 } }, [["Centermass - Area18", 9800]]),
+      MP("s-fr66", "FR-66", "Shield", 1, "A", "Gorgon Defender", { shield: { max_health: 4460, regen_rate: 740, regen_time: 5.4 }, use: { power: 4, coolant: 4 } }, [["Platinum Bay - Port Tressler", 24500]]),
+      MP("s-palisade", "Palisade", "Shield", 1, "B", "Seal Corporation", { shield: { max_health: 4020, regen_rate: 905, regen_time: 4.1 }, use: { power: 3, coolant: 4 } }, [["Dumper's Depot - Area18", 15200]]),
+    ],
+    PowerPlant: [
+      MP("p-regulus", "Regulus", "PowerPlant", 1, "C", "Tyler Design", { power_plant: { power_segment_generation: 16 }, use: { power: 0, coolant: 4 } }, [["Centermass - Area18", 8800]]),
+      MP("p-jstwo", "JS-300", "PowerPlant", 1, "A", "Amon & Reese", { power_plant: { power_segment_generation: 19 }, use: { power: 0, coolant: 5 } }, [["Platinum Bay - Port Tressler", 21400]]),
+    ],
+    Cooler: [
+      MP("c-bracer", "Bracer", "Cooler", 1, "C", "J-Span", { cooler: { coolant_segment_generation: 34 }, use: { power: 2, coolant: 0 } }, [["Centermass - Area18", 6400]]),
+      MP("c-glacier", "Glacier", "Cooler", 1, "A", "Aegis Dynamics", { cooler: { coolant_segment_generation: 40 }, use: { power: 3, coolant: 0 } }, [["Platinum Bay - Port Tressler", 17800]]),
+    ],
+    QuantumDrive: [
+      MP("q-beacon", "Beacon", "QuantumDrive", 1, "C", "Wei-Tek", { quantum: { quantum_fuel_requirement: 0.01862, standard_jump: { drive_speed: 161410900, spool_up_time: 4.4 } }, use: { power: 3, coolant: 3 } }, [["Centermass - Area18", 9900]]),
+      MP("q-atlas", "Atlas", "QuantumDrive", 1, "A", "RSI", { quantum: { quantum_fuel_requirement: 0.0152, standard_jump: { drive_speed: 210000000, spool_up_time: 6.1 } }, use: { power: 4, coolant: 4 } }, [["Platinum Bay - Port Tressler", 28800]]),
+    ],
+    Radar: [MP("r-surveyor", "Surveyor", "Radar", 1, "C", "Chimera Communications", { use: { power: 1, coolant: 1 } }, [])],
+  };
+  const slot = (port_id, name, type, size, item, extra) => ({ port_id, name, type, sizes: { min: size, max: size }, editable: true, compatible_types: [{ type, sub_types: [] }], item, ...extra });
+  const part = (t, u) => MOCK_PARTS[t].find((p) => p.uuid === u);
+  function mockLoadoutShip(name) {
+    return {
+      name: name || "Gladius", maker: "Aegis Dynamics", health: 6110, armor: { health: 3036 },
+      speed: { scm: 226, max: 1193, boost_forward: 520 }, agility: { pitch: 68, yaw: 52, roll: 200 },
+      quantum: { quantum_fuel_capacity: 0.6, quantum_range: 32223415682 }, fetched_at: Date.now() / 1000,
+      ports: [
+        { port_id: "loadout.53", name: "Nose gimbal", type: "Turret", editable: false, ports: [slot("loadout.53.loadout.0", "Nose gun", "WeaponGun", 3, part("WeaponGun", "g-mantis"))] },
+        slot("loadout.54", "Left wing gun", "WeaponGun", 3, part("WeaponGun", "g-panther")),
+        slot("loadout.55", "Right wing gun", "WeaponGun", 3, part("WeaponGun", "g-panther")),
+        { port_id: "loadout.10", name: "Left missile rack", type: "MissileLauncher", editable: false, ports: [1, 2, 3].map((i) => slot(`loadout.10.loadout.${i}`, `Missile ${i}`, "Missile", 2, part("Missile", "m-ignite")))},
+        { port_id: "loadout.11", name: "Right missile rack", type: "MissileLauncher", editable: false, ports: [1, 2, 3].map((i) => slot(`loadout.11.loadout.${i}`, `Missile ${i}`, "Missile", 2, part("Missile", "m-ignite")))},
+        slot("loadout.38", "Shield generator", "Shield", 1, part("Shield", "s-allstop")),
+        slot("loadout.39", "Shield generator", "Shield", 1, part("Shield", "s-allstop")),
+        slot("loadout.36", "Power plant", "PowerPlant", 1, part("PowerPlant", "p-regulus")),
+        slot("loadout.33", "Cooler", "Cooler", 1, part("Cooler", "c-bracer")),
+        slot("loadout.34", "Cooler", "Cooler", 1, part("Cooler", "c-bracer")),
+        slot("loadout.40", "Quantum drive", "QuantumDrive", 1, part("QuantumDrive", "q-beacon")),
+        slot("loadout.42", "Radar", "Radar", 1, part("Radar", "r-surveyor"), { editable: false }),
+      ],
+    };
+  }
   function mockTimers() {
     try {
       const s = localStorage.getItem("mock.timers");
@@ -694,6 +751,18 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     },
     quit_for_update: () => null,
     finished_update: () => (window.MOCK_UPDATED ? { version: "0.1.27", freed: "1.2 GB", notes: ["New updater window", "Branded installer", "Start with Windows option in Settings"], earlier: [{ version: "0.1.26", notes: ["Older change one", "Older change two"] }] } : null),
+    // Loadouts (Database page): a sample Gladius and a few parts of each type.
+    loadout_ship: ({ name }) => mockLoadoutShip(name),
+    loadout_parts: ({ kind }) => MOCK_PARTS[kind] || [],
+    loadout_part: ({ uuid }) => Object.values(MOCK_PARTS).flat().find((p) => p.uuid === uuid) || null,
+    loadouts_saved: () => { try { return JSON.parse(localStorage.getItem("mock.loadouts") || "[]"); } catch { return []; } },
+    loadout_save: ({ loadout }) => {
+      const l = (() => { try { return JSON.parse(localStorage.getItem("mock.loadouts") || "[]"); } catch { return []; } })();
+      const v = { ...loadout, id: loadout.id || "lo" + Date.now(), name: loadout.name || "My loadout", updated_at: Date.now() / 1000 };
+      localStorage.setItem("mock.loadouts", JSON.stringify([v, ...l.filter((x) => x.id !== v.id)]));
+      return v;
+    },
+    loadout_delete: ({ id }) => { try { localStorage.setItem("mock.loadouts", JSON.stringify(JSON.parse(localStorage.getItem("mock.loadouts") || "[]").filter((x) => x.id !== id))); } catch {} return null; },
     // Server history (Session page): a morning of server-hopping.
     shard_history: () => {
       const h = (m) => new Date(Date.now() - m * 60e3).toISOString();

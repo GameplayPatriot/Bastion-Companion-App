@@ -21,6 +21,7 @@ pub mod images;
 pub mod keybinds;
 pub mod json;
 pub mod ledger;
+pub mod loadout;
 pub mod names;
 pub mod places;
 pub mod rs;

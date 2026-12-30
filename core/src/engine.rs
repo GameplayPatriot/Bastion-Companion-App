@@ -421,6 +421,7 @@ pub struct Engine {
     catalog: Mutex<CatalogState>,
     blueprints: crate::blueprints::Blueprints,
     cargo: crate::cargo::Cargo,
+    pub loadouts: crate::loadout::Loadouts,
     stash: Mutex<crate::stash::Stash>,
     /// Play time of the followed install (sessions, from logs and seen live).
     play: Mutex<crate::playtime::PlayLog>,
@@ -553,6 +554,7 @@ impl Engine {
             catalog: Mutex::new(CatalogState::default()),
             blueprints: crate::blueprints::Blueprints::with_player(store.clone(), acct0.clone()),
             cargo: crate::cargo::Cargo::new(store.clone()),
+            loadouts: crate::loadout::Loadouts::new(store.clone()),
             stash: Mutex::new(load_stash(&hist)),
             play: Mutex::new(hist.load(crate::playtime::FILE)),
             game_running: std::sync::atomic::AtomicBool::new(false),
