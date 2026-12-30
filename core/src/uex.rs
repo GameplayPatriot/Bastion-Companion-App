@@ -85,7 +85,15 @@ impl Uex {
             crate::applog::warn(&format!("UEX request failed ({resource}): {e}"));
             anyhow!("Can't reach UEX: {e}")
         })?;
-        let body: Value = resp.json().await.map_err(|e| anyhow!("Bad response from UEX: {e}"))?;
+        let http = resp.status();
+        // What was asked, for the log (never the token: that's a header, not part of the address).
+        let what = || format!("{resource}{}", if params.is_empty() { String::new() } else { format!(" {}", params.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&")) });
+        let text = resp.text().await.map_err(|e| { crate::applog::warn(&format!("UEX: no answer for {} ({http}): {e}", what())); anyhow!("Bad response from UEX: {e}") })?;
+        let body: Value = serde_json::from_str(&text).map_err(|e| {
+            let start: String = text.trim().chars().take(120).collect();
+            crate::applog::warn(&format!("UEX: answer for {} wasn't data ({http}): {start:?}", what()));
+            anyhow!("Bad response from UEX ({http}): {e}")
+        })?;
         match body.get("status").and_then(|s| s.as_str()) {
             Some("ok") => {
                 let mut data = body.get("data").cloned().unwrap_or(Value::Null);
@@ -98,10 +106,11 @@ impl Uex {
                 crate::applog::warn("UEX rate limit reached");
                 bail!("UEX rate limit reached — wait a minute")
             }
-            other => bail!(
-                "UEX error: {}",
-                body.get("message").and_then(|m| m.as_str()).or(other).unwrap_or("unknown")
-            ),
+            other => {
+                let msg = body.get("message").and_then(|m| m.as_str()).or(other).unwrap_or("unknown").to_string();
+                crate::applog::warn(&format!("UEX error for {} ({http}): {msg}", what()));
+                bail!("UEX error: {msg}")
+            }
         }
     }
 }

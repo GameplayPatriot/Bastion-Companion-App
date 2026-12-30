@@ -24,6 +24,7 @@ pub mod ledger;
 pub mod loadout;
 pub mod names;
 pub mod places;
+pub mod problems;
 pub mod rs;
 pub mod schema;
 pub mod settings;

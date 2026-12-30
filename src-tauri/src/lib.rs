@@ -14,6 +14,7 @@ mod windows;
 mod rsscan;
 mod media;
 mod streamer;
+mod gamekeys;
 
 type Eng<'a> = State<'a, Arc<Engine>>;
 type Res<T> = Result<T, String>;
@@ -314,6 +315,23 @@ fn loadout_save(engine: Eng, loadout: Value) -> Res<Value> {
 #[tauri::command]
 fn loadout_delete(engine: Eng, id: String) -> Res<()> {
     engine.loadouts.delete(&id).map_err(err)
+}
+
+/// A problem a window ran into (an error message, a failed request, the page
+/// breaking): noted with a code shown on the message and in the log.
+#[tauri::command]
+fn ui_problem(source: String, place: String, text: String) -> String {
+    pi_core::problems::record(&source, &place, &text)
+}
+
+#[tauri::command]
+fn problems_list() -> Value {
+    serde_json::to_value(pi_core::problems::list()).unwrap_or_default()
+}
+
+#[tauri::command]
+fn problems_clear() {
+    pi_core::problems::clear();
 }
 
 #[tauri::command]
@@ -1444,6 +1462,7 @@ pub fn run() {
                 engine.start_catalog();
                 engine.start_blueprints(false);
             });
+            gamekeys::start(app.handle());
             if let Err(e) = windows::register_hotkey(app.handle()) {
                 eprintln!("{e}");
             }
@@ -1510,6 +1529,9 @@ pub fn run() {
             refinery_jobs,
             timers_list,
             shard_history,
+            ui_problem,
+            problems_list,
+            problems_clear,
             loadout_ship,
             loadout_parts,
             loadout_part,

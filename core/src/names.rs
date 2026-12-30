@@ -707,6 +707,13 @@ impl Names {
             tries.push(rest.trim().to_string());
         }
         for n in tries {
+            // By name in the address first: the Wiki's name filter has started answering 404.
+            if let Some(d) = crate::loadout::vehicle_by_name(&self.http, &n).await {
+                let img = pick_image(&d);
+                if !img.is_empty() {
+                    return Ok(Some(img));
+                }
+            }
             let resp = self.http.get(WIKI_VEHICLES_URL).query(&[("filter[name]", n.as_str())]).send().await?;
             if resp.status() == reqwest::StatusCode::NOT_FOUND {
                 continue;

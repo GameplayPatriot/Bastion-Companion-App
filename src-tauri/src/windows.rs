@@ -693,35 +693,18 @@ pub fn apply_settings(app: &AppHandle) -> Result<(), String> {
 pub fn global_shortcut_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri_plugin_global_shortcut::Builder::new()
         .with_handler(|app, shortcut, event| {
+            // The same press can also come from the in-game listener
+            // (gamekeys.rs); fire() runs it once either way.
+            if event.state != ShortcutState::Pressed {
+                return;
+            }
             let st = engine(app).settings();
-            if same_key(&st.touch.hotkey, shortcut) {
-                if event.state == ShortcutState::Pressed {
-                    if let Err(e) = toggle_touch(app) {
-                        pi_core::applog::warn(&e);
-                    }
-                }
-                return;
-            }
-            if same_key(&st.dock.hotkey, shortcut) {
-                if event.state == ShortcutState::Pressed {
-                    if let Err(e) = toggle_dock(app) {
-                        pi_core::applog::warn(&e);
-                    }
-                }
-                return;
-            }
-            if same_key(&st.streamer.hotkey, shortcut) {
-                if event.state == ShortcutState::Pressed {
-                    crate::streamer::toggle(app, "hotkey");
-                }
-                return;
-            }
-            let is_overlay = same_key(&st.overlay.hotkey, shortcut);
-            if is_overlay {
-                if event.state == ShortcutState::Pressed {
-                    toggle_overlay_hidden(app);
-                }
-            }
+            let action = if same_key(&st.touch.hotkey, shortcut) { "touch" }
+                else if same_key(&st.dock.hotkey, shortcut) { "dock" }
+                else if same_key(&st.streamer.hotkey, shortcut) { "streamer" }
+                else if same_key(&st.overlay.hotkey, shortcut) { "overlay" }
+                else { return };
+            crate::gamekeys::fire(app, action);
         })
         .build()
 }

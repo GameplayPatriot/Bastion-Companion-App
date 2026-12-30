@@ -82,6 +82,10 @@ function applySettings() {
 // kind: which setting it follows (blueprint, wanted, set_done, money, …).
 // p: { icon, color, title, sub, tags, kicker, pic }
 // What the overlay shows (or skips) goes in Bastion's log, for bug reports.
+// The overlay breaking: noted in Recent problems (Settings › Help) with a code.
+const probNote = (text) => { if (!PREVIEW) api.invoke("ui_problem", { source: "crash", place: "overlay", text: String(text).slice(0, 400) }).catch(() => {}); };
+addEventListener("error", (e) => { if (e.message) probNote(`${e.message} (${String(e.filename || "").split("/").pop()}:${e.lineno || 0})`); });
+addEventListener("unhandledrejection", (e) => probNote(e.reason && e.reason.message ? e.reason.message : String(e.reason)));
 const note = (text) => { if (!PREVIEW) call("overlay_note", { text: String(text).slice(0, 200) }).catch(() => {}); };
 // While a game menu is open (newer telemetry), pop-ups wait and show after.
 let held = [];

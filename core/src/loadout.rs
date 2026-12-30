@@ -148,6 +148,20 @@ pub fn clean_saved(v: &Value) -> anyhow::Result<Value> {
     }))
 }
 
+/// A ship from the Wiki by name or slug, straight from "/vehicles/<name>".
+/// None when the Wiki doesn't know it by that name (or can't be reached).
+pub async fn vehicle_by_name(http: &reqwest::Client, name: &str) -> Option<Value> {
+    let mut url = reqwest::Url::parse(VEHICLES_URL).ok()?;
+    url.path_segments_mut().ok()?.push(name.trim());
+    let r = http.get(url).send().await.ok()?;
+    if !r.status().is_success() {
+        return None;
+    }
+    let v: Value = r.json().await.ok()?;
+    let d = v.get("data").cloned().unwrap_or(v);
+    d.get("name").is_some().then_some(d)
+}
+
 pub struct Loadouts {
     store: Store,
     http: reqwest::Client,
@@ -191,7 +205,20 @@ impl Loadouts {
     }
 
     async fn fetch_ship(&self, name: &str) -> anyhow::Result<Value> {
-        let v: Value = self.http.get(VEHICLES_URL).query(&[("filter[name]", name), ("page[size]", "10")]).send().await?.error_for_status()?.json().await?;
+        // The Wiki finds a ship by its name in the address ("/vehicles/Galaxy");
+        // its name filter on the list has started answering 404.
+        // Hangar names often start with the maker ("Drake Cutlass Black"); the Wiki names the ship without it.
+        let mut tries = vec![name.to_string()];
+        if let Some((_, rest)) = name.split_once(' ') {
+            tries.push(rest.trim().to_string());
+        }
+        for n in &tries {
+            if let Some(d) = vehicle_by_name(&self.http, n).await {
+                return Ok(trim_ship(&d));
+            }
+        }
+        let v: Value = self.http.get(VEHICLES_URL).query(&[("filter[name]", name), ("page[size]", "10")]).send().await?.error_for_status()
+            .map_err(|_| anyhow::anyhow!("The Star Citizen Wiki has no ship called {name}"))?.json().await?;
         let list = v.get("data").and_then(|d| d.as_array()).cloned().unwrap_or_default();
         let want = key(name);
         let hit = list.iter().find(|x| x.get("name").and_then(|n| n.as_str()).is_some_and(|n| key(n) == want))
