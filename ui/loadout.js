@@ -8,7 +8,17 @@ const LO = {
   parts: {}, partsLoading: {}, index: {},          // part lists by type, every part by uuid
   changes: {}, name: "", savedId: null, saved: null, dirty: false,
   compare: "", picker: null, pickQuery: "", vehicles: null,
+  pics: {},                                        // ship name -> picture (null = none)
 };
+// A ship's picture from the Star Citizen Wiki (saved on this PC after the first time).
+function loPic(name) {
+  if (!name) return null;
+  if (!(name in LO.pics)) {
+    LO.pics[name] = undefined;
+    pictureFor(call("ship_image", { name })).then((d) => { LO.pics[name] = d || null; loRedraw(); }).catch(() => { LO.pics[name] = null; });
+  }
+  return LO.pics[name] || null;
+}
 // Slot types the calculator lets you swap, and the groups they're shown in.
 const LO_SWAP = ["WeaponGun", "WeaponMining", "Missile", "Shield", "PowerPlant", "Cooler", "QuantumDrive", "Radar"];
 const LO_GROUPS = [
@@ -20,7 +30,7 @@ const LO_GROUPS = [
   ["quantum", "Quantum", ["QuantumDrive"]],
   ["other", "Other", ["Radar"]],
 ];
-const LO_CREDIT = "Ship slots and part stats: Star Citizen Wiki. Prices: UEX, through the Wiki.";
+const LO_CREDIT = "Ship pictures, slots and part stats: Star Citizen Wiki. Prices: UEX, through the Wiki.";
 const loNum = (x) => (typeof x === "number" && isFinite(x) ? x : null);
 
 // ---- Data -------------------------------------------------------------------
@@ -171,6 +181,8 @@ function loadoutsPage() {
     .sort((a, b) => Number(owned(b)) - Number(owned(a)) || a.name.localeCompare(b.name)).slice(0, 400);
   const savedFor = (name) => (LO.saved || []).filter((s) => s.ship === name).length;
   const list = el("div", { class: "fab-list" }, ships.map((v) => el("button", { class: "fab-row" + (v.name === LO.ship ? " sel" : "") + (owned(v) ? "" : " dim2"), onclick: () => loPick(v.name) },
+    // Pictures for your own ships and the one open (not all 300: each is a download).
+    owned(v) || v.name === LO.ship ? (() => { const d = loPic(v.name); return el("span", { class: "lo-thumb" }, d ? el("img", { src: d, alt: "", draggable: "false" }) : null); })() : el("span", { class: "lo-thumb none" }),
     el("span", { class: "grow fab-name" }, el("b", { "data-no-tr": "" }, v.name.toUpperCase()),
       el("small", {}, el("span", { "data-no-tr": "" }, v.company_name || ""), owned(v) ? [" · ", el("span", {}, "in your hangar")] : null)),
     savedFor(v.name) ? el("span", { class: "lo-count", title: "Saved loadouts" }, String(savedFor(v.name))) : null)));
@@ -207,8 +219,10 @@ function loMiddle() {
     Object.values(s?.items || {}).forEach((p) => { if (p?.uuid && !LO.index[p.uuid]) LO.index[p.uuid] = p; });
     render();
   };
+  const pic = loPic(LO.ship);
+  const title = el("div", { class: "lo-title" }, el("b", { "data-no-tr": "" }, ship.name || LO.ship), el("small", { class: "faint", "data-no-tr": "" }, ship.maker || ""));
   const top = el("div", { class: "lo-top" },
-    el("div", { class: "lo-title" }, el("b", { "data-no-tr": "" }, ship.name || LO.ship), el("small", { class: "faint", "data-no-tr": "" }, ship.maker || "")),
+    pic ? el("div", { class: "lo-hero" }, el("img", { src: pic, alt: ship.name || LO.ship, draggable: "false" }), title) : title,
     el("div", { class: "lo-row" },
       el("select", { "aria-label": "Loadout", onchange: (e) => pickSaved(e.target.value) },
         el("option", { value: "", selected: !LO.savedId }, "Stock loadout"),
@@ -272,7 +286,9 @@ function loPicker(ship) {
   return [
     el("div", { class: "fab-sec" }, el("span", { class: "ell" }, "// CHOOSE A PART"), el("button", { class: "link", onclick: () => { LO.picker = null; render(); } }, "← Back")),
     el("div", { class: "lo-top" },
-      el("div", { class: "lo-title" }, el("b", { "data-no-tr": "" }, port.name || "Slot"), el("small", { class: "faint" }, cur ? ["Now: ", el("span", { "data-no-tr": "" }, cur.name)] : "Empty")),
+      el("div", { class: "lo-pick-head" },
+        LO.pics[LO.ship] ? el("span", { class: "lo-thumb big" }, el("img", { src: LO.pics[LO.ship], alt: "", draggable: "false" })) : null,
+        el("div", { class: "lo-title" }, el("b", { "data-no-tr": "" }, port.name || "Slot"), el("small", { class: "faint" }, el("span", { "data-no-tr": "" }, ship.name || LO.ship), " · ", cur ? ["Now: ", el("span", { "data-no-tr": "" }, cur.name)] : "Empty"))),
       el("label", { class: "fab-search", style: "margin:8px 0 0" }, el("span", { class: "faint", "aria-hidden": "true" }, "⌕"),
         el("input", { placeholder: "Search parts", value: LO.pickQuery, "aria-label": "Search parts", oninput: (e) => { LO.pickQuery = e.target.value; const pos = e.target.selectionStart; render(); const i = document.querySelector(".lo-mid .fab-search input"); i?.focus(); i?.setSelectionRange(pos, pos); } }))),
     el("div", { class: "lo-slots" },

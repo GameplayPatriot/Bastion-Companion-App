@@ -1,6 +1,6 @@
 {
   "0.4.4-beta.16": [
-    "New page: Database › Loadouts, a ship loadout calculator. Pick a ship, swap its weapons, missiles, shields, power plant, coolers and quantum drive, and see burst and sustained DPS, alpha, missile damage, shield HP and regen, power and cooling use, quantum speed, spool and range, and what the new parts cost and where to buy them",
+    "New page: Database › Loadouts, a ship loadout calculator. Pick a ship (with its picture), swap its weapons, missiles, shields, power plant, coolers and quantum drive, and see burst and sustained DPS, alpha, missile damage, shield HP and regen, power and cooling use, quantum speed, spool and range, and what the new parts cost and where to buy them",
     "Save loadouts per ship, compare one with another or with the stock loadout, and share a loadout as a code friends can paste into Bastion. Slots and stats come from the Star Citizen Wiki and prices from UEX, so the numbers are estimates"
   ],
   "0.4.4-beta.15": [

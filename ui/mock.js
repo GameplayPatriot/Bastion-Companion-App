@@ -720,7 +720,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="360"><rect width="240" height="360" fill="#2a3b5c"/><text x="120" y="180" fill="#8ea0bf" font-family="sans-serif" font-size="16" text-anchor="middle">Wiki picture: ${label}</text></svg>`;
       return "data:image/svg+xml;base64," + btoa(svg);
     },
-    ship_image: ({ name }) => (/cutlass|carrack/i.test(name) ? "https://media.starcitizen.tools/demo/" + name.split(" ").pop().toLowerCase() + ".webp" : ""),
+    ship_image: ({ name }) => (/cutlass|carrack|gladius/i.test(name) ? "https://media.starcitizen.tools/demo/" + name.split(" ").pop().toLowerCase() + ".webp" : ""),
     pictures_size: () => 3_400_000,
     item_picture_upload: ({ uuid, data }) => { (window.MOCK_PICS = window.MOCK_PICS || {})[uuid] = data; return data; },
     item_picture_remove: ({ uuid }) => { if (window.MOCK_PICS) delete window.MOCK_PICS[uuid]; return null; },
