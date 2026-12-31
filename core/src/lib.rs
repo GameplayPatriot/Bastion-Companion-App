@@ -34,6 +34,7 @@ pub mod stash;
 pub mod store;
 pub mod telemetry;
 pub mod timers;
+pub mod counters;
 pub mod uex;
 pub mod updater;
 

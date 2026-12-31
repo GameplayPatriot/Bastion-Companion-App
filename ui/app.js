@@ -1258,6 +1258,13 @@ async function uexCached(resource, params) {
   return S.uex[key];
 }
 
+// The same, but a failure is no toast or problem (a lookup that may find nothing).
+async function uexQuiet(resource, params) {
+  const key = "q:" + resource + JSON.stringify(params || {});
+  if (!S.uex[key]) S.uex[key] = Promise.resolve(api.invoke("uex", { resource, params: params || null })).catch(() => null);
+  return S.uex[key];
+}
+
 function loading(node) {
   setKids(node, el("div", { class: "empty" }, "Loading…"));
 }
@@ -3710,8 +3717,16 @@ function dbPage() {
           el("div", { class: "db-details" }, inf.details.map((d) => [el("span", { class: "muted" }, d.k), el("span", {}, d.v)]))) : null,
         el("div", { class: "faint", style: "font-size:calc(11.5px * var(--ts, 1))" }, "Stats and picture: Star Citizen Wiki" + (inf.version ? " · " + inf.version : "")));
     });
-    uexCached("items_prices", { id_item: String(x.id) }).then((rows) => {
-      setKids(prices, dbPriceTable("Where to buy (cheapest first)", rows, "price_buy", true), dbPriceTable("Where to sell (best first)", rows, "price_sell", false));
+    // Items found by search come from the Wiki and have no UEX id: find it by
+    // the item's UUID first. Not on UEX: say so, not an error.
+    const uexId = x.id != null && !String(x.id).startsWith("u:") ? Promise.resolve(x.id)
+      : x.uuid ? uexQuiet("items", { uuid: x.uuid }).then((r) => (Array.isArray(r) ? r : r ? [r] : []).find((i) => i && i.id != null && i.uuid === x.uuid)?.id ?? null).catch(() => null)
+      : Promise.resolve(null);
+    uexId.then((id) => {
+      if (id == null) return setKids(prices, el("div", { class: "card empty" }, "UEX doesn't list prices for this item yet."));
+      return uexCached("items_prices", { id_item: String(id) }).then((rows) => {
+        setKids(prices, dbPriceTable("Where to buy (cheapest first)", rows, "price_buy", true), dbPriceTable("Where to sell (best first)", rows, "price_sell", false));
+      });
     }).catch((e) => setKids(prices, el("div", { class: "card empty" }, String(e))));
 
     return el("div", { class: "grid" },
@@ -7496,6 +7511,7 @@ const TOUR_NEW = [
   { v: "0.4.4-beta.17", page: "settings", target: ".set-cats, .set-nav", title: "Recent problems", text: "Errors now have a short code, and Settings › Help › Recent problems lists them, with a button to send a bug report." },
   { v: "0.4.4-beta.19", target: "#search-btn", title: "A new tour", text: "New players get a fresh tour of Bastion. Replay it any time from Settings › Help." },
   { v: "0.4.4", page: "lookup", target: ".lk-tiles", title: "Lookup", text: "Ships and Shop are now one Lookup page: pick a tile, or search everything under them. Every ship edition is here, and anything craftable links to its blueprint. Database › Lookup." },
+  { v: "0.4.5-beta.2", page: "tools", target: ".tools-counters", title: "Counters", text: "Tap + each time you finish a run of the same mission. Each counter shows when you did the last one and about how long one takes. Pilot › Timers & Calculator, and the Counters ring in the ring dock." },
 ];
 // "0.4.4-beta.13" → comparable numbers ([0,4,4,13]; a release sorts after its betas).
 function verKey(v) {
