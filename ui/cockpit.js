@@ -16,6 +16,8 @@
 // ---------------------------------------------------------------------------
 const CK_COLS = 16, CK_ROWS = 10;
 const CK_PAGES = [["ship", "SHIP"], ["qt", "QT"], ["fuel", "FUEL"], ["keys", "KEYS"], ["check", "CHECK"], ["jobs", "JOBS"], ["refine", "REFINE"], ["sess", "SESS"], ["where", "WHERE"], ["timers", "TIMERS"], ["scan", "SCAN"]];
+// How big the words on an MFD screen are (the screen's own text; the keys around it stay).
+const CK_TEXT = [[1, "Normal"], [1.2, "Large"], [1.4, "Larger"], [1.65, "Largest"]];
 const CK_STYLES = [["phos", "Phosphor"], ["amber", "Amber CRT"], ["glass", "Glass"], ["vector", "Vector"], ["day", "Daylight"], ["night", "Night red"]];
 const CK_TRANSITIONS = [["crt", "Power cycle"], ["slide", "Slide"], ["quick", "Quick fade"], ["off", "Off"]];
 const CK_QT_ANIMS = [["streaks", "Star streaks"], ["route", "Route map"], ["minimal", "Minimal"]];
@@ -78,6 +80,7 @@ function ckTileOk(t) {
     if (!m.pages.includes(m.page)) m.page = m.pages[0];
     if (!CK_STYLES.some((s) => s[0] === m.style)) m.style = "phos";
     if (!["arrows", "bezel"].includes(m.nav)) m.nav = "arrows";
+    if (!CK_TEXT.some((x) => x[0] === +m.text)) m.text = 1; else m.text = +m.text;
   }
   return true;
 }
@@ -371,7 +374,7 @@ function ckStill() {
 // Each tile is built once and painted in place; a tile is rebuilt only when
 // what it is changes (its kind, size, page, style…).
 function ckTileSig(t, extra) {
-  return JSON.stringify([t.kind, t.w, t.h, t.label, t.sub, t.action, t.hold, t.info, t.mfd && [t.mfd.page, t.mfd.style, t.mfd.nav, t.mfd.pages], t.kind === "mfd" && t.mfd.page === "qt" ? [ckFile().cockpit.qtAnim, ckStill()] : null, extra]);
+  return JSON.stringify([t.kind, t.w, t.h, t.label, t.sub, t.action, t.hold, t.info, t.mfd && [t.mfd.page, t.mfd.style, t.mfd.nav, t.mfd.pages, t.mfd.text], t.kind === "mfd" && t.mfd.page === "qt" ? [ckFile().cockpit.qtAnim, ckStill()] : null, extra]);
 }
 function ckBuildTile(t, opts) {
   const o = opts || {};
@@ -401,7 +404,7 @@ function ckBuildTile(t, opts) {
   const idx = Math.max(0, m.pages.indexOf(m.page));
   const goPage = (id) => (e) => { e.stopPropagation(); if (o.edit) return; m.page = id; ckSave(); CKV.repaint(true); };
   const step = (d) => goPage(m.pages[(idx + d + m.pages.length) % m.pages.length]);
-  const scr = el("div", { class: "ckm-scr" }, page.el);
+  const scr = el("div", { class: "ckm-scr", style: `--m-ts:${m.text || 1}` }, page.el);
   let body;
   if (m.nav === "bezel") {
     const half = Math.ceil(pages.length / 2);
@@ -622,6 +625,7 @@ function ckDrawer(L) {
       t.kind === "info" ? row("Shows", "", CK_INFOS.map((id) => opt(ckInfoName(id), t.info === id, () => { t.info = id; })), 4) : null,
       t.kind === "mfd" ? [
         row("Look", "", CK_STYLES.map(([v, n]) => opt(n, t.mfd.style === v, () => { t.mfd.style = v; })), 3),
+        row("Text size", "The words on the screen", CK_TEXT.map(([v, n]) => opt(n, (t.mfd.text || 1) === v, () => { t.mfd.text = v; })), 4),
         row("Change pages with", "", [opt("Corner arrows", t.mfd.nav === "arrows", () => { t.mfd.nav = "arrows"; }), opt("Buttons top and bottom", t.mfd.nav === "bezel", () => { t.mfd.nav = "bezel"; })]),
         row("Page", "", CK_PAGES.filter((p) => t.mfd.pages.includes(p[0])).map(([v, n]) => opt(n, t.mfd.page === v, () => { t.mfd.page = v; })), 5),
       ] : null,
@@ -781,6 +785,7 @@ function ckEditorPage() {
       t.kind === "info" ? el("label", { class: "cke-f" }, "Shows", el("select", { onchange: (e) => ckeChange(() => { t.info = e.target.value; }) }, CK_INFOS.map((id) => el("option", { value: id, selected: id === t.info || null }, ckInfoName(id))))) : null,
       t.kind === "mfd" ? [
         el("label", { class: "cke-f" }, "Look", el("select", { onchange: (e) => ckeChange(() => { t.mfd.style = e.target.value; }) }, CK_STYLES.map(([v, n]) => el("option", { value: v, selected: v === t.mfd.style || null }, n)))),
+        el("label", { class: "cke-f" }, "Text size", el("select", { onchange: (e) => ckeChange(() => { t.mfd.text = +e.target.value; }) }, CK_TEXT.map(([v, n]) => el("option", { value: String(v), selected: v === (t.mfd.text || 1) || null }, n)))),
         el("label", { class: "cke-f" }, "Change pages with", el("select", { onchange: (e) => ckeChange(() => { t.mfd.nav = e.target.value; }) }, [["arrows", "Corner arrows"], ["bezel", "Buttons top and bottom"]].map(([v, n]) => el("option", { value: v, selected: v === t.mfd.nav || null }, n)))),
         el("div", { class: "cke-f" }, "Pages it cycles through", el("div", { class: "cke-pages" }, CK_PAGES.map(([v, n]) => el("button", { class: "small" + (t.mfd.pages.includes(v) ? " on" : ""), onclick: () => ckeChange(() => {
           const on = t.mfd.pages.includes(v);

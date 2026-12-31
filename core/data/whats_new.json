@@ -1,4 +1,7 @@
 {
+  "0.4.5-beta.3": [
+    "MFD screens on the touch screen have a Text size: Normal, Large, Larger or Largest. Tap an MFD while editing to set it; the page keys around the screen stay the same size"
+  ],
   "0.4.5-beta.2": [
     "Counters: count runs of the same mission (or anything else) with + and −, with an optional goal. Each one shows when you did the last and about how long one takes. On the Timers & Calculator page and in a new Counters ring in the ring dock",
     "Fixed Lookup asking UEX for prices of items it found on the Wiki, which showed \"UEX error\" with no reason. It now finds the item on UEX first, or says UEX has no prices for it yet"
