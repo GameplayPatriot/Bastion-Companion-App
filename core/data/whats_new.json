@@ -1,4 +1,8 @@
 {
+  "0.4.5-beta.1": [
+    "Fixed Bastion freezing for good after opening the ring dock, touch screen or overlay with a hotkey or from the tray icon",
+    "If Bastion's windows ever stop answering, it now writes down what it was doing. The next start lists it under Recent problems, so a bug report shows what happened"
+  ],
   "0.4.4": [
     "Lookup: Ships and Shop are now one page in Database. Seven tiles (Ships, Ship parts, Weapons, Armor, Clothing, Gear, Misc) pick where to look, and the search bar under them searches everything at once",
     "Every ship edition is in Lookup: Special editions lists Teach's Specials, Executive, Best in Show and Wikelo versions, and each ship shows its other editions",
