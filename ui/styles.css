@@ -2444,7 +2444,7 @@ body.touch #main.touch-main > .ck { max-width: none; margin: 0; }
 .ck-chip { height: 34px; min-width: 44px; padding: 0 12px; border-radius: 99px; border: 1px solid #2a3b58; background: #101a2b; color: #cdd6e4; font: 600 calc(12.5px * var(--ts, 1)) var(--font); letter-spacing: 0; cursor: pointer; white-space: nowrap; }
 .ck-chip.on { border-color: var(--accent-main); background: color-mix(in srgb, var(--accent-main) 22%, #101a2b); color: #fff; }
 .ck-stage { position: relative; flex: 1; min-height: 0; }
-.ck-grid, .cke-grid { container-type: size; display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); grid-template-rows: repeat(10, minmax(0, 1fr)); gap: 6px; box-sizing: border-box; }
+.ck-grid, .cke-grid { container-type: size; display: grid; grid-template-columns: repeat(var(--ck-cols, 16), minmax(0, 1fr)); grid-template-rows: repeat(10, minmax(0, 1fr)); gap: 6px; box-sizing: border-box; }
 .ck-grid { position: absolute; inset: 0; padding: 6px; transform-origin: 50% 50%; }
 .ck-cell { border: 1px dashed #17301f; border-radius: 4px; cursor: pointer; z-index: 0; }
 .ck-cell:hover { background: #0b1d14; }

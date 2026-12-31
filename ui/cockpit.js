@@ -14,7 +14,50 @@
 // comes back when Bastion starts. Loaded before app.js in touch.html and
 // index.html; uses app.js helpers (el, S, call, api, render…) when drawing.
 // ---------------------------------------------------------------------------
-const CK_COLS = 16, CK_ROWS = 10;
+// The grid is always 10 squares high; how many wide follows the touch
+// screen's shape, so squares stay square (16 on a 16:10 screen, 36 on a
+// 2560×720 bar). Layouts remember how many columns they were made for.
+let CK_COLS = 16;
+const CK_ROWS = 10, CK_BASE_COLS = 16;
+function ckColsFor(w, h) {
+  const a = w > 0 && h > 0 ? w / h : 1.6;
+  return Math.max(8, Math.min(40, Math.round(CK_ROWS * a)));
+}
+// The touch screen's size: as the touch window measured it, else the display
+// picked in Settings, else 16:10.
+function ckScreen(c) {
+  if (c.screen && c.screen.w > 0 && c.screen.h > 0) return c.screen;
+  const ms = (typeof S !== "undefined" && S.settings?.touch?.monitor_size) || (typeof TV !== "undefined" && TV.cfg?.monitor_size) || "";
+  const m = /^(\d+)x(\d+)$/.exec(ms);
+  return m ? { w: +m[1], h: +m[2] } : null;
+}
+// Move tiles laid out for one width onto another: each keeps its height and
+// its place across the screen (by its middle); one that would
+// overlap goes to the nearest free spot, smaller if it has to.
+function ckScaleTiles(tiles, from, to) {
+  if (from === to) return tiles;
+  const was = CK_COLS;
+  CK_COLS = to;
+  const out = [];
+  for (const t of tiles.slice().sort((a, b) => a.y - b.y || a.x - b.x)) {
+    // A bit wider on a wider screen (and narrower on a narrower one), so the
+    // layout still fills it without stretching anything.
+    t.w = Math.max(1, Math.min(to, Math.round(t.w * Math.sqrt(to / from))));
+    const want = Math.max(0, Math.min(to - t.w, Math.round(((t.x + t.w / 2) * to) / from - t.w / 2)));
+    let at = null;
+    for (let d = 0; d <= to && !at; d++) for (const x of [want - d, want + d]) if (!at && ckFits(out, null, x, t.y, t.w, t.h)) at = [x, t.y];
+    for (let shrink = 0; !at && shrink < 3; shrink++) {
+      if (shrink) { t.w = Math.max(1, t.w - 1); t.h = Math.max(1, t.h - 1); }
+      at = ckFree(out, t.w, t.h);
+    }
+    if (!at) continue; // no room left at all (a much narrower screen)
+    t.x = at[0]; t.y = at[1];
+    out.push(t);
+  }
+  CK_COLS = was;
+  return out;
+}
+const ckMake = (make) => ckScaleTiles(make(), CK_BASE_COLS, CK_COLS);
 const CK_PAGES = [["ship", "SHIP"], ["qt", "QT"], ["fuel", "FUEL"], ["keys", "KEYS"], ["check", "CHECK"], ["jobs", "JOBS"], ["refine", "REFINE"], ["sess", "SESS"], ["where", "WHERE"], ["timers", "TIMERS"], ["scan", "SCAN"]];
 // How big the words on an MFD screen are (the screen's own text; the keys around it stay).
 const CK_TEXT = [[1, "Normal"], [1.2, "Large"], [1.4, "Larger"], [1.65, "Largest"]];
@@ -58,9 +101,19 @@ function ckFile() {
   if (!CK_TRANSITIONS.some((t) => t[0] === c.transition)) c.transition = "crt";
   if (!CK_QT_ANIMS.some((t) => t[0] === c.qtAnim)) c.qtAnim = "streaks";
   c.layouts = c.layouts && typeof c.layouts === "object" ? c.layouts : {};
-  if (!c.layouts.ship) c.layouts.ship = { name: "Cockpit · any ship", tiles: CK_TEMPLATES.pilot[1]() };
-  if (!c.layouts.foot) c.layouts.foot = { name: "On foot", tiles: CK_TEMPLATES.foot[1]() };
+  // Tidy at the width they were made for, then fit them to this screen.
+  c.cols = Math.max(8, Math.min(40, Math.round(+c.cols || CK_BASE_COLS)));
+  CK_COLS = c.cols;
   for (const L of Object.values(c.layouts)) { if (!Array.isArray(L.tiles)) L.tiles = []; L.tiles = L.tiles.filter(ckTileOk); }
+  const scr = ckScreen(c), want = scr ? ckColsFor(scr.w, scr.h) : c.cols;
+  if (want !== c.cols) {
+    for (const L of Object.values(c.layouts)) L.tiles = ckScaleTiles(L.tiles, c.cols, want);
+    c.cols = want;
+    CK.refit = true; // saved by whoever loaded it
+  }
+  CK_COLS = c.cols;
+  if (!c.layouts.ship) c.layouts.ship = { name: "Cockpit · any ship", tiles: ckMake(CK_TEMPLATES.pilot[1]) };
+  if (!c.layouts.foot) c.layouts.foot = { name: "On foot", tiles: ckMake(CK_TEMPLATES.foot[1]) };
   if (!c.layouts[c.current]) c.current = "ship";
   return d;
 }
@@ -85,6 +138,23 @@ function ckTileOk(t) {
   return true;
 }
 
+// The touch window tells the layouts how big its screen is (so the editor in
+// Bastion matches it), and fits them to it. Only full-screen sizes count.
+function ckMeasure() {
+  if (typeof TOUCH === "undefined" || !TOUCH || !CK.loaded) return;
+  const w = innerWidth, h = innerHeight;
+  if (w < 300 || h < 200 || (screen.width && Math.abs(w - screen.width) > 40)) return;
+  const c = ckFile().cockpit, old = c.screen;
+  if (old && Math.abs(old.w / old.h - w / h) < 0.02) return;
+  c.screen = { w, h };
+  ckFile();
+  CK.refit = false;
+  ckSave();
+}
+
+// Pieces joined with " · ", each translated on its own.
+const tmJoinSafe = (...parts) => parts.filter(Boolean).flatMap((p, i) => (i ? [" · ", el("span", {}, p)] : [el("span", {}, p)]));
+
 // Load once per window; the touch screen's dashboard layout moves in from the
 // window's own storage the first time.
 function ckLoad() {
@@ -96,6 +166,8 @@ function ckLoad() {
     }
     ckFile();
     CK.loaded = true;
+    ckMeasure();
+    if (CK.refit) { CK.refit = false; ckSave(); }
     if (typeof TV !== "undefined" && CK.data.dash) TV.store = null; // touch.js picks it up from here now
     render();
   }).catch(() => { CK.data = CK.data || {}; ckFile(); CK.loaded = true; render(); });
@@ -522,7 +594,8 @@ function ckView() {
   ckFollowSeat();
   ckPaintBar();
   const size = `${innerWidth}x${innerHeight}`;
-  if (size !== CKV.size) { CKV.size = size; CKV.dirty = true; }
+  if (size !== CKV.size) { CKV.size = size; CKV.dirty = true; ckMeasure(); }
+  CKV.grid.style.setProperty("--ck-cols", CK_COLS);
   CKV.root.className = `ck ckx-${CKV.style || "off"} ckp-${CKV.phase}` + (CKV.edit ? " editing" : "") + (ckStill() ? " still" : "");
   if (CKV.edit || CKV.picker) { ckEditView(); return CKV.root; }
   setKids(CKV.root.querySelector(".ck-drawer-slot"));
@@ -608,7 +681,7 @@ function ckDrawer(L) {
       row("Switch with your seat", "The cockpit layout when you sit down, on foot when you get up. Only Bastion's screen changes", [opt("Off", !c.auto, () => { c.auto = false; }), opt("On", c.auto, () => { c.auto = true; })]),
       row("Seat transition", "What plays when it switches", CK_TRANSITIONS.map(([v, n]) => opt(n, c.transition === v, () => { c.transition = v; })), 2),
       row("Quantum travel animation", "On MFDs showing the QT page", CK_QT_ANIMS.map(([v, n]) => opt(n, c.qtAnim === v, () => { c.qtAnim = v; CKV.dirty = true; })), 3),
-      row("Start from a template", `Replaces ${ckLayoutName(ckCurrentKey(), L)}`, Object.entries(CK_TEMPLATES).map(([k, [n, make]]) => opt(n, false, () => { L.tiles = make(); CKV.sel = null; })), 2),
+      row("Start from a template", `Replaces ${ckLayoutName(ckCurrentKey(), L)}`, Object.entries(CK_TEMPLATES).map(([k, [n, make]]) => opt(n, false, () => { L.tiles = ckMake(make); CKV.sel = null; })), 2),
       ckCurrentKey().startsWith("ship:") ? row("This ship's layout", "", [opt(`Delete ${L.name}`, false, () => { delete c.layouts[ckCurrentKey()]; c.current = "ship"; CKV.sel = null; })], 1) : null,
       row("Bigger changes", "The full editor on your PC: mouse, keyboard and labels", [el("button", { class: "tvb tvo", onclick: () => { api.invoke("show_main").catch(() => {}); api.emit?.("touch-go", "touchedit"); } }, "Open full editor on PC")], 1),
     ];
@@ -714,7 +787,7 @@ function ckEditorPage() {
     el("option", { value: "" }, "Copy from…"), keys.filter((k) => k !== CKE.key).map((k) => el("option", { value: k }, ckLayoutName(k, c.layouts[k]))));
   const toolbar = el("div", { class: "cke-bar" }, layoutSel, addShip, copyFrom,
     el("span", { class: "cke-sep" }),
-    el("span", { class: "faint" }, "Start from:"), Object.entries(CK_TEMPLATES).map(([k, [n, make]]) => el("button", { onclick: () => ckeChange((L) => { L.tiles = make(); CKE.sel = null; }) }, n)),
+    el("span", { class: "faint" }, "Start from:"), Object.entries(CK_TEMPLATES).map(([k, [n, make]]) => el("button", { onclick: () => ckeChange((L) => { L.tiles = ckMake(make); CKE.sel = null; }) }, n)),
     el("span", { class: "grow" }),
     el("button", { onclick: ckeUndo, disabled: !CKE.undo.length || null }, "↶ Undo"),
     el("button", { onclick: () => ckeChange(ckTidy) }, "Tidy up"),
@@ -741,7 +814,8 @@ function ckEditorPage() {
     [...groups.entries()].map(([g, list]) => [el("div", { class: "cke-g2" }, g), list.slice(0, 80).map((a) => el("button", { class: "cke-li", title: a.name, onclick: () => add({ ...ckKey(ckActionLabel(a.name), a.holdable ? "HOLD" : "", 0, 0, 2, 2), action: a.name }) }, el("i", { class: "act" }), ckActionLabel(a.name), el("small", {}, a.holdable ? "hold" : "")))]));
 
   // The grid
-  const grid = el("div", { class: "cke-grid", tabindex: "0", "aria-label": "Layout grid. Arrow keys move the selected tile, Shift and arrows resize it, Delete removes it" });
+  const scr = ckScreen(c);
+  const grid = el("div", { class: "cke-grid", style: `--ck-cols:${CK_COLS};aspect-ratio:${scr ? `${scr.w} / ${scr.h}` : "16 / 10"}`, tabindex: "0", "aria-label": "Layout grid. Arrow keys move the selected tile, Shift and arrows resize it, Delete removes it" });
   const cells = [];
   for (let y = 0; y < CK_ROWS; y++) for (let x = 0; x < CK_COLS; x++) cells.push(el("div", { class: "ck-cell", style: `grid-column:${x + 1};grid-row:${y + 1}`, onclick: () => { if (t) ckeChange((L) => ckPlace(L.tiles, t, Math.min(x, CK_COLS - t.w), Math.min(y, CK_ROWS - t.h))); } }));
   const tiles = L.tiles.map((tile) => {
@@ -763,6 +837,7 @@ function ckEditorPage() {
   });
   const stage = el("div", { class: "cke-stage" },
     el("div", { class: "cke-frame" }, grid),
+    el("div", { class: "cke-keys faint" }, scr ? tmJoinSafe("Shaped like your touch screen", `${scr.w}×${scr.h}`, `${CK_COLS} squares wide`) : "Shaped like a 16:10 screen until the touch screen has been opened once"),
     el("div", { class: "cke-keys faint" }, "Drag to move · click a tile then a square · ", el("kbd", {}, "←↑→↓"), " nudge · ", el("kbd", {}, "Shift"), "+arrows resize · ", el("kbd", {}, "Del"), " remove · ", el("kbd", {}, "Ctrl Z"), " undo"));
 
   // Selected tile
