@@ -2450,7 +2450,7 @@ body.touch #main.touch-main > .ck { max-width: none; margin: 0; }
 .ck-cell:hover { background: #0b1d14; }
 
 /* Tiles */
-.ckt { position: relative; z-index: 1; min-width: 0; min-height: 0; box-sizing: border-box; overflow: hidden; border-radius: 10px; font-size: clamp(8px, min(2.15cqh, 1.25cqw), 22px); }
+.ckt { position: relative; z-index: 1; min-width: 0; min-height: 0; box-sizing: border-box; overflow: hidden; border-radius: 10px; font-size: calc(clamp(8px, min(2.15cqh, 1.25cqw), 22px) * var(--t-ts, 1)); }
 .ckt.ed { cursor: grab; touch-action: none; }
 .ckt.sel { outline: 3px solid var(--accent-main); outline-offset: -1px; }
 .ckt-act { border: 1px solid #1f4a33; background: linear-gradient(#0a1a12, #06100b); color: #5ef08a; font-family: var(--mono); font-weight: 700; letter-spacing: .06em; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3em; text-align: center; padding: .3em; cursor: pointer; text-shadow: 0 0 6px #5ef08a44; transition: background .12s, box-shadow .12s; }
@@ -2481,17 +2481,19 @@ body.touch #main.touch-main > .ck { max-width: none; margin: 0; }
 .ckm-s-vector { --m-bz: #0d151c; --m-key: #16222c; --m-kfg: #6fa3bb; --m-bg: #02090f; --m-fg: #7fe7ff; --m-dim: #3f8aa3; --m-acc: #7fe7ff; --m-track: #0d2a36; --m-good: #7fe7ff; --m-warn: #d6f6ff; --m-bad: #ff7a8a; --m-glow: 0 0 8px #7fe7ff88; --m-rad: 4px; --m-text: #c9f4ff; }
 .ckm-s-day { --m-bz: #c5ccd4; --m-key: #dde3e9; --m-kfg: #4a5562; --m-bg: #eef2f5; --m-fg: #0f1d29; --m-dim: #4f5d6b; --m-acc: #0a63a8; --m-track: #d3dbe3; --m-good: #1f7a3f; --m-warn: #8a5000; --m-bad: #c0182b; --m-font: var(--font); --m-glow: none; --m-text: #0f1d29; }
 .ckm-s-night { --m-bz: #120b0b; --m-key: #1d1212; --m-kfg: #b65a50; --m-bg: #040000; --m-fg: #e0453a; --m-dim: #b8473d; --m-acc: #ff5a4c; --m-track: #260807; --m-good: #e0453a; --m-warn: #ff8a6c; --m-bad: #ffaa9a; --m-glow: none; --m-text: #f0a097; }
-.ckm-scr { position: relative; flex: 1; min-height: 0; font-size: calc(1em * var(--m-ts, 1)); border-radius: var(--m-rad); background: var(--m-bg); color: var(--m-fg); font-family: var(--m-font); text-shadow: var(--m-glow); overflow: hidden; }
+.ckm-scr { position: relative; flex: 1; min-height: 0; --m-k: calc(var(--m-base, 1) * var(--m-ts, 1)); font-size: calc(1em * var(--m-k)); border-radius: var(--m-rad); background: var(--m-bg); color: var(--m-fg); font-family: var(--m-font); text-shadow: var(--m-glow); overflow: hidden; }
 .ckm-s-phos .ckm-scr::after, .ckm-s-amber .ckm-scr::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, #0000 0 2px, #00000030 2px 3px); }
 .ckm-s-vector .ckm-scr { background-image: linear-gradient(#0b1f2a 1px, transparent 1px), linear-gradient(90deg, #0b1f2a 1px, transparent 1px); background-size: 2em 2em; }
-.ckm-nav-arrows .ckm-scr { --m-cut: calc(3.2em / var(--m-ts, 1)); clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--m-cut)), calc(100% - var(--m-cut)) 100%, var(--m-cut) 100%, 0 calc(100% - var(--m-cut))); }
+.ckm-nav-arrows .ckm-scr { --m-cut: calc(3.2em / var(--m-base, 1) / var(--m-ts, 1)); clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--m-cut)), calc(100% - var(--m-cut)) 100%, var(--m-cut) 100%, 0 calc(100% - var(--m-cut))); }
 .ckm-page { position: absolute; inset: 0; padding: .8em 1em; display: flex; flex-direction: column; gap: .45em; box-sizing: border-box; }
-.ckm-nav-arrows .ckm-page { padding-bottom: calc(3.8em / var(--m-ts, 1)); }
+.ckm-nav-arrows .ckm-page { padding-bottom: calc(2.5em / var(--m-base, 1) / var(--m-ts, 1)); }
 .ckm-hd { display: flex; gap: .6em; font-size: .68em; font-weight: 700; letter-spacing: .16em; color: var(--m-dim); white-space: nowrap; }
 .ckm-hd span:first-child { overflow: hidden; text-overflow: ellipsis; }
 .ckm-hd span:last-child { margin-left: auto; color: var(--m-fg); }
-.ckm-body { display: flex; flex-direction: column; gap: .45em; min-height: 0; flex: 1; }
-.ckm-big { font-size: 2.4em; font-weight: 700; line-height: 1; color: var(--m-acc); white-space: nowrap; }
+.ckm-body { display: flex; flex-direction: column; gap: .45em; min-height: 0; flex: 1; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-y; }
+.ckm-body::-webkit-scrollbar { display: none; }
+.ckm-body > * { flex-shrink: 0; }
+.ckm-big { font-size: calc(2.4em * pow(var(--m-k, 1), -0.5)); font-weight: 700; line-height: 1; color: var(--m-acc); white-space: nowrap; }
 .ckm-title { font-size: 1.2em; font-weight: 700; line-height: 1.15; }
 .ckm-sub { font-size: .72em; letter-spacing: .1em; color: var(--m-dim); }
 .ckm-note { font-size: .78em; line-height: 1.4; color: var(--m-dim); }
@@ -2499,13 +2501,15 @@ body.touch #main.touch-main > .ck { max-width: none; margin: 0; }
 .ckm-r > span:first-child { overflow: hidden; text-overflow: ellipsis; }
 .ckm-r > span:last-child { margin-left: auto; color: var(--m-fg); }
 .ckm-r.amb > span:last-child, .ckm-r .amb { color: var(--m-warn); } .ckm-r.red > span:last-child { color: var(--m-bad); } .ckm-r.cy > span:last-child { color: var(--m-acc); }
-.ckm-bar { height: .45em; background: var(--m-track); border-radius: 1px; overflow: hidden; margin-top: -.15em; }
+.ckm-bar { flex: none; height: .45em; background: var(--m-track); border-radius: 1px; overflow: hidden; margin-top: -.15em; }
 .ckm-bar i { display: block; height: 100%; background: var(--m-good); }
-.ckm-faces { display: flex; gap: .7em; font-size: 2em; font-weight: 700; line-height: 1; }
+.ckm-faces { display: flex; flex-wrap: wrap; row-gap: .2em; gap: .7em; font-size: calc(2em * pow(var(--m-k, 1), -0.5)); font-weight: 700; line-height: 1; }
 .ckm-faces b { color: var(--m-good); } .ckm-faces b.amb { color: var(--m-warn); } .ckm-faces b.red { color: var(--m-bad); }
 .ckm-ft { margin-top: auto; display: flex; align-items: baseline; gap: .6em; font-size: .72em; font-weight: 700; letter-spacing: .12em; color: var(--m-dim); }
 .ckm-ft b { margin-left: auto; font-size: 1.8em; letter-spacing: 0; color: var(--m-fg); }
 .ckm-ft .amb { color: var(--m-warn); }
+/* Corner arrows: the bottom row keeps clear of them (the corners are ~4.1 tile-ems wide). */
+.ckm-nav-arrows .ckm-ft { padding-inline: calc(4.4em / .72 / var(--m-k, 1)); }
 .ckm-dials { display: flex; justify-content: space-around; align-items: center; flex: 1; }
 .ckm-dial { position: relative; display: flex; flex-direction: column; align-items: center; width: 42%; }
 .ckm-dial svg { width: 100%; height: auto; }
@@ -2543,7 +2547,7 @@ body.touch #main.touch-main > .ck { max-width: none; margin: 0; }
 .ckq-pct { position: absolute; right: .3em; bottom: .1em; text-align: right; }
 .ckq-pct b { display: block; font-size: 2.2em; line-height: 1; color: var(--m-good); }
 .ckq-pct span { font-size: .65em; letter-spacing: .16em; color: var(--m-dim); }
-.ckq-route .ckm-qtbig { font-size: 2.6em; }
+.ckq-route .ckm-qtbig { font-size: calc(2.6em * pow(var(--m-k, 1), -0.5)); }
 .ckq-stage.minimal { display: flex; align-items: center; }
 .ckq-mbar { position: relative; width: 100%; height: .9em; background: var(--m-track); border-radius: 3px; overflow: hidden; }
 .ckq-mbar i { position: absolute; inset: 0 auto 0 0; background: var(--m-acc); transition: width 1s linear; overflow: hidden; }
@@ -2616,7 +2620,7 @@ body.touch #main.touch-main > .ck { max-width: none; margin: 0; }
 .cke-frame { background: #1b2029; border-radius: 14px; padding: 10px; box-shadow: 0 8px 24px #0008; }
 .cke-grid { width: 100%; aspect-ratio: 16 / 10; background: #05080d; border-radius: 8px; padding: 4px; gap: 4px; outline: none; }
 .cke-grid:focus-visible { box-shadow: 0 0 0 2px var(--accent-main); }
-.cke-grid .ckt { font-size: clamp(6px, min(2.15cqh, 1.25cqw), 16px); }
+.cke-grid .ckt { font-size: calc(clamp(6px, min(2.15cqh, 1.25cqw), 16px) * var(--t-ts, 1)); }
 .cke-grid .ckt * { pointer-events: none; }
 .cke-keys { font-size: calc(12px * var(--ts, 1)); }
 .cke-side { display: flex; flex-direction: column; gap: 12px; }

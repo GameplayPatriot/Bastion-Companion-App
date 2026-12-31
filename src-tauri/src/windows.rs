@@ -290,10 +290,15 @@ fn touch_monitor(app: &AppHandle) -> Option<tauri::Monitor> {
 
 fn place_touch(w: &tauri::WebviewWindow, m: &tauri::Monitor) {
     let (p, s) = (*m.position(), *m.size());
-    // Move first (the window may change scale on the new display), then size, then move again.
+    // No drop shadow: on a borderless window Windows draws it in an invisible
+    // ~8 px border, which moved the window off the display's edge.
+    let _ = w.set_shadow(false);
+    // Move first (the window may change scale on the new display), then size,
+    // then move and size again so the display's own scale is the one used.
     let _ = w.set_position(tauri::PhysicalPosition::new(p.x, p.y));
     let _ = w.set_size(tauri::PhysicalSize::new(s.width, s.height));
     let _ = w.set_position(tauri::PhysicalPosition::new(p.x, p.y));
+    let _ = w.set_size(tauri::PhysicalSize::new(s.width, s.height));
 }
 
 pub fn touch_open(app: &AppHandle) -> bool {
@@ -331,6 +336,7 @@ pub fn set_touch(app: &AppHandle, on: bool) -> Result<(), String> {
     WebviewWindowBuilder::new(app, TOUCH, WebviewUrl::App("touch.html".into()))
         .title("Bastion – Touch screen")
         .decorations(false)
+        .shadow(false)
         .resizable(false)
         .skip_taskbar(true)
         .focused(false)

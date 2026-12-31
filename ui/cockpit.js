@@ -60,7 +60,14 @@ function ckScaleTiles(tiles, from, to) {
 const ckMake = (make) => ckScaleTiles(make(), CK_BASE_COLS, CK_COLS);
 const CK_PAGES = [["ship", "SHIP"], ["qt", "QT"], ["fuel", "FUEL"], ["keys", "KEYS"], ["check", "CHECK"], ["jobs", "JOBS"], ["refine", "REFINE"], ["sess", "SESS"], ["where", "WHERE"], ["timers", "TIMERS"], ["scan", "SCAN"]];
 // How big the words on an MFD screen are (the screen's own text; the keys around it stay).
-const CK_TEXT = [[1, "Normal"], [1.2, "Large"], [1.4, "Larger"], [1.65, "Largest"]];
+const CK_TEXT = [[1, "Normal"], [1.25, "Large"], [1.5, "Larger"], [1.8, "Largest"], [2.2, "Huge"]];
+// Short, wide touch bars (a Xeneon Edge is 2560×720) have small squares, so
+// their Normal starts bigger: what Largest used to be.
+function ckTextBase(c) {
+  const sc = ckScreen(c);
+  return sc && sc.w / sc.h >= 2.4 ? 1.65 : 1;
+}
+const ckSnapText = (v) => CK_TEXT.reduce((a, b) => (Math.abs(b[0] - v) < Math.abs(a[0] - v) ? b : a))[0];
 const CK_STYLES = [["phos", "Phosphor"], ["amber", "Amber CRT"], ["glass", "Glass"], ["vector", "Vector"], ["day", "Daylight"], ["night", "Night red"]];
 const CK_TRANSITIONS = [["crt", "Power cycle"], ["slide", "Slide"], ["quick", "Quick fade"], ["off", "Off"]];
 const CK_QT_ANIMS = [["streaks", "Star streaks"], ["route", "Route map"], ["minimal", "Minimal"]];
@@ -112,6 +119,13 @@ function ckFile() {
     CK.refit = true; // saved by whoever loaded it
   }
   CK_COLS = c.cols;
+  // Text sizes from before the bigger scale (1, 1.2, 1.4, 1.65): on a wide
+  // bar the old Largest is the new Normal; elsewhere each moves up one notch.
+  const base = ckTextBase(c);
+  for (const L of Object.values(c.layouts)) for (const t of L.tiles) if (t.kind === "mfd") {
+    if (t.mfd.tv !== 2) { t.mfd.text = base > 1 ? 1 : ckSnapText(t.mfd.text === 1 ? 1 : t.mfd.text + 0.1); t.mfd.tv = 2; CK.refit = true; }
+    t.mfd.text = ckSnapText(t.mfd.text);
+  }
   if (!c.layouts.ship) c.layouts.ship = { name: "Cockpit · any ship", tiles: ckMake(CK_TEMPLATES.pilot[1]) };
   if (!c.layouts.foot) c.layouts.foot = { name: "On foot", tiles: ckMake(CK_TEMPLATES.foot[1]) };
   if (!c.layouts[c.current]) c.current = "ship";
@@ -124,6 +138,8 @@ function ckTileOk(t) {
   t.x = Math.max(0, Math.min(CK_COLS - t.w, Math.round(+t.x || 0))); t.y = Math.max(0, Math.min(CK_ROWS - t.h, Math.round(+t.y || 0)));
   if (t.kind === "act") { t.label = String(t.label || "KEY").slice(0, 24); t.action = String(t.action || ""); t.hold = Math.max(0, Math.min(10, +t.hold || 0)); }
   if (t.kind === "info" && !CK_INFOS.includes(t.info)) t.info = "now";
+  // Text size of a key or info tile (an MFD has its own, for its screen).
+  if (t.kind !== "mfd") { t.text = ckSnapText(+t.text > 0 ? +t.text : 1); if (t.text === 1) delete t.text; }
   if (t.kind === "mfd") {
     const m = (t.mfd = t.mfd && typeof t.mfd === "object" ? t.mfd : {});
     m.pages = Array.isArray(m.pages) ? m.pages.filter((p) => CK_PAGES.some((x) => x[0] === p)) : CK_PAGES.map((p) => p[0]);
@@ -133,7 +149,7 @@ function ckTileOk(t) {
     if (!m.pages.includes(m.page)) m.page = m.pages[0];
     if (!CK_STYLES.some((s) => s[0] === m.style)) m.style = "phos";
     if (!["arrows", "bezel"].includes(m.nav)) m.nav = "arrows";
-    if (!CK_TEXT.some((x) => x[0] === +m.text)) m.text = 1; else m.text = +m.text;
+    m.text = +m.text > 0 ? +m.text : 1;
   }
   return true;
 }
@@ -457,7 +473,7 @@ function ckStill() {
 // Each tile is built once and painted in place; a tile is rebuilt only when
 // what it is changes (its kind, size, page, style…).
 function ckTileSig(t, extra) {
-  return JSON.stringify([t.kind, t.w, t.h, t.label, t.sub, t.action, t.hold, t.info, t.mfd && [t.mfd.page, t.mfd.style, t.mfd.nav, t.mfd.pages, t.mfd.text], t.kind === "mfd" && t.mfd.page === "qt" ? [ckFile().cockpit.qtAnim, ckStill()] : null, extra]);
+  return JSON.stringify([t.kind, t.w, t.h, t.label, t.sub, t.action, t.hold, t.info, t.text, t.mfd && [t.mfd.page, t.mfd.style, t.mfd.nav, t.mfd.pages, t.mfd.text], t.kind === "mfd" && t.mfd.page === "qt" ? [ckFile().cockpit.qtAnim, ckStill()] : null, extra]);
 }
 function ckBuildTile(t, opts) {
   const o = opts || {};
@@ -607,6 +623,7 @@ function ckView() {
   const size = `${innerWidth}x${innerHeight}`;
   if (size !== CKV.size) { CKV.size = size; CKV.dirty = true; ckMeasure(); }
   CKV.grid.style.setProperty("--ck-cols", CK_COLS);
+  CKV.grid.style.setProperty("--m-base", ckTextBase(c));
   CKV.root.className = `ck ckx-${CKV.style || "off"} ckp-${CKV.phase}` + (CKV.edit ? " editing" : "") + (ckStill() ? " still" : "");
   if (CKV.edit || CKV.picker) { ckEditView(); return CKV.root; }
   setKids(CKV.root.querySelector(".ck-drawer-slot"));
@@ -623,7 +640,7 @@ function ckView() {
       v = { ...b, sig };
       CKV.tiles.set(t.id, v);
     }
-    v.el.style.cssText = `grid-column:${t.x + 1}/span ${t.w};grid-row:${t.y + 1}/span ${t.h};--d:${CKV.style === "crt" ? (t.y * 16 + t.x) * 5 : i * 45}ms`;
+    v.el.style.cssText = `grid-column:${t.x + 1}/span ${t.w};grid-row:${t.y + 1}/span ${t.h};--t-ts:${t.text || 1};--d:${CKV.style === "crt" ? (t.y * 16 + t.x) * 5 : i * 45}ms`;
     try { v.paint(); } catch {}
   });
   for (const [id, v] of CKV.tiles) if (!seen.has(id)) { v.el.remove(); CKV.tiles.delete(id); }
@@ -645,7 +662,7 @@ function ckEditView() {
     const b = ckBuildTile(t, { edit: true });
     try { b.paint(); } catch {}
     const n = b.el;
-    n.style.cssText = `grid-column:${t.x + 1}/span ${t.w};grid-row:${t.y + 1}/span ${t.h}`;
+    n.style.cssText = `grid-column:${t.x + 1}/span ${t.w};grid-row:${t.y + 1}/span ${t.h};--t-ts:${t.text || 1}`;
     if (CKV.edit) {
       n.classList.add("ed");
       if (t.id === CKV.sel) n.classList.add("sel");
@@ -707,6 +724,7 @@ function ckDrawer(L) {
         a?.holdable ? row("Hold for", "The game keeps it pressed this long, up to 10 s", CK_HOLDS.map((s) => opt(s ? s + " s" : "Tap", (t.hold || 0) === s, () => { t.hold = s; })), 6) : null,
       ] : null,
       t.kind === "info" ? row("Shows", "", CK_INFOS.map((id) => opt(ckInfoName(id), t.info === id, () => { t.info = id; })), 4) : null,
+      t.kind !== "mfd" ? row("Text size", "", CK_TEXT.map(([v, n]) => opt(n, (t.text || 1) === v, () => { t.text = v; CKV.dirty = true; })), 5) : null,
       t.kind === "mfd" ? [
         row("Look", "", CK_STYLES.map(([v, n]) => opt(n, t.mfd.style === v, () => { t.mfd.style = v; })), 3),
         row("Text size", "The words on the screen", CK_TEXT.map(([v, n]) => opt(n, (t.mfd.text || 1) === v, () => { t.mfd.text = v; })), 4),
@@ -826,13 +844,13 @@ function ckEditorPage() {
 
   // The grid
   const scr = ckScreen(c);
-  const grid = el("div", { class: "cke-grid", style: `--ck-cols:${CK_COLS};aspect-ratio:${scr ? `${scr.w} / ${scr.h}` : "16 / 10"}`, tabindex: "0", "aria-label": "Layout grid. Arrow keys move the selected tile, Shift and arrows resize it, Delete removes it" });
+  const grid = el("div", { class: "cke-grid", style: `--ck-cols:${CK_COLS};--m-base:${ckTextBase(c)};aspect-ratio:${scr ? `${scr.w} / ${scr.h}` : "16 / 10"}`, tabindex: "0", "aria-label": "Layout grid. Arrow keys move the selected tile, Shift and arrows resize it, Delete removes it" });
   const cells = [];
   for (let y = 0; y < CK_ROWS; y++) for (let x = 0; x < CK_COLS; x++) cells.push(el("div", { class: "ck-cell", style: `grid-column:${x + 1};grid-row:${y + 1}`, onclick: () => { if (t) ckeChange((L) => ckPlace(L.tiles, t, Math.min(x, CK_COLS - t.w), Math.min(y, CK_ROWS - t.h))); } }));
   const tiles = L.tiles.map((tile) => {
     const b = ckBuildTile(tile, { edit: true });
     try { b.paint(); } catch {}
-    b.el.style.cssText = `grid-column:${tile.x + 1}/span ${tile.w};grid-row:${tile.y + 1}/span ${tile.h}`;
+    b.el.style.cssText = `grid-column:${tile.x + 1}/span ${tile.w};grid-row:${tile.y + 1}/span ${tile.h};--t-ts:${tile.text || 1}`;
     b.el.classList.add("ed");
     if (tile.id === CKE.sel) b.el.classList.add("sel");
     b.el.addEventListener("pointerdown", (e) => { CKE.sel = tile.id; ckDragStart(e, tile, L, grid, () => { render(); setTimeout(() => document.querySelector(".cke-grid")?.focus(), 20); }); });
@@ -869,6 +887,7 @@ function ckEditorPage() {
         a?.holdable ? el("label", { class: "cke-f" }, `Hold for ${t.hold ? t.hold + " s" : ": tap"}`, el("input", { type: "range", min: 0, max: 10, step: 1, value: t.hold || 0, onchange: (e) => ckeChange(() => { t.hold = +e.target.value; }) })) : null,
       ] : null,
       t.kind === "info" ? el("label", { class: "cke-f" }, "Shows", el("select", { onchange: (e) => ckeChange(() => { t.info = e.target.value; }) }, CK_INFOS.map((id) => el("option", { value: id, selected: id === t.info || null }, ckInfoName(id))))) : null,
+      t.kind !== "mfd" ? el("label", { class: "cke-f" }, "Text size", el("select", { onchange: (e) => ckeChange(() => { t.text = +e.target.value; }) }, CK_TEXT.map(([v, n]) => el("option", { value: String(v), selected: v === (t.text || 1) || null }, n)))) : null,
       t.kind === "mfd" ? [
         el("label", { class: "cke-f" }, "Look", el("select", { onchange: (e) => ckeChange(() => { t.mfd.style = e.target.value; }) }, CK_STYLES.map(([v, n]) => el("option", { value: v, selected: v === t.mfd.style || null }, n)))),
         el("label", { class: "cke-f" }, "Text size", el("select", { onchange: (e) => ckeChange(() => { t.mfd.text = +e.target.value; }) }, CK_TEXT.map(([v, n]) => el("option", { value: String(v), selected: v === (t.mfd.text || 1) || null }, n)))),
