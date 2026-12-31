@@ -1,4 +1,10 @@
 {
+  "0.4.5-beta.5": [
+    "Bigger MFD text: on short, wide touch bars like the Corsair Xeneon Edge, Normal is now what Largest used to be, and every screen gets bigger steps up to a new Huge. Big numbers grow more slowly than labels so more fits, and an MFD with more than fits can be scrolled with a swipe",
+    "Action keys and info tiles on the touch screen have a Text size too (Normal to Huge): tap one while editing to set it",
+    "Fixed MFD bars (hull, fuel) disappearing at the bigger text sizes",
+    "Fixed the touch screen window sitting about 8 pixels off its display, which showed the desktop at one edge"
+  ],
   "0.4.5-beta.4": [
     "The touch screen's cockpit grid now matches the shape of its display: squares stay square, so a wide touch bar gets more columns instead of stretched tiles. Your layouts are fitted to it, and the layout editor in Bastion is shaped like your touch screen too",
     "An AFK tile for the touch screen cockpit: it shows the AFK warning's count (minutes since your last key or mouse input in the game) and turns amber, then red, as the AFK kick gets close"
