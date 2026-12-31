@@ -2468,7 +2468,7 @@ body.touch #main.touch-main > .ck { max-width: none; margin: 0; }
 .ckt-lab { font: 700 .68em var(--mono); letter-spacing: .14em; color: #4a7f9e; }
 .ckt-big { font: 700 1.5em var(--mono); line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ckt-big.long { font-size: 1.05em; }
-.ckt-big.good { color: #5ef08a; } .ckt-big.warn { color: #ffc457; }
+.ckt-big.good { color: #5ef08a; } .ckt-big.warn { color: #ffc457; } .ckt-big.bad { color: #ff6b5e; }
 .ckt-sub { font-size: .72em; color: #8fb0c6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ckt-bar { height: .4em; background: #0d2231; border-radius: 2px; overflow: hidden; }
 .ckt-bar i { display: block; height: 100%; background: #5fc8ff; }

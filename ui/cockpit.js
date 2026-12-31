@@ -64,7 +64,7 @@ const CK_TEXT = [[1, "Normal"], [1.2, "Large"], [1.4, "Larger"], [1.65, "Largest
 const CK_STYLES = [["phos", "Phosphor"], ["amber", "Amber CRT"], ["glass", "Glass"], ["vector", "Vector"], ["day", "Daylight"], ["night", "Night red"]];
 const CK_TRANSITIONS = [["crt", "Power cycle"], ["slide", "Slide"], ["quick", "Quick fade"], ["off", "Off"]];
 const CK_QT_ANIMS = [["streaks", "Star streaks"], ["route", "Route map"], ["minimal", "Minimal"]];
-const CK_INFOS = ["now", "qt", "ship", "contract", "wallet", "session", "refinery", "vitals", "kills", "game", "clock", "helmet"];
+const CK_INFOS = ["now", "qt", "ship", "contract", "wallet", "session", "refinery", "vitals", "kills", "game", "clock", "helmet", "afk"];
 const CK_HOLDS = [0, 1, 2, 3, 5, 10];
 // Words for the actions a template key is meant for. They only order the
 // game's list when you pick an action; nothing is picked for you.
@@ -247,12 +247,23 @@ function ckLayoutName(key, L) {
   if (key === "ship") return "Cockpit · any ship";
   return L?.name || key.replace(/^ship:/, "");
 }
-function ckInfoName(id) { return id === "helmet" ? "Helmet" : (typeof TV_PANELS !== "undefined" && TV_PANELS[id] ? TV_PANELS[id][0] : id); }
+function ckInfoName(id) { return id === "helmet" ? "Helmet" : id === "afk" ? "AFK" : (typeof TV_PANELS !== "undefined" && TV_PANELS[id] ? TV_PANELS[id][0] : id); }
 function ckInfoData(id) {
   if (id === "helmet") {
     const h = S.helmet || S.state?.helmet;
     const at = h?.at;
     return { lab: "HELMET", big: at === "head" ? "On" : at === "hip" ? "On your hip" : at === "off" ? "None on" : "Not known yet", tone: at === "head" ? "good" : at ? "warn" : "", sub: "From Game.log" };
+  }
+  if (id === "afk") {
+    // The AFK warning's own count (Settings › AFK & helmet): minutes since your
+    // last key or mouse input while Star Citizen was in front.
+    const a = S.afk || S.state?.afk_now, on = S.state?.afk?.on;
+    if (!on) return { lab: "AFK", big: "Off", sub: "Turn on the AFK warning in Bastion's Settings" };
+    if (!a || a.state === "off") return { lab: "AFK", big: "Waiting", sub: "Counts while Star Citizen runs" };
+    const m = a.minutes || 0, away = a.front === false;
+    if (a.state === "last") return { lab: "AFK", big: `AFK? ${m} min`, tone: "bad", sub: "Last warning: the AFK kick is close" };
+    if (a.state === "warn") return { lab: "AFK", big: `AFK? ${m} min`, tone: "warn", sub: away ? "Alt-tabbed: go back to the game" : "Touch a key or the mouse" };
+    return { lab: "AFK", big: "Active", tone: "good", sub: away ? (m ? `Alt-tabbed, ${m} min` : "Alt-tabbed") : m ? `${m} min since input` : "Input just now" };
   }
   try { return (typeof TV_PANELS !== "undefined" && TV_PANELS[id] ? TV_PANELS[id][1]() : null) || { lab: id.toUpperCase(), big: "—" }; } catch { return { lab: id.toUpperCase(), big: "—" }; }
 }

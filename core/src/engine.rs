@@ -3049,6 +3049,11 @@ impl Engine {
     }
 
     pub fn state(&self) -> Value {
+        // Read on its own, before any other lock (afk_tick takes others while holding it).
+        let afk_now = {
+            let a = self.afk_state.lock().unwrap();
+            json!({ "state": if a.state.is_empty() { "off" } else { a.state.as_str() }, "minutes": a.minutes, "front": a.front })
+        };
         let ledger = self.ledger.lock().unwrap();
         let snap = self.snapshot.lock().unwrap().clone();
         let session_net = match (ledger.session_start, snap.uec_balance) {
@@ -3085,6 +3090,7 @@ impl Engine {
             "nav": { "style": self.settings.read().unwrap().nav_style, "grid": self.settings.read().unwrap().nav_grid },
             "wikelo": { "goals": self.settings.read().unwrap().wikelo_goals, "alerts": self.settings.read().unwrap().wikelo_alerts },
             "afk": self.settings.read().unwrap().afk,
+            "afk_now": afk_now,
             "helmet": self.helmet_status(),
             "splash": self.settings.read().unwrap().splash,
             "welcome_done": self.settings.read().unwrap().welcome_done,
