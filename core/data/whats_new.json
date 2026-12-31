@@ -1,4 +1,8 @@
 {
+  "0.4.5-beta.2": [
+    "Counters: count runs of the same mission (or anything else) with + and −, with an optional goal. Each one shows when you did the last and about how long one takes. On the Timers & Calculator page and in a new Counters ring in the ring dock",
+    "Fixed Lookup asking UEX for prices of items it found on the Wiki, which showed \"UEX error\" with no reason. It now finds the item on UEX first, or says UEX has no prices for it yet"
+  ],
   "0.4.5-beta.1": [
     "Fixed Bastion freezing for good after opening the ring dock, touch screen or overlay with a hotkey or from the tray icon",
     "If Bastion's windows ever stop answering, it now writes down what it was doing. The next start lists it under Recent problems, so a bug report shows what happened"

@@ -84,6 +84,57 @@ function tmSorted(list = TM.list || []) {
   return list.slice().sort((a, b) => rank(a) - rank(b) || tmLeft(a, now) - tmLeft(b, now));
 }
 
+// ---- Counters ----------------------------------------------------------------
+// Your own counters: tap + each time you finish a run of something.
+const CNT = { list: null, wired: false };
+async function ctLoad() {
+  try { CNT.list = (await call("counters_list")) || []; } catch { CNT.list = CNT.list || []; }
+  return CNT.list;
+}
+function ctWire(onChange) {
+  if (CNT.wired) return;
+  CNT.wired = true;
+  ctLoad().then(() => onChange && onChange());
+  api.listen?.("counters", (e) => { CNT.list = e.payload || []; onChange && onChange(); });
+}
+async function ctAdd(name, goal) {
+  try { CNT.list = await call("counter_add", { name, goal: goal || null }); return true; }
+  catch { return false; }
+}
+async function ctAct(id, act) {
+  try { CNT.list = await call("counter_act", { id, act }); } catch {}
+}
+async function ctEdit(id, name, goal) {
+  try { CNT.list = await call("counter_edit", { id, name, goal: goal || null }); return true; } catch { return false; }
+}
+// "12", or "12/25" with a goal.
+const ctShown = (c) => (c.goal ? `${c.count}/${c.goal}` : String(c.count));
+// A goal typed in: a whole number above 0, or none.
+const ctGoal = (text) => { const n = Math.floor(Number(String(text || "").replace(/[, ]/g, ""))); return n > 0 ? n : null; };
+// How long one usually takes: the middle gap between the last few +, leaving out
+// breaks of over 3 hours (logging off for the night is not a slow run).
+function ctTypical(c) {
+  const t = (c.taps || []).slice(-11), gaps = [];
+  for (let i = 1; i < t.length; i++) { const g = (t[i] - t[i - 1]) / 1000; if (g > 0 && g < 3 * 3600) gaps.push(g); }
+  if (gaps.length < 2) return null;
+  gaps.sort((a, b) => a - b);
+  return gaps[Math.floor(gaps.length / 2)];
+}
+// "Last one 12 min ago · about 14 min each · 5 today"
+function ctInfo(c, now = Date.now()) {
+  const t = c.taps || [], last = t[t.length - 1];
+  if (!c.count || !last) return [c.goal ? `Goal: ${c.goal}` : "Tap + each time you finish one"];
+  const ago = Math.max(0, Math.round((now - last) / 1000));
+  const typ = ctTypical(c);
+  const day = new Date(now); day.setHours(0, 0, 0, 0);
+  const today = t.filter((x) => x >= day.getTime()).length;
+  return [
+    ago < 60 ? "Last one just now" : `Last one ${tmLength(ago < 3600 ? Math.round(ago / 60) * 60 : Math.round(ago / 600) * 600)} ago`,
+    typ ? `About ${tmLength(typ < 3600 ? Math.max(60, Math.round(typ / 60) * 60) : Math.round(typ / 300) * 300)} each` : "",
+    today && today !== c.count ? `${today} today` : "",
+  ];
+}
+
 // ---- Calculator -------------------------------------------------------------
 // + − × ÷, brackets and %, and the way numbers are written in the game:
 // 1,250,000 · 1.2M · 850k · 2b. "a + 10%" adds 10% of a; "50%" alone is 0.5.
@@ -194,10 +245,13 @@ const TP = { name: "", len: "", expr: "", scu: "", cscu: "", earn: "", time: "",
 
 function toolsPage() {
   tmWire(() => { if (S.page === "tools") toolsRedrawTimers(); });
+  ctWire(() => { if (S.page === "tools") toolsRedrawCounters(); });
   const wrap = el("div", { class: "tools" },
-    head("Timers & Calculator", "Your own countdowns, and a calculator that understands 1.2M and 850k. Timers keep going with Bastion in the background; the overlay tells you when one ends."),
+    head("Timers & Calculator", "Your own countdowns and counters, and a calculator that understands 1.2M and 850k. Timers keep going with Bastion in the background; the overlay tells you when one ends."),
     el("div", { class: "tools-grid" },
-      el("section", { class: "card tools-timers" }, toolsTimersCard()),
+      el("div", { class: "tools-right" },
+        el("section", { class: "card tools-timers" }, toolsTimersCard()),
+        el("section", { class: "card tools-counters" }, toolsCountersCard())),
       el("div", { class: "tools-right" },
         el("section", { class: "card tools-calc" }, toolsCalcCard()),
         el("section", { class: "card tools-help" }, toolsHelpersCard()))));
@@ -266,7 +320,11 @@ function toolsRedrawTimers() {
 }
 // Each second: the clocks and bars, without redrawing the page (typing stays put).
 function toolsTick() {
-  if (S.page !== "tools" || !TM.list) return;
+  if (S.page !== "tools") return;
+  // "Last one 12 min ago" moves on each half minute (not while editing one).
+  const half = Math.floor(Date.now() / 30000);
+  if (CNT.list?.length && CNT.half !== half && !CTP.editing) { CNT.half = half; toolsRedrawCounters(); }
+  if (!TM.list) return;
   const now = tmNow();
   let changed = false;
   for (const t of TM.list) {
@@ -281,6 +339,68 @@ function toolsTick() {
     if (b) b.style.width = `${Math.max(0, Math.min(100, 100 - (left / t.total_s) * 100))}%`;
   }
   if (changed) toolsRedrawTimers();
+}
+
+// Counters ---------------------------------------------------------------------
+const CTP = { name: "", goal: "", editing: null, eName: "", eGoal: "" };
+function toolsCountersCard() {
+  const name = el("input", { type: "text", maxlength: "40", placeholder: "What are you counting? (Hauling run)", "aria-label": "Counter name", value: CTP.name, oninput: (e) => { CTP.name = e.target.value; } });
+  const goal = el("input", { type: "text", inputmode: "numeric", class: "tools-len", placeholder: "Goal", "aria-label": "Goal (leave empty for none)", value: CTP.goal, oninput: (e) => { CTP.goal = e.target.value; } });
+  const add = async () => {
+    if (await ctAdd(CTP.name, ctGoal(CTP.goal))) { CTP.name = ""; CTP.goal = ""; name.value = ""; goal.value = ""; uiSound?.("saved"); toolsRedrawCounters(); }
+  };
+  name.onkeydown = (e) => { if (e.key === "Enter") add(); };
+  goal.onkeydown = (e) => { if (e.key === "Enter") add(); };
+  return [
+    el("h3", { class: "tools-h" }, "Counters"),
+    el("div", { class: "tools-add" }, name, goal, el("button", { class: "primary", onclick: add }, "Add")),
+    el("div", { class: "muted tools-hint" }, "Count runs of the same mission, boxes delivered, bounties done. A goal is optional."),
+    el("div", { class: "tools-list", id: "tools-ctr" }, toolsCounterRows()),
+  ];
+}
+function toolsCounterRows() {
+  if (CNT.list == null) return el("div", { class: "muted tools-empty" }, "Loading…");
+  if (!CNT.list.length) return el("div", { class: "muted tools-empty" }, "No counters yet. Add one above, or from the ring dock's Counters ring.");
+  const now = Date.now();
+  return CNT.list.map((c) => {
+    const redraw = () => toolsRedrawCounters();
+    if (CTP.editing === c.id) {
+      const n = el("input", { type: "text", maxlength: "40", value: CTP.eName, "aria-label": "Counter name", oninput: (e) => { CTP.eName = e.target.value; } });
+      const g = el("input", { type: "text", inputmode: "numeric", class: "tools-len", placeholder: "Goal", value: CTP.eGoal, "aria-label": "Goal (leave empty for none)", oninput: (e) => { CTP.eGoal = e.target.value; } });
+      const save = async () => { if (await ctEdit(c.id, CTP.eName, ctGoal(CTP.eGoal))) { CTP.editing = null; redraw(); } };
+      for (const i of [n, g]) i.onkeydown = (e) => { if (e.key === "Enter") save(); if (e.key === "Escape") { CTP.editing = null; redraw(); } };
+      setTimeout(() => n.focus(), 0);
+      return el("div", { class: "tools-t tools-c editing" },
+        el("div", { class: "tools-add" }, n, g, el("button", { class: "primary small", onclick: save }, "Save"), el("button", { class: "small", onclick: () => { CTP.editing = null; redraw(); } }, "Cancel")));
+    }
+    const pct = c.goal ? Math.min(100, (c.count / c.goal) * 100) : null, met = c.goal && c.count >= c.goal;
+    return el("div", { class: "tools-t tools-c" + (met ? " done" : "") },
+      el("div", { class: "tools-t-top" },
+        el("span", { class: "tools-t-name", "data-no-tr": "" }, c.name),
+        el("span", { class: "tools-c-btns" },
+          el("button", { class: "small tools-c-minus", "aria-label": `One less ${c.name}`, title: "Take one back", disabled: c.count <= 0 ? "" : null, onclick: () => ctAct(c.id, "minus").then(redraw) }, "−"),
+          el("span", { class: "tools-t-left num", "data-no-tr": "" }, ctShown(c)),
+          el("button", { class: "primary tools-c-plus", "aria-label": `One more ${c.name}`, title: "One more", onclick: () => ctAct(c.id, "plus").then(() => { uiSound?.("click"); redraw(); }) }, "+"))),
+      pct != null ? el("div", { class: "tools-bar" }, el("i", { style: `width:${pct}%` })) : null,
+      el("div", { class: "tools-t-foot" },
+        el("span", { class: "muted" }, met ? tmJoin("Goal reached", ...ctInfo(c, now).slice(1)) : tmJoin(...ctInfo(c, now))),
+        el("span", { class: "tools-t-acts" },
+          el("button", { class: "small", onclick: () => { CTP.editing = c.id; CTP.eName = c.name; CTP.eGoal = c.goal ? String(c.goal) : ""; redraw(); } }, "Edit"),
+          c.count ? el("button", { class: "small", onclick: () => { if (confirmTwice(c.id)) ctAct(c.id, "reset").then(redraw); else redraw(); } }, CNT.armed === c.id ? "Sure? Reset" : "Reset") : null,
+          el("button", { class: "small x", "aria-label": `Remove ${c.name}`, title: "Remove", onclick: () => { if (confirmTwice(c.id + ":x")) ctAct(c.id, "remove").then(redraw); else redraw(); } }, CNT.armed === c.id + ":x" ? "Sure?" : "✕"))));
+  });
+}
+// Reset and remove need a second click within 4 s (no dialogs over the game).
+function confirmTwice(key) {
+  if (CNT.armed === key) { CNT.armed = null; return true; }
+  CNT.armed = key;
+  clearTimeout(CNT.armTimer);
+  CNT.armTimer = setTimeout(() => { CNT.armed = null; if (typeof toolsRedrawCounters === "function") toolsRedrawCounters(); if (typeof dkPaint === "function") dkPaint(true); }, 4000);
+  return false;
+}
+function toolsRedrawCounters() {
+  const box = document.getElementById("tools-ctr");
+  if (box) setKids(box, toolsCounterRows());
 }
 
 // Calculator -------------------------------------------------------------------

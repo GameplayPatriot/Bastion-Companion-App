@@ -107,7 +107,11 @@ impl Uex {
                 bail!("UEX rate limit reached — wait a minute")
             }
             other => {
-                let msg = body.get("message").and_then(|m| m.as_str()).or(other).unwrap_or("unknown").to_string();
+                // UEX sometimes sends an empty message: fall back to its status, then the HTTP code.
+                let msg = body.get("message").and_then(|m| m.as_str()).map(str::trim).filter(|m| !m.is_empty())
+                    .or(other.map(str::trim).filter(|m| !m.is_empty()))
+                    .map(|m| m.replace('_', " "))
+                    .unwrap_or_else(|| format!("no answer (HTTP {})", http.as_u16()));
                 crate::applog::warn(&format!("UEX error for {} ({http}): {msg}", what()));
                 bail!("UEX error: {msg}")
             }

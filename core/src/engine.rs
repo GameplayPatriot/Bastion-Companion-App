@@ -204,6 +204,8 @@ const NOTES_SEEN: &str = "notes_seen.txt";
 const REFINERY_JOBS: &str = "refinery_jobs.json";
 /// Your own countdown timers (Tools › Timers).
 const TIMERS: &str = "timers.json";
+/// Your own counters (Tools › Counters).
+const COUNTERS: &str = "counters.json";
 /// Servers (shards) you've joined, from Game.log (Session › Server history).
 const SHARDS: &str = "shards.json";
 /// RS scanning: signatures from the wiki, and the scans you made.
@@ -4350,6 +4352,22 @@ impl Engine {
         let mut list: Vec<crate::timers::Timer> = self.store.load(TIMERS);
         f(&mut list, chrono::Utc::now().timestamp_millis()).map_err(|e| anyhow!(e))?;
         self.store.save(TIMERS, &list)?;
+        Ok(list)
+    }
+
+    /// Your counters, newest first.
+    pub fn counters(&self) -> Vec<crate::counters::Counter> {
+        self.store.load(COUNTERS)
+    }
+
+    /// Change the counters (add, plus / minus / reset / remove, edit);
+    /// returns the list as it is now.
+    pub fn counters_change(&self, f: impl FnOnce(&mut Vec<crate::counters::Counter>, i64) -> std::result::Result<(), String>) -> Result<Vec<crate::counters::Counter>> {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _g = LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let mut list: Vec<crate::counters::Counter> = self.store.load(COUNTERS);
+        f(&mut list, chrono::Utc::now().timestamp_millis()).map_err(|e| anyhow!(e))?;
+        self.store.save(COUNTERS, &list)?;
         Ok(list)
     }
 

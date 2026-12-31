@@ -372,6 +372,36 @@ fn timer_act(app: tauri::AppHandle, engine: Eng, id: String, act: String) -> Res
 }
 
 #[tauri::command]
+async fn counters_list(engine: Eng<'_>) -> Res<Value> {
+    Ok(serde_json::to_value(engine.counters()).unwrap_or_default())
+}
+
+/// Every window keeps its counters from the "counters" event.
+fn counters_changed(app: &tauri::AppHandle, list: Vec<pi_core::counters::Counter>) -> Value {
+    let v = serde_json::to_value(list).unwrap_or_default();
+    let _ = app.emit("counters", v.clone());
+    v
+}
+
+#[tauri::command]
+async fn counter_add(app: tauri::AppHandle, engine: Eng<'_>, name: String, goal: Option<u32>) -> Res<Value> {
+    let list = engine.counters_change(|l, now| pi_core::counters::add(l, pi_core::store::new_id(), &name, goal, now).map(|_| ())).map_err(err)?;
+    Ok(counters_changed(&app, list))
+}
+
+#[tauri::command]
+async fn counter_act(app: tauri::AppHandle, engine: Eng<'_>, id: String, act: String) -> Res<Value> {
+    let list = engine.counters_change(|l, now| pi_core::counters::act(l, &id, &act, now)).map_err(err)?;
+    Ok(counters_changed(&app, list))
+}
+
+#[tauri::command]
+async fn counter_edit(app: tauri::AppHandle, engine: Eng<'_>, id: String, name: String, goal: Option<u32>) -> Res<Value> {
+    let list = engine.counters_change(|l, _| pi_core::counters::edit(l, &id, &name, goal)).map_err(err)?;
+    Ok(counters_changed(&app, list))
+}
+
+#[tauri::command]
 fn refinery_jobs(engine: Eng) -> Value {
     engine.refinery_jobs()
 }
@@ -1591,6 +1621,10 @@ pub fn run() {
             loadout_delete,
             shard_scan,
             timer_add,
+            counters_list,
+            counter_add,
+            counter_act,
+            counter_edit,
             timer_act,
             refinery_quotes,
             add_refinery_quote,

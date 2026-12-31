@@ -197,6 +197,20 @@ const mockShare = { presence: true, fleet: true, stats: true };
     setTimeout(() => emitNamed("timers", l), 0);
     return l;
   }
+  // Your counters, kept in this browser (?counters adds samples).
+  function mockCounters() {
+    try { const s = localStorage.getItem("mock.counters"); if (s) return JSON.parse(s); } catch {}
+    const now = Date.now(), m = 60e3;
+    return mq.has("counters") ? [
+      { id: "c1", name: "Hauling run", count: 7, goal: 10, taps: [now - 110 * m, now - 95 * m, now - 80 * m, now - 64 * m, now - 49 * m, now - 33 * m, now - 12 * m], created_at: now - 120 * m },
+      { id: "c2", name: "Bounty: VHRT", count: 3, taps: [now - 300 * m, now - 280 * m, now - 262 * m], created_at: now - 320 * m },
+    ] : [];
+  }
+  function mockCountersSave(l) {
+    try { localStorage.setItem("mock.counters", JSON.stringify(l)); } catch {}
+    setTimeout(() => emitNamed("counters", l), 0);
+    return l;
+  }
   const emit = (payload) => listeners.forEach((cb) => cb({ payload }));
   // Window events (touch screen opened or closed, a page asked for).
   const named = {};
@@ -812,6 +826,30 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     },
     shard_scan: () => ({ logs: 14, added: 0 }),
     // Your timers, kept in this browser (?timers adds three samples).
+    counters_list: () => mockCounters(),
+    counter_add: ({ name, goal }) => {
+      const l = mockCounters();
+      if (l.length >= 30) throw new Error("You can have up to 30 counters. Remove one first");
+      l.unshift({ id: "c" + Date.now(), name: String(name || "").replace(/\s+/g, " ").trim().slice(0, 40) || "Counter", count: 0, goal: goal > 0 ? goal : undefined, taps: [], created_at: Date.now() });
+      return mockCountersSave(l);
+    },
+    counter_act: ({ id, act }) => {
+      let l = mockCounters();
+      const c = l.find((x) => x.id === id);
+      if (!c) throw new Error("That counter is gone");
+      if (act === "plus") { c.count++; c.taps.push(Date.now()); }
+      if (act === "minus" && c.count > 0) { c.count--; c.taps.pop(); }
+      if (act === "reset") { c.count = 0; c.taps = []; }
+      if (act === "remove") l = l.filter((x) => x !== c);
+      return mockCountersSave(l);
+    },
+    counter_edit: ({ id, name, goal }) => {
+      const l = mockCounters(), c = l.find((x) => x.id === id);
+      if (!c) throw new Error("That counter is gone");
+      c.name = String(name || "").replace(/\s+/g, " ").trim().slice(0, 40) || "Counter";
+      c.goal = goal > 0 ? goal : undefined;
+      return mockCountersSave(l);
+    },
     timers_list: () => mockTimers(),
     timer_add: ({ name, seconds }) => {
       if (!(seconds > 0 && seconds <= 7 * 86400)) throw new Error("A timer can be from 1 second to 7 days");
@@ -1008,7 +1046,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       const h = handlers[cmd];
       setTimeout(() => (h ? res(h(args || {})) : rej("Unknown command " + cmd)), 60);
     }),
-    listen: async (name, cb) => { (name === "release" ? releaseListeners : name.startsWith("touch") || name.startsWith("rs-") || name.startsWith("dock-") || name === "auth-changed" || name === "streamer" || name === "timers" ? (named[name] = named[name] || []) : listeners).push(cb); },
+    listen: async (name, cb) => { (name === "release" ? releaseListeners : name.startsWith("touch") || name.startsWith("rs-") || name.startsWith("dock-") || name === "auth-changed" || name === "streamer" || name === "timers" || name === "counters" ? (named[name] = named[name] || []) : listeners).push(cb); },
     emit: (name, payload) => emitNamed(name, payload),
   };
 
