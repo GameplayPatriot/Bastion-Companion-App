@@ -1,4 +1,8 @@
 {
+  "0.4.5-beta.4": [
+    "The touch screen's cockpit grid now matches the shape of its display: squares stay square, so a wide touch bar gets more columns instead of stretched tiles. Your layouts are fitted to it, and the layout editor in Bastion is shaped like your touch screen too",
+    "An AFK tile for the touch screen cockpit: it shows the AFK warning's count (minutes since your last key or mouse input in the game) and turns amber, then red, as the AFK kick gets close"
+  ],
   "0.4.5-beta.3": [
     "MFD screens on the touch screen have a Text size: Normal, Large, Larger or Largest. Tap an MFD while editing to set it; the page keys around the screen stay the same size"
   ],
