@@ -2481,12 +2481,12 @@ body.touch #main.touch-main > .ck { max-width: none; margin: 0; }
 .ckm-s-vector { --m-bz: #0d151c; --m-key: #16222c; --m-kfg: #6fa3bb; --m-bg: #02090f; --m-fg: #7fe7ff; --m-dim: #3f8aa3; --m-acc: #7fe7ff; --m-track: #0d2a36; --m-good: #7fe7ff; --m-warn: #d6f6ff; --m-bad: #ff7a8a; --m-glow: 0 0 8px #7fe7ff88; --m-rad: 4px; --m-text: #c9f4ff; }
 .ckm-s-day { --m-bz: #c5ccd4; --m-key: #dde3e9; --m-kfg: #4a5562; --m-bg: #eef2f5; --m-fg: #0f1d29; --m-dim: #4f5d6b; --m-acc: #0a63a8; --m-track: #d3dbe3; --m-good: #1f7a3f; --m-warn: #8a5000; --m-bad: #c0182b; --m-font: var(--font); --m-glow: none; --m-text: #0f1d29; }
 .ckm-s-night { --m-bz: #120b0b; --m-key: #1d1212; --m-kfg: #b65a50; --m-bg: #040000; --m-fg: #e0453a; --m-dim: #b8473d; --m-acc: #ff5a4c; --m-track: #260807; --m-good: #e0453a; --m-warn: #ff8a6c; --m-bad: #ffaa9a; --m-glow: none; --m-text: #f0a097; }
-.ckm-scr { position: relative; flex: 1; min-height: 0; border-radius: var(--m-rad); background: var(--m-bg); color: var(--m-fg); font-family: var(--m-font); text-shadow: var(--m-glow); overflow: hidden; }
+.ckm-scr { position: relative; flex: 1; min-height: 0; font-size: calc(1em * var(--m-ts, 1)); border-radius: var(--m-rad); background: var(--m-bg); color: var(--m-fg); font-family: var(--m-font); text-shadow: var(--m-glow); overflow: hidden; }
 .ckm-s-phos .ckm-scr::after, .ckm-s-amber .ckm-scr::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, #0000 0 2px, #00000030 2px 3px); }
 .ckm-s-vector .ckm-scr { background-image: linear-gradient(#0b1f2a 1px, transparent 1px), linear-gradient(90deg, #0b1f2a 1px, transparent 1px); background-size: 2em 2em; }
-.ckm-nav-arrows .ckm-scr { clip-path: polygon(0 0, 100% 0, 100% calc(100% - 3.2em), calc(100% - 3.2em) 100%, 3.2em 100%, 0 calc(100% - 3.2em)); }
+.ckm-nav-arrows .ckm-scr { --m-cut: calc(3.2em / var(--m-ts, 1)); clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--m-cut)), calc(100% - var(--m-cut)) 100%, var(--m-cut) 100%, 0 calc(100% - var(--m-cut))); }
 .ckm-page { position: absolute; inset: 0; padding: .8em 1em; display: flex; flex-direction: column; gap: .45em; box-sizing: border-box; }
-.ckm-nav-arrows .ckm-page { padding-bottom: 3.8em; }
+.ckm-nav-arrows .ckm-page { padding-bottom: calc(3.8em / var(--m-ts, 1)); }
 .ckm-hd { display: flex; gap: .6em; font-size: .68em; font-weight: 700; letter-spacing: .16em; color: var(--m-dim); white-space: nowrap; }
 .ckm-hd span:first-child { overflow: hidden; text-overflow: ellipsis; }
 .ckm-hd span:last-child { margin-left: auto; color: var(--m-fg); }
