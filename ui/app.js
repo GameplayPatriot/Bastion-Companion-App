@@ -7013,7 +7013,9 @@ PAGES.stats = () => {
 // ---------- Party requests ----------
 // "Want to party up?" between friends. Bastion passes the question and the
 // answer; the party itself is made in game. Requests last 10 minutes.
-const PARTY = { data: null, at: 0, seenIn: new Set(), seenYes: new Set(), primed: false, busy: false };
+const PARTY = { data: null, at: 0, seenIn: new Set(), seenYes: new Set(), seenMsg: new Set(), primed: false, busy: false, v2: true, asking: null, askNote: "", draft: {}, open: new Set() };
+// Quick questions for a party request (tap one, or type your own).
+const PARTY_QUICK = ["Bounties?", "Mining?", "Cargo run?", "Salvage?", "Combat missions?", "Just hang out?"];
 const partyOpen = () => PARTY.data || { incoming: [], outgoing: [] };
 // The latest request I sent to this friend (in the last 10 minutes), if any.
 const partySent = (id) => partyOpen().outgoing.find((r) => r.to?.id === id);
@@ -7021,10 +7023,23 @@ async function partyLoad(alerts = true) {
   if (PARTY.busy) return PARTY.data;
   PARTY.busy = true;
   try {
-    const d = await sc("party_list");
+    // Newer servers keep the chat (0019); fall back if it isn't there yet.
+    let d;
+    if (PARTY.v2) { try { d = await sc("party_list_v2"); } catch (x) { if (/party_list_v2|function|schema cache/i.test(String(x))) PARTY.v2 = false; else throw x; } }
+    if (!d) d = await sc("party_list");
     PARTY.data = d; PARTY.at = Date.now();
     const quiet = !alerts || !PARTY.primed;
+    // New lines from the other person in a chat.
+    for (const r of [...(d.incoming || []), ...(d.outgoing || [])]) for (const m of r.chat || []) {
+      if (!PARTY.seenMsg.has(m.id) && !m.mine && !quiet && !DOCK) {
+        const who = (r.from || r.to)?.name || "A friend";
+        toast(`${who}: ${m.text}`, "good");
+        ovSocial("party_req", who, m.text, `Party chat: ${who}`, "");
+      }
+      PARTY.seenMsg.add(m.id);
+    }
     for (const r of d.incoming || []) {
+      if (r.open === false) { PARTY.seenIn.add(r.id); continue; }
       if (!PARTY.seenIn.has(r.id) && !quiet) {
         const who = r.from?.name || "A friend";
         if (!DOCK) {
@@ -7057,23 +7072,67 @@ async function partyAnswer(r, yes) {
   catch (x) { await partyLoad(false); if (!DOCK) toast(String(x), "error"); return false; }
 }
 async function partyCancel(r) { try { await sc("party_cancel", { p_id: r.id }); } catch {} await partyLoad(false); }
+async function partySay(r, text) {
+  text = String(text || "").trim();
+  if (!text) return false;
+  try { await sc("party_say", { p_id: r.id, p_text: text }); await partyLoad(false); return true; }
+  catch (x) { if (!DOCK) toast(String(x), "error"); return false; }
+}
+// A chat with recent lines (or one just opened) is checked every 5 s instead of 20.
+const partyLively = () => [...partyOpen().incoming, ...partyOpen().outgoing].some((r) => Date.now() - Date.parse((r.chat || []).slice(-1)[0]?.at || r.at) < 3 * 60e3);
+// Typing in a party box: don't redraw over it.
+const partyTyping = () => !!document.activeElement?.closest?.(".party-chat, .party-ask");
 // Every 20 seconds while signed in (requests are short-lived).
 function partyWatch() {
   const a = AUTH.status;
   if (!(a?.signed_in && !a.needs_code)) return;
   if (document.hidden && !S.state?.session?.live && !DOCK) return;
-  partyLoad(true).then(() => { if (S.page === "friends" && !DOCK) render(); });
+  partyLoad(true).then(() => { if (S.page === "friends" && !DOCK && !partyTyping()) render(); });
+}
+function partyFastWatch() {
+  if (PARTY.v2 && partyLively()) partyWatch();
+}
+// The chat on a request: the question it was sent with, then the lines, and
+// a box to add one. `who` is the other person.
+function partyChatBox(r, who, mineIsAsker) {
+  if (!PARTY.v2) return null;
+  const lines = [];
+  if (r.note) lines.push({ mine: mineIsAsker, text: r.note, at: r.at, q: true });
+  for (const m of r.chat || []) lines.push(m);
+  const ended = Date.now() - Date.parse(r.at) > 30 * 60e3;
+  const input = el("input", { type: "text", maxlength: "120", placeholder: lines.length ? "Reply…" : "Say something…", "aria-label": `Message ${who}`, value: PARTY.draft[r.id] || "",
+    oninput: (e) => { PARTY.draft[r.id] = e.target.value; } });
+  const send = async () => {
+    const t = (PARTY.draft[r.id] || "").trim();
+    if (!t) return;
+    if (await partySay(r, t)) { PARTY.draft[r.id] = ""; render(); setTimeout(() => document.querySelector(`.party-chat[data-r="${r.id}"] input`)?.focus(), 0); }
+  };
+  input.onkeydown = (e) => { if (e.key === "Enter") send(); };
+  return el("div", { class: "party-chat", "data-r": String(r.id) },
+    lines.length ? el("div", { class: "party-lines" }, lines.slice(-8).map((m) => el("div", { class: "party-line" + (m.mine ? " mine" : "") },
+      el("span", { class: "party-bub", "data-no-tr": "", ...(m.mine ? {} : smA("friend", "Message hidden")) }, m.text),
+      el("small", { class: "faint" }, ...((l) => (l ? [el("span", {}, l), " · "] : []))(m.mine ? (m.q ? "You asked" : "You") : m.q ? "Asked" : ""), el("span", {}, ago(m.at)))))) : null,
+    ended ? el("div", { class: "faint party-end" }, "This chat has ended. Send a new party request to talk again.")
+      : el("div", { class: "party-say" }, input, el("button", { class: "small", onclick: send }, "Send")));
 }
 // A party request, as a card: who, their note, and the answer buttons.
 function partyIncomingCard() {
   const inc = partyOpen().incoming;
   if (!inc.length) return null;
-  return el("div", { class: "card party-card" }, el("div", { class: "soc-h" }, inc.length === 1 ? "Party request" : `Party requests · ${inc.length}`),
-    inc.map((r) => el("div", { class: "soc-who" }, socAvatar(r.from?.name || "?", 30, r.from),
-      el("span", { class: "grow" }, el("b", smA("friend"), r.from?.name || "A friend"), el("small", { class: "faint", style: "display:block" }, r.note ? el("span", { "data-no-tr": "" }, r.note) : "wants to party up", " · ", ago(r.at))),
-      el("button", { class: "small primary", onclick: async () => { await partyAnswer(r, true); render(); } }, "I'm in"),
-      el("button", { class: "small ghost", onclick: async () => { await partyAnswer(r, false); render(); } }, "Not now"))),
-    el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:6px" }, "Saying yes tells them; they invite you in game. Requests end after 10 minutes."));
+  const open = inc.filter((r) => r.open !== false);
+  return el("div", { class: "card party-card" }, el("div", { class: "soc-h" }, open.length > 1 ? `Party requests · ${open.length}` : open.length ? "Party request" : "Party chat"),
+    inc.map((r) => {
+      const who = r.from?.name || "A friend", isOpen = r.open !== false;
+      return el("div", { class: "party-req" },
+        el("div", { class: "soc-who" }, socAvatar(who, 30, r.from),
+          el("span", { class: "grow" }, el("b", smA("friend"), who), el("small", { class: "faint", style: "display:block" },
+            isOpen ? (PARTY.v2 ? "wants to party up" : r.note ? el("span", { "data-no-tr": "" }, r.note) : "wants to party up") : r.answer === "yes" ? "You said you're in" : r.answer === "no" ? "You said not now" : "Request ended",
+            " · ", ago(r.at))),
+          isOpen ? el("button", { class: "small primary", onclick: async () => { await partyAnswer(r, true); render(); } }, "I'm in") : null,
+          isOpen ? el("button", { class: "small ghost", onclick: async () => { await partyAnswer(r, false); render(); } }, "Not now") : null),
+        partyChatBox(r, who, false));
+    }),
+    el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:6px" }, "Saying yes tells them; they invite you in game. Requests end after 10 minutes; the chat stays for 30."));
 }
 // The party button or status on a friend's row.
 function partyRowBit(m) {
@@ -7082,14 +7141,30 @@ function partyRowBit(m) {
   if (r && r.answer === "no") return el("span", { class: "badge" }, "Not now");
   if (r) return el("span", { class: "row", style: "gap:6px" }, el("span", { class: "badge amber" }, "Asked"), el("button", { class: "small ghost", onclick: async () => { await partyCancel(r); render(); } }, "Cancel"));
   if (statusOf(m) === "off") return null;
-  return el("button", { class: "small", onclick: async () => { await partyAsk(m); render(); } }, "Party up?");
+  return el("button", { class: "small", onclick: () => { PARTY.asking = PARTY.asking === m.id ? null : m.id; PARTY.askNote = ""; render(); setTimeout(() => document.querySelector(".party-ask input")?.focus(), 0); } }, "Party up?");
+}
+// Asking: an optional question, typed or picked.
+function partyAskBox(m) {
+  if (PARTY.asking !== m.id) return null;
+  const input = el("input", { type: "text", maxlength: "80", placeholder: "Add a question (optional): Bounties at Crusader?", "aria-label": `Question for ${m.name}`, value: PARTY.askNote,
+    oninput: (e) => { PARTY.askNote = e.target.value; } });
+  const go2 = async (note) => { if (await partyAsk(m, note)) { PARTY.asking = null; PARTY.askNote = ""; } render(); };
+  input.onkeydown = (e) => { if (e.key === "Enter") go2(PARTY.askNote.trim()); if (e.key === "Escape") { PARTY.asking = null; render(); } };
+  return el("div", { class: "party-ask" },
+    el("div", { class: "party-say" }, input, el("button", { class: "small primary", onclick: () => go2(PARTY.askNote.trim()) }, "Ask"), el("button", { class: "small ghost", onclick: () => { PARTY.asking = null; render(); } }, "Cancel")),
+    el("div", { class: "party-quick" }, PARTY_QUICK.map((q) => el("button", { class: "small ghost", onclick: () => go2(q) }, q))));
+}
+// Under a friend's row: the chat on the request I sent them.
+function partySentChat(m) {
+  const r = partySent(m.id);
+  return r ? partyChatBox(r, m.name, true) : null;
 }
 
 // ---------- Friends ----------
 PAGES.friends = () => {
   const gate = liveGate(false); if (gate) return el("div", { class: "soc-page" }, el("h1", {}, "Friends"), gate);
   liveLoad("friends", () => sc("friends_list"));
-  if (Date.now() - PARTY.at > 20e3 && !PARTY.busy) partyLoad(true).then(() => { if (S.page === "friends") render(); });
+  if (Date.now() - PARTY.at > 20e3 && !PARTY.busy) partyLoad(true).then(() => { if (S.page === "friends" && !partyTyping()) render(); });
   const d = LIVE.friends || { friends: [], incoming: [], outgoing: [] };
   const answer = async (id, yes) => { try { await sc("friend_answer", { p_user: id, p_accept: yes }); LIVE.friends = null; render(); } catch (x) { toast(String(x), "error"); } };
   const send = async () => { const h = LIVE.fhandle.trim(); if (h && await sendFriend(h)) LIVE.fhandle = ""; render(); };
@@ -7104,10 +7179,10 @@ PAGES.friends = () => {
         d.incoming.length ? el("div", { class: "card" }, el("div", { class: "soc-h" }, `Requests · ${d.incoming.length}`), d.incoming.map((r) => el("div", { class: "soc-who" }, socAvatar(r.name, 30, r),
           el("span", { class: "grow" }, el("b", smA("friend"), r.name), el("small", { class: "faint" }, "asked " + ago(r.at))), el("button", { class: "small primary", onclick: () => answer(r.id, true) }, "Accept"), el("button", { class: "small ghost", onclick: () => answer(r.id, false) }, "Ignore")))) : null,
         el("div", { class: "card" }, el("div", { class: "soc-h" }, `Friends · ${d.friends.length}`),
-          d.friends.length ? d.friends.map((m) => el("div", { class: "soc-who" }, el("span", { class: "soc-avwrap" }, socAvatar(m.name, 30, m), el("i", { class: "soc-dot", style: `background:${STATUS_TXT[statusOf(m)][1]}` })),
+          d.friends.length ? d.friends.map((m) => el("div", { class: "party-fr" }, el("div", { class: "soc-who" }, el("span", { class: "soc-avwrap" }, socAvatar(m.name, 30, m), el("i", { class: "soc-dot", style: `background:${STATUS_TXT[statusOf(m)][1]}` })),
             el("button", { class: "grow tr-rep", style: "text-align:left;color:inherit;font-size:calc(14px * var(--ts, 1));padding:0", onclick: () => openMember(m.id) }, el("b", smA("friend"), m.name), el("small", { class: "faint", style: "display:block" }, statusOf(m) !== "off" ? STATUS_TXT[statusOf(m)][0] : m.seen_at ? "Last seen " + ago(m.seen_at) : "Doesn't share status")),
             partyRowBit(m),
-            el("button", { class: "small ghost", onclick: () => answer(m.id, false) }, "Remove")))
+            el("button", { class: "small ghost", onclick: () => answer(m.id, false) }, "Remove")), partyAskBox(m), partySentChat(m)))
             : el("div", { class: "faint" }, LIVE.friends ? "No friends yet. Add someone by their RSI handle." : "Loading…")),
         d.outgoing.length ? el("div", { class: "card" }, el("div", { class: "soc-h" }, "Waiting for them"), d.outgoing.map((r) => el("div", { class: "soc-who" }, socAvatar(r.name, 26, r), el("span", { class: "grow" }, el("span", smA("friend"), r.name)), el("button", { class: "small ghost", onclick: () => answer(r.id, false) }, "Cancel")))) : null),
       el("div", { class: "card" }, el("div", { class: "soc-h" }, "Who sees what"),
@@ -10993,6 +11068,7 @@ addEventListener("keydown", (e) => {
   setInterval(socialWatch, 60e3);
   setTimeout(partyWatch, 8e3);
   setInterval(partyWatch, 20e3);
+  setInterval(partyFastWatch, 5e3);
   wirePalette();
   wireWindowButtons();
   wireTooltips();

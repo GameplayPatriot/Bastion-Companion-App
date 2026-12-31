@@ -321,10 +321,13 @@ function dkFriendsBody() {
       el("span", { class: "dk-hit-l" }, el("b", {}, el("i", { class: "dk-frd-dot", style: `background:${COL[st(m)]}` }), el("span", { "data-no-tr": "", ...smA("friend", "Friend") }, m.name))),
       el("span", { class: "dk-hit-r" }, st(m) === "off" && m.seen_at ? ago(m.seen_at) : "")),
     party(m));
-  const partyIn = partyOpen().incoming;
+  // Open requests to answer; the last chat line shows under each (reply in Bastion).
+  const partyIn = partyOpen().incoming.filter((r) => r.open !== false);
+  const lastLine = (r) => { const m = (r.chat || []).slice(-1)[0]; return m ? el("div", { class: "dk-sub" }, el("span", {}, m.mine ? "You: " : ""), el("span", { "data-no-tr": "", ...(m.mine ? {} : smA("friend", "Message hidden")) }, m.text)) : null; };
   const asked = partyIn.length ? dkSec(dkLab("PARTY REQUESTS", "cy"), partyIn.map((r) => el("div", { class: "dk-party" },
     el("div", { class: "dk-r" }, el("b", { "data-no-tr": "", ...smA("friend", "Friend") }, r.from?.name || "A friend"), el("span", { class: "mono" }, ago(r.at))),
-    r.note ? el("div", { class: "dk-sub", "data-no-tr": "" }, r.note) : el("div", { class: "dk-sub" }, "wants to party up"),
+    r.note ? el("div", { class: "dk-sub", "data-no-tr": "", ...smA("friend", "Message hidden") }, r.note) : el("div", { class: "dk-sub" }, "wants to party up"),
+    lastLine(r),
     el("div", { class: "dk-chips" }, el("button", { class: "dk-chip q", onclick: act(() => partyAnswer(r, true)) }, "I'm in"), el("button", { class: "dk-chip", onclick: act(() => partyAnswer(r, false)) }, "Not now")))),
     el("div", { class: "dk-sub" }, "Saying yes tells them; they invite you in game.")) : null;
   const group = (title, list, max) => list.length ? dkSec(el("div", { class: "dk-lab" }, el("span", {}, title), " · ", el("span", {}, String(list.length))), list.slice(0, max).map(row),
