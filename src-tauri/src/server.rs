@@ -289,7 +289,7 @@ pub const ORG_CALLS: [&str; 9] = [
 ];
 
 /// Calendar, trade board, blocking and reporting calls a player may make.
-pub const SOCIAL_CALLS: [&str; 42] = [
+pub const SOCIAL_CALLS: [&str; 44] = [
     "app_flags_get",
     "trade_mark_sold",
     "share_settings",
@@ -308,6 +308,8 @@ pub const SOCIAL_CALLS: [&str; 42] = [
     "party_answer",
     "party_cancel",
     "party_list",
+    "party_list_v2",
+    "party_say",
     "org_directory",
     "org_listing",
     "org_listing_set",

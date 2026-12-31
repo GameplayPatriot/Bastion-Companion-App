@@ -1,4 +1,7 @@
 {
+  "0.4.5-beta.6": [
+    "Party requests can carry a question (type one or tap Bounties?, Mining? and so on), and both of you can send a few short lines back and forth on the request for 30 minutes"
+  ],
   "0.4.5-beta.5": [
     "Bigger MFD text: on short, wide touch bars like the Corsair Xeneon Edge, Normal is now what Largest used to be, and every screen gets bigger steps up to a new Huge. Big numbers grow more slowly than labels so more fits, and an MFD with more than fits can be scrolled with a swipe",
     "Action keys and info tiles on the touch screen have a Text size too (Normal to Huge): tap one while editing to set it",

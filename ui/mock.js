@@ -652,8 +652,24 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
       if (name === "member_profile") { const m = mockCrew.find((x) => x.id === a.p_user) || mockCrew[0]; return { ...m, bio: "Hauler and part-time medic.", joined: "2026-12-05T00:00:00Z", friend: false, orgs: [{ sid: "PATRIOT", name: "Patriot Industries", rank: m.rank }], ships: ["Drake Caterpillar", "Crusader C2 Hercules"], stats: { missions: 31, kills: 4, deaths: 2, hours: 22.5 }, events: 6, posts: [{ id: 11, kind: "wts", item: "Gold", price: 6050 }] }; }
       if (name === "friends_list") return mockFriends;
       if (name === "party_list") return mockParty;
+      if (name === "party_list_v2") {
+        const t = Date.now();
+        for (const r of mockParty.incoming) { r.chat ||= []; if (r.open === undefined) r.open = true; }
+        for (const r of mockParty.outgoing) {
+          r.chat ||= [];
+          // The demo friend answers your question after a few seconds.
+          if (!r.answer && t - Date.parse(r.at) > 6000) { r.answer = "yes"; r.answered_at = new Date().toISOString(); r.chat.push({ id: t, mine: false, text: r.note ? "Sure, meet at Port Tressler?" : "Sure, what are we doing?", at: new Date().toISOString() }); }
+        }
+        return mockParty;
+      }
+      if (name === "party_say") {
+        const r = [...mockParty.incoming, ...mockParty.outgoing].find((x) => x.id === a.p_id);
+        if (!r) throw new Error("That request has ended");
+        (r.chat ||= []).push({ id: Date.now(), mine: true, text: String(a.p_text).slice(0, 120), at: new Date().toISOString() });
+        return null;
+      }
       if (name === "party_ask") { const f = mockFriends.friends.find((x) => x.id === a.p_user); mockParty.outgoing = mockParty.outgoing.filter((r) => r.to.id !== a.p_user); mockParty.outgoing.unshift({ id: Date.now(), to: { id: a.p_user, name: f?.name || "?" }, note: a.p_note || "", at: new Date().toISOString(), answer: null }); return 1; }
-      if (name === "party_answer") { mockParty.incoming = mockParty.incoming.filter((r) => r.id !== a.p_id); return null; }
+      if (name === "party_answer") { const r = mockParty.incoming.find((x) => x.id === a.p_id); if (r) { r.answer = a.p_yes ? "yes" : "no"; r.open = false; } return null; }
       if (name === "party_cancel") { mockParty.outgoing = mockParty.outgoing.filter((r) => r.id !== a.p_id); return null; }
       if (name === "friend_request") { mockFriends.outgoing.push({ id: "x" + Date.now(), name: a.p_handle, at: new Date().toISOString() }); return null; }
       if (name === "friend_answer") { const i = mockFriends.incoming.findIndex((r) => r.id === a.p_user); if (i >= 0) { const r = mockFriends.incoming.splice(i, 1)[0]; if (a.p_accept) mockFriends.friends.push({ id: r.id, name: r.name, online: "app", seen_at: new Date().toISOString() }); } else { mockFriends.friends = mockFriends.friends.filter((f) => f.id !== a.p_user); mockFriends.outgoing = mockFriends.outgoing.filter((f) => f.id !== a.p_user); } return null; }
