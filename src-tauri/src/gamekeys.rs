@@ -106,13 +106,23 @@ pub fn fire(app: &tauri::AppHandle, action: &'static str) {
         }
         m.insert(action, Instant::now());
     }
+    crate::watchdog::note(&format!("hotkey {action}"));
+    run_action(app, action);
+}
+
+/// Run a hotkey or tray action away from the windows' own thread: opening the
+/// dock, touch screen or overlay makes a window, and on Windows making one
+/// from that thread (in a hotkey or tray handler) can freeze Bastion for good.
+pub fn run_action(app: &tauri::AppHandle, action: &'static str) {
     let h = app.clone();
-    let _ = app.run_on_main_thread(move || match action {
-        "touch" => { if let Err(e) = crate::windows::toggle_touch(&h) { pi_core::applog::warn(&e); } }
-        "dock" => { if let Err(e) = crate::windows::toggle_dock(&h) { pi_core::applog::warn(&e); } }
-        "streamer" => crate::streamer::toggle(&h, "hotkey"),
-        "overlay" => crate::windows::toggle_overlay_hidden(&h),
-        _ => {}
+    tauri::async_runtime::spawn(async move {
+        match action {
+            "touch" => { if let Err(e) = crate::windows::toggle_touch(&h) { pi_core::applog::warn(&e); } }
+            "dock" => { if let Err(e) = crate::windows::toggle_dock(&h) { pi_core::applog::warn(&e); } }
+            "streamer" => crate::streamer::toggle(&h, "hotkey"),
+            "overlay" => crate::windows::toggle_overlay_hidden(&h),
+            _ => {}
+        }
     });
 }
 

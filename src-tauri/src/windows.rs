@@ -740,21 +740,18 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
         .tooltip(crate::APP_NAME)
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "show" => show_main(app),
-            "overlay" => toggle_overlay_hidden(app),
-            "dock" => {
-                if let Err(e) = toggle_dock(app) {
-                    pi_core::applog::warn(&e);
-                }
+        .on_menu_event(|app, event| {
+            let id = event.id().as_ref().to_string();
+            crate::watchdog::note(&format!("tray {id}"));
+            match id.as_str() {
+                "show" => show_main(app),
+                // These can make a window: not from this (the windows') thread.
+                "overlay" => crate::gamekeys::run_action(app, "overlay"),
+                "dock" => crate::gamekeys::run_action(app, "dock"),
+                "touch" => crate::gamekeys::run_action(app, "touch"),
+                "quit" => app.exit(0),
+                _ => {}
             }
-            "touch" => {
-                if let Err(e) = toggle_touch(app) {
-                    pi_core::applog::warn(&e);
-                }
-            }
-            "quit" => app.exit(0),
-            _ => {}
         })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {

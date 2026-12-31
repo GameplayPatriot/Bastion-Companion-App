@@ -15,6 +15,7 @@ mod rsscan;
 mod media;
 mod streamer;
 mod gamekeys;
+mod watchdog;
 
 type Eng<'a> = State<'a, Arc<Engine>>;
 type Res<T> = Result<T, String>;
@@ -1389,6 +1390,11 @@ async fn tokio_sleep_secs(s: u64) {
     let _ = tauri::async_runtime::spawn_blocking(move || rx.recv()).await;
 }
 
+/// Gives the generated command handler its type, so it can be wrapped.
+fn handler_type<F: Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static>(f: F) -> F {
+    f
+}
+
 pub fn run() {
     #[cfg(windows)]
     claim_app_id();
@@ -1504,6 +1510,9 @@ pub fn run() {
                 engine.start_blueprints(false);
             });
             gamekeys::start(app.handle());
+            // Notice (and remember) if the windows freeze.
+            watchdog::check_last_run(&engine_for_splash.data_dir());
+            watchdog::start(app.handle(), engine_for_splash.data_dir());
             if let Err(e) = windows::register_hotkey(app.handle()) {
                 eprintln!("{e}");
             }
@@ -1551,7 +1560,8 @@ pub fn run() {
             windows::start_up(app.handle(), &engine_for_splash.settings().splash, engine_for_splash.ask_admin_mode());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler({
+            let handler = handler_type(tauri::generate_handler![
             streamer_status,
             streamer_set,
             app_version,
@@ -1748,7 +1758,13 @@ pub fn run() {
             hide_contract,
             contracts,
             uex,
-        ])
+        ]);
+            // Each request is noted, so a freeze can say what was asked last.
+            move |invoke: tauri::ipc::Invoke| {
+                watchdog::note(invoke.message.command());
+                handler(invoke)
+            }
+        })
         .build(tauri::generate_context!())
         .expect("error while running the app")
         .run(|app, event| {
