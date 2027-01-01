@@ -3760,19 +3760,19 @@ function dbPage() {
 }
 
 // ---------------------------------------------------------------------------
-// Database › Keybinds: default keys (Star Citizen Wiki) plus what you changed
+// Database › Keybinds: every action and default key, plus what you changed
 // (the game's actionmaps.xml and exported layouts). Read-only.
 // ---------------------------------------------------------------------------
-S.kb = { data: null, loading: false, view: "list", device: "keyboard", mode: "all", q: "", sel: null, layout: 0, mapMode: "Flight", key: null };
+S.kb = { data: null, loading: false, view: "list", device: "keyboard", mode: "all", q: "", sel: null, layout: 0, mapMode: "Flight", key: null, unset: false };
 const KB_MODES = ["Flight", "On foot", "EVA", "Vehicles", "Mining & salvage", "Turrets", "Interface"];
 const KB_COL = { move: "#4c8df6", land: "#d23545", qt: "#a77bf3", sys: "#3ccf8e", combat: "#f07a41", scan: "#f0b341", ui: "#9aabc8" };
 const KB_CAT_NAME = { move: "Movement", land: "Landing", qt: "Quantum", sys: "Power, shields & ship", combat: "Weapons & targeting", scan: "Scanning, mining & salvage", ui: "Interface" };
 // Words people search with -> words the actions use.
-const KB_SYN = { land: ["landing", "gear", "pad", "dock", "take off", "vtol"], gear: ["landing"], qt: ["quantum"], quantum: ["qt", "spool"],
-  shield: ["shields"], power: ["power"], gun: ["weapon", "fire"], shoot: ["fire", "weapon"], missile: ["missiles"], heal: ["medpen", "medical"],
-  med: ["medpen", "medical"], light: ["lights", "suit light"], map: ["starmap"], glass: ["mobiglas"], brake: ["space brake", "spacebrake"],
+const KB_SYN = { land: ["landing", "autoland", "docking", "vtol"], gear: ["landing system"], qt: ["quantum"], quantum: ["qt", "spool"],
+  shield: ["shields"], power: ["power"], gun: ["weapon", "fire"], shoot: ["fire", "weapon"], missile: ["missiles"], heal: ["medical", "consumable select"],
+  med: ["medical", "consumable select"], medpen: ["medical pen", "consumable select"], landing: ["autoland"], light: ["lights", "flashlight", "headlights"], map: ["map"], starmap: ["map"], glass: ["mobiglas"], brake: ["space brake", "spacebrake"],
   scan: ["scanning", "ping"], mine: ["mining"], salvage: ["salvage", "beam"], cam: ["camera"], look: ["look around", "camera"], door: ["doors"],
-  exit: ["exit seat"], decouple: ["(de)coupled"], cruise: ["cruise control"], target: ["lock", "pin", "cycle"] };
+  exit: ["exit seat"], decouple: ["decoupled"], cruise: ["cruise mode"], grenade: ["throwable"], interact: ["interaction", "inner thought"], target: ["lock", "pin", "cycle"] };
 
 function kbCat(r) {
   if (r.cat) return r.cat;
@@ -3804,14 +3804,17 @@ function kbRows() {
   // default (keyboard only: the defaults are keyboard & mouse).
   const out = rows.filter((r) => {
     if (r.src !== "default") return true;
-    const mine = rows.find((y) => y.src === "yours" && y.mode === r.mode && y.label.toLowerCase() === r.label.toLowerCase());
-    if (!mine) return true;
-    mine.defaultKeys = r.keys; mine.group = r.group; mine.cat = r.cat;
-    if (!mine.menu) { mine.menu = r.menu; mine.menu_sure = r.menu_sure; }
+    const mine = r.action && rows.filter((y) => y.src === "yours" && y.action === r.action && y.menu === r.menu);
+    if (!mine?.length) return true;
+    mine.forEach((y) => { y.defaultKeys = r.keys; y.cat = r.cat; y.top = r.top; y.named = true; });
     return false;
   });
   out.forEach((r) => { r.cat = r.cat || kbCat(r); });
-  return out;
+  // Sections in the game's own order, with your changes beside their neighbours.
+  const at = new Map();
+  (d.defaults?.binds || []).forEach((b, i) => { at.set(b.menu + "|" + (b.action || b.label), i); });
+  out.forEach((r, i) => { r.at = at.get(r.menu + "|" + (r.action || r.label)) ?? 1e6 + i; });
+  return out.sort((a, b) => a.at - b.at);
 }
 
 function kbDeviceName(r) {
@@ -4238,7 +4241,7 @@ function kbView() {
 
   const body = K.view === "map" ? kbMap(redraw) : kbList(redraw);
   const credit = el("div", { class: "kb-credit faint" },
-    `Default keys: ${d.defaults?.source || "Star Citizen Wiki"} (${d.defaults?.license || "CC BY-SA 4.0"}), as of ${d.defaults?.as_of || "2026"}. Patches can change them. `,
+    `Names and default keys: the game's own keybindings screen, as of ${d.defaults?.as_of || "2027"}. Driving keys: ${d.defaults?.wiki?.source || "Star Citizen Wiki"} (${d.defaults?.wiki?.license || "CC BY-SA 4.0"}). Patches can change them. `,
     "Your changes: read from your Star Citizen folder, never written.",
     d.errors?.length ? el("div", { class: "warn" }, "Couldn't read: " + d.errors.join("; ")) : null);
   return el("div", {}, head0, source, body, credit);
@@ -4249,7 +4252,11 @@ function kbList(redraw) {
   const all = kbRows();
   const q = K.q.trim().toLowerCase();
   const byMode = all.filter((r) => K.mode === "all" || r.mode === K.mode);
-  const list = byMode.filter((r) => kbMatch(r, q));
+  // Most actions have no key until you give them one; searching finds those too.
+  const isSet = (r) => r.src === "yours" || r.keys?.length;
+  const spare = byMode.filter((r) => !isSet(r)).length;
+  const list = byMode.filter((r) => kbMatch(r, q) && (q || K.unset || isSet(r)));
+  if (q) list.sort((x, y) => (isSet(y) ? 1 : 0) - (isSet(x) ? 1 : 0));
   const modes = KB_MODES.filter((m) => all.some((r) => r.mode === m));
 
   const search = el("input", { placeholder: 'What do you want to do? e.g. "landing", "quantum", "medpen"', value: K.q, "aria-label": "Search keybinds" });
@@ -4259,7 +4266,8 @@ function kbList(redraw) {
     el("label", { class: "kb-search" }, kbIcon('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>'), search),
     el("div", { class: "kb-pills", role: "group", "aria-label": "Mode" },
       [["all", "All modes"], ...modes.map((m) => [m, m])].map(([v, label]) =>
-        el("button", { class: "kb-pill" + (K.mode === v ? " on" : ""), "aria-pressed": String(K.mode === v), onclick: () => { K.mode = v; redraw(); } }, label))));
+        el("button", { class: "kb-pill" + (K.mode === v ? " on" : ""), "aria-pressed": String(K.mode === v), onclick: () => { K.mode = v; redraw(); } }, label))),
+    spare && !q ? el("button", { class: "kb-pill kb-unset" + (K.unset ? " on" : ""), "aria-pressed": String(K.unset), title: "Actions the game has no key for until you set one", onclick: () => { K.unset = !K.unset; redraw(); } }, `Without a key (${spare})`) : null);
 
   // Groups in a stable order: modes first, then groups as they come.
   const groups = new Map();
@@ -4268,7 +4276,7 @@ function kbList(redraw) {
   const rows = [...groups.entries()].map(([g, rs]) => el("section", { class: "kb-group" },
     el("h3", { class: "kb-group-h" }, g),
     rs.map((r) => el("button", { class: "kb-row" + (r.id === K.sel ? " on" : ""), onclick: () => { K.sel = r.id; redraw(); } },
-      el("span", { class: "grow kb-label" }, el("b", {}, r.label), r.menu ? el("small", { class: "faint" }, (r.menu_sure ? "In game: " : "In game, probably: ") + r.menu) : null),
+      el("span", { class: "grow kb-label" }, el("b", { "data-no-tr": "" }, r.label), r.menu ? el("small", { class: "faint" }, (r.menu_sure ? "In game: " : "In game, probably: ") + r.menu) : null),
       r.src === "yours" ? el("span", { class: "badge red tiny" }, r.unbound ? "Cleared by you" : "Changed by you") : null,
       r.how ? el("span", { class: "kb-how " + r.how.split(" ")[0].toLowerCase() }, r.how) : null,
       el("span", { class: "kb-keys" }, kbKeys(r))))));
@@ -4290,7 +4298,7 @@ function kbDetail(r, all) {
   const dn = kbDeviceName(r);
   return el("aside", { class: "card kb-detail" },
     el("div", { class: "kb-detail-g" }, r.group),
-    el("h2", { class: "kb-detail-t" }, r.label),
+    el("h2", { class: "kb-detail-t", "data-no-tr": "" }, r.label),
     el("div", { class: "kb-detail-grid" },
       el("span", { class: "muted" }, r.device === "joystick" ? "Stick" : r.device === "gamepad" ? "Gamepad" : "Key"),
       el("span", {}, kbKeys(r, true), dn.long ? el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:4px" }, dn.long) : null),
@@ -4299,7 +4307,7 @@ function kbDetail(r, all) {
       r.defaultKeys ? el("span", {}, r.defaultKeys.length ? kbKeys({ keys: r.defaultKeys, src: "default" }) : el("span", { class: "faint" }, "Not bound")) : null,
       el("span", { class: "muted" }, "Where from"),
       el("span", {}, r.src === "yours" ? ["You changed this in the game", el("div", { class: "faint mono", style: "font-size:calc(11.5px * var(--ts, 1));margin-top:3px" }, r.map + " › " + r.action)]
-        : "Game default (Star Citizen Wiki)")),
+        : r.from === "wiki" ? "Game default (Star Citizen Wiki)" : r.from ? "Game default (published key lists)" : "Game default (the game's keybindings screen)")),
     same.length ? el("div", { class: "kb-also" + (same.length ? " warn-box" : "") },
       el("b", {}, `${r.keys.join(" + ")} also does this in ${r.mode}:`),
       same.map((x) => el("div", {}, "• " + x.label + (x.how ? ` (${x.how.toLowerCase()})` : "")))) : null,
@@ -4332,7 +4340,7 @@ function kbWhere(r) {
         !r.menu ? el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:3px" }, "Bastion doesn't know the section for this one; use the search below.") : null),
       el("li", {}, "Or type its name into the keybindings search at the top: ",
         el("span", { class: "kb-searchname" }, el("kbd", { class: "kb-key" }, r.label), name),
-        kbKeyword(r.label) ? el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:4px" }, `The game words some names differently; if nothing comes up, search just “${kbKeyword(r.label)}”.`) : null),
+        (r.src === "yours" ? !r.named : r.from) && kbKeyword(r.label) ? el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:4px" }, `The game words some names differently; if nothing comes up, search just “${kbKeyword(r.label)}”.`) : null),
       r.device === "joystick" ? el("li", {}, "Set the device switch in the game to Joystick / HOTAS first.") : r.device === "gamepad" ? el("li", {}, "Set the device switch in the game to Gamepad first.") : null));
 }
 
@@ -4352,7 +4360,7 @@ const KB_LAYOUT = [
   [["Left Ctrl", 1.25], ["Win", 1.25], ["Left Alt", 1.25], ["Space", 6.25], ["Right Alt", 1.25], ["Fn", 1.25], ["Menu", 1.25], ["Right Ctrl", 1.25]],
 ];
 const KB_NAV = [[["Insert", 1], ["Home", 1], ["Page Up", 1]], [["Delete", 1], ["End", 1], ["Page Down", 1]], [], [[null, 1], ["↑", 1], [null, 1]], [["←", 1], ["↓", 1], ["→", 1]]];
-const KB_PAD = [[["Numpad 7", 1], ["Numpad 8", 1], ["Numpad 9", 1]], [["Numpad 4", 1], ["Numpad 5", 1], ["Numpad 6", 1]], [["Numpad 1", 1], ["Numpad 2", 1], ["Numpad 3", 1]], [["Numpad 0", 2], ["Numpad ×", 1]]];
+const KB_PAD = [[["Numpad /", 1], ["Numpad ×", 1], ["Numpad −", 1]], [["Numpad 7", 1], ["Numpad 8", 1], ["Numpad 9", 1]], [["Numpad 4", 1], ["Numpad 5", 1], ["Numpad 6", 1]], [["Numpad 1", 1], ["Numpad 2", 1], ["Numpad 3", 1]], [["Numpad 0", 1], ["Numpad .", 1], ["Numpad +", 1]]];
 const KB_MOUSE = ["Left click", "Right click", "Middle click", "Wheel up", "Wheel down", "Mouse 4", "Mouse 5"];
 const kbShort = (k) => ({ "Left Shift": "Shift", "Right Shift": "Shift", "Left Ctrl": "Ctrl", "Right Ctrl": "Ctrl", "Left Alt": "Alt", "Right Alt": "Alt", "Caps Lock": "Caps", "Backspace": "Back", "Page Up": "PgUp", "Page Down": "PgDn", "Delete": "Del", "Insert": "Ins" }[k] || k.replace("Numpad ", "").replace("click", "").trim());
 
@@ -4364,7 +4372,7 @@ function kbOnKey(rows, key) {
     if (k === "Wheel up/down") return key === "Wheel up" || key === "Wheel down";
     if (k === "Numpad 1–9") return /^Numpad [1-9]$/.test(key);
     return false;
-  })());
+  })()).sort((a, b) => a.keys.length - b.keys.length || (a.top || 99) - (b.top || 99)); // the plain key first, then combos
 }
 
 function kbMap(redraw) {
@@ -8515,7 +8523,7 @@ function aboutSection() {
     "Item and armor names, item and ship pictures: Star Citizen Wiki API (api.star-citizen.wiki).", el("br"),
     "Pictures are the property of Cloud Imperium Games, shown here for fan use.", el("br"),
     "Prices, shops and ships for sale: UEX Corp (uexcorp.space).", el("br"),
-    "Default keybinds: Star Citizen Wiki, Guide:Controls (starcitizen.tools, CC BY-SA 4.0).", el("br"),
+    "Default keybinds: names and keys as Star Citizen's own keybindings screen shows them; driving keys from the Star Citizen Wiki, Guide:Controls (starcitizen.tools, CC BY-SA 4.0).", el("br"),
     "Wikelo contracts and what they need: Star Citizen Wiki, Wikelo page (starcitizen.tools, CC BY-SA 4.0).", el("br"),
     "Fan-made and free. Not affiliated with Cloud Imperium Games or Roberts Space Industries.")]);
 }

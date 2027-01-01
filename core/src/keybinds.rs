@@ -65,11 +65,39 @@ pub struct Layout {
     pub binds: Vec<Bind>,
 }
 
-/// Default keyboard & mouse keys, from the Star Citizen Wiki's controls guide
-/// (CC BY-SA 4.0, credited in the app). The game keeps its own defaults in its
-/// packed files, which Bastion doesn't open.
+/// Default keyboard & mouse keys and the names of every action, as the game's
+/// own Options › Keybindings screen shows them. A few rows come from the Star
+/// Citizen Wiki's controls guide (CC BY-SA 4.0, credited in the app) or from
+/// published lists; those say so in `from`. The game keeps its own defaults in
+/// its packed files, which Bastion doesn't open.
 pub fn defaults() -> serde_json::Value {
     serde_json::from_str(include_str!("../data/keybind_defaults.json")).unwrap_or_default()
+}
+
+#[derive(serde::Deserialize)]
+struct Known {
+    mode: String,
+    group: String,
+    label: String,
+    menu: String,
+    action: Option<String>,
+}
+
+/// The game's name and section for an action. Some actions are listed in more
+/// than one section (the map, say), so the one in `menu` wins.
+fn known(menu: &str, action: &str) -> Option<&'static Known> {
+    static ALL: std::sync::OnceLock<Vec<Known>> = std::sync::OnceLock::new();
+    let all = ALL.get_or_init(|| serde_json::from_value(defaults()["binds"].take()).unwrap_or_default());
+    let mut same = all.iter().filter(|k| k.action.as_deref() == Some(action));
+    let first = same.next()?;
+    if first.menu == menu {
+        return Some(first);
+    }
+    let mut more = same.peekable();
+    if more.peek().is_none() {
+        return Some(first);
+    }
+    more.find(|k| k.menu == menu)
 }
 
 /// Every keybinding file for an install folder (e.g. …\StarCitizen\LIVE).
@@ -140,10 +168,19 @@ pub fn parse(text: &str) -> Result<Layout> {
                 let how = how(n.attribute("activationMode"), n.attribute("multiTap"));
                 let (mode, group) = group(map);
                 let (menu, menu_sure) = menu_section(map);
-                binds.push(Bind {
+                let mut b = Bind {
                     map: map.to_string(), group, mode: mode.to_string(), action: act.to_string(), label: label(act),
                     input: input.to_string(), device, instance, keys, unbound, how, menu: menu.to_string(), menu_sure,
-                });
+                };
+                // Call it what the game calls it, so it lines up with the default.
+                if let Some(k) = known(&b.menu, act) {
+                    b.label = k.label.clone();
+                    b.mode = k.mode.clone();
+                    b.group = k.group.clone();
+                    b.menu = k.menu.clone();
+                    b.menu_sure = true;
+                }
+                binds.push(b);
             }
             _ => {}
         }
@@ -196,10 +233,11 @@ fn key_name(device: &str, k: &str) -> String {
         "lalt" => "Left Alt", "ralt" => "Right Alt", "lctrl" => "Left Ctrl", "rctrl" => "Right Ctrl",
         "lshift" => "Left Shift", "rshift" => "Right Shift", "space" => "Space", "tab" => "Tab", "enter" => "Enter",
         "escape" => "Esc", "backspace" => "Backspace", "capslock" => "Caps Lock", "insert" => "Insert", "delete" => "Delete",
-        "home" => "Home", "end" => "End", "pgup" => "Page Up", "pgdn" => "Page Down",
+        "home" => "Home", "end" => "End", "comma" => ",", "period" => ".", "lbracket" => "[", "rbracket" => "]", "semicolon" => ";", "apostrophe" => "'",
+        "slash" => "/", "backslash" => "\\", "minus" => "-", "equals" => "=", "tilde" | "grave" => "`", "pgup" => "Page Up", "pgdn" => "Page Down",
         "up" => "↑", "down" => "↓", "left" => "←", "right" => "→",
         "mouse1" => "Left click", "mouse2" => "Right click", "mouse3" => "Middle click", "mouse4" => "Mouse 4", "mouse5" => "Mouse 5",
-        "mwheel_up" => "Wheel up", "mwheel_down" => "Wheel down", "maxis_x" => "Mouse left/right", "maxis_y" => "Mouse up/down",
+        "mwheel" => "Wheel up/down", "mwheel_up" => "Wheel up", "mwheel_down" => "Wheel down", "maxis_x" => "Mouse left/right", "maxis_y" => "Mouse up/down",
         "x" if device == "joystick" || device == "gamepad" => "X axis",
         "y" if device == "joystick" || device == "gamepad" => "Y axis",
         "z" if device == "joystick" => "Z axis",
@@ -229,7 +267,7 @@ fn key_name(device: &str, k: &str) -> String {
         return format!("F{f}");
     }
     if let Some(n) = k.strip_prefix("np_") {
-        return format!("Numpad {}", n.replace("add", "+").replace("subtract", "−").replace("multiply", "×").replace("divide", "/"));
+        return format!("Numpad {}", n.replace("add", "+").replace("subtract", "−").replace("multiply", "×").replace("divide", "/").replace("period", "."));
     }
     if k.chars().count() == 1 {
         return k.to_ascii_uppercase();
@@ -290,66 +328,66 @@ fn group(map: &str) -> (&'static str, String) {
     (mode, format!("{mode} › {sub}"))
 }
 
-/// The section of the game's keybindings screen an action map is listed under.
-/// The game names each section after its action map; the names here are as of
-/// 4.x, with `true` where a source (patch notes, the wiki) confirms it.
+/// The section of the game's keybindings screen an action map is listed under,
+/// with `true` when we're sure. The section names are the game's own.
 fn menu_section(map: &str) -> (&'static str, bool) {
     let m = map.to_ascii_lowercase();
     let starts = |p: &str| m.starts_with(p);
     match () {
+        _ if starts("seat_general") => ("Vehicles - Seats and Operator Modes", true),
+        _ if starts("spaceship_general") => ("Vehicles - Cockpit", true),
+        _ if starts("vehicle_mfd") => ("Vehicles - Multi Function Displays (MFDs)", true),
+        _ if starts("vehicle_mobiglas") => ("Vehicle - Mobiglas", true),
+        _ if starts("spaceship_view") => ("Vehicles - View", true),
         _ if starts("spaceship_movement") => ("Flight - Movement", true),
         _ if starts("spaceship_quantum") => ("Flight - Quantum Travel", true),
+        _ if starts("spaceship_docking") => ("Flight - Docking", true),
+        _ if starts("spaceship_targeting_advanced") => ("Vehicles - Target Cycling", true),
+        _ if starts("spaceship_targeting") => ("Vehicles - Targeting", true),
+        _ if starts("spaceship_target_hailing") => ("Flight - Target Hailing", true),
+        _ if starts("spaceship_radar") => ("Flight - Radar", true),
+        _ if starts("spaceship_scanning") => ("Vehicles - Scanning", true),
+        _ if starts("spaceship_mining") => ("Vehicles - Mining", true),
+        _ if starts("spaceship_salvage") => ("Vehicles - Salvage", true),
+        _ if starts("turret_advanced") => ("Turret Advanced", true),
+        _ if starts("turret") => ("Turret Movement", true),
         _ if starts("spaceship_weapons") => ("Vehicles - Weapons", true),
-        _ if starts("spaceship_targeting") || starts("spaceship_target") => ("Vehicles - Target Cycling", true),
-        _ if starts("spaceship_general") || starts("seat_general") || starts("vehicle_mobiglas") => ("Vehicles - Seats and Operator Modes", false),
-        _ if starts("spaceship_defensive") => ("Flight - Defensive", false),
-        _ if starts("spaceship_power") => ("Flight - Power", false),
-        _ if starts("spaceship_radar") => ("Flight - Radar", false),
-        _ if starts("spaceship_scanning") => ("Flight - Targeting (and Scanning)", false),
-        _ if starts("spaceship_mining") => ("Flight - Mining", false),
-        _ if starts("spaceship_salvage") => ("Flight - Salvage", false),
-        _ if starts("spaceship_view") => ("Flight - View", false),
-        _ if starts("spaceship_hud") => ("Flight - HUD", false),
-        _ if starts("spaceship_missiles") => ("Vehicles - Weapons", false),
-        _ if starts("turret") || starts("spaceship_turret") => ("Flight - Turrets", false),
-        _ if starts("player_emotes") => ("Social - Emotes", false),
-        _ if starts("player_choice") || starts("player_input_optical") || m.contains("interaction") => ("Interaction - All", false),
-        _ if starts("player") || m == "prone" || starts("incapacitated") => ("On Foot - All", true),
+        _ if starts("spaceship_missiles") => ("Vehicles - Missiles", true),
+        _ if starts("spaceship_defensive") => ("Vehicles - Shields and Countermeasures", true),
+        _ if starts("spaceship_power") => ("Flight - Power", true),
+        _ if starts("spaceship_hud") => ("Flight - HUD", true),
+        _ if starts("lights") => ("Lights", true),
+        _ if starts("stopwatch") => ("Stop Watch", true),
+        _ if starts("player_emotes") => ("Social - Emotes", true),
+        _ if starts("player_input_optical") => ("VOIP, FOIP and Head Tracking", true),
+        _ if starts("player_choice") || m.contains("interaction") => ("Quick Keys, Interactions, and Inner Thought", true),
+        _ if starts("player") || m == "prone" || starts("incapacitated") || starts("tractor_beam") => ("On Foot - All", true),
+        _ if m.contains("traversal") => ("E.V.A. - Zero-G Traversal", true),
         _ if m.contains("eva") || m.contains("zero_gravity") => ("E.V.A - All", true),
-        _ if starts("vehicle_driver") || starts("ground_vehicle_movement") => ("Ground Vehicle - Movement", false),
-        _ if starts("vehicle_gunner") => ("Ground Vehicle - Gunner", false),
-        _ if starts("vehicle") || starts("ground_vehicle") => ("Ground Vehicle - General", false),
-        _ if starts("spectator") => ("Electronic Access - Spectator", false),
-        _ if m.contains("camera") || starts("view_director") => ("Camera - Advanced Camera Controls", false),
-        _ if starts("social") || starts("mobiglas") => ("Social - General", false),
+        _ if starts("vehicle_driver") || starts("ground_vehicle_movement") => ("Ground Vehicle - Movement", true),
+        _ if starts("vehicle") || starts("ground_vehicle") => ("Ground Vehicle - General", true),
+        _ if starts("spectator") => ("Electronic Access - Spectator", true),
+        _ if m.contains("camera") || starts("view_director") => ("Camera - Advanced Camera Controls", true),
+        _ if starts("ui_notification") => ("Social - Invites", true),
+        _ if m == "default" || starts("social") => ("Social - General", true),
         _ => ("", false),
     }
 }
 
-/// Friendly names for common actions, spelled like the default-keys list so a
-/// change you made can stand in for that default.
-const KNOWN: &[(&str, &str)] = &[
-    ("v_toggle_landing_system", "Landing mode (landing gear)"), ("v_toggle_landing_gear", "Landing mode (landing gear)"),
-    ("v_autoland", "Auto land"), ("v_space_brake", "Space brake"), ("v_afterburner", "Boost"), ("v_flightready", "Flight ready"),
-    ("v_toggle_qdrive_engagement", "Activate quantum travel"), ("v_toggle_quantum_mode", "Toggle quantum travel mode"),
-    ("v_attack1_group1", "Fire weapon group 1 / launch missiles"), ("v_attack1_group2", "Fire weapon group 2 / cycle missile type"),
-    ("v_ifcs_toggle_cruise_control", "Cruise control"), ("v_ifcs_toggle_vector_decoupling", "(De)coupled mode"),
-    ("v_power_toggle", "Power: all"), ("v_power_toggle_thrusters", "Power: thrusters"), ("v_power_toggle_shields", "Power: shields"), ("v_power_toggle_weapons", "Power: weapons"),
-    ("v_weapon_countermeasure_decoy_launch", "Deploy decoy"), ("v_weapon_countermeasure_noise_launch", "Deploy noise"),
-    ("v_toggle_mining_mode", "Mining mode"), ("v_toggle_salvage_mode", "Salvage mode"), ("v_toggle_scan_mode", "Activate scanning mode"),
-    ("v_invoke_ping", "Scanning ping"), ("v_emergency_exit", "Emergency exit seat"), ("v_eject", "Eject"),
-    ("v_target_cycle_hostile_fwd", "Cycle hostiles"), ("v_target_cycle_friendly_fwd", "Cycle friendlies"), ("v_target_cycle_attacker_fwd", "Cycle attackers"),
-    ("v_strafe_up", "Strafe up"), ("v_strafe_down", "Strafe down"), ("v_strafe_left", "Strafe left"), ("v_strafe_right", "Strafe right"),
-    ("v_strafe_forward", "Throttle up"), ("v_strafe_back", "Throttle down"), ("v_strafe_lateral", "Strafe left / right"), ("v_strafe_vertical", "Strafe up / down"),
-    ("v_strafe_longitudinal", "Strafe forward / back"), ("v_roll", "Roll"), ("v_pitch", "Pitch"), ("v_yaw", "Yaw"),
-    ("v_roll_left", "Roll left"), ("v_roll_right", "Roll right"), ("v_exit", "Exit seat"),
-    ("pc_interaction_mode", "Interact"), ("pc_jump", "Jump"), ("pc_crouch", "Crouch"), ("pc_prone", "Prone"), ("pc_select_medpen", "Equip medpen"),
-    ("pc_select_grenade", "Equip grenade"), ("pc_reload", "Reload weapon"), ("pc_personal_light", "Suit light"), ("ui_toggle_mobiglas", "mobiGlas"),
+/// Stick and throttle axes the game only lists for those devices, so they
+/// aren't in the keyboard defaults.
+const AXES: &[(&str, &str)] = &[
+    ("v_strafe_lateral", "Strafe left / right (abs.)"), ("v_strafe_longitudinal", "Throttle - Forward / Back"),
+    ("v_ifcs_speed_limiter_abs", "Speed Limiter (abs)"), ("v_ifcs_speed_limiter_rel", "Speed Limiter (rel)"),
+    ("v_accel_range_abs", "Acceleration Limiter (abs)"), ("v_accel_range_rel", "Acceleration Limiter (rel)"),
+    ("v_view_yaw", "Look left / right"), ("v_view_pitch", "Look up / down"), ("v_move", "Drive Forward / Backward"),
+    ("turret_yaw", "Yaw"), ("turret_pitch", "Pitch"), ("turret_limiter_abs", "Turret - Speed Limiter (abs)"),
+    ("v_mining_throttle", "Mining Laser Power (abs)"), ("eva_view_yaw", "View Left/Right"), ("eva_view_pitch", "View Up/Down"), ("eva_roll", "Roll Left/Right"),
 ];
 
 /// "v_toggle_landing_gear" -> "Toggle landing gear"
 fn label(action: &str) -> String {
-    if let Some((_, l)) = KNOWN.iter().find(|(a, _)| *a == action) {
+    if let Some((_, l)) = AXES.iter().find(|(a, _)| *a == action) {
         return l.to_string();
     }
     let s = action.trim_start_matches("v_").trim_start_matches("pc_").trim_start_matches("ui_").replace('_', " ");
@@ -369,7 +407,7 @@ mod tests {
   <options type=\"joystick\" instance=\"2\" Product=\" VKB-Sim Gladiator EVO L    {0201231D-0000-0000-0000-504944564944}\"/>
   <modifiers/>
   <actionmap name=\"spaceship_movement\">
-   <action name=\"v_toggle_landing_gear\"><rebind input=\"kb1_lalt+n\"/></action>
+   <action name=\"v_toggle_landing_system\"><rebind input=\"kb1_lalt+n\"/></action>
    <action name=\"v_strafe_up\"><rebind input=\"js2_button3\"/></action>
    <action name=\"v_yaw\"><rebind input=\"js1_rotz\"/></action>
   </actionmap>
@@ -377,7 +415,7 @@ mod tests {
    <action name=\"v_toggle_qdrive_engagement\"><rebind input=\"js1_hat1_up\" activationMode=\"delayed_press\"/></action>
   </actionmap>
   <actionmap name=\"player\">
-   <action name=\"pc_select_medpen\"><rebind input=\"kb1_ \"/></action>
+   <action name=\"toggle_flashlight\"><rebind input=\"kb1_ \"/></action>
    <action name=\"v_emergency_exit\"><rebind input=\"kb1_y\" multiTap=\"2\"/></action>
   </actionmap>
   <actionmap name=\"spaceship_mining\">
@@ -395,9 +433,9 @@ mod tests {
         let left = l.devices.iter().find(|d| d.instance == 2).unwrap();
         assert_eq!(left.side.as_deref(), Some("left"));
 
-        let gear = l.binds.iter().find(|b| b.action == "v_toggle_landing_gear").unwrap();
+        let gear = l.binds.iter().find(|b| b.action == "v_toggle_landing_system").unwrap();
         assert_eq!(gear.keys, vec!["Left Alt", "N"]);
-        assert_eq!((gear.label.as_str(), gear.mode.as_str(), gear.group.as_str()), ("Landing mode (landing gear)", "Flight", "Flight › Movement"));
+        assert_eq!((gear.label.as_str(), gear.mode.as_str(), gear.group.as_str()), ("Landing System (Toggle)", "Flight", "Flight › Movement"));
 
         let up = l.binds.iter().find(|b| b.action == "v_strafe_up").unwrap();
         assert_eq!((up.device.as_str(), up.instance, up.keys[0].as_str()), ("joystick", 2, "Button 3"));
@@ -408,9 +446,9 @@ mod tests {
         assert_eq!(qt.menu, "Flight - Quantum Travel");
         assert_eq!((qt.keys[0].as_str(), qt.how.as_deref()), ("Hat 1 ↑", Some("Hold")));
 
-        let med = l.binds.iter().find(|b| b.action == "pc_select_medpen").unwrap();
+        let med = l.binds.iter().find(|b| b.action == "toggle_flashlight").unwrap();
         assert!(med.unbound && med.keys.is_empty());
-        assert_eq!(med.label, "Equip medpen");
+        assert_eq!(med.label, "Flashlight (Toggle)");
         assert_eq!(med.menu, "On Foot - All");
         assert_eq!(med.mode, "On foot");
         assert_eq!(l.binds.iter().find(|b| b.action == "v_emergency_exit").unwrap().how.as_deref(), Some("Double-tap"));
@@ -442,6 +480,21 @@ mod tests {
         let d = defaults();
         assert!(d["binds"].as_array().unwrap().len() > 100);
         assert!(d["binds"].as_array().unwrap().iter().all(|b| b["menu"].as_str().is_some_and(|m| !m.is_empty())));
-        assert!(d["binds"].as_array().unwrap().iter().any(|b| b["label"] == "Request landing / take off" && b["keys"] == serde_json::json!(["Left Alt", "N"])));
+        assert!(d["binds"].as_array().unwrap().len() > 690);
+        assert!(d["binds"].as_array().unwrap().iter().any(|b| b["label"] == "Request Landing" && b["keys"] == serde_json::json!(["Left Alt", "N"])));
+    }
+
+    #[test]
+    fn names_actions_the_way_the_game_does() {
+        // The same action in two sections keeps each section's own row.
+        assert_eq!(known("Flight - Movement", "v_yaw_left").unwrap().label, "Yaw left");
+        assert_eq!(known("Ground Vehicle - Movement", "v_yaw_left").unwrap().label, "Turn Left");
+        assert!(known("Lights", "v_yaw_left").is_none());
+        // In one section only: found whatever map it came from.
+        assert_eq!(known("", "v_horn").unwrap().menu, "Ground Vehicle - General");
+        assert!(known("", "not_an_action").is_none());
+        // Every section a default names is one the action maps can point to.
+        let old = parse("<ActionMaps><actionmap name=\"spaceship_weird\"><action name=\"v_new_thing\"><rebind input=\"kb1_comma\"/></action></actionmap></ActionMaps>").unwrap();
+        assert_eq!((old.binds[0].label.as_str(), old.binds[0].keys[0].as_str(), old.binds[0].menu_sure), ("New thing", ",", false));
     }
 }

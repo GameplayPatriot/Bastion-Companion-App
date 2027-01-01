@@ -88,7 +88,7 @@ Bastion reads the game's telemetry with CIG's official telemetry schema from the
 | Wikelo contracts | [Star Citizen Wiki](https://starcitizen.tools) |
 | Shared refinery orders | Players who chose to share (terminal numbers only), through Bastion's server |
 | Your keybindings | The game's `actionmaps.xml` and exported layouts (read-only) |
-| Default keybinds | [Star Citizen Wiki, Guide:Controls](https://starcitizen.tools/Guide:Controls) (CC BY-SA 4.0), bundled |
+| Default keybinds | Names and keys typed from the game's own Options › Keybindings screen (January 2027); driving keys from the [Star Citizen Wiki, Guide:Controls](https://starcitizen.tools/Guide:Controls) (CC BY-SA 4.0), bundled |
 | Item names, pictures, blueprints, cargo grid sizes | [Star Citizen Wiki API](https://api.star-citizen.wiki) |
 | Prices, shops, ships for sale | [UEX Corp API](https://uexcorp.space/api) |
 | Owned pledge ships | Entered by you (RSI has no hangar API) |

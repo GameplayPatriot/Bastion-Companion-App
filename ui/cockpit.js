@@ -335,7 +335,7 @@ function ckMfdPage(t) {
       if (!S.kb?.data) return el("div", { class: "ckm-note" }, "Reading your keybindings…");
       const mode = ckSeated() ? "Flight" : "On foot";
       const keyTxt = (k) => (Array.isArray(k) ? k.map((x) => (Array.isArray(x) ? x.join("+") : x)).join(" / ") : String(k || ""));
-      const rows = kbRows().filter((r) => r.mode === mode && !r.unbound && r.keys && keyTxt(r.keys)).slice(0, 9);
+      const rows = kbRows().filter((r) => r.mode === mode && !r.unbound && r.keys && keyTxt(r.keys)).sort((a, b) => (a.top || 99) - (b.top || 99)).slice(0, 9);
       return rows.length ? rows.map((r) => el("div", { class: "ckm-r" }, el("span", { class: "ckm-kc" }, keyTxt(r.keys).toUpperCase().slice(0, 14)), el("span", { class: "ckm-kl" }, r.label.toUpperCase())))
         : el("div", { class: "ckm-note" }, "No keys found for this mode");
     });
