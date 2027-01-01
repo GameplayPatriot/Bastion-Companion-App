@@ -844,6 +844,12 @@ async fn rsi_verify(auth: AuthState<'_>, action: String, handle: Option<String>)
     auth.rsi(&action, handle).await
 }
 
+/// Open Bastion's Ko-fi page (a fixed address; pages can't pass another).
+#[tauri::command]
+fn open_kofi() -> Res<()> {
+    auth::open_browser(auth::KOFI_URL)
+}
+
 /// Open RSI's profile page (to paste the handle-check code into the bio).
 #[tauri::command]
 fn open_rsi_profile() -> Res<()> {
@@ -1757,6 +1763,7 @@ pub fn run() {
             profile_save,
             rsi_verify,
             open_rsi_profile,
+            open_kofi,
             auth_sign_out,
             auth_delete_account,
             play_time,

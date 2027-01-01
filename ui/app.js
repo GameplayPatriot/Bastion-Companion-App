@@ -237,6 +237,7 @@ function render() {
 
 function renderNow() {
   if (REPORT) return; // the report form draws itself
+  kofiSync();
   if (holdWhileSliding(renderNow)) return;
   const fn = TOUCH ? touchView : DOCK ? dockView : PAGES[S.page] || PAGES.dashboard;
   const scroll = $("#main").scrollTop;
@@ -780,7 +781,8 @@ function renderNavX() {
       }),
       el("div", { class: "grow" }),
       el("button", { class: "nx-item" + (S.page === "settings" ? " on" : ""), onclick: () => navGo("settings") }, el("span", { class: "nx-ic" }, navCog(17)), el("span", { class: "nx-txt" }, el("span", {}, "Settings"))),
-      el("button", { class: "nx-item", onclick: () => openBugReport() }, el("span", { class: "nx-ic" }, navSvg("M8 2l1.5 2M16 2l-1.5 2M9 7h6a3 3 0 0 1 3 3v4a6 6 0 0 1-12 0v-4a3 3 0 0 1 3-3zM12 11v9", 17)), el("span", { class: "nx-txt" }, el("span", {}, "Report a bug"))));
+      el("button", { class: "nx-item", onclick: () => openBugReport() }, el("span", { class: "nx-ic" }, navSvg("M8 2l1.5 2M16 2l-1.5 2M9 7h6a3 3 0 0 1 3 3v4a6 6 0 0 1-12 0v-4a3 3 0 0 1 3-3zM12 11v9", 17)), el("span", { class: "nx-txt" }, el("span", {}, "Report a bug"))),
+      kofiShown() ? el("button", { class: "nx-item kofi-open", "aria-haspopup": "dialog", onclick: (e) => { e.stopPropagation(); kofiOpen(e.currentTarget); } }, el("span", { class: "nx-ic kofi-ic" }, navSvg(KOFI_CUP, 17)), el("span", { class: "nx-txt" }, el("span", {}, "Support Bastion"))) : null);
   } else setKids($("#nx-side"));
   // One big menu
   const menu = $("#nx-menu");
@@ -3758,19 +3760,19 @@ function dbPage() {
 }
 
 // ---------------------------------------------------------------------------
-// Database › Keybinds: default keys (Star Citizen Wiki) plus what you changed
+// Database › Keybinds: every action and default key, plus what you changed
 // (the game's actionmaps.xml and exported layouts). Read-only.
 // ---------------------------------------------------------------------------
-S.kb = { data: null, loading: false, view: "list", device: "keyboard", mode: "all", q: "", sel: null, layout: 0, mapMode: "Flight", key: null };
+S.kb = { data: null, loading: false, view: "list", device: "keyboard", mode: "all", q: "", sel: null, layout: 0, mapMode: "Flight", key: null, unset: false };
 const KB_MODES = ["Flight", "On foot", "EVA", "Vehicles", "Mining & salvage", "Turrets", "Interface"];
 const KB_COL = { move: "#4c8df6", land: "#d23545", qt: "#a77bf3", sys: "#3ccf8e", combat: "#f07a41", scan: "#f0b341", ui: "#9aabc8" };
 const KB_CAT_NAME = { move: "Movement", land: "Landing", qt: "Quantum", sys: "Power, shields & ship", combat: "Weapons & targeting", scan: "Scanning, mining & salvage", ui: "Interface" };
 // Words people search with -> words the actions use.
-const KB_SYN = { land: ["landing", "gear", "pad", "dock", "take off", "vtol"], gear: ["landing"], qt: ["quantum"], quantum: ["qt", "spool"],
-  shield: ["shields"], power: ["power"], gun: ["weapon", "fire"], shoot: ["fire", "weapon"], missile: ["missiles"], heal: ["medpen", "medical"],
-  med: ["medpen", "medical"], light: ["lights", "suit light"], map: ["starmap"], glass: ["mobiglas"], brake: ["space brake", "spacebrake"],
+const KB_SYN = { land: ["landing", "autoland", "docking", "vtol"], gear: ["landing system"], qt: ["quantum"], quantum: ["qt", "spool"],
+  shield: ["shields"], power: ["power"], gun: ["weapon", "fire"], shoot: ["fire", "weapon"], missile: ["missiles"], heal: ["medical", "consumable select"],
+  med: ["medical", "consumable select"], medpen: ["medical pen", "consumable select"], landing: ["autoland"], light: ["lights", "flashlight", "headlights"], map: ["map"], starmap: ["map"], glass: ["mobiglas"], brake: ["space brake", "spacebrake"],
   scan: ["scanning", "ping"], mine: ["mining"], salvage: ["salvage", "beam"], cam: ["camera"], look: ["look around", "camera"], door: ["doors"],
-  exit: ["exit seat"], decouple: ["(de)coupled"], cruise: ["cruise control"], target: ["lock", "pin", "cycle"] };
+  exit: ["exit seat"], decouple: ["decoupled"], cruise: ["cruise mode"], grenade: ["throwable"], interact: ["interaction", "inner thought"], target: ["lock", "pin", "cycle"] };
 
 function kbCat(r) {
   if (r.cat) return r.cat;
@@ -3802,14 +3804,17 @@ function kbRows() {
   // default (keyboard only: the defaults are keyboard & mouse).
   const out = rows.filter((r) => {
     if (r.src !== "default") return true;
-    const mine = rows.find((y) => y.src === "yours" && y.mode === r.mode && y.label.toLowerCase() === r.label.toLowerCase());
-    if (!mine) return true;
-    mine.defaultKeys = r.keys; mine.group = r.group; mine.cat = r.cat;
-    if (!mine.menu) { mine.menu = r.menu; mine.menu_sure = r.menu_sure; }
+    const mine = r.action && rows.filter((y) => y.src === "yours" && y.action === r.action && y.menu === r.menu);
+    if (!mine?.length) return true;
+    mine.forEach((y) => { y.defaultKeys = r.keys; y.cat = r.cat; y.top = r.top; y.named = true; });
     return false;
   });
   out.forEach((r) => { r.cat = r.cat || kbCat(r); });
-  return out;
+  // Sections in the game's own order, with your changes beside their neighbours.
+  const at = new Map();
+  (d.defaults?.binds || []).forEach((b, i) => { at.set(b.menu + "|" + (b.action || b.label), i); });
+  out.forEach((r, i) => { r.at = at.get(r.menu + "|" + (r.action || r.label)) ?? 1e6 + i; });
+  return out.sort((a, b) => a.at - b.at);
 }
 
 function kbDeviceName(r) {
@@ -4236,7 +4241,7 @@ function kbView() {
 
   const body = K.view === "map" ? kbMap(redraw) : kbList(redraw);
   const credit = el("div", { class: "kb-credit faint" },
-    `Default keys: ${d.defaults?.source || "Star Citizen Wiki"} (${d.defaults?.license || "CC BY-SA 4.0"}), as of ${d.defaults?.as_of || "2026"}. Patches can change them. `,
+    `Names and default keys: the game's own keybindings screen, as of ${d.defaults?.as_of || "2027"}. Driving keys: ${d.defaults?.wiki?.source || "Star Citizen Wiki"} (${d.defaults?.wiki?.license || "CC BY-SA 4.0"}). Patches can change them. `,
     "Your changes: read from your Star Citizen folder, never written.",
     d.errors?.length ? el("div", { class: "warn" }, "Couldn't read: " + d.errors.join("; ")) : null);
   return el("div", {}, head0, source, body, credit);
@@ -4247,7 +4252,11 @@ function kbList(redraw) {
   const all = kbRows();
   const q = K.q.trim().toLowerCase();
   const byMode = all.filter((r) => K.mode === "all" || r.mode === K.mode);
-  const list = byMode.filter((r) => kbMatch(r, q));
+  // Most actions have no key until you give them one; searching finds those too.
+  const isSet = (r) => r.src === "yours" || r.keys?.length;
+  const spare = byMode.filter((r) => !isSet(r)).length;
+  const list = byMode.filter((r) => kbMatch(r, q) && (q || K.unset || isSet(r)));
+  if (q) list.sort((x, y) => (isSet(y) ? 1 : 0) - (isSet(x) ? 1 : 0));
   const modes = KB_MODES.filter((m) => all.some((r) => r.mode === m));
 
   const search = el("input", { placeholder: 'What do you want to do? e.g. "landing", "quantum", "medpen"', value: K.q, "aria-label": "Search keybinds" });
@@ -4257,7 +4266,8 @@ function kbList(redraw) {
     el("label", { class: "kb-search" }, kbIcon('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>'), search),
     el("div", { class: "kb-pills", role: "group", "aria-label": "Mode" },
       [["all", "All modes"], ...modes.map((m) => [m, m])].map(([v, label]) =>
-        el("button", { class: "kb-pill" + (K.mode === v ? " on" : ""), "aria-pressed": String(K.mode === v), onclick: () => { K.mode = v; redraw(); } }, label))));
+        el("button", { class: "kb-pill" + (K.mode === v ? " on" : ""), "aria-pressed": String(K.mode === v), onclick: () => { K.mode = v; redraw(); } }, label))),
+    spare && !q ? el("button", { class: "kb-pill kb-unset" + (K.unset ? " on" : ""), "aria-pressed": String(K.unset), title: "Actions the game has no key for until you set one", onclick: () => { K.unset = !K.unset; redraw(); } }, `Without a key (${spare})`) : null);
 
   // Groups in a stable order: modes first, then groups as they come.
   const groups = new Map();
@@ -4266,7 +4276,7 @@ function kbList(redraw) {
   const rows = [...groups.entries()].map(([g, rs]) => el("section", { class: "kb-group" },
     el("h3", { class: "kb-group-h" }, g),
     rs.map((r) => el("button", { class: "kb-row" + (r.id === K.sel ? " on" : ""), onclick: () => { K.sel = r.id; redraw(); } },
-      el("span", { class: "grow kb-label" }, el("b", {}, r.label), r.menu ? el("small", { class: "faint" }, (r.menu_sure ? "In game: " : "In game, probably: ") + r.menu) : null),
+      el("span", { class: "grow kb-label" }, el("b", { "data-no-tr": "" }, r.label), r.menu ? el("small", { class: "faint" }, (r.menu_sure ? "In game: " : "In game, probably: ") + r.menu) : null),
       r.src === "yours" ? el("span", { class: "badge red tiny" }, r.unbound ? "Cleared by you" : "Changed by you") : null,
       r.how ? el("span", { class: "kb-how " + r.how.split(" ")[0].toLowerCase() }, r.how) : null,
       el("span", { class: "kb-keys" }, kbKeys(r))))));
@@ -4288,7 +4298,7 @@ function kbDetail(r, all) {
   const dn = kbDeviceName(r);
   return el("aside", { class: "card kb-detail" },
     el("div", { class: "kb-detail-g" }, r.group),
-    el("h2", { class: "kb-detail-t" }, r.label),
+    el("h2", { class: "kb-detail-t", "data-no-tr": "" }, r.label),
     el("div", { class: "kb-detail-grid" },
       el("span", { class: "muted" }, r.device === "joystick" ? "Stick" : r.device === "gamepad" ? "Gamepad" : "Key"),
       el("span", {}, kbKeys(r, true), dn.long ? el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:4px" }, dn.long) : null),
@@ -4297,7 +4307,7 @@ function kbDetail(r, all) {
       r.defaultKeys ? el("span", {}, r.defaultKeys.length ? kbKeys({ keys: r.defaultKeys, src: "default" }) : el("span", { class: "faint" }, "Not bound")) : null,
       el("span", { class: "muted" }, "Where from"),
       el("span", {}, r.src === "yours" ? ["You changed this in the game", el("div", { class: "faint mono", style: "font-size:calc(11.5px * var(--ts, 1));margin-top:3px" }, r.map + " › " + r.action)]
-        : "Game default (Star Citizen Wiki)")),
+        : r.from === "wiki" ? "Game default (Star Citizen Wiki)" : r.from ? "Game default (published key lists)" : "Game default (the game's keybindings screen)")),
     same.length ? el("div", { class: "kb-also" + (same.length ? " warn-box" : "") },
       el("b", {}, `${r.keys.join(" + ")} also does this in ${r.mode}:`),
       same.map((x) => el("div", {}, "• " + x.label + (x.how ? ` (${x.how.toLowerCase()})` : "")))) : null,
@@ -4330,7 +4340,7 @@ function kbWhere(r) {
         !r.menu ? el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:3px" }, "Bastion doesn't know the section for this one; use the search below.") : null),
       el("li", {}, "Or type its name into the keybindings search at the top: ",
         el("span", { class: "kb-searchname" }, el("kbd", { class: "kb-key" }, r.label), name),
-        kbKeyword(r.label) ? el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:4px" }, `The game words some names differently; if nothing comes up, search just “${kbKeyword(r.label)}”.`) : null),
+        (r.src === "yours" ? !r.named : r.from) && kbKeyword(r.label) ? el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));margin-top:4px" }, `The game words some names differently; if nothing comes up, search just “${kbKeyword(r.label)}”.`) : null),
       r.device === "joystick" ? el("li", {}, "Set the device switch in the game to Joystick / HOTAS first.") : r.device === "gamepad" ? el("li", {}, "Set the device switch in the game to Gamepad first.") : null));
 }
 
@@ -4350,7 +4360,7 @@ const KB_LAYOUT = [
   [["Left Ctrl", 1.25], ["Win", 1.25], ["Left Alt", 1.25], ["Space", 6.25], ["Right Alt", 1.25], ["Fn", 1.25], ["Menu", 1.25], ["Right Ctrl", 1.25]],
 ];
 const KB_NAV = [[["Insert", 1], ["Home", 1], ["Page Up", 1]], [["Delete", 1], ["End", 1], ["Page Down", 1]], [], [[null, 1], ["↑", 1], [null, 1]], [["←", 1], ["↓", 1], ["→", 1]]];
-const KB_PAD = [[["Numpad 7", 1], ["Numpad 8", 1], ["Numpad 9", 1]], [["Numpad 4", 1], ["Numpad 5", 1], ["Numpad 6", 1]], [["Numpad 1", 1], ["Numpad 2", 1], ["Numpad 3", 1]], [["Numpad 0", 2], ["Numpad ×", 1]]];
+const KB_PAD = [[["Numpad /", 1], ["Numpad ×", 1], ["Numpad −", 1]], [["Numpad 7", 1], ["Numpad 8", 1], ["Numpad 9", 1]], [["Numpad 4", 1], ["Numpad 5", 1], ["Numpad 6", 1]], [["Numpad 1", 1], ["Numpad 2", 1], ["Numpad 3", 1]], [["Numpad 0", 1], ["Numpad .", 1], ["Numpad +", 1]]];
 const KB_MOUSE = ["Left click", "Right click", "Middle click", "Wheel up", "Wheel down", "Mouse 4", "Mouse 5"];
 const kbShort = (k) => ({ "Left Shift": "Shift", "Right Shift": "Shift", "Left Ctrl": "Ctrl", "Right Ctrl": "Ctrl", "Left Alt": "Alt", "Right Alt": "Alt", "Caps Lock": "Caps", "Backspace": "Back", "Page Up": "PgUp", "Page Down": "PgDn", "Delete": "Del", "Insert": "Ins" }[k] || k.replace("Numpad ", "").replace("click", "").trim());
 
@@ -4362,7 +4372,7 @@ function kbOnKey(rows, key) {
     if (k === "Wheel up/down") return key === "Wheel up" || key === "Wheel down";
     if (k === "Numpad 1–9") return /^Numpad [1-9]$/.test(key);
     return false;
-  })());
+  })()).sort((a, b) => a.keys.length - b.keys.length || (a.top || 99) - (b.top || 99)); // the plain key first, then combos
 }
 
 function kbMap(redraw) {
@@ -6806,6 +6816,12 @@ function orgPicker() {
   return seg(os.map((o) => [o.sid, o.name]), liveOrg()?.sid, (v) => { LIVE.org = v; try { localStorage.setItem("bastion.liveOrg", v); } catch {} liveReset(); render(); });
 }
 const statusOf = (m) => m.online === "game" ? "game" : m.online === "app" ? "app" : "off";
+// Someone who isn't online: not sharing at all, or offline since some time.
+// (shares_status comes from the 0020 server update; without it, no last-seen
+// time may mean either.)
+const offText = (m) => m.shares_status === false ? "Not sharing status" : m.seen_at ? "Last seen " + ago(m.seen_at) : m.shares_status ? "Offline" : "Doesn't share status";
+// The same with "Offline" in front of a last-seen time, as separate parts.
+const offParts = (m) => (m.shares_status !== false && m.seen_at ? [el("span", {}, "Offline"), " · ", el("span", {}, "Last seen " + ago(m.seen_at))] : [el("span", {}, offText(m))]);
 const STATUS_TXT = { game: ["In game", "var(--green)"], app: ["Bastion open", "var(--blue)"], off: ["Offline", "var(--faint)"] };
 const shareNudge = (what, key) => LIVE.share && !LIVE.share[key]
   ? el("div", { class: "banner" }, `You're not sharing ${what} yet, so you're not in this list. `, el("button", { class: "small", onclick: () => go("socialsettings") }, "Sharing settings")) : null;
@@ -6861,7 +6877,7 @@ PAGES.crew = () => {
   const roleName = (m) => m.role === "admin" ? "Org admins" : m.rank || "Members";
   const groups = v.group === "role" ? [...new Set(all.map(roleName))].map((r) => [r, all.filter((m) => roleName(m) === r)])
     : [["In game", all.filter((m) => statusOf(m) === "game")], ["Bastion open", all.filter((m) => statusOf(m) === "app")], ["Offline", all.filter((m) => statusOf(m) === "off")]];
-  const line = (m) => statusOf(m) === "game" ? ([m.place, v.ships ? m.ship : null].filter(Boolean).join(" · ") || "In game") : statusOf(m) === "app" ? "Not in game" : m.seen_at ? "Last seen " + ago(m.seen_at) : "Doesn't share status";
+  const line = (m) => statusOf(m) === "game" ? ([m.place, v.ships ? m.ship : null].filter(Boolean).join(" · ") || "In game") : statusOf(m) === "app" ? "Not in game" : offText(m);
   const card = (m) => el("button", { class: "crew-card", onclick: () => openMember(m.id) },
     el("span", { class: "soc-avwrap" }, socAvatar(m.name, 40, m), el("i", { class: "soc-dot", style: `background:${STATUS_TXT[statusOf(m)][1]}` })),
     el("span", { class: "grow", style: "min-width:0" }, el("b", {}, el("span", smA(m.me ? "handle" : "member"), m.name), m.me ? el("span", { class: "faint", style: "font-weight:400" }, " (you)") : null),
@@ -6934,7 +6950,7 @@ PAGES.member = () => {
       el("div", { class: "grow" }, el("div", { class: "row", style: "gap:8px;justify-content:flex-start;flex-wrap:wrap" }, el("h1", { style: "margin:0" }, m.name),
           m.verified ? el("span", { class: "badge green" }, "RSI handle verified") : null, m.friend ? el("span", { class: "badge blue" }, "Friend") : null),
         el("div", { class: "faint" }, [(m.orgs || []).map((o) => o.name + (o.rank ? ` (${o.rank})` : "")).join(", "), m.joined ? "on Bastion since " + new Date(m.joined).toLocaleDateString([], { month: "long", year: "numeric" }) : null].filter(Boolean).join(" · ")),
-        el("div", { style: `color:${STATUS_TXT[st][1]}` }, "● " + (st === "game" ? `In game${m.activity ? " · " + m.activity : ""}${m.place ? " at " + m.place : ""}${m.ship ? " in a " + m.ship : ""}` : st === "app" ? "Bastion open" : m.seen_at ? "Last seen " + ago(m.seen_at) : "Doesn't share status")),
+        el("div", { style: `color:${STATUS_TXT[st][1]}` }, "● " + (st === "game" ? `In game${m.activity ? " · " + m.activity : ""}${m.place ? " at " + m.place : ""}${m.ship ? " in a " + m.ship : ""}` : st === "app" ? "Bastion open" : offText(m))),
         m.bio ? el("p", { style: "margin:6px 0 0" }, m.bio) : null),
       m.me ? el("button", { onclick: () => go("profile") }, "Edit my profile") : el("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
         m.friend ? null : asked ? el("button", { class: "primary", onclick: accept }, "Accept friend request")
@@ -7180,7 +7196,7 @@ PAGES.friends = () => {
           el("span", { class: "grow" }, el("b", smA("friend"), r.name), el("small", { class: "faint" }, "asked " + ago(r.at))), el("button", { class: "small primary", onclick: () => answer(r.id, true) }, "Accept"), el("button", { class: "small ghost", onclick: () => answer(r.id, false) }, "Ignore")))) : null,
         el("div", { class: "card" }, el("div", { class: "soc-h" }, `Friends · ${d.friends.length}`),
           d.friends.length ? d.friends.map((m) => el("div", { class: "party-fr" }, el("div", { class: "soc-who" }, el("span", { class: "soc-avwrap" }, socAvatar(m.name, 30, m), el("i", { class: "soc-dot", style: `background:${STATUS_TXT[statusOf(m)][1]}` })),
-            el("button", { class: "grow tr-rep", style: "text-align:left;color:inherit;font-size:calc(14px * var(--ts, 1));padding:0", onclick: () => openMember(m.id) }, el("b", smA("friend"), m.name), el("small", { class: "faint", style: "display:block" }, statusOf(m) !== "off" ? STATUS_TXT[statusOf(m)][0] : m.seen_at ? "Last seen " + ago(m.seen_at) : "Doesn't share status")),
+            el("button", { class: "grow tr-rep", style: "text-align:left;color:inherit;font-size:calc(14px * var(--ts, 1));padding:0", onclick: () => openMember(m.id) }, el("b", smA("friend"), m.name), el("small", { class: "faint", style: "display:block" }, statusOf(m) !== "off" ? STATUS_TXT[statusOf(m)][0] : offParts(m))),
             partyRowBit(m),
             el("button", { class: "small ghost", onclick: () => answer(m.id, false) }, "Remove")), partyAskBox(m), partySentChat(m)))
             : el("div", { class: "faint" }, LIVE.friends ? "No friends yet. Add someone by their RSI handle." : "Loading…")),
@@ -7552,7 +7568,7 @@ function tourSteps() {
         bullet("overlay", "In-game overlay", "Pop-ups over the game: blueprints, aUEC, ships lost, quantum arrival, your timers. Clicks go straight through to the game."),
         bullet("window", "Ring dock", "A slim bar of rings at the screen's edge: quantum countdown, contracts, refinery, timers, a calculator and search. Alt+Shift+P."),
         bullet("mining", "RS scanning (beta)", "Draw a box once around the RS number on your scanner, and Bastion names the rocks while you scan. Still being tuned."),
-        bullet("window", "Touch screen", "A dashboard or your own cockpit of buttons and MFDs on a tablet or second screen.")),
+        bullet("window", "Touch screen", "Your own cockpit of buttons and MFDs on a tablet or second screen.")),
       el("div", { class: "row", style: "gap:8px;margin-top:12px;flex-wrap:wrap" },
         el("button", { class: "small", onclick: () => { endTour(true); goSettings("overlay"); } }, "Overlay settings"),
         el("button", { class: "small", onclick: () => { endTour(true); goSettings("mining"); } }, "Set up RS scanning"),
@@ -8185,7 +8201,7 @@ function settingsView(s) {
       el("div", { class: "row", style: "gap:8px;justify-content:flex-start;margin-top:10px" },
         el("button", { class: "small", onclick: () => showLegal("cig-sdk-LICENSE.txt", "Star Citizen Developer Terms and Licence") }, "CIG's licence"),
         el("button", { class: "small", onclick: () => showLegal("cig-sdk-NOTICE.txt", "Star Citizen SDK notice") }, "CIG's notice")),
-      LEGAL.name ? el("div", { class: "legal-box" }, el("b", {}, LEGAL.title), el("pre", {}, LEGAL.text || "Loading…")) : null)])] },
+      LEGAL.name ? el("div", { class: "legal-box" }, el("b", {}, LEGAL.title), el("pre", {}, LEGAL.text || "Loading…")) : null)]), kofiSettingsGroup(s, commit)] },
     { id: "data", label: "Names & data", draw: () => [
       namesSection(),
       sgroup("Prices", [srow("UEX Corp API token", text("uex_token", "UEX token", "Only if lookups start failing", { type: "password", w: 260 }),
@@ -8507,7 +8523,7 @@ function aboutSection() {
     "Item and armor names, item and ship pictures: Star Citizen Wiki API (api.star-citizen.wiki).", el("br"),
     "Pictures are the property of Cloud Imperium Games, shown here for fan use.", el("br"),
     "Prices, shops and ships for sale: UEX Corp (uexcorp.space).", el("br"),
-    "Default keybinds: Star Citizen Wiki, Guide:Controls (starcitizen.tools, CC BY-SA 4.0).", el("br"),
+    "Default keybinds: names and keys as Star Citizen's own keybindings screen shows them; driving keys from the Star Citizen Wiki, Guide:Controls (starcitizen.tools, CC BY-SA 4.0).", el("br"),
     "Wikelo contracts and what they need: Star Citizen Wiki, Wikelo page (starcitizen.tools, CC BY-SA 4.0).", el("br"),
     "Fan-made and free. Not affiliated with Cloud Imperium Games or Roberts Space Industries.")]);
 }
@@ -8521,7 +8537,7 @@ function touchButton(on) {
   if (!b) return;
   b.classList.toggle("active", on);
   b.classList.toggle("touch-on", on);
-  b.title = on ? "Touch screen is open. Click to close it (right-click for options)" : "Touch screen: a full-screen dashboard on another display (right-click for options)";
+  b.title = on ? "Touch screen is open. Click to close it (right-click for options)" : "Touch screen: a full-screen cockpit on another display (right-click for options)";
 }
 async function touchClick(btn, menu) {
   const st = await call("get_settings").catch(() => null);
@@ -8545,7 +8561,7 @@ async function touchMenu(btn, st) {
     const maxX = Math.max(...mons.map((m) => m.x + m.width)), maxY = Math.max(...mons.map((m) => m.y + m.height));
     const k = Math.min(380 / Math.max(1, maxX - minX), 96 / Math.max(1, maxY - minY));
     setKids(pop,
-      el("div", { class: "tp-head" }, el("b", {}, "Touch screen"), el("span", { class: "faint" }, "A full-screen dashboard you can tap")),
+      el("div", { class: "tp-head" }, el("b", {}, "Touch screen"), el("span", { class: "faint" }, "A full-screen cockpit you can tap")),
       mons.length ? [
         el("div", { class: "label" }, "Show it on"),
         el("div", { class: "tp-map", style: `height:${Math.round((maxY - minY) * k) + 8}px` }, mons.map((m, i) => el("button", { class: "tp-mon" + (m === pick ? " on" : ""), title: monLabel(m),
@@ -8562,7 +8578,7 @@ async function touchMenu(btn, st) {
           } }, `Open on ${pick.label}`),
           st.touch?.monitor ? el("button", { onclick: () => { api.invoke("set_touch", { on: false }).catch(() => {}); close(); } }, "Close it") : null),
         el("button", { class: "tp-edit", onclick: () => openTouchEditor() }, "Edit layouts…"),
-        el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));line-height:1.45" }, "Opens full screen there, with no title bar, and never takes the keyboard from the game. Bastion keeps a layout for each screen: tap ✎ Edit on it to choose panels, tabs, theme, touch size and more. Hotkey: " + (t.hotkey || "Alt+Shift+T") + "."),
+        el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));line-height:1.45" }, "Opens full screen there, with no title bar, and never takes the keyboard from the game. Tap ✎ Edit on it to change the layout. Hotkey: " + (t.hotkey || "Alt+Shift+T") + "."),
       ] : el("div", { class: "faint" }, "Couldn't list your displays."));
   };
   draw();
@@ -8621,14 +8637,14 @@ function touchSettingsGroup(s, commit) {
   }).catch(() => setKids(sel, el("option", { value: t.monitor || "" }, t.monitor || "Couldn't list displays")));
   const swT = (key, label) => switchEl(!!t[key], label, (v) => { t[key] = v; commit(label); });
   return sgroup("Touch screen", [
-    srow("Display", sel, "Where the touch dashboard opens, full screen"),
+    srow("Display", sel, "Where the touch screen opens, full screen"),
     srow("Open when Bastion starts", swT("auto_open", "Open the touch screen when Bastion starts"), "Only if that display is connected"),
     srow("Close when the game closes", swT("close_with_game", "Close the touch screen when the game closes")),
     srow("Touch screen hotkey", el("input", { type: "text", value: t.hotkey ?? "Alt+Shift+T", placeholder: "e.g. Alt+Shift+T", "aria-label": "Touch screen hotkey", style: "width:180px",
       onchange: (e) => { t.hotkey = e.target.value; commit("Touch screen hotkey"); } }), "Shows or hides it, also while the game is in front"),
     srow("Layouts", el("button", { class: "primary", onclick: () => openTouchEditor() }, "Edit layouts"), "Build your own cockpit: action keys, info tiles and MFD screens, with the mouse"),
     srow("Try it", el("button", { onclick: () => api.invoke("toggle_touch").catch((e) => toast(String(e), "error")) }, "Show / hide touch screen")),
-  ], "Cockpit layouts are edited here or on the touch screen (✎ Edit). The dashboard tabs' panels, theme, touch size and accessibility are set on the touch screen itself: tap ✎ Edit, then ⚙ Options.");
+  ], "Layouts are edited here or on the touch screen itself (✎ Edit).");
 }
 
 
@@ -11074,7 +11090,8 @@ addEventListener("keydown", (e) => {
   wireTooltips();
   if ($("#sections")) showSection(SECTION_OF[S.page] || "pilot");
   $("#sm-btn")?.addEventListener("click", () => window.SM?.toggle());
-  window.SM?.onChange(() => { smButton(); render(); });
+  for (const id of ["#kofi-btn", "#rail-kofi"]) $(id)?.addEventListener("click", (e) => { e.stopPropagation(); kofiOpen(e.currentTarget); });
+  window.SM?.onChange(() => { smButton(); render(); renderNavX(); });
   $("#cal-btn")?.addEventListener("click", () => go("calendar"));
   // Timers: tick the Timers page, and say when one finishes (the overlay does too, in game).
   if (!SIDE) setInterval(() => {
@@ -11435,6 +11452,70 @@ function smPageHidden(title, line) {
       el("button", { class: "small", onclick: () => goSettings("streamer") }, "Settings"),
       el("button", { class: "small", onclick: () => window.SM.set(false) }, "Turn off")));
 }
+// ---------- Supporting Bastion (Ko-fi) ----------
+// One fixed page, opened by the backend (pages can't pass another address).
+// CIG's Developer Terms (section 2) allow voluntary donations if we name who
+// gets them, say RSI neither collects nor endorses them, and give donors
+// nothing: so every spot says all three, and nothing nags or glows.
+const KOFI = { pop: false, anchor: null };
+const KOFI_CUP = "M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9ZM16 10h1.5a2.5 2.5 0 0 1 0 5H16";
+function openKofi() { kofiClose(); api.invoke("open_kofi").catch((e) => toast(String(e), "error")); }
+// The three lines every spot shows.
+function kofiLines(short = false) {
+  return el("ul", { class: "kofi-lines" },
+    el("li", {}, "Tips go to GameplayPatriot, who makes Bastion."),
+    el("li", {}, short ? "Voluntary, and you get nothing extra: every feature stays free." : "A tip is voluntary and gets you nothing extra: every feature stays free for everyone."),
+    el("li", {}, "Roberts Space Industries and Cloud Imperium Games neither collect nor endorse donations."));
+}
+// The title bar's cup and the sidebar's link: shown unless turned off, or while streamer mode is on.
+const kofiShown = () => !TOUCH && !DOCK && S.settings?.support_button !== false && !window.SM?.on;
+function kofiSync() {
+  for (const id of ["kofi-btn", "rail-kofi"]) { const b = document.getElementById(id); if (b) b.hidden = !kofiShown(); }
+  if (KOFI.pop && !kofiShown()) kofiClose();
+}
+function kofiClose() {
+  if (!KOFI.pop) return;
+  KOFI.pop = false;
+  document.getElementById("kofi-pop")?.remove();
+  document.getElementById("kofi-btn")?.setAttribute("aria-expanded", "false");
+  KOFI.anchor?.focus?.();
+}
+// A small panel under (or beside) whatever opened it.
+function kofiOpen(anchor) {
+  if (KOFI.pop) { kofiClose(); return; }
+  KOFI.pop = true; KOFI.anchor = anchor;
+  const r = anchor.getBoundingClientRect(), w = 360;
+  const below = r.bottom + 8 + 260 < innerHeight;
+  const left = Math.max(8, Math.min(innerWidth - w - 8, below ? r.right - w : r.right + 8));
+  const top = below ? r.bottom + 8 : Math.max(8, r.bottom - 260);
+  const open = el("button", { class: "primary", onclick: openKofi }, "Open Ko-fi");
+  const pop = el("div", { class: "card kofi-pop", id: "kofi-pop", role: "dialog", "aria-labelledby": "kofi-pop-h", style: `left:${left}px;top:${top}px;width:${w}px` },
+    el("h3", { id: "kofi-pop-h" }, "Support Bastion"),
+    el("p", {}, "Bastion is free and always will be. A tip on Ko-fi helps with its costs."),
+    kofiLines(true),
+    el("div", { class: "row", style: "gap:8px;align-items:center" }, open, el("button", { class: "ghost small", onclick: kofiClose }, "Not now"), el("span", { class: "faint grow", style: "text-align:right;font-size:calc(12px * var(--ts, 1))" }, "Opens in your browser")));
+  document.body.append(pop);
+  document.getElementById("kofi-btn")?.setAttribute("aria-expanded", String(anchor.id === "kofi-btn"));
+  setTimeout(() => open.focus(), 0);
+}
+document.addEventListener("click", (e) => { if (KOFI.pop && !e.target.closest("#kofi-pop, #kofi-btn, .kofi-open")) kofiClose(); });
+document.addEventListener("keydown", (e) => { if (KOFI.pop && e.key === "Escape") { e.preventDefault(); kofiClose(); } });
+// Settings › Updates › About: the block with the link, and the switch for the button.
+function kofiSettingsGroup(s, commit) {
+  return sgroup("Support Bastion", [
+    el("div", { class: "set-pad kofi-block" },
+      el("span", { class: "kofi-badge", "aria-hidden": "true" }, navSvg(KOFI_CUP + "M10 15.5s-2.6-1.5-2.6-3.1c0-.9.7-1.5 1.4-1.5.6 0 1 .4 1.2.8.2-.4.6-.8 1.2-.8.7 0 1.4.6 1.4 1.5 0 1.6-2.6 3.1-2.6 3.1Z", 30)),
+      el("div", { class: "grow" },
+        el("p", { style: "margin:0 0 10px" }, "Bastion is free and always will be. If you'd like to help with its costs, you can leave a tip on Ko-fi."),
+        el("div", { class: "row", style: "gap:12px;flex-wrap:wrap;align-items:center" },
+          el("button", { class: "primary", onclick: openKofi }, navSvg(KOFI_CUP, 16), el("span", {}, "Tip on Ko-fi")),
+          el("span", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, el("span", {}, "Opens "), el("span", { class: "mono", "data-no-tr": "" }, "ko-fi.com/gameplaypatriot_"), el("span", {}, " in your browser"))),
+        kofiLines())),
+    srow("Support button", switchEl(s.support_button !== false, "Support button", (v) => { s.support_button = v; commit("Support button"); kofiSync(); renderNavX(); }),
+      "The cup in the title bar and the link in the sidebar. Hidden while streamer mode is on"),
+  ]);
+}
+
 function smButton() {
   const b = $("#sm-btn");
   if (!b) return;

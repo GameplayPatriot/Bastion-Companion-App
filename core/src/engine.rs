@@ -3613,6 +3613,17 @@ impl Engine {
         }
         if was != running {
             applog::info(if running { "Star Citizen is running" } else { "Star Citizen isn't running" });
+            // The game quit or crashed: what telemetry last said (seated, ship,
+            // fuel, quantum, vitals) no longer holds, and Game.log's "in a
+            // vehicle" ended with it. Clear them so nothing shows stale.
+            if was && !running {
+                *self.tele_snap.lock().unwrap() = Snapshot::default();
+                *self.raw.lock().unwrap() = Value::Null;
+                *self.log_vehicle.lock().unwrap() = None;
+                // Not getting out of the ship: it wasn't left anywhere, so the
+                // fleet's "where your ships are" stays as it was.
+                self.snapshot.lock().unwrap().vehicle = None;
+            }
             self.publish();
         }
     }
@@ -5450,6 +5461,26 @@ mod death_tests {
         assert_eq!(r["alerts"], json!(["pickup", "land"]));
         let again = Engine::new(dir.path(), |_| {}).unwrap();
         assert_eq!(again.settings.read().unwrap().wikelo_goals, ["Make a Ursa Mod", "Pulse Plus"]);
+    }
+
+    #[test]
+    fn game_stopping_clears_the_ship_but_not_where_it_is() {
+        // After a crash, telemetry's last word (seated, ship, fuel) and
+        // Game.log's "in a vehicle" go; the fleet keeps the ship as it was.
+        let dir = tempfile::tempdir().unwrap();
+        let e = Arc::new(Engine::new(dir.path(), |_| {}).unwrap());
+        e.add_ship(OwnedShip { id: String::new(), name: "Ursa Medivac".into(), manufacturer: "RSI".into(), uex_id: None, ownership: "in-game".into(), note: String::new(), added_at: String::new() }).unwrap();
+        feed(&e, &[LOGIN]);
+        feed(&e, &[r#"<2026-12-23T02:00:53.871Z> [Notice] <SHUDEvent_OnNotification> Added notification "You have joined channel 'RSI Ursa Medivac : GameplayPatriot'."#]);
+        e.tele_snap.lock().unwrap().locomotion = Some("Seated".into());
+        e.publish();
+        assert_eq!(e.snapshot.lock().unwrap().vehicle.as_deref(), Some("RSI Ursa Medivac"));
+        let before = e.fleet.lock().unwrap().locations.get("rsi ursa medivac").map(|w| w.state.clone());
+        e.game_running.store(true, std::sync::atomic::Ordering::Relaxed);
+        e.check_running(); // no Game.log being written here: the game reads as stopped
+        let s = e.snapshot.lock().unwrap().clone();
+        assert_eq!((s.vehicle, s.locomotion), (None, None));
+        assert_eq!(e.fleet.lock().unwrap().locations.get("rsi ursa medivac").map(|w| w.state.clone()), before);
     }
 
     #[test]

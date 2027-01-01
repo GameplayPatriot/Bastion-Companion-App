@@ -31,6 +31,7 @@
     <div class="grow"></div>
     <div class="rail-mini" id="rail-mini"></div>
     <button type="button" class="rail-btn rail-bug" id="rail-bug" aria-label="Report a bug" title="Report a bug"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2l1.5 2M16 2l-1.5 2M9 7h6a3 3 0 0 1 3 3v4a6 6 0 0 1-12 0v-4a3 3 0 0 1 3-3zM12 11v9M3 13h3M18 13h3M4 8l2.5 1.5M20 8l-2.5 1.5M4 19l2.5-1.5M20 19l-2.5-1.5"/></svg></button>
+    <button type="button" class="rail-btn kofi-open" id="rail-kofi" aria-label="Support Bastion on Ko-fi" title="Support Bastion on Ko-fi" aria-haspopup="dialog" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9Z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/></svg></button>
     <a class="rail-btn" data-page="settings" title="Settings" aria-label="Settings"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></a>
     <div class="me-corner" id="me-corner" hidden></div>
   </aside>
@@ -87,8 +88,11 @@
     <button type="button" class="icon-btn sm-btn" id="sm-btn" title="Streamer mode: hide your location, ship, aUEC and names (Alt+Shift+S)" aria-label="Streamer mode" aria-pressed="false">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></svg>
     </button>
-    <button type="button" class="icon-btn" id="touch-btn" title="Touch screen: a full-screen dashboard on another display (right-click for options)" aria-label="Touch screen">
+    <button type="button" class="icon-btn" id="touch-btn" title="Touch screen: a full-screen cockpit on another display (right-click for options)" aria-label="Touch screen">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="10" rx="2"/><path d="M12 10v8.5M9.5 16.5 12 19l2.5-2.5"/><circle cx="12" cy="10" r="1.3" fill="currentColor" stroke="none"/></svg>
+    </button>
+    <button type="button" class="icon-btn kofi-btn" id="kofi-btn" title="Support Bastion on Ko-fi" aria-label="Support Bastion on Ko-fi" aria-haspopup="dialog" aria-expanded="false" hidden>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9Z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3.5c0 1 1 1 1 2M11.5 3.5c0 1 1 1 1 2"/></svg>
     </button>
     <div class="winctl" id="winctl">
       <button type="button" class="wc" id="wc-min" title="Minimise" aria-label="Minimise">

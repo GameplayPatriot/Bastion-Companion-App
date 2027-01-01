@@ -68,7 +68,7 @@ Bastion reads the game's telemetry with CIG's official telemetry schema from the
 - **Sounds** for the moments that matter, with your own sound files if you like, and quiet interface sounds (both can be turned off).
 - **Alt accounts**: each RSI account keeps its own history.
 - **Ring dock**: a slim bar of ring gauges on the edge of your screen over the game (quantum, contract, refinery, fuel), with Bastion's search and alerts. Click a ring to open that section.
-- **Touch screen**: a dashboard for a second display, a tablet or a touch monitor.
+- **Touch screen**: your own cockpit of action keys, info tiles and MFD screens on a second display, a tablet or a touch monitor.
 - **Themes**: eleven of them, and the app icon follows the theme.
 - **Updates itself** from GitHub releases.
 
@@ -88,7 +88,7 @@ Bastion reads the game's telemetry with CIG's official telemetry schema from the
 | Wikelo contracts | [Star Citizen Wiki](https://starcitizen.tools) |
 | Shared refinery orders | Players who chose to share (terminal numbers only), through Bastion's server |
 | Your keybindings | The game's `actionmaps.xml` and exported layouts (read-only) |
-| Default keybinds | [Star Citizen Wiki, Guide:Controls](https://starcitizen.tools/Guide:Controls) (CC BY-SA 4.0), bundled |
+| Default keybinds | Names and keys typed from the game's own Options › Keybindings screen (January 2027); driving keys from the [Star Citizen Wiki, Guide:Controls](https://starcitizen.tools/Guide:Controls) (CC BY-SA 4.0), bundled |
 | Item names, pictures, blueprints, cargo grid sizes | [Star Citizen Wiki API](https://api.star-citizen.wiki) |
 | Prices, shops, ships for sale | [UEX Corp API](https://uexcorp.space/api) |
 | Owned pledge ships | Entered by you (RSI has no hangar API) |
@@ -103,6 +103,14 @@ The first time Bastion opens, a short tour checks your setup (game folder, handl
 2. **Turn telemetry on**. This sets the `GRPC_CLIENT_SERVER_ENABLED=true` Windows user variable and adds `server.game.telemetry.enabled = 1` to `user.cfg`. If `user.cfg` is under Program Files and the app can't write to it, add that line yourself.
 3. On game versions that ask for one, paste the game's **Game Telemetry Passphrase** into **Telemetry passphrase** (each install, LIVE or PTU, keeps its own). Keep the game's **Local Services Access** on **Local Only**.
 4. Fully quit the RSI Launcher, including its tray icon, then start it and the game. The two dots in the bottom-left of the app turn green.
+
+## Supporting Bastion
+
+Bastion is free and always will be: no ads, no paid features. If you'd like to help with its costs, you can leave a tip on Ko-fi: [ko-fi.com/gameplaypatriot_](https://ko-fi.com/gameplaypatriot_).
+
+Tips go to GameplayPatriot, who makes Bastion. They're voluntary and get you nothing extra: no early access, no priority support, no special features. Roberts Space Industries and Cloud Imperium Games neither collect nor endorse donations.
+
+In the app, the same link is in Settings › Updates › Support Bastion, in the title bar's cup and at the bottom of the sidebar. The cup and the sidebar link hide while streamer mode is on, and Settings › Updates can turn them off.
 
 ## Updates
 

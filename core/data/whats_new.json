@@ -1,4 +1,11 @@
 {
+  "0.4.5-beta.7": [
+    "Support Bastion on Ko-fi, if you'd like: a Support Bastion block in Settings › Updates, a small cup in the title bar and a link at the bottom of the sidebar. Tips are voluntary and get you nothing extra; every feature stays free. The cup and link hide in streamer mode and can be turned off",
+    "Fixed the ring dock (and the rest of Bastion) still showing your ship, seat and fuel after the game crashed or quit",
+    "Friends now show as offline the moment they close Bastion (before, they looked online for 10 more minutes), and the Friends list says \"Offline · last seen…\" or \"Not sharing status\" so the two aren't mixed up",
+    "The touch screen is now just your cockpit: the Dashboard tabs are gone. \"Close when the game closes\" now works there, the MFD TIMERS page shows your own timers, and Reduce motion and Close touch screen are in ✎ Edit › Settings",
+    "Keybinds now lists every action in the game's own keybindings screen: 701 of them, with the current default keys and the game's own names. Some old defaults were out of date (crouch, prone, weapon slots, cruise and decoupled mode). \"Without a key\" shows the ones you can still set, and changes you've made show on the right action"
+  ],
   "0.4.5-beta.6": [
     "Party requests can carry a question (type one or tap Bounties?, Mining? and so on), and both of you can send a few short lines back and forth on the request for 30 minutes"
   ],

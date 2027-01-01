@@ -39,6 +39,9 @@ pub struct Settings {
     pub project_path: String,
     /// What the window's X does: "quit", "minimize" or "tray".
     pub close_action: String,
+    /// Show the Support Bastion (Ko-fi) button in the title bar and sidebar.
+    /// Settings › About always has the link.
+    pub support_button: bool,
     /// The look: one of THEMES (default, terminal, teal, industrial, mfd,
     /// holo, watchtower, violet, crimson (shown as Ratjack), spartan, bombsquad, deepspace, synthwave).
     pub theme: String,
@@ -136,6 +139,7 @@ impl Default for Settings {
             game_version: String::new(),
             project_path: String::new(),
             close_action: "quit".into(),
+            support_button: true,
             theme: "default".into(),
             icon_follows_theme: true,
             splash: "shield".into(),

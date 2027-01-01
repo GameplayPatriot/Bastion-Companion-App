@@ -295,6 +295,10 @@ async fn bind() -> Result<(TcpListener, u16), String> {
     ))
 }
 
+/// Bastion's Ko-fi page (Settings › About, the title bar's cup, the sidebar).
+/// Tips are voluntary and buy nothing (CIG Developer Terms, section 2).
+pub const KOFI_URL: &str = "https://ko-fi.com/gameplaypatriot_";
+
 /// Where RSI players edit their Short Bio (for the handle check).
 pub const RSI_PROFILE_EDIT: &str = "https://robertsspaceindustries.com/account/profile";
 
@@ -311,9 +315,9 @@ pub fn event_link_ok(url: &str) -> bool {
 }
 
 pub fn open_browser(url: &str) -> Result<(), String> {
-    // Only ever Bastion's own sign-in address, RSI's profile page, or an
-    // official calendar link.
-    if !(url.starts_with(&format!("{SUPABASE_URL}/")) || url == RSI_PROFILE_EDIT || event_link_ok(url)) {
+    // Only ever Bastion's own sign-in address, RSI's profile page, Bastion's
+    // Ko-fi page, or an official calendar link.
+    if !(url.starts_with(&format!("{SUPABASE_URL}/")) || url == RSI_PROFILE_EDIT || url == KOFI_URL || event_link_ok(url)) {
         return Err("Refused to open an unexpected address.".into());
     }
     // Windows: ask the shell to open it in the default browser. (Handing it to
