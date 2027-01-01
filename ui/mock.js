@@ -842,6 +842,7 @@ const mockQuotes = [{ id: "seed-stream-1", method: "Pyrometric Chromalysis", mat
     },
     shard_scan: () => ({ logs: 14, added: 0 }),
     // Your timers, kept in this browser (?timers adds three samples).
+    open_kofi: () => null,
     counters_list: () => mockCounters(),
     counter_add: ({ name, goal }) => {
       const l = mockCounters();

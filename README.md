@@ -104,6 +104,14 @@ The first time Bastion opens, a short tour checks your setup (game folder, handl
 3. On game versions that ask for one, paste the game's **Game Telemetry Passphrase** into **Telemetry passphrase** (each install, LIVE or PTU, keeps its own). Keep the game's **Local Services Access** on **Local Only**.
 4. Fully quit the RSI Launcher, including its tray icon, then start it and the game. The two dots in the bottom-left of the app turn green.
 
+## Supporting Bastion
+
+Bastion is free and always will be: no ads, no paid features. If you'd like to help with its costs, you can leave a tip on Ko-fi: [ko-fi.com/gameplaypatriot_](https://ko-fi.com/gameplaypatriot_).
+
+Tips go to GameplayPatriot, who makes Bastion. They're voluntary and get you nothing extra: no early access, no priority support, no special features. Roberts Space Industries and Cloud Imperium Games neither collect nor endorse donations.
+
+In the app, the same link is in Settings › Updates › Support Bastion, in the title bar's cup and at the bottom of the sidebar. The cup and the sidebar link hide while streamer mode is on, and Settings › Updates can turn them off.
+
 ## Updates
 
 Bastion updates itself from this repo's releases (`tauri-plugin-updater`, `src-tauri/src/releases.rs`): it checks 25 seconds after start, every 15 minutes after that, when you open the Dashboard (at most every 5 minutes) and straight away when you switch between Stable and Beta, against `https://github.com/GameplayPatriot/Bastion-Companion-App/releases/latest/download/latest.json` (Beta: the `beta-channel` release's `latest.json`), downloads by itself if allowed, and installs on **Restart to update** or when Bastion closes. Updates are signed: the public key is in `src-tauri/updater-pubkey.txt` and the private key is a GitHub secret; an update that doesn't match the key isn't installed.

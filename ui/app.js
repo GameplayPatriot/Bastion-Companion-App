@@ -237,6 +237,7 @@ function render() {
 
 function renderNow() {
   if (REPORT) return; // the report form draws itself
+  kofiSync();
   if (holdWhileSliding(renderNow)) return;
   const fn = TOUCH ? touchView : DOCK ? dockView : PAGES[S.page] || PAGES.dashboard;
   const scroll = $("#main").scrollTop;
@@ -780,7 +781,8 @@ function renderNavX() {
       }),
       el("div", { class: "grow" }),
       el("button", { class: "nx-item" + (S.page === "settings" ? " on" : ""), onclick: () => navGo("settings") }, el("span", { class: "nx-ic" }, navCog(17)), el("span", { class: "nx-txt" }, el("span", {}, "Settings"))),
-      el("button", { class: "nx-item", onclick: () => openBugReport() }, el("span", { class: "nx-ic" }, navSvg("M8 2l1.5 2M16 2l-1.5 2M9 7h6a3 3 0 0 1 3 3v4a6 6 0 0 1-12 0v-4a3 3 0 0 1 3-3zM12 11v9", 17)), el("span", { class: "nx-txt" }, el("span", {}, "Report a bug"))));
+      el("button", { class: "nx-item", onclick: () => openBugReport() }, el("span", { class: "nx-ic" }, navSvg("M8 2l1.5 2M16 2l-1.5 2M9 7h6a3 3 0 0 1 3 3v4a6 6 0 0 1-12 0v-4a3 3 0 0 1 3-3zM12 11v9", 17)), el("span", { class: "nx-txt" }, el("span", {}, "Report a bug"))),
+      kofiShown() ? el("button", { class: "nx-item kofi-open", "aria-haspopup": "dialog", onclick: (e) => { e.stopPropagation(); kofiOpen(e.currentTarget); } }, el("span", { class: "nx-ic kofi-ic" }, navSvg(KOFI_CUP, 17)), el("span", { class: "nx-txt" }, el("span", {}, "Support Bastion"))) : null);
   } else setKids($("#nx-side"));
   // One big menu
   const menu = $("#nx-menu");
@@ -8185,7 +8187,7 @@ function settingsView(s) {
       el("div", { class: "row", style: "gap:8px;justify-content:flex-start;margin-top:10px" },
         el("button", { class: "small", onclick: () => showLegal("cig-sdk-LICENSE.txt", "Star Citizen Developer Terms and Licence") }, "CIG's licence"),
         el("button", { class: "small", onclick: () => showLegal("cig-sdk-NOTICE.txt", "Star Citizen SDK notice") }, "CIG's notice")),
-      LEGAL.name ? el("div", { class: "legal-box" }, el("b", {}, LEGAL.title), el("pre", {}, LEGAL.text || "Loading…")) : null)])] },
+      LEGAL.name ? el("div", { class: "legal-box" }, el("b", {}, LEGAL.title), el("pre", {}, LEGAL.text || "Loading…")) : null)]), kofiSettingsGroup(s, commit)] },
     { id: "data", label: "Names & data", draw: () => [
       namesSection(),
       sgroup("Prices", [srow("UEX Corp API token", text("uex_token", "UEX token", "Only if lookups start failing", { type: "password", w: 260 }),
@@ -11074,7 +11076,8 @@ addEventListener("keydown", (e) => {
   wireTooltips();
   if ($("#sections")) showSection(SECTION_OF[S.page] || "pilot");
   $("#sm-btn")?.addEventListener("click", () => window.SM?.toggle());
-  window.SM?.onChange(() => { smButton(); render(); });
+  for (const id of ["#kofi-btn", "#rail-kofi"]) $(id)?.addEventListener("click", (e) => { e.stopPropagation(); kofiOpen(e.currentTarget); });
+  window.SM?.onChange(() => { smButton(); render(); renderNavX(); });
   $("#cal-btn")?.addEventListener("click", () => go("calendar"));
   // Timers: tick the Timers page, and say when one finishes (the overlay does too, in game).
   if (!SIDE) setInterval(() => {
@@ -11435,6 +11438,70 @@ function smPageHidden(title, line) {
       el("button", { class: "small", onclick: () => goSettings("streamer") }, "Settings"),
       el("button", { class: "small", onclick: () => window.SM.set(false) }, "Turn off")));
 }
+// ---------- Supporting Bastion (Ko-fi) ----------
+// One fixed page, opened by the backend (pages can't pass another address).
+// CIG's Developer Terms (section 2) allow voluntary donations if we name who
+// gets them, say RSI neither collects nor endorses them, and give donors
+// nothing: so every spot says all three, and nothing nags or glows.
+const KOFI = { pop: false, anchor: null };
+const KOFI_CUP = "M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9ZM16 10h1.5a2.5 2.5 0 0 1 0 5H16";
+function openKofi() { kofiClose(); api.invoke("open_kofi").catch((e) => toast(String(e), "error")); }
+// The three lines every spot shows.
+function kofiLines(short = false) {
+  return el("ul", { class: "kofi-lines" },
+    el("li", {}, "Tips go to GameplayPatriot, who makes Bastion."),
+    el("li", {}, short ? "Voluntary, and you get nothing extra: every feature stays free." : "A tip is voluntary and gets you nothing extra: every feature stays free for everyone."),
+    el("li", {}, "Roberts Space Industries and Cloud Imperium Games neither collect nor endorse donations."));
+}
+// The title bar's cup and the sidebar's link: shown unless turned off, or while streamer mode is on.
+const kofiShown = () => !TOUCH && !DOCK && S.settings?.support_button !== false && !window.SM?.on;
+function kofiSync() {
+  for (const id of ["kofi-btn", "rail-kofi"]) { const b = document.getElementById(id); if (b) b.hidden = !kofiShown(); }
+  if (KOFI.pop && !kofiShown()) kofiClose();
+}
+function kofiClose() {
+  if (!KOFI.pop) return;
+  KOFI.pop = false;
+  document.getElementById("kofi-pop")?.remove();
+  document.getElementById("kofi-btn")?.setAttribute("aria-expanded", "false");
+  KOFI.anchor?.focus?.();
+}
+// A small panel under (or beside) whatever opened it.
+function kofiOpen(anchor) {
+  if (KOFI.pop) { kofiClose(); return; }
+  KOFI.pop = true; KOFI.anchor = anchor;
+  const r = anchor.getBoundingClientRect(), w = 360;
+  const below = r.bottom + 8 + 260 < innerHeight;
+  const left = Math.max(8, Math.min(innerWidth - w - 8, below ? r.right - w : r.right + 8));
+  const top = below ? r.bottom + 8 : Math.max(8, r.bottom - 260);
+  const open = el("button", { class: "primary", onclick: openKofi }, "Open Ko-fi");
+  const pop = el("div", { class: "card kofi-pop", id: "kofi-pop", role: "dialog", "aria-labelledby": "kofi-pop-h", style: `left:${left}px;top:${top}px;width:${w}px` },
+    el("h3", { id: "kofi-pop-h" }, "Support Bastion"),
+    el("p", {}, "Bastion is free and always will be. A tip on Ko-fi helps with its costs."),
+    kofiLines(true),
+    el("div", { class: "row", style: "gap:8px;align-items:center" }, open, el("button", { class: "ghost small", onclick: kofiClose }, "Not now"), el("span", { class: "faint grow", style: "text-align:right;font-size:calc(12px * var(--ts, 1))" }, "Opens in your browser")));
+  document.body.append(pop);
+  document.getElementById("kofi-btn")?.setAttribute("aria-expanded", String(anchor.id === "kofi-btn"));
+  setTimeout(() => open.focus(), 0);
+}
+document.addEventListener("click", (e) => { if (KOFI.pop && !e.target.closest("#kofi-pop, #kofi-btn, .kofi-open")) kofiClose(); });
+document.addEventListener("keydown", (e) => { if (KOFI.pop && e.key === "Escape") { e.preventDefault(); kofiClose(); } });
+// Settings › Updates › About: the block with the link, and the switch for the button.
+function kofiSettingsGroup(s, commit) {
+  return sgroup("Support Bastion", [
+    el("div", { class: "set-pad kofi-block" },
+      el("span", { class: "kofi-badge", "aria-hidden": "true" }, navSvg(KOFI_CUP + "M10 15.5s-2.6-1.5-2.6-3.1c0-.9.7-1.5 1.4-1.5.6 0 1 .4 1.2.8.2-.4.6-.8 1.2-.8.7 0 1.4.6 1.4 1.5 0 1.6-2.6 3.1-2.6 3.1Z", 30)),
+      el("div", { class: "grow" },
+        el("p", { style: "margin:0 0 10px" }, "Bastion is free and always will be. If you'd like to help with its costs, you can leave a tip on Ko-fi."),
+        el("div", { class: "row", style: "gap:12px;flex-wrap:wrap;align-items:center" },
+          el("button", { class: "primary", onclick: openKofi }, navSvg(KOFI_CUP, 16), el("span", {}, "Tip on Ko-fi")),
+          el("span", { class: "faint", style: "font-size:calc(12.5px * var(--ts, 1))" }, el("span", {}, "Opens "), el("span", { class: "mono", "data-no-tr": "" }, "ko-fi.com/gameplaypatriot_"), el("span", {}, " in your browser"))),
+        kofiLines())),
+    srow("Support button", switchEl(s.support_button !== false, "Support button", (v) => { s.support_button = v; commit("Support button"); kofiSync(); renderNavX(); }),
+      "The cup in the title bar and the link in the sidebar. Hidden while streamer mode is on"),
+  ]);
+}
+
 function smButton() {
   const b = $("#sm-btn");
   if (!b) return;

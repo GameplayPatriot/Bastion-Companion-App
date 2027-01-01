@@ -3177,3 +3177,14 @@ button.linkish { all: unset; cursor: pointer; text-decoration: underline; }
 .party-ask { margin: 4px 0 8px 40px; display: flex; flex-direction: column; gap: 6px; }
 .party-quick { display: flex; flex-wrap: wrap; gap: 6px; }
 .party-end { font-size: calc(12px * var(--ts, 1)); }
+
+/* Supporting Bastion (Ko-fi): as quiet as the icons beside it */
+.kofi-btn[hidden], #rail-kofi[hidden] { display: none; }
+.kofi-pop { position: fixed; z-index: 90; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 18px 50px rgba(0, 0, 0, .5); }
+.kofi-pop h3 { margin: 0; font-size: calc(17px * var(--ts, 1)); }
+.kofi-pop p { margin: 0; font-size: calc(14px * var(--ts, 1)); }
+.kofi-lines { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: calc(13px * var(--ts, 1)); color: var(--muted, #a3b2cc); }
+.kofi-lines li::before { content: "› "; opacity: .7; }
+.kofi-block { display: flex; gap: 16px; align-items: flex-start; line-height: 1.5; font-size: calc(14px * var(--ts, 1)); }
+.kofi-badge { flex: none; width: 56px; height: 56px; border-radius: 14px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); background: var(--panel-2); color: var(--accent-main, #d23545); }
+.kofi-block .primary { display: inline-flex; align-items: center; gap: 8px; }
