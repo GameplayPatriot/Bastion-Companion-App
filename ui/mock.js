@@ -86,7 +86,7 @@ const mockShare = { presence: true, fleet: true, stats: true };
     { id: "u4", name: "MarrowSC", verified: true, online: null, seen_at: seen(300), place: null, ship: null, activity: null, rank: "Recruit", role: "member" },
     { id: "u5", name: "QuietOne", verified: true, online: null, seen_at: null, place: null, ship: null, activity: null, rank: null, role: "member" },
   ];
-  const mockFriends = { friends: [{ id: "f1", name: "Wren_Atlas", avatar: "https://cdn.discordapp.com/avatars/demo/a.png", online: "game", seen_at: seen(1) }, { id: "f2", name: "Kestrel_Rae", online: null, seen_at: seen(900) }], incoming: [{ id: "f3", name: "Juno_Varga", at: seen(45) }], outgoing: [] };
+  const mockFriends = { friends: [{ id: "f1", name: "Wren_Atlas", avatar: "https://cdn.discordapp.com/avatars/demo/a.png", online: "game", seen_at: seen(1) }, { id: "f2", name: "Kestrel_Rae", online: null, seen_at: seen(900), shares_status: true }, { id: "f4", name: "Drift_Maro", online: null, seen_at: null, shares_status: false }], incoming: [{ id: "f3", name: "Juno_Varga", at: seen(45) }], outgoing: [] };
   const mockParty = { incoming: [{ id: 7, from: { id: "f3", name: "Juno_Vex" }, note: "Bunker run?", at: seen(1) }], outgoing: [] };
   const mockDir = [
     { sid: "PATRIOT", name: "Patriot Industries", blurb: "Industry, hauling and the odd bunker. Relaxed, organised ops.", recruiting: true, playtimes: "Americas evenings", focus: "Industry and hauling", members: 5, mine: true, asked: false },

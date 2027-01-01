@@ -1,7 +1,8 @@
 {
   "0.4.5-beta.7": [
     "Support Bastion on Ko-fi, if you'd like: a Support Bastion block in Settings › Updates, a small cup in the title bar and a link at the bottom of the sidebar. Tips are voluntary and get you nothing extra; every feature stays free. The cup and link hide in streamer mode and can be turned off",
-    "Fixed the ring dock (and the rest of Bastion) still showing your ship, seat and fuel after the game crashed or quit"
+    "Fixed the ring dock (and the rest of Bastion) still showing your ship, seat and fuel after the game crashed or quit",
+    "Friends now show as offline the moment they close Bastion (before, they looked online for 10 more minutes), and the Friends list says \"Offline · last seen…\" or \"Not sharing status\" so the two aren't mixed up"
   ],
   "0.4.5-beta.6": [
     "Party requests can carry a question (type one or tap Bounties?, Mining? and so on), and both of you can send a few short lines back and forth on the request for 30 minutes"

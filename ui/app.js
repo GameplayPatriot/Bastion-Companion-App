@@ -6808,6 +6808,12 @@ function orgPicker() {
   return seg(os.map((o) => [o.sid, o.name]), liveOrg()?.sid, (v) => { LIVE.org = v; try { localStorage.setItem("bastion.liveOrg", v); } catch {} liveReset(); render(); });
 }
 const statusOf = (m) => m.online === "game" ? "game" : m.online === "app" ? "app" : "off";
+// Someone who isn't online: not sharing at all, or offline since some time.
+// (shares_status comes from the 0020 server update; without it, no last-seen
+// time may mean either.)
+const offText = (m) => m.shares_status === false ? "Not sharing status" : m.seen_at ? "Last seen " + ago(m.seen_at) : m.shares_status ? "Offline" : "Doesn't share status";
+// The same with "Offline" in front of a last-seen time, as separate parts.
+const offParts = (m) => (m.shares_status !== false && m.seen_at ? [el("span", {}, "Offline"), " · ", el("span", {}, "Last seen " + ago(m.seen_at))] : [el("span", {}, offText(m))]);
 const STATUS_TXT = { game: ["In game", "var(--green)"], app: ["Bastion open", "var(--blue)"], off: ["Offline", "var(--faint)"] };
 const shareNudge = (what, key) => LIVE.share && !LIVE.share[key]
   ? el("div", { class: "banner" }, `You're not sharing ${what} yet, so you're not in this list. `, el("button", { class: "small", onclick: () => go("socialsettings") }, "Sharing settings")) : null;
@@ -6863,7 +6869,7 @@ PAGES.crew = () => {
   const roleName = (m) => m.role === "admin" ? "Org admins" : m.rank || "Members";
   const groups = v.group === "role" ? [...new Set(all.map(roleName))].map((r) => [r, all.filter((m) => roleName(m) === r)])
     : [["In game", all.filter((m) => statusOf(m) === "game")], ["Bastion open", all.filter((m) => statusOf(m) === "app")], ["Offline", all.filter((m) => statusOf(m) === "off")]];
-  const line = (m) => statusOf(m) === "game" ? ([m.place, v.ships ? m.ship : null].filter(Boolean).join(" · ") || "In game") : statusOf(m) === "app" ? "Not in game" : m.seen_at ? "Last seen " + ago(m.seen_at) : "Doesn't share status";
+  const line = (m) => statusOf(m) === "game" ? ([m.place, v.ships ? m.ship : null].filter(Boolean).join(" · ") || "In game") : statusOf(m) === "app" ? "Not in game" : offText(m);
   const card = (m) => el("button", { class: "crew-card", onclick: () => openMember(m.id) },
     el("span", { class: "soc-avwrap" }, socAvatar(m.name, 40, m), el("i", { class: "soc-dot", style: `background:${STATUS_TXT[statusOf(m)][1]}` })),
     el("span", { class: "grow", style: "min-width:0" }, el("b", {}, el("span", smA(m.me ? "handle" : "member"), m.name), m.me ? el("span", { class: "faint", style: "font-weight:400" }, " (you)") : null),
@@ -6936,7 +6942,7 @@ PAGES.member = () => {
       el("div", { class: "grow" }, el("div", { class: "row", style: "gap:8px;justify-content:flex-start;flex-wrap:wrap" }, el("h1", { style: "margin:0" }, m.name),
           m.verified ? el("span", { class: "badge green" }, "RSI handle verified") : null, m.friend ? el("span", { class: "badge blue" }, "Friend") : null),
         el("div", { class: "faint" }, [(m.orgs || []).map((o) => o.name + (o.rank ? ` (${o.rank})` : "")).join(", "), m.joined ? "on Bastion since " + new Date(m.joined).toLocaleDateString([], { month: "long", year: "numeric" }) : null].filter(Boolean).join(" · ")),
-        el("div", { style: `color:${STATUS_TXT[st][1]}` }, "● " + (st === "game" ? `In game${m.activity ? " · " + m.activity : ""}${m.place ? " at " + m.place : ""}${m.ship ? " in a " + m.ship : ""}` : st === "app" ? "Bastion open" : m.seen_at ? "Last seen " + ago(m.seen_at) : "Doesn't share status")),
+        el("div", { style: `color:${STATUS_TXT[st][1]}` }, "● " + (st === "game" ? `In game${m.activity ? " · " + m.activity : ""}${m.place ? " at " + m.place : ""}${m.ship ? " in a " + m.ship : ""}` : st === "app" ? "Bastion open" : offText(m))),
         m.bio ? el("p", { style: "margin:6px 0 0" }, m.bio) : null),
       m.me ? el("button", { onclick: () => go("profile") }, "Edit my profile") : el("div", { class: "row", style: "gap:8px;flex-wrap:wrap" },
         m.friend ? null : asked ? el("button", { class: "primary", onclick: accept }, "Accept friend request")
@@ -7182,7 +7188,7 @@ PAGES.friends = () => {
           el("span", { class: "grow" }, el("b", smA("friend"), r.name), el("small", { class: "faint" }, "asked " + ago(r.at))), el("button", { class: "small primary", onclick: () => answer(r.id, true) }, "Accept"), el("button", { class: "small ghost", onclick: () => answer(r.id, false) }, "Ignore")))) : null,
         el("div", { class: "card" }, el("div", { class: "soc-h" }, `Friends · ${d.friends.length}`),
           d.friends.length ? d.friends.map((m) => el("div", { class: "party-fr" }, el("div", { class: "soc-who" }, el("span", { class: "soc-avwrap" }, socAvatar(m.name, 30, m), el("i", { class: "soc-dot", style: `background:${STATUS_TXT[statusOf(m)][1]}` })),
-            el("button", { class: "grow tr-rep", style: "text-align:left;color:inherit;font-size:calc(14px * var(--ts, 1));padding:0", onclick: () => openMember(m.id) }, el("b", smA("friend"), m.name), el("small", { class: "faint", style: "display:block" }, statusOf(m) !== "off" ? STATUS_TXT[statusOf(m)][0] : m.seen_at ? "Last seen " + ago(m.seen_at) : "Doesn't share status")),
+            el("button", { class: "grow tr-rep", style: "text-align:left;color:inherit;font-size:calc(14px * var(--ts, 1));padding:0", onclick: () => openMember(m.id) }, el("b", smA("friend"), m.name), el("small", { class: "faint", style: "display:block" }, statusOf(m) !== "off" ? STATUS_TXT[statusOf(m)][0] : offParts(m))),
             partyRowBit(m),
             el("button", { class: "small ghost", onclick: () => answer(m.id, false) }, "Remove")), partyAskBox(m), partySentChat(m)))
             : el("div", { class: "faint" }, LIVE.friends ? "No friends yet. Add someone by their RSI handle." : "Loading…")),
