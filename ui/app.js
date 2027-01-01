@@ -7560,7 +7560,7 @@ function tourSteps() {
         bullet("overlay", "In-game overlay", "Pop-ups over the game: blueprints, aUEC, ships lost, quantum arrival, your timers. Clicks go straight through to the game."),
         bullet("window", "Ring dock", "A slim bar of rings at the screen's edge: quantum countdown, contracts, refinery, timers, a calculator and search. Alt+Shift+P."),
         bullet("mining", "RS scanning (beta)", "Draw a box once around the RS number on your scanner, and Bastion names the rocks while you scan. Still being tuned."),
-        bullet("window", "Touch screen", "A dashboard or your own cockpit of buttons and MFDs on a tablet or second screen.")),
+        bullet("window", "Touch screen", "Your own cockpit of buttons and MFDs on a tablet or second screen.")),
       el("div", { class: "row", style: "gap:8px;margin-top:12px;flex-wrap:wrap" },
         el("button", { class: "small", onclick: () => { endTour(true); goSettings("overlay"); } }, "Overlay settings"),
         el("button", { class: "small", onclick: () => { endTour(true); goSettings("mining"); } }, "Set up RS scanning"),
@@ -8529,7 +8529,7 @@ function touchButton(on) {
   if (!b) return;
   b.classList.toggle("active", on);
   b.classList.toggle("touch-on", on);
-  b.title = on ? "Touch screen is open. Click to close it (right-click for options)" : "Touch screen: a full-screen dashboard on another display (right-click for options)";
+  b.title = on ? "Touch screen is open. Click to close it (right-click for options)" : "Touch screen: a full-screen cockpit on another display (right-click for options)";
 }
 async function touchClick(btn, menu) {
   const st = await call("get_settings").catch(() => null);
@@ -8553,7 +8553,7 @@ async function touchMenu(btn, st) {
     const maxX = Math.max(...mons.map((m) => m.x + m.width)), maxY = Math.max(...mons.map((m) => m.y + m.height));
     const k = Math.min(380 / Math.max(1, maxX - minX), 96 / Math.max(1, maxY - minY));
     setKids(pop,
-      el("div", { class: "tp-head" }, el("b", {}, "Touch screen"), el("span", { class: "faint" }, "A full-screen dashboard you can tap")),
+      el("div", { class: "tp-head" }, el("b", {}, "Touch screen"), el("span", { class: "faint" }, "A full-screen cockpit you can tap")),
       mons.length ? [
         el("div", { class: "label" }, "Show it on"),
         el("div", { class: "tp-map", style: `height:${Math.round((maxY - minY) * k) + 8}px` }, mons.map((m, i) => el("button", { class: "tp-mon" + (m === pick ? " on" : ""), title: monLabel(m),
@@ -8570,7 +8570,7 @@ async function touchMenu(btn, st) {
           } }, `Open on ${pick.label}`),
           st.touch?.monitor ? el("button", { onclick: () => { api.invoke("set_touch", { on: false }).catch(() => {}); close(); } }, "Close it") : null),
         el("button", { class: "tp-edit", onclick: () => openTouchEditor() }, "Edit layouts…"),
-        el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));line-height:1.45" }, "Opens full screen there, with no title bar, and never takes the keyboard from the game. Bastion keeps a layout for each screen: tap ✎ Edit on it to choose panels, tabs, theme, touch size and more. Hotkey: " + (t.hotkey || "Alt+Shift+T") + "."),
+        el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));line-height:1.45" }, "Opens full screen there, with no title bar, and never takes the keyboard from the game. Tap ✎ Edit on it to change the layout. Hotkey: " + (t.hotkey || "Alt+Shift+T") + "."),
       ] : el("div", { class: "faint" }, "Couldn't list your displays."));
   };
   draw();
@@ -8629,14 +8629,14 @@ function touchSettingsGroup(s, commit) {
   }).catch(() => setKids(sel, el("option", { value: t.monitor || "" }, t.monitor || "Couldn't list displays")));
   const swT = (key, label) => switchEl(!!t[key], label, (v) => { t[key] = v; commit(label); });
   return sgroup("Touch screen", [
-    srow("Display", sel, "Where the touch dashboard opens, full screen"),
+    srow("Display", sel, "Where the touch screen opens, full screen"),
     srow("Open when Bastion starts", swT("auto_open", "Open the touch screen when Bastion starts"), "Only if that display is connected"),
     srow("Close when the game closes", swT("close_with_game", "Close the touch screen when the game closes")),
     srow("Touch screen hotkey", el("input", { type: "text", value: t.hotkey ?? "Alt+Shift+T", placeholder: "e.g. Alt+Shift+T", "aria-label": "Touch screen hotkey", style: "width:180px",
       onchange: (e) => { t.hotkey = e.target.value; commit("Touch screen hotkey"); } }), "Shows or hides it, also while the game is in front"),
     srow("Layouts", el("button", { class: "primary", onclick: () => openTouchEditor() }, "Edit layouts"), "Build your own cockpit: action keys, info tiles and MFD screens, with the mouse"),
     srow("Try it", el("button", { onclick: () => api.invoke("toggle_touch").catch((e) => toast(String(e), "error")) }, "Show / hide touch screen")),
-  ], "Cockpit layouts are edited here or on the touch screen (✎ Edit). The dashboard tabs' panels, theme, touch size and accessibility are set on the touch screen itself: tap ✎ Edit, then ⚙ Options.");
+  ], "Layouts are edited here or on the touch screen itself (✎ Edit).");
 }
 
 

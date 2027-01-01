@@ -68,7 +68,7 @@ Bastion reads the game's telemetry with CIG's official telemetry schema from the
 - **Sounds** for the moments that matter, with your own sound files if you like, and quiet interface sounds (both can be turned off).
 - **Alt accounts**: each RSI account keeps its own history.
 - **Ring dock**: a slim bar of ring gauges on the edge of your screen over the game (quantum, contract, refinery, fuel), with Bastion's search and alerts. Click a ring to open that section.
-- **Touch screen**: a dashboard for a second display, a tablet or a touch monitor.
+- **Touch screen**: your own cockpit of action keys, info tiles and MFD screens on a second display, a tablet or a touch monitor.
 - **Themes**: eleven of them, and the app icon follows the theme.
 - **Updates itself** from GitHub releases.
 

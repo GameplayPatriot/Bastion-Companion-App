@@ -102,9 +102,11 @@ function ckFile() {
   if (!CK.data || typeof CK.data !== "object") CK.data = {};
   const d = CK.data;
   d.v = 1;
-  if (d.mode !== "cockpit") d.mode = "dashboard";
+  d.mode = "cockpit"; // (older versions also had dashboard tabs)
   const c = (d.cockpit = d.cockpit && typeof d.cockpit === "object" ? d.cockpit : {});
   if (c.auto === undefined) c.auto = true;
+  // Reduce motion used to be one of the dashboard's options: bring it along.
+  if (c.still === undefined) c.still = !!d.dash?.screens?.[d.dash.last]?.motion;
   if (!CK_TRANSITIONS.some((t) => t[0] === c.transition)) c.transition = "crt";
   if (!CK_QT_ANIMS.some((t) => t[0] === c.qtAnim)) c.qtAnim = "streaks";
   c.layouts = c.layouts && typeof c.layouts === "object" ? c.layouts : {};
@@ -171,25 +173,20 @@ function ckMeasure() {
 // Pieces joined with " · ", each translated on its own.
 const tmJoinSafe = (...parts) => parts.filter(Boolean).flatMap((p, i) => (i ? [" · ", el("span", {}, p)] : [el("span", {}, p)]));
 
-// Load once per window; the touch screen's dashboard layout moves in from the
-// window's own storage the first time.
+// Load once per window.
 function ckLoad() {
   if (CK.loading) return CK.loading;
   CK.loading = call("touch_layouts").then((v) => {
     CK.data = v && typeof v === "object" ? v : {};
-    if (!CK.data.dash) {
-      try { const old = JSON.parse(localStorage.getItem("bastion.touch") || "null"); if (old && typeof old === "object") { CK.data.dash = old; ckSave(true); } } catch {}
-    }
     ckFile();
     CK.loaded = true;
     ckMeasure();
     if (CK.refit) { CK.refit = false; ckSave(); }
-    if (typeof TV !== "undefined" && CK.data.dash) TV.store = null; // touch.js picks it up from here now
     render();
   }).catch(() => { CK.data = CK.data || {}; ckFile(); CK.loaded = true; render(); });
   api.listen?.("touch-layouts", (e) => {
     if (e?.payload?.from === CK.from) return;
-    call("touch_layouts").then((v) => { if (v && typeof v === "object") { CK.data = v; ckFile(); if (typeof TV !== "undefined") TV.store = null; CKV.dirty = true; render(); } }).catch(() => {});
+    call("touch_layouts").then((v) => { if (v && typeof v === "object") { CK.data = v; ckFile(); CKV.dirty = true; render(); } }).catch(() => {});
   });
   return CK.loading;
 }
@@ -377,7 +374,9 @@ function ckMfdPage(t) {
     case "timers": return ckPageStatic(() => ["TIMERS", new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })], "", () => {
       const r = ckRefine(), q = ckQt(), c = s().contract;
       const next = r.jobs.find((j) => j.left > 0);
-      const rows = [next ? ["REFINERY", tvClock(next.left)] : null, c?.ends_at ? ["CONTRACT ENDS", tvClock((c.ends_at - Date.now()) / 1000), (c.ends_at - Date.now()) < 3600e3 ? "amb" : ""] : null,
+      // Your own timers first (Pilot › Timers & Calculator), then the game's.
+      const mine = (typeof tmSorted === "function" ? tmSorted() : []).slice(0, 4).map((t) => [t.name.toUpperCase(), tmDone(t) ? "DONE" : (tmPaused(t) ? "⏸ " : "") + tmClock(tmLeft(t)), tmDone(t) ? "amb" : ""]);
+      const rows = [...mine, next ? ["REFINERY", tvClock(next.left)] : null, c?.ends_at ? ["CONTRACT ENDS", tvClock((c.ends_at - Date.now()) / 1000), (c.ends_at - Date.now()) < 3600e3 ? "amb" : ""] : null,
         q.traveling && q.eta ? ["QT ARRIVAL", tvClock(q.eta), "cy"] : null];
       return rows.some(Boolean) ? ckRows(rows) : el("div", { class: "ckm-note" }, "No timers running");
     });
@@ -466,7 +465,7 @@ function ckQtPage(t) {
 }
 function ckStill() {
   try { if (matchMedia("(prefers-reduced-motion: reduce)").matches) return true; } catch {}
-  try { return typeof tvLayout === "function" && TOUCH && !!tvLayout().motion; } catch { return false; }
+  return !!CK.data?.cockpit?.still;
 }
 
 // ---- Tiles --------------------------------------------------------------------
@@ -606,8 +605,7 @@ function ckPaintBar() {
     el("span", { class: "tv-spacer" }),
     keys.map((k) => el("button", { class: "ck-chip" + (k === key ? " on" : ""), onclick: () => { if (k !== key) ckSwitch(k, null); } }, ckLayoutName(k, c.layouts[k]))),
     CKV.edit && shipHere ? el("button", { class: "ck-chip", onclick: () => { const k = "ship:" + sn.vehicle; c.layouts[k] = { name: sn.vehicle, tiles: ckClone(ckLayout("ship").tiles).map((t) => ({ ...t, id: ckId() })) }; c.current = k; ckSave(); CKV.dirty = true; render(); } }, "+ " + sn.vehicle) : null,
-    el("button", { class: "ck-chip" + (CKV.edit ? " on" : ""), onclick: () => { CKV.edit = !CKV.edit; CKV.sel = null; CKV.drawer = "tile"; CKV.picker = null; CKV.dirty = true; if (CKV.edit) ckActions(); render(); } }, CKV.edit ? "✓ Done" : "✎ Edit"),
-    el("button", { class: "ck-chip", title: "Back to the dashboard tabs", onclick: () => { ckFile().mode = "dashboard"; ckSave(); CKV.edit = false; render(); } }, "▦ Dashboard"));
+    el("button", { class: "ck-chip" + (CKV.edit ? " on" : ""), onclick: () => { CKV.edit = !CKV.edit; CKV.sel = null; CKV.drawer = "tile"; CKV.picker = null; CKV.dirty = true; if (CKV.edit) ckActions(); render(); } }, CKV.edit ? "✓ Done" : "✎ Edit"));
 }
 
 function ckView() {
@@ -709,9 +707,11 @@ function ckDrawer(L) {
       row("Switch with your seat", "The cockpit layout when you sit down, on foot when you get up. Only Bastion's screen changes", [opt("Off", !c.auto, () => { c.auto = false; }), opt("On", c.auto, () => { c.auto = true; })]),
       row("Seat transition", "What plays when it switches", CK_TRANSITIONS.map(([v, n]) => opt(n, c.transition === v, () => { c.transition = v; })), 2),
       row("Quantum travel animation", "On MFDs showing the QT page", CK_QT_ANIMS.map(([v, n]) => opt(n, c.qtAnim === v, () => { c.qtAnim = v; CKV.dirty = true; })), 3),
+      row("Reduce motion", "No sliding, sweeps or pulsing", [opt("Off", !c.still, () => { c.still = false; }), opt("On", !!c.still, () => { c.still = true; CKV.dirty = true; })]),
       row("Start from a template", `Replaces ${ckLayoutName(ckCurrentKey(), L)}`, Object.entries(CK_TEMPLATES).map(([k, [n, make]]) => opt(n, false, () => { L.tiles = ckMake(make); CKV.sel = null; })), 2),
       ckCurrentKey().startsWith("ship:") ? row("This ship's layout", "", [opt(`Delete ${L.name}`, false, () => { delete c.layouts[ckCurrentKey()]; c.current = "ship"; CKV.sel = null; })], 1) : null,
       row("Bigger changes", "The full editor on your PC: mouse, keyboard and labels", [el("button", { class: "tvb tvo", onclick: () => { api.invoke("show_main").catch(() => {}); api.emit?.("touch-go", "touchedit"); } }, "Open full editor on PC")], 1),
+      row("This screen", "Open it again from the title bar or its hotkey", [el("button", { class: "tvb tvo", onclick: () => api.invoke("set_touch", { on: false }).catch(() => {}) }, "Close touch screen")], 1),
     ];
   } else if (t) {
     const a = t.kind === "act" ? ckActionInfo(t.action) : null;
@@ -765,19 +765,6 @@ function ckPicker(L) {
       el("div", { class: "tvd-opts", style: "grid-template-columns:repeat(2,minmax(0,1fr))" }, list.map((a) => el("button", { class: "tvb tvo" + (a.name === t.action ? " on" : ""), onclick: () => {
         t.action = a.name; if (t.label === "NEW KEY" || !t.label) t.label = ckActionLabel(a.name); if (!a.holdable) t.hold = 0; ckSave(); close();
       } }, ckActionLabel(a.name), el("small", { class: "ck-cat" }, (a.category || "") + (a.holdable ? " · can hold" : "")))))));
-}
-
-// First time on the touch screen: say what's new, once.
-function ckIntro() {
-  const d = ckFile();
-  if (!CK.loaded || d.cockpit.introDone) return null;
-  const done = () => { d.cockpit.introDone = true; ckSave(); render(); };
-  return el("div", { class: "ck-intro", role: "dialog", "aria-label": "New: cockpit mode" },
-    el("b", {}, "Want to build your own cockpit?"),
-    el("span", {}, "Place action keys, info tiles and MFD screens anywhere. Keys send one game action per tap, and the screen can switch when you sit down or get up."),
-    el("div", { class: "row" },
-      el("button", { class: "tvb tvo on", onclick: () => { d.mode = "cockpit"; d.cockpit.introDone = true; CKV.edit = true; CKV.drawer = "tile"; ckSave(); ckActions(); render(); } }, "Open editor"),
-      el("button", { class: "tvb tvo", onclick: done }, "Not now")));
 }
 
 // ---- The editor in the main window -----------------------------------------------
@@ -910,10 +897,10 @@ function ckEditorPage() {
   const side = el("div", { class: "cke-side" },
     el("div", { class: "card" }, el("div", { class: "label" }, "Selected tile"), el("div", { class: "cke-sel" }, t ? (t.kind === "act" ? t.label : t.kind === "info" ? ckInfoName(t.info) : "MFD · " + CK_PAGES.find((p) => p[0] === t.mfd.page)[1]) : "Nothing selected"), props),
     el("div", { class: "card" }, el("div", { class: "label" }, "Touch screen"),
-      el("div", { class: "cke-f" }, "Shows", seg2([["dashboard", "Dashboard tabs"], ["cockpit", "Cockpit"]], d.mode, (v) => { d.mode = v; })),
       el("div", { class: "row", style: "justify-content:space-between" }, el("span", {}, "Switch with your seat"), switchEl(!!c.auto, "Switch layouts when you sit down or get up", (v) => { c.auto = v; ckSave(); })),
       el("div", { class: "cke-f" }, "Seat transition", seg2(CK_TRANSITIONS, c.transition, (v) => { c.transition = v; })),
       el("div", { class: "cke-f" }, "Quantum travel animation", seg2(CK_QT_ANIMS, c.qtAnim, (v) => { c.qtAnim = v; })),
+      el("div", { class: "row", style: "justify-content:space-between" }, el("span", {}, "Reduce motion"), switchEl(!!c.still, "Reduce motion", (v) => { c.still = v; ckSave(); })),
       el("div", { class: "faint", style: "font-size:calc(12px * var(--ts, 1));line-height:1.45" }, "Changes show on the touch screen as you make them and save by themselves. Next time Bastion starts, your layouts, MFD looks and pages come back as you left them.")),
     el("div", { class: "card cke-rule" }, "Action keys send one game action per tap through CIG's official Game Telemetry Actions (turn them on in the game's options). Bastion never repeats, chains or times them, and never presses keys on your PC. Info tiles and MFDs only show information."));
 
