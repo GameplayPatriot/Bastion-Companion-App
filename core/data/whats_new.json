@@ -1,4 +1,9 @@
 {
+  "0.4.5-beta.8": [
+    "New touch screen editor. Tap a tile and its tools appear in the top bar, so nothing covers your cockpit: drag it to move it, drag a corner to resize it, or tap an empty square to add something there. Undo is there too",
+    "Pages on each MFD: see one MFD up close with live pictures of all 11 pages. Turn off the ones you never look at, put them in the order you like, and give every MFD the same look with one tap",
+    "The PC editor matches it: your layout at full width, with page pictures, looks and a searchable list of the game's actions underneath"
+  ],
   "0.4.5-beta.7": [
     "Support Bastion on Ko-fi, if you'd like: a Support Bastion block in Settings › Updates, a small cup in the title bar and a link at the bottom of the sidebar. Tips are voluntary and get you nothing extra; every feature stays free. The cup and link hide in streamer mode and can be turned off",
     "Fixed the ring dock (and the rest of Bastion) still showing your ship, seat and fuel after the game crashed or quit",
